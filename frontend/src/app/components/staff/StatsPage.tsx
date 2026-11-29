@@ -1,90 +1,179 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Eye, ListPlus, Megaphone, Search, Send } from "lucide-react";
-import { creatorStatsSchema, type CreatorStats } from "@mushin/contracts";
+import { Layers, Search, Star, Users } from "lucide-react";
+import { catalogueStatsSchema, creatorStatsSchema, supportPerformanceSchema } from "@mushin/contracts";
+import type { AdminRole } from "../../admin/AdminAuthContext";
 import { adminRequest } from "../../admin/adminApi";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { PlatformIcon, type Platform } from "../dashboard/PlatformIcon";
-import { Card, CardTitle, Kpi, PageHeader, Pills, errText, fmtNum } from "./kit";
+import { Kpi, PageHeader, Pills, errText, fmtNum, initials } from "./kit";
+import { fmtFollowers } from "./creatorTypes";
 
 type Window = "7" | "30" | "90";
-const PLATFORM_NAME: Record<string, string> = { instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok", any: "Any platform" };
+const PLATFORMS: Platform[] = ["instagram", "youtube", "tiktok"];
+const NAME: Record<string, string> = { instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok", any: "Any platform" };
+const BAR: Record<string, string> = { instagram: "bg-pink-500", youtube: "bg-rose-600", tiktok: "bg-slate-800" };
+const open = (id: string) => () => { window.location.hash = `#/checks?id=${id}`; };
 
-function TopList({ title, sub, rows, unit, accent }: { title: string; sub: string; rows: CreatorStats["mostOpened"]; unit: string; accent: string }) {
-  const max = Math.max(1, ...rows.map((r) => r.count));
-  return (
-    <Card label={title}>
-      <CardTitle title={title} sub={sub} />
-      {rows.length === 0 ? <p className="text-xs text-slate-500">Nothing recorded in this window yet.</p> : (
-        <ol className="space-y-2">
-          {rows.map((r, i) => (
-            <li key={r.creatorId} className="flex items-center gap-3">
-              <span className="w-5 shrink-0 text-right text-[11px] font-bold tabular-nums text-slate-400">{i + 1}</span>
-              <PlatformIcon platform={(r.platform as Platform) ?? "instagram"} className="h-4 w-4" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="truncate text-[12.5px] font-semibold text-slate-900">{r.name} <span className="font-normal text-slate-500">@{r.handle}</span></span>
-                  <span className="shrink-0 text-[12px] font-bold tabular-nums text-slate-800">{fmtNum(r.count)} <span className="font-normal text-slate-500">{unit}</span></span>
-                </div>
-                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${accent}`} style={{ width: `${(r.count / max) * 100}%` }} /></div>
-              </div>
-            </li>
-          ))}
-        </ol>
-      )}
-    </Card>
-  );
-}
-
-function Bars({ title, rows, color, label = (l: string) => l }: { title: string; rows: CreatorStats["byNiche"]; color: string; label?: (l: string) => string }) {
+function NicheBars({ rows, bar }: { rows: { label: string; count: number }[]; bar: string }) {
   const total = rows.reduce((a, r) => a + r.count, 0);
+  const max = Math.max(1, ...rows.map((r) => r.count));
+  if (rows.length === 0) return <p className="text-[12.5px] text-slate-500">No searches with a niche in this window.</p>;
   return (
-    <Card label={title}>
-      <CardTitle title={title} sub={total ? `${fmtNum(total)} searches` : "No searches in this window"} />
-      <div className="space-y-2.5">
-        {rows.slice(0, 12).map((r) => (
-          <div key={r.label}>
-            <div className="flex justify-between text-[12px]"><span className="font-medium text-slate-800">{label(r.label)}</span><span className="tabular-nums text-slate-600"><strong className="text-slate-900">{fmtNum(r.count)}</strong> · {total ? Math.round((r.count / total) * 100) : 0}%</span></div>
-            <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${color}`} style={{ width: `${total ? (r.count / total) * 100 : 0}%` }} /></div>
+    <ol className="space-y-3.5">
+      {rows.slice(0, 7).map((n, i) => (
+        <li key={n.label}>
+          <div className="mb-1.5 flex items-center justify-between text-[12.5px] tabular-nums">
+            <span className="flex items-center gap-2"><span className="w-4 text-[11px] font-extrabold text-slate-400">{i + 1}</span><span className="font-bold text-[#0f172a]">{n.label}</span></span>
+            <span className="font-extrabold text-slate-800">{fmtNum(n.count)} searches · <span className="text-[#00687a]">{Math.round((n.count / total) * 100)}%</span></span>
           </div>
-        ))}
-      </div>
-    </Card>
+          <div className="pl-6"><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${bar}`} style={{ width: `${Math.max(6, (n.count / max) * 100)}%` }} /></div></div>
+        </li>
+      ))}
+    </ol>
   );
 }
 
 /**
- * Stats (owner, 25 Nov), under Creator Checks: which creators customers open, list, add to campaigns and reach out to
- * the most, and what they search for (niche, platform, follower tier). Counts only; no search text is stored.
+ * Stats & Usage (owner design, 29 Nov): the searchable catalogue, the creators customers open and save most (overall and
+ * per platform), the niches searched overall and per platform, and how support is doing. Every figure is a count from
+ * MUSHIN's own records; no search text is stored.
  */
-export function StatsPage() {
+export function StatsPage({ role }: { role: AdminRole }) {
   const [days, setDays] = useState<Window>("30");
-  const q = useQuery({ queryKey: ["admin", "creator-stats", days], queryFn: () => adminRequest(`/admin/v1/analytics/creator-stats?days=${days}&limit=10`, creatorStatsSchema) });
-  const s = q.data;
+  const [find, setFind] = useState("");
+  const [niche, setNiche] = useState("");
+  const [tab, setTab] = useState<Platform>("instagram");
+  const cat = useQuery({ queryKey: ["admin", "catalogue-stats", days], queryFn: () => adminRequest(`/admin/v1/analytics/catalogue-stats?days=${days}`, catalogueStatsSchema) });
+  const st = useQuery({ queryKey: ["admin", "creator-stats", days], queryFn: () => adminRequest(`/admin/v1/analytics/creator-stats?days=${days}&limit=10`, creatorStatsSchema) });
+  const perf = useQuery({ queryKey: ["admin", "usage", "perf", days], queryFn: () => adminRequest(`/admin/v1/support/performance?days=${days}`, supportPerformanceSchema), enabled: role === "super_admin" });
+  const c = cat.data;
+  const s = st.data;
+  const niches = (s?.byNiche ?? []).filter((n) => n.label !== "Any niche");
+  const nicheTotal = niches.reduce((a, n) => a + n.count, 0);
+  const top = c?.topCreators.filter((x) => (!niche || x.niche === niche) && (!find.trim() || `${x.name} ${x.handle}`.toLowerCase().includes(find.trim().toLowerCase()))) ?? [];
+  const onTab = (c?.nichesByPlatform ?? []).filter((n) => n.platform === tab).map((n) => ({ label: n.niche, count: n.count }));
+  const catTotal = Math.max(1, c?.catalogue.total ?? 0);
+
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Creators" title="Stats" sub="What customers do with creators, and what they search for." actions={<Pills<Window> value={days} onChange={setDays} label="Time window" options={[{ id: "7", label: "7 days" }, { id: "30", label: "30 days" }, { id: "90", label: "90 days" }]} />} />
-      {q.isPending ? <LoadingBlock lines={6} /> : q.isError ? <ErrorState body={errText(q.error)} onRetry={() => void q.refetch()} /> : s && (
+      <PageHeader eyebrow="Creators" title="Stats & Usage" sub="Top creators, each platform and the niches customers search for." actions={<Pills<Window> value={days} onChange={setDays} label="Time window" options={[{ id: "7", label: "7 days" }, { id: "30", label: "30 days" }, { id: "90", label: "90 days" }]} />} />
+      {cat.isPending || st.isPending ? <LoadingBlock lines={6} /> : cat.isError ? <ErrorState body={errText(cat.error)} onRetry={() => void cat.refetch()} /> : st.isError ? <ErrorState body={errText(st.error)} onRetry={() => void st.refetch()} /> : c && s && (
         <>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-            <Kpi label="Searches" value={fmtNum(s.totals.searches)} icon={<Search className="h-4 w-4" />} tone="cyan" />
-            <Kpi label="Profiles opened" value={fmtNum(s.totals.opened)} icon={<Eye className="h-4 w-4" />} tone="indigo" />
-            <Kpi label="Added to lists" value={fmtNum(s.totals.listed)} icon={<ListPlus className="h-4 w-4" />} tone="emerald" />
-            <Kpi label="Added to campaigns" value={fmtNum(s.totals.campaigned)} icon={<Megaphone className="h-4 w-4" />} tone="amber" />
-            <Kpi label="Reached out" value={fmtNum(s.totals.reached)} icon={<Send className="h-4 w-4" />} tone="rose" />
-          </div>
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-            <TopList title="Most opened" sub="Creators whose profiles customers opened most" rows={s.mostOpened} unit="opens" accent="bg-indigo-500" />
-            <TopList title="Most added to lists" sub="Creators saved to lists most often" rows={s.mostListed} unit="lists" accent="bg-emerald-500" />
-            <TopList title="Most added to campaigns" sub="Creators put into campaigns most often" rows={s.mostCampaigned} unit="campaigns" accent="bg-amber-500" />
-            <TopList title="Most reached out to" sub="Creators customers emailed or logged outreach with" rows={s.mostReached} unit="contacts" accent="bg-rose-500" />
-          </div>
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-            <Bars title="Searched niches" rows={s.byNiche} color="bg-cyan-500" />
-            <Bars title="Searched platforms" rows={s.byPlatform} color="bg-violet-500" label={(l) => PLATFORM_NAME[l] ?? l} />
-            <Bars title="Searched follower size" rows={s.byTier} color="bg-emerald-500" />
-          </div>
-          <p className="text-[11px] text-slate-500">Search filters are counted from 25 November 2026; earlier searches count as "any".</p>
+          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Kpi label="Creators in search" value={fmtNum(c.catalogue.total)} icon={<Users className="h-4 w-4" />} tone="cyan" hint={`${fmtNum(c.catalogue.added)} added in the last ${days} days`} />
+            <Kpi label="Platforms" value={fmtNum(c.catalogue.platforms.length)} icon={<Layers className="h-4 w-4" />} tone="indigo" hint={<span className="flex flex-wrap gap-1.5">{c.catalogue.platforms.map((p) => <span key={p.platform} className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700"><PlatformIcon platform={p.platform as Platform} className="h-3 w-3" />{NAME[p.platform] ?? p.platform}</span>)}</span>} />
+            <Kpi label="Most searched niche" value={niches[0]?.label ?? "—"} icon={<Star className="h-4 w-4" />} tone="emerald" hint={niches[0] ? `${Math.round((niches[0].count / nicheTotal) * 100)}% of searches with a niche` : "No niche searched yet"} />
+            <Kpi label="Customer searches" value={fmtNum(s.totals.searches)} icon={<Search className="h-4 w-4" />} tone="amber" hint={`${fmtNum(s.totals.opened)} profiles opened · ${fmtNum(s.totals.listed + s.totals.campaigned)} saves`} />
+          </section>
+
+          <section aria-label="Overall top creators" className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+            <div className="flex flex-col justify-between gap-4 border-b border-slate-100 p-5 lg:flex-row lg:items-center">
+              <div>
+                <h2 className="text-[16.5px] font-extrabold text-[#0f172a]">Overall top creators</h2>
+                <p className="mt-0.5 text-[12.5px] text-slate-500">Ranked by profile opens plus list and campaign saves. Open one in Creator Checks.</p>
+              </div>
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                <input value={find} onChange={(e) => setFind(e.target.value)} aria-label="Filter creators" placeholder="Filter creator or handle…" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[12.5px] focus:border-[#06B6D4] focus:outline-none sm:w-52" />
+                <select value={niche} onChange={(e) => setNiche(e.target.value)} aria-label="Filter by niche" className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[12.5px] font-bold text-slate-800 focus:outline-none">
+                  <option value="">All niches</option>
+                  {[...new Set(c.topCreators.map((x) => x.niche).filter((x): x is string => !!x))].sort().map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </div>
+            </div>
+            {top.length === 0 ? <p className="p-8 text-center text-[12.5px] text-slate-500">No creator was opened or saved in this window.</p> : (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-[12.5px] tabular-nums">
+                  <thead><tr className="border-b border-slate-200/80 bg-slate-50/90 text-[10.5px] font-bold uppercase tracking-wider text-slate-500"><th className="w-12 px-5 py-3">Rank</th><th className="px-3 py-3">Creator</th><th className="px-3 py-3">Niche</th><th className="px-3 py-3">Platforms</th><th className="px-3 py-3 text-right">Followers</th><th className="px-3 py-3 text-right">Eng. rate</th><th className="px-3 py-3 text-right">Profile opens</th><th className="px-5 py-3 text-right">List &amp; campaign saves</th></tr></thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {top.map((x, i) => (
+                      <tr key={x.creatorId} onClick={open(x.creatorId)} className="group cursor-pointer hover:bg-slate-50/90">
+                        <td className="px-5 py-3.5 font-extrabold text-slate-400">#{i + 1}</td>
+                        <td className="px-3 py-3.5"><div className="flex items-center gap-3"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#131b2e] text-[11.5px] font-extrabold text-[#06B6D4]">{initials(x.name)}</div><div className="min-w-0"><div className="truncate font-extrabold text-[#0f172a] group-hover:text-[#00687a]">{x.name}</div><div className="truncate text-[11px] text-slate-500">@{x.handle}{x.city ? ` · ${x.city}` : ""}</div></div></div></td>
+                        <td className="px-3 py-3.5">{x.niche ? <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11.5px] font-bold text-slate-700">{x.niche}</span> : <span className="text-slate-400">—</span>}</td>
+                        <td className="px-3 py-3.5"><span className="flex items-center gap-1.5">{x.platforms.map((p) => <PlatformIcon key={p} platform={p as Platform} className="h-4 w-4" />)}</span></td>
+                        <td className="px-3 py-3.5 text-right font-extrabold text-slate-900">{fmtFollowers(x.followers)}</td>
+                        <td className="px-3 py-3.5 text-right font-bold text-emerald-700">{x.engagementRate === null ? "—" : `${x.engagementRate.toFixed(1)}%`}</td>
+                        <td className="px-3 py-3.5 text-right font-extrabold text-[#00687a]">{fmtNum(x.views)}</td>
+                        <td className="px-5 py-3.5 text-right font-extrabold text-slate-900">{fmtNum(x.saves)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="space-y-3">
+            <div><h2 className="text-[16.5px] font-extrabold text-[#0f172a]">Creators by platform</h2><p className="mt-0.5 text-[12.5px] text-slate-500">Creators customers can find on each platform, its most common niche and its most opened creators.</p></div>
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+              {PLATFORMS.map((p) => {
+                const meta = c.catalogue.platforms.find((x) => x.platform === p);
+                const rows = c.topByPlatform.filter((x) => x.platform === p);
+                return (
+                  <div key={p} className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
+                      <span className="flex items-center gap-2"><span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[12px] font-extrabold"><PlatformIcon platform={p} className="h-3.5 w-3.5" />{NAME[p]}</span><span className="text-[11.5px] font-bold text-slate-500 tabular-nums">{Math.round(((meta?.creators ?? 0) / catTotal) * 100)}% share</span></span>
+                      <span className="text-[12px] font-extrabold tabular-nums text-slate-900">{fmtNum(meta?.creators ?? 0)} creators</span>
+                    </div>
+                    <div className="my-3 flex items-center justify-between rounded-xl border border-slate-200/70 bg-slate-50 px-2.5 py-2 text-[11.5px]"><span className="font-medium text-slate-500">Top niche on {NAME[p]}:</span><span className="font-extrabold text-[#0f172a]">{meta?.topNiche ?? "—"}</span></div>
+                    {rows.length === 0 ? <p className="text-[12px] text-slate-500">No creator opened yet.</p> : (
+                      <ol className="space-y-1">
+                        {rows.map((x, i) => (
+                          <li key={x.creatorId}>
+                            <button type="button" onClick={open(x.creatorId)} className="group flex w-full items-center justify-between gap-2.5 rounded-xl p-2.5 text-left hover:bg-slate-50">
+                              <span className="flex min-w-0 items-center gap-2.5"><span className="w-4 shrink-0 text-[11px] font-extrabold text-slate-400">{i + 1}</span><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-[11px] font-extrabold text-slate-800">{initials(x.name)}</span><span className="min-w-0"><span className="block truncate text-[12.5px] font-bold text-slate-900 group-hover:text-[#00687a]">{x.name}</span><span className="block truncate text-[11px] text-slate-500">{x.niche ?? "Niche not set"} · {fmtFollowers(x.followers)}</span></span></span>
+                              <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-extrabold tabular-nums text-slate-800">{fmtNum(x.views)} opens</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+              <div className="mb-1 flex items-center justify-between gap-2"><h2 className="text-[16px] font-extrabold text-[#0f172a]">Top niches overall</h2><span className="rounded-full border border-cyan-100 bg-cyan-50 px-2.5 py-0.5 text-[10.5px] font-bold text-[#00687a]">All platforms</span></div>
+              <p className="mb-5 text-[12px] text-slate-500">Niches customers picked when searching.</p>
+              <NicheBars rows={niches} bar="bg-[#06B6D4]" />
+            </div>
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+              <div className="mb-1 flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
+                <h2 className="text-[16px] font-extrabold text-[#0f172a]">Top niches on each platform</h2>
+                <div role="group" aria-label="Platform" className="inline-flex items-center gap-1 self-start rounded-xl border border-slate-200/70 bg-slate-100 p-1">
+                  {PLATFORMS.map((p) => <button key={p} type="button" aria-pressed={tab === p} onClick={() => setTab(p)} className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-[11.5px] font-bold ${tab === p ? "bg-[#131b2e] text-white" : "text-slate-600 hover:text-slate-900"}`}><PlatformIcon platform={p} className="h-3.5 w-3.5" />{NAME[p]}</button>)}
+                </div>
+              </div>
+              <p className="mb-5 text-[12px] text-slate-500">Niches searched when {NAME[tab]} was the chosen platform.</p>
+              <NicheBars rows={onTab} bar={BAR[tab] ?? "bg-slate-800"} />
+            </div>
+          </section>
+
+          {role === "super_admin" && (
+            <section aria-label="Support performance" className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <div><h2 className="text-[15.5px] font-extrabold text-[#0f172a]">Support performance</h2><p className="mt-0.5 text-[12px] text-slate-500">Tickets per team member in this window.</p></div>
+                {perf.data && <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold tabular-nums text-emerald-700">Open backlog: {perf.data.backlog}</span>}
+              </div>
+              {perf.isPending ? <LoadingBlock lines={2} /> : perf.isError ? <ErrorState body={errText(perf.error)} /> : perf.data.people.length === 0 ? <p className="text-[12px] text-slate-500">No tickets in this window.</p> : (
+                <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+                  <table className="w-full border-collapse text-left text-[12px] tabular-nums">
+                    <thead><tr className="border-b border-slate-200/80 bg-slate-50/90 text-[10px] font-bold uppercase tracking-wider text-slate-500"><th className="px-4 py-2.5">Team member</th><th className="px-3 py-2.5 text-right">Active</th><th className="px-3 py-2.5 text-right">Resolved</th><th className="px-3 py-2.5 text-right">First reply</th><th className="px-4 py-2.5 text-right">Time to resolve</th></tr></thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {perf.data.people.map((x) => (
+                        <tr key={x.staffId ?? "none"}><td className="px-4 py-2.5 font-bold text-[#0f172a]">{x.name}</td><td className="px-3 py-2.5 text-right">{x.pending}</td><td className="px-3 py-2.5 text-right font-extrabold">{x.resolved}</td><td className="px-3 py-2.5 text-right">{x.firstResponseMinutes === null ? "—" : `${x.firstResponseMinutes.toFixed(1)} min`}</td><td className="px-4 py-2.5 text-right">{x.resolutionMinutes === null ? "—" : `${x.resolutionMinutes.toFixed(1)} min`}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+          <p className="text-[11px] text-slate-500">Search filters are counted from 25 November 2026.</p>
         </>
       )}
     </div>

@@ -65,7 +65,7 @@ export function registerAccountRoutes(
           : null,
         credits: { available: balance.available, reserved: balance.reserved, spent30d: Math.max(0, Number(sums?.spent ?? 0)), granted30d: Math.max(0, Number(sums?.granted ?? 0)) },
         ledger: ledger.map((l) => ({ id: l.id, kind: l.kind, action: l.action, amount: l.amount, note: l.note, byStaff: l.staff !== null, createdAt: l.createdAt.toISOString() })),
-        members: [] as { name: string | null; email: string; role: string; joinedAt: string }[],
+        members: [] as { name: string | null; email: string; role: string; joinedAt: string; avatarUrl: string | null }[],
         history,
       };
     });

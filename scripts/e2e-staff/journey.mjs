@@ -57,8 +57,8 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 const serverErrors = [];
 const pageErrors = [];
 const coverageCards = {};
-const ADMIN_ONLY = ["Stats", "Subscriptions", "Data Sources", "Data Removals", "Approvals", "Staff Team", "Activity & Security"];
-const EVERYONE = ["Overview", "System Health", "Users", "Tickets", "Live Scans", "Creator Checks", "Reported Profiles", "Trials", "Customer Access", "Settings"];
+const ADMIN_ONLY = ["Subscriptions", "Staff Team", "Stats & Usage", "Activity Log"];
+const EVERYONE = ["Overview", "System Health", "Users", "Help Desk", "Live Scans", "Creator Checks", "Reported Profiles", "Trials", "Settings"];
 const nav = (p) => p.getByRole("navigation", { name: "Staff portal" });
 
 // Staff portal (owner, 22 Nov): staff sign in only at /_omega_; the old #/staff and #/admin links show not found.
@@ -100,7 +100,7 @@ for (const who of ["super1", "support"]) {
   const shown = staff[who].role === "super_admin" ? "CEO" : "Support";
   check("staff", `${role} signs in with password and authenticator code`, await p.getByText(shown, { exact: true }).first().isVisible());
   // Each role lands on its own workspace (owner directive 2026-11-15 §2): Support on the support queue, admins on the overview.
-  const landing = who === "support" ? "Tickets" : "Overview";
+  const landing = who === "support" ? "Help Desk" : "Overview";
   await p.getByRole("heading", { name: landing, level: 1 }).waitFor({ timeout: 20000 }).catch(() => {});
   check("portals", `${role} lands on ${landing} after signing in`, await p.getByRole("heading", { name: landing, level: 1 }).isVisible().catch(() => false));
   if (who === "support") await nav(p).getByRole("button", { name: "Overview", exact: true }).click();
@@ -133,12 +133,25 @@ for (const who of ["super1", "support"]) {
     // Creator flags (owner directive 2026-11-15 §3): the seeded customer flag is listed and dismissed in one step.
     // Users (owner, 22 Nov): the seeded customer account opens with its plan, credits and people.
     await open("Users");
+    // The first account opens beside the list (owner design, 29 Nov).
     await p.locator("tbody tr").first().click();
-    const drawer = p.getByRole("dialog");
+    const drawer = p.getByRole("complementary", { name: "Account details" });
     await drawer.getByText("Credit history").waitFor({ timeout: 20000 }).catch(() => {});
     const drawerText = (await drawer.innerText().catch(() => "")).replace(/\s+/g, " ");
     check("users", "a Super Admin opens an account: plan, credits, credit history, people, add credits and assign plan", ["Plan", "Credits", "Credit history", "People", "Add credits", "Assign plan"].every((t) => drawerText.toUpperCase().includes(t.toUpperCase())), drawerText.slice(0, 200));
-    await drawer.getByRole("button", { name: "Close" }).click();
+    await drawer.getByRole("button", { name: "Close account details" }).click();
+    check("users", "closing the account panel gives the list the full width", !(await drawer.isVisible().catch(() => false)));
+    // Overview (owner design, 29 Nov): every API in one grid with filters; opening one shows its quota, spend and accounts.
+    await open("Overview");
+    const apis = p.getByRole("region", { name: "Every API and key" });
+    await apis.getByRole("button", { name: /^Open / }).first().waitFor({ timeout: 20000 }).catch(() => {});
+    const filters = await apis.getByRole("group", { name: "Filter APIs" }).getByRole("button").count().catch(() => 0);
+    await apis.getByRole("button", { name: /^Open / }).first().click().catch(() => {});
+    const inspector = p.getByRole("dialog");
+    await inspector.getByText("Accounts that used it").waitFor({ timeout: 15000 }).catch(() => {});
+    const inspectorText = (await inspector.innerText().catch(() => "")).replace(/\s+/g, " ");
+    check("overview", "Overview lists every API in one grid with All/Online/Warning/Paused, and one opens with quota, spend and accounts", filters === 4 && /Quota left/i.test(inspectorText) && /Spend/i.test(inspectorText) && /Accounts that used it/i.test(inspectorText), `${filters} | ${inspectorText.slice(0, 160)}`);
+    await inspector.getByRole("button", { name: "Done" }).click().catch(() => {});
     await open("Subscriptions");
     check("users", "Subscriptions shows the plan distribution from the database", await p.getByRole("region", { name: "Plan distribution" }).isVisible().catch(() => false));
     // Trash and Ban (owner, 23 Nov): a Trash filter, and Move to Trash / Ban on the selected creator.
@@ -149,6 +162,16 @@ for (const who of ["super1", "support"]) {
     check("creators", "Creator Checks has a Trash filter and Move to Trash / Ban actions", trashPill && trashBtns, `pill=${trashPill} buttons=${trashBtns}`);
     const pages = p.getByRole("navigation", { name: "Creator pages" });
     check("creators", "Creator Checks opens on Qualifies, with Not reachable and Doesn't qualify sub-pages", await pages.getByRole("button", { name: /^Qualifies/, pressed: true }).isVisible().catch(() => false) && await pages.getByRole("button", { name: /^Not reachable/ }).isVisible() && await pages.getByRole("button", { name: /^Doesn't qualify/ }).isVisible());
+    // Every category is a tab, named after what it holds (owner, 29 Nov).
+    const tabNames = await pages.getByRole("button").allInnerTexts().catch(() => []);
+    check("creators", "Creator Checks shows every category as a tab, including Reported by customers and Contact reported wrong", tabNames.length >= 13 && tabNames.some((t) => t.startsWith("Reported by customers")) && tabNames.some((t) => t.startsWith("Contact reported wrong")), tabNames.join(" | ").slice(0, 200));
+    // Reported Profiles' link opens that exact creator in Creator Checks (by id).
+    await open("Reported Profiles");
+    await p.getByRole("listitem", { name: "Flag on E2E Flagged Shop" }).getByRole("link", { name: "Open in Creator Checks" }).click().catch(() => {});
+    await p.getByText("Showing the creator you opened from Reported Profiles.").waitFor({ timeout: 20000 }).catch(() => {});
+    await p.getByRole("region", { name: "Creators" }).getByText("E2E Flagged Shop").first().waitFor({ timeout: 20000 }).catch(() => {});
+    check("creators", "a creator opened by id from Reported Profiles is shown in Creator Checks", await p.getByRole("region", { name: "Creators" }).getByText("E2E Flagged Shop").first().isVisible().catch(() => false), `${p.url()} | ${(await p.getByRole("main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 400)}`);
+    await open("Creator Checks");
     // Contacts (owner, 29 Nov): the selected creator's contacts, and an Admin adds one with a reason.
     const contacts = p.getByRole("region", { name: "Contacts" });
     await contacts.waitFor({ timeout: 15000 }).catch(() => {});
@@ -166,10 +189,10 @@ for (const who of ["super1", "support"]) {
     await flag.getByRole("button", { name: "Dismiss", exact: true }).click();
     await p.getByText("Flag dismissed").first().waitFor({ timeout: 20000 }).catch(() => {});
     check("flags", "a Super Admin dismisses the flag with a note (after the security-key confirmation)", await p.getByText("Flag dismissed").first().isVisible().catch(() => false));
-    await open("Activity & Security");
-    await p.getByLabel("Action starts with").fill("staff.super_admin");
-    await p.getByRole("button", { name: "Filter" }).click();
-    const rows = p.locator("tbody tr").filter({ hasText: "staff.super_admin.bootstrapped" });
+    // Activity Log (owner design, 29 Nov): plain words, searchable, with the reason under each action.
+    await open("Activity Log");
+    await p.getByLabel("Search activity").fill("CEO account created");
+    const rows = p.locator("tbody tr").filter({ hasText: "CEO account created" });
     await rows.first().waitFor({ timeout: 20000 }).catch(() => {});
     const auditText = (await p.locator("tbody").innerText().catch(() => "")).replace(/\s+/g, " ");
     check("audit", "the audit log shows both Super Admin bootstraps with operator and reason", (await rows.count()) === 2 && auditText.includes("Staff E2E: first platform owner") && auditText.includes("Staff E2E: second owner for co-sign"), auditText.slice(0, 200));

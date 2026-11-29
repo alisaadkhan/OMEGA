@@ -28,10 +28,11 @@ function note(c: StaffCreator): string {
  * filter per kind of check and a search; the selected creator opens in the editor on the right.
  */
 /** "#checks?q=handle&filter=all" opens one creator (a Reported profiles link, owner 25 Nov). */
-function fromHash(): { q: string; filter: Filter | null } {
+function fromHash(): { q: string; filter: Filter | null; id: string | null } {
   const p = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
   const f = p.get("filter");
-  return { q: (p.get("q") ?? "").slice(0, 100), filter: (FILTERS as readonly string[]).includes(f ?? "") ? (f as Filter) : null };
+  const id = p.get("id");
+  return { q: (p.get("q") ?? "").slice(0, 100), filter: (FILTERS as readonly string[]).includes(f ?? "") ? (f as Filter) : null, id: id && /^[0-9a-f-]{36}$/i.test(id) ? id : null };
 }
 
 export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
@@ -43,13 +44,15 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
   const [q, setQ] = useState(start.q);
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
+  // One creator opened from Reported Profiles (by id, so it is found on whatever page it is, owner 29 Nov).
+  const [only, setOnly] = useState<string | null>(start.id);
   useEffect(() => {
     const t = window.setTimeout(() => { setQ(text.trim()); setOffset(0); }, 350);
     return () => window.clearTimeout(t);
   }, [text]);
   const list = useQuery({
-    queryKey: ["admin", "creators", filter, problem, q, offset],
-    queryFn: () => adminRequest(`/admin/v1/catalogue/all?filter=${filter}${problem ? `&problem=${problem}` : ""}&q=${encodeURIComponent(q)}&offset=${offset}`, staffCreatorListSchema),
+    queryKey: ["admin", "creators", filter, problem, q, offset, only],
+    queryFn: () => adminRequest(`/admin/v1/catalogue/all?filter=${filter}${problem ? `&problem=${problem}` : ""}&q=${encodeURIComponent(q)}&offset=${offset}${only ? `&id=${only}` : ""}`, staffCreatorListSchema),
     placeholderData: keepPreviousData,
   });
   const items = list.data?.items ?? [];
@@ -82,20 +85,22 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
       </div>
 
       {/* Sub-pages (owner, 23 Nov): who qualifies, who cannot be reached, who does not qualify, then the review queues. */}
+      {/* Every category in one row, each named after what it holds (owner, 29 Nov: "I only see three, why not the others"). */}
       <nav aria-label="Creator pages" className="mb-4 space-y-2">
-        {[FILTERS.slice(0, 3), FILTERS.slice(3)].map((row, n) => (
-          <div key={n} className="flex flex-wrap items-center gap-1.5">
-            {n === 1 && <span className="mr-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Review</span>}
-            {row.map((f) => (
-              <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setProblem(null); setOffset(0); setSelected(null); }}
-                className={n === 0
-                  ? `rounded-xl px-4 py-2 text-[13px] font-semibold transition-colors ${filter === f ? "bg-[#131b2e] text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"}`
-                  : `rounded-full px-2.5 py-1 text-[11px] transition-colors ${filter === f ? "bg-[#131b2e] font-bold text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>
-                {FILTER_LABEL[f]}{counts ? ` (${fmtNum(counts[f])})` : ""}
-              </button>
-            ))}
+        {only && (
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-cyan-50 px-3 py-2 text-xs text-cyan-900 ring-1 ring-cyan-200">
+            <span>Showing the creator you opened from Reported Profiles.</span>
+            <button type="button" onClick={() => { setOnly(null); setSelected(null); window.history.replaceState(null, "", "#/checks"); }} className="btn btn-outline btn-sm">Show all creators</button>
           </div>
-        ))}
+        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {FILTERS.map((f) => (
+            <button key={f} type="button" aria-pressed={!only && filter === f} onClick={() => { setOnly(null); setFilter(f); setProblem(null); setOffset(0); setSelected(null); }}
+              className={`rounded-xl px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${!only && filter === f ? "bg-[#131b2e] text-white" : f === "reported" && counts?.reported ? "bg-rose-50 text-rose-800 ring-1 ring-rose-200 hover:bg-rose-100" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"}`}>
+              {FILTER_LABEL[f]}{counts ? ` (${fmtNum(counts[f])})` : ""}
+            </button>
+          ))}
+        </div>
         {filter === "unqualified" && problems.length > 0 && (
           <div role="group" aria-label="Problems" className="flex flex-wrap items-center gap-1.5 rounded-xl bg-amber-50/70 p-2 ring-1 ring-amber-200/70">
             <span className="mr-1 px-1 text-[10px] font-bold uppercase tracking-wider text-amber-800">Problem</span>

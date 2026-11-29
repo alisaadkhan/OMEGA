@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Lock, MessageSquare, ShieldX } from "lucide-react";
-import { eligibilityCoverageSchema, staffAlertsSchema, staffFeatureUsageSchema, staffJobListSchema, staffOverviewSchema } from "@mushin/contracts";
+import { Activity, Flag, MessageSquare, ShieldCheck } from "lucide-react";
+import { creatorFlagListSchema, eligibilityCoverageSchema, staffFeatureUsageSchema, staffJobListSchema, staffOverviewSchema } from "@mushin/contracts";
 import { adminRequest } from "../../admin/adminApi";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
-import { OpsAlerts } from "../admin/OpsControls";
 import { Card, Empty, errText, fmtAgo, fmtNum } from "./kit";
-import { ApiKeysPanel } from "./ApiKeysPanel";
+import { ApiGrid } from "./ApiGrid";
+import { staffCreatorListSchema } from "./creatorTypes";
 
 /**
  * Overview (owner design, 23 Nov): four counters, provider budgets, feature use, the live job stream and the catalogue
@@ -45,100 +45,20 @@ function Counter({ label, value, note, accent, icon, onOpen }: { label: string; 
 
 function Counters() {
   const o = useQuery({ queryKey: ["admin", "overview"], queryFn: () => adminRequest("/admin/v1/ops/overview", staffOverviewSchema), refetchInterval: 30_000 });
-  const a = useQuery({ queryKey: ["admin", "alerts"], queryFn: () => adminRequest("/admin/v1/ops/alerts", staffAlertsSchema), refetchInterval: 60_000 });
+  const flags = useQuery({ queryKey: ["admin", "nav", "flags"], queryFn: () => adminRequest("/admin/v1/catalogue/flags?status=pending", creatorFlagListSchema), refetchInterval: 60_000 });
+  const checks = useQuery({ queryKey: ["admin", "creators", "qualified", null, "", 0], queryFn: () => adminRequest("/admin/v1/catalogue/all?filter=qualified&q=&offset=0", staffCreatorListSchema) });
   if (o.isPending) return <LoadingBlock lines={2} />;
   if (o.isError) return <ErrorState body={errText(o.error)} onRetry={() => void o.refetch()} />;
   const d = o.data;
-  // Data removal requests are answered within 30 days (privacy policy); the counter shows the time left on the oldest.
-  const oldest = a.data?.oldestRemovalDays ?? null;
-  const left = oldest === null ? null : 30 - oldest;
+  const reported = flags.data?.counts.pending ?? null;
+  const c = checks.data?.counts;
+  const waiting = c ? c.country + c.organisation + c.minor + c.assessment + c.wrong_contact : null;
   return (
     <section aria-label="Counters" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Counter label="Open support tickets" value={fmtNum(d.openTickets)} accent={d.openTickets > 0 ? "rose" : "emerald"} note={d.openTickets > 0 ? "Waiting for a reply" : "All answered"} icon={<MessageSquare className="h-4 w-4" />} onOpen={go("tickets")} />
-      <Counter label="Data removal requests" value={fmtNum(d.pendingRemovals)} accent={left !== null && left <= 7 ? "rose" : d.pendingRemovals > 0 ? "amber" : "emerald"} note={left === null ? "None waiting" : left <= 0 ? "Oldest is overdue" : `${left} days left on oldest`} icon={<ShieldX className="h-4 w-4" />} onOpen={go("removals")} />
+      <Counter label="Reported profiles" value={reported === null ? "—" : fmtNum(reported)} accent={reported ? "rose" : "emerald"} note={reported ? "Waiting for a decision" : "None waiting"} icon={<Flag className="h-4 w-4" />} onOpen={go("reports")} />
       <Counter label="Discovery jobs running" value={fmtNum(d.openJobs)} accent={d.stuckJobs > 0 ? "rose" : "cyan"} note={d.stuckJobs > 0 ? `${fmtNum(d.stuckJobs)} stuck over 30 min` : "None stuck"} icon={<Activity className="h-4 w-4" />} onOpen={go("scans")} />
-      <Counter label="Two-person approvals" value={a.data ? fmtNum(a.data.pendingApprovals) : "—"} accent="indigo" note={a.data && a.data.pendingApprovals > 0 ? "Waiting for a second person" : "Nothing waiting"} icon={<Lock className="h-4 w-4" />} onOpen={go("approvals")} />
-    </section>
-  );
-}
-
-/** What each provider does for MUSHIN, in the words staff use. */
-const PURPOSE: Record<string, string> = {
-  apify: "Instagram and TikTok profile scraping",
-  serper: "Web search for live discovery",
-  youtube: "YouTube channel data",
-  groq: "AI assessment of creators",
-  gemini: "AI assessment and search understanding",
-  openrouter: "AI assessment (backup)",
-  yepapi: "AI assessment (backup)",
-  resend: "Outreach and notification email",
-};
-
-function Budgets() {
-  const q = useQuery({ queryKey: ["admin", "alerts"], queryFn: () => adminRequest("/admin/v1/ops/alerts", staffAlertsSchema), refetchInterval: 60_000 });
-  if (q.isPending) return <LoadingBlock lines={3} />;
-  if (q.isError) return <ErrorState body={errText(q.error)} onRetry={() => void q.refetch()} />;
-  const d = q.data;
-  const names = [...new Set([...d.providerStatus.map((p) => p.provider), ...Object.keys(d.monthSpendUsd), ...Object.keys(d.providerCalls1h)])].sort();
-  const now = new Date();
-  const reset = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-  const daysLeft = Math.ceil((reset.getTime() - now.getTime()) / 86_400_000);
-  return (
-    <section aria-label="Provider budgets" className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-      <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-        <h2 className="text-base font-bold text-[#0f172a]">Provider budgets and spend this month</h2>
-        <span className="text-[11.5px] font-medium text-slate-500 tabular-nums">Spend counter resets in {daysLeft} day{daysLeft === 1 ? "" : "s"} (1st of the month, UTC)</span>
-      </div>
-      {names.length === 0 ? (
-        <Empty title="No provider has been used yet" body="Providers appear here after their first call." />
-      ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {names.map((name) => {
-            const st = d.providerStatus.find((p) => p.provider === name);
-            const paused = d.pausedProviders.includes(name);
-            const calls = d.providerCalls1h[name] ?? 0;
-            const errors = d.providerErrors1h[name] ?? 0;
-            const auth = d.providerAuthErrors1h[name] ?? 0;
-            const spend = d.monthSpendUsd[name] ?? 0;
-            const capped = st && st.quotaUsed !== null && st.quotaLimit !== null && st.quotaLimit > 0;
-            const pct = capped ? Math.min(100, Math.round(((st.quotaUsed ?? 0) / (st.quotaLimit ?? 1)) * 100)) : null;
-            const accent: Accent = paused ? "slate" : auth > 0 || (pct ?? 0) >= 85 || st?.checkError ? "rose" : (pct ?? 0) >= 60 || errors > 0 ? "amber" : "emerald";
-            const state = paused ? "Paused" : auth > 0 ? "Key refused" : st?.checkError ? "Check failed" : pct === null ? (calls > 0 ? "Working" : "Idle") : pct >= 85 ? "Critical" : pct >= 60 ? "Warning" : "Healthy";
-            const unit = (n: number) => (st?.quotaUnit === "usd" ? `$${n.toFixed(2)}` : fmtNum(n));
-            return (
-              <div key={name} className="flex flex-col justify-between rounded-2xl border border-slate-200/90 p-5 transition hover:border-cyan-300">
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className={`h-2 w-2 shrink-0 rounded-full ${BAR[accent]}`} />
-                        <h3 className="truncate text-[15px] font-bold capitalize text-[#0f172a]">{name}</h3>
-                      </div>
-                      <p className="mt-0.5 text-[12px] text-slate-500">{PURPOSE[name] ?? "External data provider"}</p>
-                    </div>
-                    <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider tabular-nums ${accent === "rose" ? "border-rose-200 bg-rose-50 text-rose-700" : accent === "amber" ? "border-amber-200 bg-amber-50 text-amber-800" : accent === "slate" ? "border-slate-300 bg-slate-100 text-slate-700" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>
-                      {state}{pct !== null ? ` (${pct}%)` : ""}
-                    </span>
-                  </div>
-                  <div className="mt-4 flex items-baseline justify-between gap-2">
-                    <span className="text-[12px] font-semibold text-slate-600 tabular-nums">{capped ? `${unit(st.quotaUsed ?? 0)} / ${unit(st.quotaLimit ?? 0)}` : "No cap reported"}</span>
-                    <span className="text-[14px] font-extrabold text-[#0f172a] tabular-nums">${spend.toFixed(2)}</span>
-                  </div>
-                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div className={`h-full rounded-full transition-all ${BAR[accent]}`} style={{ width: `${pct ?? 0}%` }} />
-                  </div>
-                </div>
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11.5px]">
-                  <span className="text-slate-500 tabular-nums">
-                    {calls === 0 ? "No calls in the last hour" : `${fmtNum(calls)} calls · ${((errors / calls) * 100).toFixed(1)}% errors (1h)`}
-                  </span>
-                  <button type="button" onClick={go("sources")} className="btn btn-soft btn-sm">{paused ? "Resume" : "Manage"}</button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      <Counter label="Creators to check" value={waiting === null ? "—" : fmtNum(waiting)} accent="indigo" note={c ? `${fmtNum(c.qualified)} qualify and can be reached` : ""} icon={<ShieldCheck className="h-4 w-4" />} onOpen={go("checks")} />
     </section>
   );
 }
@@ -297,14 +217,12 @@ export function OverviewPage({ canTest }: { canTest: boolean }) {
     <div className="space-y-6">
       <h1 className="sr-only">Overview</h1>
       <Counters />
-      <ApiKeysPanel />
-      <Budgets />
+      <ApiGrid canPause={canTest} />
       <section className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-12">
         <div className="xl:col-span-6"><FeatureUse /></div>
         <div className="xl:col-span-6"><LiveStream /></div>
       </section>
       <QualificationAudit />
-      <OpsAlerts canTest={canTest} />
     </div>
   );
 }

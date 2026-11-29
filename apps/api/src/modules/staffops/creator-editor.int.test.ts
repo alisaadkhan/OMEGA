@@ -173,6 +173,9 @@ describe("staff creator editor (owner, 22 Nov)", () => {
     expect([one.items.map((i) => i.displayName), one.total]).toEqual([["Too Small"], 1]);
     expect(((await get("filter=unqualified&problem=country_unknown")).json() as { total: number }).total).toBe(1);
     expect((await get("filter=unqualified&problem=x' or 1=1--")).statusCode).toBe(400);
+    // One creator by id, whatever page it is on (Reported Profiles' link, owner 29 Nov).
+    const [small] = await ownerQuery<{ id: string }>(`select id from gcp.creators where display_name = 'Too Small'`);
+    expect(((await get(`filter=qualified&id=${small?.id}`)).json() as { items: { displayName: string }[] }).items.map((i) => i.displayName)).toEqual(["Too Small"]);
     // Only location unproven (owner, 25 Nov): every rule met except proof of Pakistan; a too-small creator is not here.
     expect(all.problems).toMatchObject({ location_only: 1 });
     expect(((await get("filter=unqualified&problem=location_only")).json() as { items: { displayName: string }[] }).items.map((i) => i.displayName)).toEqual(["Country Unproven"]);
