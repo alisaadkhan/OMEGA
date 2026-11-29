@@ -5,7 +5,7 @@ import { staffSubscriptionsSchema, type StaffSubscriptions } from "@mushin/contr
 import { adminRequest } from "../../admin/adminApi";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { PricingCard } from "./PricingCard";
-import { Badge, Card, CardTitle, DataTable, Drawer, Empty, Kpi, PageHeader, Pills, SearchInput, errText, fmtNum, fmtWhen } from "./kit";
+import { Badge, Card, CardTitle, DataTable, Drawer, Empty, Kpi, PageHeader, Pills, SearchInput, errText, fmtNum, fmtWhen, initials } from "./kit";
 
 const money = (minor: number, currency: string) => `${currency === "PKR" ? "Rs." : currency} ${fmtNum(Math.round(minor / 100))}`;
 const PAGE = 10;
@@ -69,6 +69,16 @@ export function SubscriptionsPage({ canEditPricing }: { canEditPricing: boolean 
   const pages = Math.max(1, Math.ceil(shown.length / PAGE));
   const at = Math.min(page, pages - 1);
   const reset = <T,>(set: (v: T) => void) => (v: T) => { set(v); setPage(0); };
+  const exportCsv = () => {
+    const cell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const rows = [["Account", "What", "Amount", "Refunded", "Currency", "Status", "When", "Payment id"], ...shown.map((p) => [p.workspaceName, p.kind === "topup" ? "Credit top-up" : "Subscription", String(p.amountMinor / 100), String(p.refundedMinor / 100), p.currency, p.status, p.createdAt, p.id])];
+    const url = URL.createObjectURL(new Blob([rows.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "mushin-payments.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="space-y-6">
@@ -119,13 +129,14 @@ export function SubscriptionsPage({ canEditPricing }: { canEditPricing: boolean 
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <Pills<Kind> value={kind} onChange={reset(setKind)} label="Payment kind" options={[{ id: "all", label: "Everything" }, { id: "subscription", label: "Subscriptions" }, { id: "topup", label: "Credit top-ups" }]} />
           <Pills<Status> value={status} onChange={reset(setStatus)} label="Payment status" options={[{ id: "all", label: "Any status" }, { id: "paid", label: "Paid" }, { id: "other", label: "Pending or failed" }]} />
+          <button type="button" onClick={exportCsv} disabled={shown.length === 0} className="btn btn-soft btn-sm ml-auto">Export CSV</button>
         </div>
         {d.payments.length === 0 ? <Empty title="No payments recorded yet" body="Payments appear here once the payment provider is live and a customer pays." /> : shown.length === 0 ? <Empty title="No payment matches" /> : (
           <>
             <DataTable head={["Account", "What", "Amount", "Refunded", "Status", "When", ""]}>
               {shown.slice(at * PAGE, at * PAGE + PAGE).map((p) => (
                 <tr key={p.id} className="hover:bg-slate-50/90">
-                  <td className="px-4 py-3 font-bold text-slate-900">{p.workspaceName}</td>
+                  <td className="px-4 py-3"><span className="flex items-center gap-2.5"><span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#131b2e] text-[11px] font-bold text-white">{initials(p.workspaceName)}</span><span className="font-bold text-slate-900">{p.workspaceName}</span></span></td>
                   <td className="px-4 py-3">{p.kind === "topup" ? <Badge tone="indigo">Credit top-up</Badge> : <Badge tone="cyan">Subscription</Badge>}</td>
                   <td className="px-4 py-3 font-mono font-extrabold">{money(p.amountMinor, p.currency)}</td>
                   <td className="px-4 py-3 font-mono">{p.refundedMinor ? money(p.refundedMinor, p.currency) : "—"}</td>

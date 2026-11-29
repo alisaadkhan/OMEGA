@@ -1,23 +1,18 @@
 import { useEffect, useState } from "react";
-import { DataSourceHistory } from "./DataSourceHistory";
 import { useQueryClient } from "@tanstack/react-query";
 import { staffJobListSchema, staffOverviewSchema, staffAlertsSchema, staffTicketListSchema, staffWorkspaceListSchema } from "@mushin/contracts";
 import { adminRequest } from "../../admin/adminApi";
 import { useAdminAuth } from "../../admin/AdminAuthContext";
-import { AuditSearch, ProviderControls } from "../admin/OpsControls";
-import { OpsJobs, OpsProviders } from "../admin/OpsViews";
-import { RemovalRequests } from "../admin/RemovalRequests";
+import { ActivityLogPage } from "./ActivityLogPage";
+import { LiveScansPage } from "./LiveScansPage";
 import { CreatorFlags } from "../admin/CreatorFlags";
-import { Approvals, StaffDirectory } from "../admin/StaffAdmin";
+import { StaffTeamPage } from "./StaffTeamPage";
 import { StaffSecurity } from "../admin/StaffSecurity";
-import { SupportAccessStaff } from "../admin/SupportAccessStaff";
 import { SupportQueue } from "../admin/SupportQueue";
 import { TrialRequests } from "../admin/TrialRequests";
-import { ProductReviews, UsageInsights } from "../admin/Insights";
 import { ALL_VIEWS, viewFromHash, type StaffView } from "./nav";
 import { CreatorChecksPage } from "./CreatorChecksPage";
 import { HealthPage } from "./HealthPage";
-import { IntegrationsCard } from "./IntegrationsCard";
 import { OverviewPage } from "./OverviewPage";
 import { SettingsPage } from "./SettingsPage";
 import { StaffLogin } from "./StaffLogin";
@@ -77,30 +72,13 @@ export function StaffPortal() {
       {current === "users" && <UsersPage role={role} />}
       {current === "subscriptions" && <SubscriptionsPage canEditPricing={role === "super_admin"} />}
       {current === "tickets" && <SupportQueue me={admin.id} canAssignOthers={isAdmin} role={role} />}
-      {current === "scans" && <OpsJobs canAct={isAdmin} />}
-      {current === "sources" && (
-        <>
-          <OpsProviders />
-          <IntegrationsCard />
-          <div className="mt-6"><ProviderControls /></div>
-          <DataSourceHistory />
-        </>
-      )}
+      {current === "scans" && <LiveScansPage canAct={isAdmin} />}
       {current === "checks" && <CreatorChecksPage canEdit={isAdmin} />}
       {current === "reports" && <CreatorFlags canDecide={isAdmin} />}
-      {current === "removals" && <RemovalRequests />}
-      {current === "approvals" && <Approvals me={admin.id} role={role} />}
-      {current === "staff" && <StaffDirectory me={admin.id} role={role} />}
+      {current === "staff" && <StaffTeamPage me={admin.id} role={role} />}
       {current === "trials" && <TrialRequests role={role} />}
-      {current === "stats" && (
-        <div className="space-y-8">
-          <StatsPage />
-          <UsageInsights role={role} />
-          <ProductReviews />
-        </div>
-      )}
-      {current === "activity" && <AuditSearch />}
-      {current === "access" && <SupportAccessStaff />}
+      {current === "stats" && <StatsPage role={role} />}
+      {current === "activity" && <ActivityLogPage />}
       {current === "settings" && <SettingsPage admin={admin} security={<StaffSecurity />} />}
     </StaffShell>
   );

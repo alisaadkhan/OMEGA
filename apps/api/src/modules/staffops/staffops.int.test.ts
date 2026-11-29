@@ -117,12 +117,12 @@ describe("two-person approvals", () => {
     // An Admin still cannot approve their own grant.
     const own = (await call("POST", "/admin/v1/approvals", admin.h, { action: "credits.grant", payload: { workspaceId, amount: 50, expiresInDays: 30 }, reason })).json() as { id: string };
     expect((await call("POST", `/admin/v1/approvals/${own.id}/decision`, admin.h, { decision: "approve" })).json().error.details).toMatchObject({ reason: "self_approval" });
-    // A Super Admin's own staff request still needs a second Super Admin.
+    // No Approvals page (owner, 29 Nov; 0108): the CEO suspends a staff member in one step too, flagged and audited.
     const suspend = (await call("POST", "/admin/v1/approvals", sa.h, { action: "staff.suspend", payload: { staffId: admin.id, suspended: true }, reason })).json() as { id: string };
-    expect((await call("POST", `/admin/v1/approvals/${suspend.id}/decision`, sa.h, { decision: "approve" })).json().error.details).toMatchObject({ reason: "self_approval" });
-    // The database refuses a self-approval flag for anyone but an active Super Admin, and for any other action.
+    expect((await call("POST", `/admin/v1/approvals/${suspend.id}/decision`, sa.h, { decision: "approve" })).json()).toMatchObject({ status: "executed" });
+    expect((await ownerQuery<{ self_approved: boolean }>(`select self_approved from staff.approvals where id = '${suspend.id}'`))[0]?.self_approved).toBe(true);
+    // The database refuses a self-approval flag for anyone but an active Super Admin.
     await expect(ownerQuery(`update staff.approvals set status = 'approved', decided_by = requested_by, decided_at = now(), self_approved = true where id = '${own.id}'`)).rejects.toThrow(/Super Admin/);
-    await expect(ownerQuery(`update staff.approvals set status = 'approved', decided_by = requested_by, decided_at = now(), self_approved = true where id = '${suspend.id}'`)).rejects.toThrow(/approvals_decider_check/);
   });
 
   it("staff role changes need a Super Admin request and a different Super Admin's approval; Super Admins are untouchable", async () => {

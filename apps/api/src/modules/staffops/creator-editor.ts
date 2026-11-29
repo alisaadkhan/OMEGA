@@ -18,6 +18,8 @@ export const creatorListQuerySchema = z.object({
   /** One problem (an eligibility reason) to review on its own (owner, 25 Nov: "categories of creators based on problem"). */
   problem: z.string().regex(/^[a-z_]{3,40}$/).optional(),
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
+  /** One creator by id, whatever page it is on (Reported Profiles' "Open in Creator Checks", owner 29 Nov). */
+  id: z.uuid().optional(),
 });
 
 const profile = z.object({ platform: z.string(), handle: z.string(), url: z.string(), followers: z.number().nullable(), countryStatus: z.string().nullable(), country: z.string().nullable(), countrySource: z.string().nullable(), bio: z.string().nullable(), verified: z.boolean().nullable() });
@@ -144,7 +146,7 @@ export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; rein
   return {
     async list(q: z.infer<typeof creatorListQuerySchema>): Promise<z.infer<typeof staffCreatorListSchema>> {
       const gap = q.problem ? GAPS[q.problem] : undefined;
-      const where = !q.problem ? WHERE[q.filter] : gap ? sql`${WHERE[q.filter]} and ${gap}` : q.problem === LOCATION_ONLY ? sql`${WHERE[q.filter]} and ${ONLY_LOCATION}` : sql`${WHERE[q.filter]} and ${q.problem} = any(d.eligibility_reasons)`;
+      const where = q.id ? sql`c.id = ${q.id} and c.status <> 'erased'` : !q.problem ? WHERE[q.filter] : gap ? sql`${WHERE[q.filter]} and ${gap}` : q.problem === LOCATION_ONLY ? sql`${WHERE[q.filter]} and ${ONLY_LOCATION}` : sql`${WHERE[q.filter]} and ${q.problem} = any(d.eligibility_reasons)`;
       const gapBase = q.filter === "unreachable" ? WHERE.unreachable : WHERE.qualified;
       return deps.db.withSystem(async (tx) => {
         const [w] = await tx.execute<{ ids: string[] }>(sql`select platform.staff_wrong_contact_ids() ids`);

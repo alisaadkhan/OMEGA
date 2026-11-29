@@ -65,7 +65,7 @@ export function TrialRequests({ role }: { role: AdminRole }) {
 
   return (
     <div className="space-y-4">
-      <PageHeader eyebrow="Growth" title="Trials & Stats" sub="Call-back requests from the landing page, trial decisions and what trial accounts told us." actions={owner && (
+      <PageHeader eyebrow="Growth" title="Trials" sub="Early-access requests from the website: call them back, then approve or reject the free trial." actions={owner && (
           <div className="flex gap-1">
             {(["requests", "feedback"] as const).map((t) => (
               <button key={t} onClick={() => setTab(t)} className={`tab ${tab === t ? "tab-on" : ""}`}>{t === "requests" ? "Requests" : "Feedback"}</button>
@@ -150,7 +150,7 @@ export function TrialRequests({ role }: { role: AdminRole }) {
           key={account.workspaceId}
           role={role}
           onClose={() => setAccount(null)}
-          workspace={{ id: account.workspaceId, name: account.businessName, ownerEmail: account.email ?? "", createdAt: account.decidedAt ?? account.createdAt, members: 1, subscriptionStatus: null, jobs30d: 0, openTickets: 0 }}
+          workspace={{ id: account.workspaceId, name: account.businessName, ownerEmail: account.email ?? "", ownerAvatarUrl: null, createdAt: account.decidedAt ?? account.createdAt, members: 1, subscriptionStatus: null, jobs30d: 0, openTickets: 0 }}
         />
       )}
     </div>

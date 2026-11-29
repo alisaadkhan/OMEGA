@@ -125,10 +125,10 @@ export function createApprovals(deps: { db: Db; billing: Pick<BillingService, "e
           await tx.update(approvals).set({ status: "expired" }).where(eq(approvals.id, id));
           return { expired: true as const };
         }
-        // The owner (Super Admin) may decide their own credit grant or refund in one step (owner directive 2026-11-03,
-        // 0071); every other request still needs a second person.
+        // The owner (Super Admin) decides their own credit grant (0071) and, with no Approvals page (owner, 29 Nov; 0108),
+        // their own staff role change or suspension in one step; anyone else's request still needs a second person.
         const selfApproved = row.requestedBy === p.staffId;
-        if (selfApproved && !(row.actionType === "credits.grant" && p.role === "super_admin")) throw new AppError("FORBIDDEN", "You cannot decide your own request; another staff member must.", { reason: "self_approval" });
+        if (selfApproved && p.role !== "super_admin") throw new AppError("FORBIDDEN", "You cannot decide your own request; another staff member must.", { reason: "self_approval" });
         if (row.requiresSuperAdmin && p.role !== "super_admin") throw new AppError("FORBIDDEN", "This request needs a Super Admin's approval.", { reason: "super_admin_cosign" });
         if (row.targetType === "staff" && row.targetId === p.staffId) throw new AppError("FORBIDDEN", "Nobody can approve a change to their own access.", { reason: "self_target" });
         const status = decision === "approve" ? ("approved" as const) : ("rejected" as const);

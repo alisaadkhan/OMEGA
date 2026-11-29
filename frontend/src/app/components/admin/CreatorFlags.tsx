@@ -5,7 +5,7 @@ import { ExternalLink, ThumbsUp } from "lucide-react";
 import { CREATOR_REVIEW_REASON_LABEL, STAFF_EXCLUDE_TYPES, creatorFlagListSchema, type CreatorFlag } from "@mushin/contracts";
 import { adminRequest } from "../../admin/adminApi";
 import { useToast } from "../../lib/toast";
-import { Header } from "./OpsViews";
+import { PageHeader } from "../staff/kit";
 
 type Status = "pending" | "resolved" | "dismissed";
 const TYPE_LABEL: Record<(typeof STAFF_EXCLUDE_TYPES)[number], string> = {
@@ -28,11 +28,12 @@ export function CreatorFlags({ canDecide }: { canDecide: boolean }) {
   const counts = list.data?.counts;
   return (
     <section className="space-y-4">
-      <Header title="Reported Profiles" sub="Profiles customers reported as wrong. Fix the creator in Catalogue review, then resolve; or exclude it here, or dismiss the report." />
-      <div role="tablist" aria-label="Flag status" className="flex gap-2">
+      <PageHeader eyebrow="Creators" title="Reported Profiles" sub="Creators customers said are wrong. Open one in Creator Checks to fix it, then resolve; or exclude it, or dismiss the report." />
+      <div role="tablist" aria-label="Flag status" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {(["pending", "resolved", "dismissed"] as const).map((s) => (
-          <button key={s} role="tab" aria-selected={status === s} onClick={() => setStatus(s)} className={`tab ${status === s ? "tab-on" : ""}`}>
-            {s === "pending" ? "Open" : s === "resolved" ? "Resolved" : "Dismissed"} {counts ? `(${counts[s]})` : ""}
+          <button key={s} role="tab" aria-selected={status === s} onClick={() => setStatus(s)} className={`flex items-center justify-between rounded-2xl border bg-white p-5 text-left shadow-sm transition ${status === s ? "border-[#131b2e] ring-2 ring-[#131b2e]/10" : "border-slate-200/80 hover:border-slate-300"}`}>
+            <span><span className="block text-[10.5px] font-bold uppercase tracking-wider text-slate-500">{s === "pending" ? "Waiting for a decision" : s === "resolved" ? "Resolved" : "Dismissed"}</span><span className={`mt-1 block text-2xl font-extrabold tabular-nums ${s === "pending" && counts?.pending ? "text-rose-700" : "text-slate-900"}`}>{counts ? counts[s] : "—"}</span></span>
+            <span className={`h-2.5 w-2.5 rounded-full ${s === "pending" ? "bg-rose-500" : s === "resolved" ? "bg-emerald-500" : "bg-slate-400"}`} />
           </button>
         ))}
       </div>
@@ -62,10 +63,10 @@ function FlagRow({ flag, canDecide }: { flag: CreatorFlag; canDecide: boolean })
   });
   const ready = note.trim().length >= 3 && !decide.isPending;
   return (
-    <li className="rounded-xl border border-slate-200 bg-white p-4" aria-label={`Flag on ${flag.displayName}`}>
+    <li className="rounded-2xl border border-slate-200/80 border-l-4 border-l-rose-400 bg-white p-5 shadow-sm" aria-label={`Flag on ${flag.displayName}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold text-slate-900">
+          <p className="text-[15px] font-bold text-slate-900">
             {flag.displayName}{" "}
             {flag.url && (
               <a href={flag.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-0.5 text-xs font-normal text-cyan-700 hover:underline">
@@ -87,7 +88,7 @@ function FlagRow({ flag, canDecide }: { flag: CreatorFlag; canDecide: boolean })
       {flag.note ? <p className="mt-1 whitespace-pre-wrap rounded-md bg-slate-50 p-2 text-xs text-slate-700"><span className="font-semibold">What the customer wrote:</span> “{flag.note}”</p> : <p className="mt-1 text-xs text-slate-500">The customer added no note.</p>}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {flag.creatorStatus === "hidden" && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">Hidden from customers</span>}
-        <a href={`#checks?filter=all&q=${encodeURIComponent(flag.handle ?? flag.displayName)}`} className="btn btn-violet btn-sm">Open in Creator Checks</a>
+        <a href={`#checks?id=${flag.creatorId}`} className="btn btn-violet btn-sm">Open in Creator Checks</a>
       </div>
       {flag.resolution && <p className="mt-2 text-xs text-slate-500">Decision: {flag.resolution}</p>}
       {canDecide && (

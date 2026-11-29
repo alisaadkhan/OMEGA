@@ -58,6 +58,20 @@ async function setup() {
 }
 
 describe("staff Users and Subscriptions pages (owner, 22 Nov)", () => {
+  it("shows the customer's own photo beside the account and its people to Admins (owner, 29 Nov); Support's masked list has none", async () => {
+    const { app, customer, keyed } = await setup();
+    const owner = await customer("photo@brand.pk");
+    const ws = (await app.inject({ method: "GET", url: "/v1/me", headers: owner })).json().workspace.id as string;
+    // A 1x1 PNG, as the Settings upload sends it.
+    const image = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    expect((await app.inject({ method: "PUT", url: "/v1/me/avatar", headers: owner, payload: { image } })).statusCode).toBe(200);
+    const admin = await keyed("admin");
+    const list = (await app.inject({ method: "GET", url: "/admin/v1/ops/workspaces?q=photo@brand.pk", headers: admin })).json();
+    expect(list.workspaces).toEqual([expect.objectContaining({ id: ws, ownerAvatarUrl: image })]);
+    const acct = (await app.inject({ method: "GET", url: `/admin/v1/ops/workspaces/${ws}/account`, headers: admin })).json();
+    expect(acct.members).toEqual([expect.objectContaining({ email: "photo@brand.pk", avatarUrl: image })]);
+  });
+
   it("shows an account's plan, credits, credit history and members to an admin, audited; a Super Admin assigns a complimentary plan", async () => {
     const { app, customer, keyed } = await setup();
     const owner = await customer("ayesha@brand.pk");

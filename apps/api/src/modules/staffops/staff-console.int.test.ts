@@ -182,6 +182,12 @@ describe("staff console buttons, end to end (owner, 29 Nov)", () => {
     expect(s.byPlatform).toEqual(expect.arrayContaining([{ label: "instagram", count: 1 }, { label: "any", count: 1 }]));
     expect(s.byTier).toEqual(expect.arrayContaining([{ label: "100k–1M", count: 1 }, { label: "Any size", count: 1 }]));
     expect((await call("GET", "/admin/v1/analytics/creator-stats?days=30&limit=10", (await signIn("support")).h)).statusCode).toBe(403);
+    // Stats & Usage (owner design, 29 Nov): the creators acted on most with their saves, and niches searched per platform.
+    const c2 = (await call("GET", "/admin/v1/analytics/catalogue-stats?days=30", admin.h)).json();
+    expect(c2.topCreators.map((x: { name: string; views: number; saves: number }) => [x.name, x.views, x.saves])).toEqual([["Sana Cooks", 2, 0], ["Ali Travels", 1, 1]]);
+    expect(c2.nichesByPlatform).toEqual([{ platform: "instagram", niche: "Food & Cooking", count: 1 }]);
+    expect(c2.catalogue).toMatchObject({ total: expect.any(Number), platforms: expect.any(Array) });
+    expect((await call("GET", "/admin/v1/analytics/catalogue-stats?days=30", (await signIn("support")).h)).statusCode).toBe(403);
   });
 
   it("Settings: upload, show and remove a profile photo; a fake image is refused", async () => {

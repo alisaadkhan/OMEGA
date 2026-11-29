@@ -105,6 +105,8 @@ export const staffWorkspaceSchema = z.object({
   createdAt: iso,
   /** Masked for support staff; full for admins. */
   ownerEmail: z.string(),
+  /** The owner's profile photo (a small data URL); Admins only, null when there is none. */
+  ownerAvatarUrl: z.string().nullable().default(null),
   members: count,
   subscriptionStatus: z.string().nullable(),
   jobs30d: count,

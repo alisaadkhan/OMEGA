@@ -7,7 +7,8 @@ import { useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { needsKey, useStepUp } from "../admin/staff-ui";
 import { AccountHistory } from "./AccountHistory";
-import { Badge, Drawer, errText, fmtAgo, fmtNum, fmtWhen } from "./kit";
+import { X } from "lucide-react";
+import { Badge, Drawer, errText, fmtAgo, fmtNum, fmtWhen, initials } from "./kit";
 
 const PLANS = [
   { id: "explorer", label: "Explorer" },
@@ -135,7 +136,54 @@ function SuspendAccount({ workspaceId, suspended, onDone }: { workspaceId: strin
   );
 }
 
+/** A customer's photo, or their initials when they have none. */
+export function Avatar({ src, name, size = "h-8 w-8 text-[11px]", className = "" }: { src: string | null | undefined; name: string; size?: string; className?: string }) {
+  return src ? (
+    <img src={src} alt="" className={`${size} shrink-0 rounded-full object-cover ${className}`} />
+  ) : (
+    <div aria-hidden className={`${size} flex shrink-0 items-center justify-center rounded-full bg-[#131b2e] font-bold text-[#4cd7f6] ${className}`}>{initials(name)}</div>
+  );
+}
+
+/** In a side drawer (Trials). */
 export function AccountDrawer({ workspace, role, onClose }: { workspace: StaffWorkspace; role: AdminRole; onClose: () => void }) {
+  return (
+    <Drawer eyebrow="Account details" title={workspace.name} sub={`${workspace.ownerEmail} · created ${fmtWhen(workspace.createdAt)}`} onClose={onClose}>
+      <AccountDetails workspace={workspace} role={role} />
+    </Drawer>
+  );
+}
+
+/** Beside the account list (Users, owner design 29 Nov): a dark header with the photo, id, plan and age, then the details. */
+export function AccountPanel({ workspace, role, onClose }: { workspace: StaffWorkspace; role: AdminRole; onClose: () => void }) {
+  const acct = useQuery({ queryKey: ["admin", "account", workspace.id], queryFn: () => adminRequest(`/admin/v1/ops/workspaces/${workspace.id}/account`, staffAccountSchema), enabled: role !== "support" });
+  const plan = acct.data?.plan;
+  return (
+    <aside aria-label="Account details" className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+      <div className="space-y-4 bg-[#131b2e] p-5 text-white">
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-[#4cd7f6]"><span className="h-1.5 w-1.5 rounded-full bg-[#06B6D4]" />Account details</span>
+          <button type="button" onClick={onClose} aria-label="Close account details" className="rounded-lg p-1 text-slate-300 hover:bg-white/10 hover:text-white"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar src={workspace.ownerAvatarUrl} name={workspace.name} size="h-11 w-11 text-[13px]" className="ring-1 ring-white/15" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2"><h2 className="truncate text-[15.5px] font-bold">{workspace.name}</h2>{acct.data?.history.suspended && <span className="rounded-full border border-rose-400/40 bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-200">Suspended</span>}</div>
+            <p className="truncate font-mono text-[12px] text-slate-300">{workspace.ownerEmail}</p>
+          </div>
+        </div>
+        <dl className="grid grid-cols-3 gap-2 border-t border-white/10 pt-3 text-[11px]">
+          <div><dt className="text-[9.5px] font-semibold uppercase tracking-wider text-slate-300">Account id</dt><dd className="mt-0.5 font-mono font-bold">{workspace.id.slice(0, 8)}</dd></div>
+          <div><dt className="text-[9.5px] font-semibold uppercase tracking-wider text-slate-300">Plan</dt><dd className="mt-0.5 truncate font-bold text-[#4cd7f6]">{plan ? `${plan.name ?? "Plan"} · ${plan.status === "trialing" ? "trial" : plan.status}` : workspace.subscriptionStatus ?? "No plan"}</dd></div>
+          <div><dt className="text-[9.5px] font-semibold uppercase tracking-wider text-slate-300">Created</dt><dd className="mt-0.5 font-mono font-semibold">{fmtAgo(workspace.createdAt)}</dd></div>
+        </dl>
+      </div>
+      <div className="space-y-5 p-5 text-[12.5px]"><AccountDetails workspace={workspace} role={role} /></div>
+    </aside>
+  );
+}
+
+function AccountDetails({ workspace, role }: { workspace: StaffWorkspace; role: AdminRole }) {
   const qc = useQueryClient();
   const admin = role !== "support";
   const acct = useQuery({ queryKey: ["admin", "account", workspace.id], queryFn: () => adminRequest(`/admin/v1/ops/workspaces/${workspace.id}/account`, staffAccountSchema), enabled: admin });
@@ -148,7 +196,7 @@ export function AccountDrawer({ workspace, role, onClose }: { workspace: StaffWo
   const used = a ? a.credits.spent30d : 0;
   const pool = a ? used + Math.max(0, a.credits.available) : 0;
   return (
-    <Drawer eyebrow="Account details" title={workspace.name} sub={`${workspace.ownerEmail} · created ${fmtWhen(workspace.createdAt)}`} onClose={onClose}>
+    <>
       {!admin ? (
         <p className="rounded-xl bg-slate-50 p-3 text-slate-600">Plan, credits and activity are open to Admins. Use Customer Access to view an account with the customer's consent.</p>
       ) : acct.isPending ? <LoadingBlock lines={6} /> : acct.isError ? <ErrorState body={errText(acct.error)} onRetry={() => void acct.refetch()} /> : a ? (
@@ -181,7 +229,7 @@ export function AccountDrawer({ workspace, role, onClose }: { workspace: StaffWo
             )}
           </Section>
           <Section title={`People (${a.members.length})`}>
-            <ul className="space-y-1.5">{a.members.map((m) => <li key={m.email} className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-slate-50 p-2.5"><span className="min-w-0 truncate"><span className="font-semibold text-slate-900">{m.name ?? m.email}</span> <span className="text-slate-500">{m.name ? m.email : ""}</span></span><Badge tone={m.role === "owner" ? "slate" : "cyan"}>{m.role}</Badge></li>)}</ul>
+            <ul className="space-y-1.5">{a.members.map((m) => <li key={m.email} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50 p-2.5"><Avatar src={m.avatarUrl} name={m.name ?? m.email} size="h-7 w-7 text-[10px]" /><span className="min-w-0 flex-1 truncate"><span className="font-semibold text-slate-900">{m.name ?? m.email}</span> <span className="text-slate-500">{m.name ? m.email : ""}</span></span><Badge tone={m.role === "owner" ? "slate" : "cyan"}>{m.role}</Badge></li>)}</ul>
           </Section>
           <AccountHistory h={a.history} />
           <Section title={allActivity ? "All activity (latest 100)" : "Recent activity"}>
@@ -192,11 +240,11 @@ export function AccountDrawer({ workspace, role, onClose }: { workspace: StaffWo
               </>
             )}
           </Section>
-          <Section title="Add credits"><AddCredits workspaceId={workspace.id} role={role} onDone={refresh} /></Section>
+          {role === "super_admin" && <Section title="Add credits"><AddCredits workspaceId={workspace.id} role={role} onDone={refresh} /></Section>}
           <Section title={a.history.suspended ? "Suspended" : "Suspend account"}><SuspendAccount workspaceId={workspace.id} suspended={a.history.suspended} onDone={refresh} /></Section>
           {role === "super_admin" && <Section title="Assign plan"><AssignPlan workspaceId={workspace.id} onDone={refresh} /></Section>}
         </>
       ) : null}
-    </Drawer>
+    </>
   );
 }
