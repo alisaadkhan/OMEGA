@@ -146,7 +146,7 @@ export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; rein
   return {
     async list(q: z.infer<typeof creatorListQuerySchema>): Promise<z.infer<typeof staffCreatorListSchema>> {
       const gap = q.problem ? GAPS[q.problem] : undefined;
-      const where = q.id ? sql`c.id = ${q.id} and c.status <> 'erased'` : !q.problem ? WHERE[q.filter] : gap ? sql`${WHERE[q.filter]} and ${gap}` : q.problem === LOCATION_ONLY ? sql`${WHERE[q.filter]} and ${ONLY_LOCATION}` : sql`${WHERE[q.filter]} and ${q.problem} = any(d.eligibility_reasons)`;
+      const where = q.id ? sql`c.id = ${q.id} and c.status in ('active', 'hidden', 'trashed')` : !q.problem ? WHERE[q.filter] : gap ? sql`${WHERE[q.filter]} and ${gap}` : q.problem === LOCATION_ONLY ? sql`${WHERE[q.filter]} and ${ONLY_LOCATION}` : sql`${WHERE[q.filter]} and ${q.problem} = any(d.eligibility_reasons)`;
       const gapBase = q.filter === "unreachable" ? WHERE.unreachable : WHERE.qualified;
       return deps.db.withSystem(async (tx) => {
         const [w] = await tx.execute<{ ids: string[] }>(sql`select platform.staff_wrong_contact_ids() ids`);
