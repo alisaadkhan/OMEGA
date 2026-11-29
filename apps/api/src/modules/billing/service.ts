@@ -143,6 +143,7 @@ export function createBillingService(deps: BillingDeps) {
         refresh_data: cost("refresh_data"),
         refresh_tiktok: cost("refresh_tiktok"),
         audience_estimate: cost("audience_estimate"),
+        upload_creator: cost("upload_creator"),
       },
       annualBilling: (await repo.getSettings(tx)).annualBillingEnabled,
       liveTiktokMinimum: TIKTOK_LIVE_MINIMUM_CREDITS,

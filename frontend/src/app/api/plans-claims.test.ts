@@ -22,7 +22,7 @@ const off: BillingPlans["availability"] = { audienceDetails: false, outreachEmai
 /** Action prices as migration 0027 sets them (search 50, live base 50, per new creator 10). */
 const pricing = readFileSync(new URL("../../../../packages/db/migrations/0027_owner_pricing.sql", import.meta.url), "utf8");
 const costOf = (action: string) => Number(new RegExp(String.raw`^--\s+${action}\s+(\d+)`, "m").exec(pricing)?.[1]);
-const actionCosts = { search_existing: costOf("search_existing"), find_new: costOf("find_new"), live_creator: costOf("live_creator"), reveal_contact: 5, refresh_data: 50, refresh_tiktok: 50, audience_estimate: 0 };
+const actionCosts = { search_existing: costOf("search_existing"), find_new: costOf("find_new"), live_creator: costOf("live_creator"), reveal_contact: 5, refresh_data: 50, refresh_tiktok: 50, audience_estimate: 0, upload_creator: 200 };
 const facts = (a = off): PricingFacts => ({ availability: a, actionCosts, liveTiktokMinimum: TIKTOK_LIVE_MINIMUM_CREDITS });
 const row = (p: CatalogPlan, key: string, a = off) => planFeatures(p, facts(a)).find((f) => f.key === key);
 

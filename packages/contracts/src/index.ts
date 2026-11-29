@@ -24,3 +24,4 @@ export * from "./insights";
 export * from "./creator-reviews";
 export * from "./notifications";
 export * from "./engagement-score";
+export * from "./uploads";

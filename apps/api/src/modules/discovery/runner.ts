@@ -43,9 +43,11 @@ export function createDiscoveryRunner(deps: Deps) {
             }),
           onSaved: async (tx, saved) => {
             let charged = 0;
+            // An uploaded creator (owner, 29 Nov) is linked to the uploader and charged whenever it is found.
+            const [upload] = await tx.execute<{ id: string }>(sql`update wp.creator_uploads set creator_id = ${saved.creatorId} where job_id = ${job.id} returning id`);
             // Owner rule 2026-10-14: add-by-link charges only a new creator import. A link that turned out to be a creator
             // MUSHIN already had (found while the job ran) is a duplicate: saved, but its credits come back.
-            if (job.kind === "add_by_url" && saved.outcome !== "created") {
+            if (job.kind === "add_by_url" && saved.outcome !== "created" && !upload) {
               await releaseHeld(engine, tx, job, "The creator was already in MUSHIN");
             } else if (job.reservationId) {
               try {

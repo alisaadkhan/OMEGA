@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUpRight, BarChart3, FileText, Lock, Mail, Plus, PlusCircle, Radio, RefreshCw, Search, ShoppingBag, SlidersHorizontal, Zap } from "lucide-react";
+import { ArrowUpRight, BarChart3, FileText, Lock, Mail, Plus, PlusCircle, Radio, RefreshCw, Search, ShoppingBag, SlidersHorizontal, Upload, Zap } from "lucide-react";
 import { Alert, Button, Card, CountUp, EASE, PageHeader, Pill, Progress, Segmented } from "../../ui/kit";
 import { PlanPicker } from "./PlanPicker";
 import type { BillingInterval, CreditAction, PlanId } from "@mushin/contracts";
@@ -31,6 +31,7 @@ const ACTION_META: Record<CreditAction, { label: string; icon: typeof Search; to
   refresh_data: { label: COPY.refreshData, icon: RefreshCw, tone: "bg-amber-50 text-amber-800" },
   refresh_tiktok: { label: "Refresh TikTok creator", icon: RefreshCw, tone: "bg-amber-50 text-amber-800" },
   audience_estimate: { label: "Audience estimate", icon: BarChart3, tone: "bg-violet-50 text-violet-700" },
+  upload_creator: { label: "Uploaded creator", icon: Upload, tone: "bg-cyan-50 text-cyan-700" },
 };
 
 const KIND_LABEL = {
