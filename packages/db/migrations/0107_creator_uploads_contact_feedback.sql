@@ -59,14 +59,17 @@ create policy contact_feedback_tenant on wp.contact_feedback
 grant select, insert on wp.contact_feedback to mushin_app;
 grant update (correct, created_by, created_at, resolved_at) on wp.contact_feedback to mushin_app;
 
--- "Yes": the creator's contacts this account revealed are confirmed as verified for everyone. Only a contact the account
--- actually revealed can be confirmed by it.
+-- "Yes": the contacts this account was shown are confirmed as verified for everyone. Only contacts that existed when the
+-- account revealed them count (one found later was never shown to it), and only for a creator customers can see.
 create or replace function platform.confirm_revealed_contacts(p_creator uuid) returns integer
   language sql volatile security definer set search_path = pg_catalog as $$
-  with ok as (select 1 from wp.contact_reveals r where r.creator_id = p_creator and r.workspace_id = platform.current_workspace_id()),
+  with seen as (
+    select max(r.created_at) at from wp.contact_reveals r
+    join gcp.creators k on k.id = r.creator_id and k.status = 'active' and not (k.is_minor and k.minor_override_by_staff_id is null)
+    where r.creator_id = p_creator and r.workspace_id = platform.current_workspace_id()),
   done as (
     update gcp.creator_contacts c set status = 'verified', trust = 'verified', last_verified_at = now(), checked_at = now()
-    where c.creator_id = p_creator and c.status <> 'invalid' and exists (select 1 from ok) returning c.id)
+    from seen where seen.at is not null and c.creator_id = p_creator and c.status <> 'invalid' and c.first_seen_at <= seen.at returning c.id)
   select count(*)::int from done
 $$;
 revoke all on function platform.confirm_revealed_contacts(uuid) from public;

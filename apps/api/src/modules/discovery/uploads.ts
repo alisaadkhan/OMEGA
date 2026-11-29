@@ -104,10 +104,11 @@ export function createUploadService(deps: UploadDeps) {
           continue;
         }
         if (!workerUp) { r.status = "unavailable"; continue; }
-        const open = await repo.openJobFor(tx, ctx.workspaceId, r.canonicalUrl);
-        let jobId = open?.id ?? null;
-        if (!jobId) {
-          jobId = randomUUID();
+        // A job already fetching this creator for another reason was priced differently: never piggyback on it
+        // (security review, 29 Nov); the line is tried again once that job ends, and nothing is held for it now.
+        if (await repo.openJobFor(tx, ctx.workspaceId, r.canonicalUrl)) { r.status = "unavailable"; continue; }
+        const jobId = randomUUID();
+        {
           const hold = await deps.billing.engine.reserve(tx, ctx.workspaceId, { action: "upload_creator", confirmedCost: price, refType: "discovery_job", refId: jobId }, actor);
           await repo.insertJob(tx, {
             id: jobId,

@@ -7,6 +7,7 @@ import { createBillingService, MemoryAccessCache } from "../billing/index";
 import { createEnrichmentPipeline, lockedForWorkspace } from "../creators/index";
 import { addCreator, TEST_KEY } from "../creators/test-fixtures";
 import { createDiscoveryRunner } from "./runner";
+import { createDiscoveryService } from "./service";
 import { createUploadService, readLine } from "./uploads";
 
 // Owner, 29 Nov: upload a small file of creators from Search; each creator found costs the upload price, joins the
@@ -85,6 +86,15 @@ describe("creator uploads", () => {
     expect(charged?.n).toBe(20);
   });
 
+  it("never rides on a cheaper add-by-link job already fetching the same creator (security review)", async () => {
+    const c = await customer();
+    const discovery = createDiscoveryService({ db, billing });
+    await discovery.start(c, { kind: "add_by_url", url: "https://instagram.com/coke_studio", confirmedCost: 50 });
+    const svc = createUploadService({ db, billing });
+    expect(await svc.upload(c, { lines: ["coke_studio"], platform: "instagram", confirmedCostEach: 20 })).toMatchObject({ creditsHeld: 0, rows: [{ status: "unavailable" }] });
+    expect(await ownerQuery(`select 1 from wp.creator_uploads`)).toEqual([]);
+  });
+
   it("starts nothing and holds nothing for new creators while the fetching service is down", async () => {
     const c = await customer();
     const svc = createUploadService({ db, billing, workerAvailable: async () => false });
@@ -104,7 +114,11 @@ describe("was this contact right?", () => {
     await expect(svc.contactFeedback(c, id, true)).rejects.toMatchObject({ code: "NOT_FOUND" });
     await ownerQuery(`insert into wp.contact_reveals (workspace_id, creator_id, revealed_by) values ('${c.workspaceId}', '${id}', '${c.userId}')`);
     expect(await svc.contactFeedback(c, id, true)).toEqual({ correct: true, confirmed: 1 });
-    expect(await ownerQuery(`select status, trust from gcp.creator_contacts where creator_id = '${id}'`)).toEqual([{ status: "verified", trust: "verified" }]);
+    expect(await ownerQuery(`select status, trust from gcp.creator_contacts where creator_id = '${id}' and kind = 'email'`)).toEqual([{ status: "verified", trust: "verified" }]);
+    // A contact found after the reveal was never shown to this account: a later "yes" leaves it alone.
+    await ownerQuery(`insert into gcp.creator_contacts (creator_id, kind, value_encrypted, value_hash, masked, trust, source, status, first_seen_at)
+      values ('${id}', 'phone', '\\x00', '${"b".repeat(64)}', '+92***', 'likely', 'bio', 'unverified', now() + interval '1 hour')`);
+    expect(await svc.contactFeedback(c, id, true)).toEqual({ correct: true, confirmed: 1 });
     expect(await svc.contactFeedback(c, id, false)).toEqual({ correct: false, confirmed: 0 });
     expect(await ownerQuery<{ ids: string[] }>(`select platform.staff_wrong_contact_ids() ids`)).toEqual([{ ids: [id] }]);
   });
