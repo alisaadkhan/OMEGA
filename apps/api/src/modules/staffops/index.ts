@@ -78,7 +78,7 @@ export function createStaffOpsModule(o: {
    * Creator changes reach search at once (owner, 22 Nov: no worker runs in production): `reindex` re-projects the
    * creators into search, `remove` erases one through the removal process. Without them the outbox carries the change.
    */
-  creators?: { reindex: (ids: string[]) => Promise<unknown>; remove: (creatorId: string, staff: StaffPrincipal, reason: string, m: { ip: string | null; requestId: string | null }) => Promise<unknown> };
+  creators?: { encryptionKey?: Buffer; reindex: (ids: string[]) => Promise<unknown>; remove: (creatorId: string, staff: StaffPrincipal, reason: string, m: { ip: string | null; requestId: string | null }) => Promise<unknown> };
   now?: () => Date;
 }): AppModule {
   const deps = { db: o.db, ...(o.now ? { now: o.now } : {}) };

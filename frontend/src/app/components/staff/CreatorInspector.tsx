@@ -6,6 +6,7 @@ import { adminRequest } from "../../admin/adminApi";
 import { useConfirm, useToast } from "../../lib/toast";
 import { needsKey, useStepUp } from "../admin/staff-ui";
 import { Badge, errText, fmtNum } from "./kit";
+import { CreatorContacts } from "./CreatorContacts";
 import { bioLinksFrom } from "@mushin/contracts";
 import { CreatorLinkIcons } from "../dashboard/CreatorLinkIcons";
 import { ACCOUNT_TYPES, HIDDEN, NICHES, REPORT_REASON, TRASH_DAYS, trashDaysLeft, type StaffCreator } from "./creatorTypes";
@@ -36,7 +37,7 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
   const why = reason.trim();
   const needWhy = why.length < 12;
 
-  const run = async (fn: () => Promise<unknown>, done: string) => {
+  const run = async (fn: () => Promise<unknown>, done: string): Promise<boolean> => {
     setBusy(true);
     try {
       try {
@@ -49,8 +50,10 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
       setReason("");
       void qc.invalidateQueries({ queryKey: ["admin", "creators"] });
       void qc.invalidateQueries({ queryKey: ["admin", "nav"] });
+      return true;
     } catch (err) {
       toast.error("Not saved", errText(err));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -93,6 +96,8 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
           {!c.eligible && c.status !== "hidden" && c.hiddenBecause.length > 0 && <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900"><strong>Customers can't find this creator:</strong> {c.hiddenBecause.map((r) => HIDDEN[r] ?? r.replace(/_/g, " ")).join(", ")}.</p>}
         </div>
       )}
+
+      <CreatorContacts c={c} canEdit={canEdit} busy={busy} run={run} />
 
       <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
         <label className="block"><span className={label}>Creator name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} className={field} disabled={!canEdit} /></label>

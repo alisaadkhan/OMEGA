@@ -1,8 +1,10 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { AppError } from "@mushin/core";
+import { AppError, encryptSecret, sha256Hex } from "@mushin/core";
 import { writeOutbox, type Db, type SystemTx } from "@mushin/db";
 import { ACCOUNT_TYPES } from "../creators/account-type";
+import { normPhone } from "../creators/enrichment/links";
+import { maskContact } from "../creators/rules";
 import { NICHE_TAXONOMY } from "../creators/terminology";
 import { recordStaffAudit, type StaffPrincipal } from "../staff/index";
 
@@ -46,6 +48,10 @@ export const staffCreatorSchema = z.object({
   profiles: z.array(profile),
   /** Links from the bio and About sections (shown as icons in Creator Checks, owner 24 Nov). */
   links: z.array(z.string()).default([]),
+  /** Contacts, masked (staff never read the address here); "invalid" ones are not offered to customers. */
+  contacts: z.array(z.object({ id: z.uuid(), kind: z.enum(["email", "phone"]), masked: z.string(), status: z.string(), source: z.string() })).default([]),
+  /** A customer said the contact they were shown is wrong, and staff have not fixed or confirmed it yet. */
+  contactReportedWrong: z.boolean().default(false),
 });
 export const staffCreatorListSchema = z.object({
   items: z.array(staffCreatorSchema),
@@ -66,6 +72,19 @@ export const creatorEditSchema = z
   })
   .refine((b) => b.displayName !== undefined || b.city !== undefined || b.nicheMain !== undefined || b.accountType !== undefined, { message: "Change at least one field" });
 export const creatorReasonSchema = z.object({ reason });
+/** Staff add a contact (owner, 29 Nov: "edit them, add contact info"); "verified" when it was confirmed with the creator. */
+export const creatorContactAddSchema = z
+  .object({ kind: z.enum(["email", "phone"]), value: z.string().trim().min(3).max(254), verified: z.boolean().default(false), reason })
+  .transform((b, ctx) => {
+    const value = b.kind === "email" ? b.value.toLowerCase() : normPhone(b.value);
+    if (!value || (b.kind === "email" && !z.email().safeParse(value).success)) {
+      ctx.addIssue({ code: "custom", path: ["value"], message: b.kind === "email" ? "Enter a valid email address" : "Enter a phone number with 10 to 13 digits" });
+      return z.NEVER;
+    }
+    return { ...b, value };
+  });
+/** Staff mark one contact right (verified) or wrong (invalid: no longer offered to customers). */
+export const creatorContactSetSchema = z.object({ status: z.enum(["verified", "invalid"]), reason });
 export const creatorTrashSchema = z.object({ reason, ban: z.boolean().default(false) });
 
 const PAGE = 50;
@@ -113,7 +132,7 @@ function nameOrHandle(text: string) {
  * where all our creators show; edit every detail; highlight reported profiles"). Edits, hiding and removal are audited
  * and re-project the creator into search at once (no worker needed).
  */
-export function createCreatorEditor(deps: { db: Db; reindex: (ids: string[]) => Promise<unknown>; remove: (creatorId: string, staff: StaffPrincipal, reason: string, meta: Meta) => Promise<unknown> }) {
+export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; reindex: (ids: string[]) => Promise<unknown>; remove: (creatorId: string, staff: StaffPrincipal, reason: string, meta: Meta) => Promise<unknown> }) {
   const changed = async (tx: SystemTx, id: string, meta: Meta) =>
     writeOutbox(tx, { eventType: "creator.changed", aggregateType: "creator", aggregateId: id, workspaceId: null, payload: { creatorId: id }, requestId: meta.requestId });
   const exists = async (tx: SystemTx, id: string) => {
@@ -128,6 +147,8 @@ export function createCreatorEditor(deps: { db: Db; reindex: (ids: string[]) => 
       const where = !q.problem ? WHERE[q.filter] : gap ? sql`${WHERE[q.filter]} and ${gap}` : q.problem === LOCATION_ONLY ? sql`${WHERE[q.filter]} and ${ONLY_LOCATION}` : sql`${WHERE[q.filter]} and ${q.problem} = any(d.eligibility_reasons)`;
       const gapBase = q.filter === "unreachable" ? WHERE.unreachable : WHERE.qualified;
       return deps.db.withSystem(async (tx) => {
+        const [w] = await tx.execute<{ ids: string[] }>(sql`select platform.staff_wrong_contact_ids() ids`);
+        const wrong = w?.ids ?? [];
         const items = await tx.execute<z.infer<typeof staffCreatorSchema>>(sql`
           select c.id, c.display_name as "displayName", c.avatar_url as "avatarUrl", c.city, c.country, c.public_country as "publicCountry",
             c.public_country_source as "publicCountrySource", c.status, c.hidden_reason as "hiddenReason", to_char(c.trashed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as "trashedAt", c.trash_banned as "trashBanned", c.trash_reason as "trashReason", c.is_minor as "isMinor", c.minor_reason as "minorReason",
@@ -138,7 +159,10 @@ export function createCreatorEditor(deps: { db: Db; reindex: (ids: string[]) => 
             coalesce((select jsonb_agg(jsonb_build_object('platform', p.platform, 'handle', p.handle, 'url', p.canonical_url, 'followers', p.followers, 'countryStatus', p.country_status,
               'country', p.country, 'countrySource', p.country_source, 'bio', left(p.bio, 400), 'verified', p.verified) order by p.followers desc nulls last)
               from gcp.creator_profiles p where p.creator_id = c.id), '[]'::jsonb) as profiles,
-            coalesce((select array_agg(l.url order by l.first_seen_at, l.url) from gcp.creator_links l where l.creator_id = c.id), '{}') as links
+            coalesce((select array_agg(l.url order by l.first_seen_at, l.url) from gcp.creator_links l where l.creator_id = c.id), '{}') as links,
+            coalesce((select jsonb_agg(jsonb_build_object('id', k.id, 'kind', k.kind, 'masked', k.masked, 'status', k.status, 'source', k.source) order by k.kind, k.first_seen_at)
+              from gcp.creator_contacts k where k.creator_id = c.id), '[]'::jsonb) as contacts,
+            c.id = any(${`{${wrong.join(",")}}`}::uuid[]) as "contactReportedWrong"
           from ${FROM}
           where ${where} and ${nameOrHandle(q.q)}
           order by coalesce(r.pending, 0) desc, (select max(p.followers) from gcp.creator_profiles p where p.creator_id = c.id) desc nulls last, c.id
@@ -172,6 +196,43 @@ export function createCreatorEditor(deps: { db: Db; reindex: (ids: string[]) => 
         await changed(tx, id, meta);
         const { reason: why, ...fields } = body;
         await recordStaffAudit(tx, { staffId: staff.staffId, action: "catalogue.creator_edited", metadata: { creatorId: id, fields, reason: why }, ip: meta.ip, requestId: meta.requestId });
+      });
+      await deps.reindex([id]);
+    },
+
+    /** Add (or re-confirm) a contact; open "contact is wrong" reports on the creator are closed. */
+    async addContact(staff: StaffPrincipal, id: string, body: z.infer<typeof creatorContactAddSchema>, meta: Meta) {
+      const key = deps.encryptionKey;
+      if (!key) throw new AppError("INTERNAL", "Contacts cannot be saved on this server.");
+      await deps.db.withSystem(async (tx) => {
+        await exists(tx, id);
+        const verified = body.verified;
+        const [row] = await tx.execute<{ id: string }>(sql`
+          insert into gcp.creator_contacts (creator_id, kind, value_encrypted, value_hash, masked, trust, source, status, last_verified_at, checked_at)
+          values (${id}, ${body.kind}, ${encryptSecret(body.value, key)}, ${sha256Hex(body.value.trim().toLowerCase())}, ${maskContact(body.kind, body.value)},
+            ${verified ? "verified" : "likely"}, 'staff', ${verified ? "verified" : "unverified"}, ${verified ? sql`now()` : sql`null`}, ${verified ? sql`now()` : sql`null`})
+          on conflict (creator_id, kind, value_hash) do update set status = excluded.status, trust = excluded.trust, last_seen_at = now(), check_detail = null,
+            last_verified_at = coalesce(excluded.last_verified_at, gcp.creator_contacts.last_verified_at), checked_at = coalesce(excluded.checked_at, gcp.creator_contacts.checked_at)
+          returning id`);
+        await tx.execute(sql`select platform.staff_resolve_contact_reports(${id}::uuid)`);
+        await changed(tx, id, meta);
+        await recordStaffAudit(tx, { staffId: staff.staffId, action: "catalogue.contact_added", metadata: { creatorId: id, contactId: row?.id, kind: body.kind, verified, reason: body.reason }, ip: meta.ip, requestId: meta.requestId });
+      });
+      await deps.reindex([id]);
+    },
+
+    /** Mark one contact right or wrong; open "contact is wrong" reports on the creator are closed. */
+    async setContact(staff: StaffPrincipal, id: string, contactId: string, body: z.infer<typeof creatorContactSetSchema>, meta: Meta) {
+      await deps.db.withSystem(async (tx) => {
+        await exists(tx, id);
+        const verified = body.status === "verified";
+        const res = await tx.execute(sql`update gcp.creator_contacts set status = ${body.status}, checked_at = now(),
+            ${verified ? sql`trust = 'verified', last_verified_at = now(), check_detail = null` : sql`check_detail = 'Marked wrong by staff'`}
+          where id = ${contactId} and creator_id = ${id}`);
+        if ((res.count ?? 0) === 0) throw new AppError("NOT_FOUND", "Contact not found");
+        await tx.execute(sql`select platform.staff_resolve_contact_reports(${id}::uuid)`);
+        await changed(tx, id, meta);
+        await recordStaffAudit(tx, { staffId: staff.staffId, action: verified ? "catalogue.contact_verified" : "catalogue.contact_marked_wrong", metadata: { creatorId: id, contactId, reason: body.reason }, ip: meta.ip, requestId: meta.requestId });
       });
       await deps.reindex([id]);
     },

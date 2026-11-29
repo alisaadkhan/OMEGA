@@ -160,6 +160,7 @@ const reindexCreators = async (ids: string[]) => {
   }
 };
 const staffCreators = {
+  encryptionKey: config.dataEncryptionKey,
   reindex: reindexCreators,
   remove: async (creatorId: string, staffMember: { staffId: string }, reason: string, m: { ip: string | null; requestId: string | null }) => {
     const requestId = await removals.staffRemove(creatorId, staffMember, reason, m);
