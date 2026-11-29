@@ -176,6 +176,9 @@ describe("staff creator editor (owner, 22 Nov)", () => {
     // One creator by id, whatever page it is on (Reported Profiles' link, owner 29 Nov).
     const [small] = await ownerQuery<{ id: string }>(`select id from gcp.creators where display_name = 'Too Small'`);
     expect(((await get(`filter=qualified&id=${small?.id}`)).json() as { items: { displayName: string }[] }).items.map((i) => i.displayName)).toEqual(["Too Small"]);
+    // Never a creator that asked to be removed (security review): only what staff see on the pages.
+    await ownerQuery(`update gcp.creators set status = 'removal_requested' where id = '${small?.id}'`);
+    expect(((await get(`filter=qualified&id=${small?.id}`)).json() as { items: unknown[] }).items).toEqual([]);
     // Only location unproven (owner, 25 Nov): every rule met except proof of Pakistan; a too-small creator is not here.
     expect(all.problems).toMatchObject({ location_only: 1 });
     expect(((await get("filter=unqualified&problem=location_only")).json() as { items: { displayName: string }[] }).items.map((i) => i.displayName)).toEqual(["Country Unproven"]);
