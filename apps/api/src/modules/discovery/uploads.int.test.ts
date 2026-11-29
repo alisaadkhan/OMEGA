@@ -95,6 +95,22 @@ describe("creator uploads", () => {
     expect(await ownerQuery(`select 1 from wp.creator_uploads`)).toEqual([]);
   });
 
+  it("a creator the job finds hidden from customers (a possible minor) is not shown to the uploader and not charged (security review)", async () => {
+    const c = await customer();
+    const svc = createUploadService({ db, billing });
+    await svc.upload(c, { lines: ["coke_studio"], platform: "instagram", confirmedCostEach: 20 });
+    const [job] = await ownerQuery<{ id: string }>(`select id from wp.discovery_jobs where canonical_url = 'https://instagram.com/coke_studio'`);
+    // While the job waits, the same creator reaches the catalogue flagged as a possible minor.
+    const id = await addCreator(db, { displayName: "Coke Studio", profiles: [{ platform: "instagram", handle: "coke_studio" }] });
+    await ownerQuery(`update gcp.creators set is_minor = true, minor_reason = 'test' where id = '${id}'`);
+    await runner().run(job?.id as string, c.workspaceId);
+    const mine = await svc.mine(c);
+    expect(mine.creators).toEqual([]);
+    expect(await balance(c)).toMatchObject({ reserved: 0 });
+    expect((await ownerQuery<{ n: number }>(`select credits_charged n from wp.discovery_jobs where id = '${job?.id}'`))[0]?.n).toBe(0);
+    expect(await ownerQuery(`select creator_id from wp.creator_uploads`)).toEqual([{ creator_id: null }]);
+  });
+
   it("starts nothing and holds nothing for new creators while the fetching service is down", async () => {
     const c = await customer();
     const svc = createUploadService({ db, billing, workerAvailable: async () => false });

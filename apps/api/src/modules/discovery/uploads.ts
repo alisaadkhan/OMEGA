@@ -40,6 +40,9 @@ export function readLine(raw: string, platform: Platform): { platform: Platform;
   return { ...n, handle: (n.canonicalUrl.split("/").pop() ?? "").replace(/^@/, "") };
 }
 
+/** A line as the customer sees it (the server-only fields dropped). */
+const publicLine = (r: UploadLine & { canonicalUrl: string | null; known: string | null }): UploadLine => ({ input: r.input, platform: r.platform, handle: r.handle, status: r.status, creatorId: r.creatorId });
+
 export type UploadDeps = { db: Db; billing: Pick<BillingService, "engine">; workerAvailable?: () => Promise<boolean> };
 
 export function createUploadService(deps: UploadDeps) {
@@ -69,7 +72,7 @@ export function createUploadService(deps: UploadDeps) {
   async function preview(ctx: TenantContext, body: { lines: string[]; platform: Platform }) {
     return deps.db.withTenant(tenant(ctx), async (tx) => {
       const rows = await classify(tx, body.lines, body.platform);
-      return { rows: rows.map(({ canonicalUrl: _u, known: _k, ...r }) => r), costEach: await priceOf(tx), ready: rows.filter((r) => r.status === "ready").length };
+      return { rows: rows.map(publicLine), costEach: await priceOf(tx), ready: rows.filter((r) => r.status === "ready").length };
     });
   }
 
@@ -131,7 +134,7 @@ export function createUploadService(deps: UploadDeps) {
           values (${ctx.workspaceId}, ${ctx.userId}, ${r.input.slice(0, 300)}, ${r.platform}, ${r.canonicalUrl}, ${jobId})`);
         r.status = "fetching";
       }
-      return { rows: rows.map(({ canonicalUrl: _u, known: _k, ...r }) => r), creditsCharged: charged, creditsHeld: held };
+      return { rows: rows.map(publicLine), creditsCharged: charged, creditsHeld: held };
     });
   }
 
@@ -141,10 +144,10 @@ export function createUploadService(deps: UploadDeps) {
         select c.id, c.display_name "displayName", c.primary_handle handle, c.primary_platform platform, c.avatar_url "avatarUrl",
           to_char(u.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') "addedAt"
         from wp.creator_uploads u join gcp.creators c on c.id = u.creator_id
-        where c.status in ('active', 'hidden') and not (c.is_minor and c.minor_override_by_staff_id is null)
+        where c.status = 'active' and not (c.is_minor and c.minor_override_by_staff_id is null)
         order by u.created_at desc limit 200`);
       const fetching = await tx.execute<{ input: string; platform: Platform; status: "fetching" | "failed" }>(sql`
-        select u.input, u.platform, case when j.status = 'failed' then 'failed' else 'fetching' end status
+        select u.input, u.platform, case when j.status in ('failed', 'completed') then 'failed' else 'fetching' end status
         from wp.creator_uploads u left join wp.discovery_jobs j on j.id = u.job_id
         where u.creator_id is null and u.job_id is not null order by u.created_at desc limit 100`);
       return { creators: [...creators], fetching: [...fetching] };

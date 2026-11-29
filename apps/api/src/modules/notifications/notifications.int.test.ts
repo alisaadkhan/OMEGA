@@ -42,9 +42,9 @@ describe("customer notifications (owner, 23 Nov; 0100)", () => {
       ["ticket_reply", "Support replied: Search shows old counts", "#/dashboard/support"],
       ["ticket_resolved", "Your support request was resolved: Search shows old counts", "#/dashboard/support"],
     ]);
-    // The customer reopening and then ending their own request makes nothing new.
-    await support.setStatus(c, t.id, "open");
-    await support.setStatus(c, t.id, "closed");
+    // The customer solving their own request makes nothing new (a resolved request is read-only for them, owner 29 Nov).
+    const own = await support.create(c, { subject: "Another question", category: "other", body: "Hi" });
+    await support.setStatus(c, own.id, "resolved");
     expect(await bell(c)).toHaveLength(2);
     // Another account never sees them.
     expect(await bell(await customer())).toEqual([]);

@@ -69,7 +69,6 @@ const nav = async (p, name) => {
     throw e;
   });
 };
-const ws = (await api("owner", "GET", "/v1/me")).json?.workspace?.id;
 const otherWs = (await api("outsider", "GET", "/v1/me")).json?.workspace?.id;
 const FX = { main: "fxhomecook", mainName: "Fixture Home Cook" };
 
@@ -177,8 +176,10 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
   const p = await pageAs("owner");
   await p.goto("http://localhost:5173/#/dashboard");
   const seen = [];
+  // The dashboard (where the review form used to sit) first, then the other pages through the sidebar.
+  await p.getByRole("heading", { name: /Welcome back/ }).first().waitFor({ timeout: 30000 }).catch(() => {});
   for (const page of ["Dashboard", "Search & Discovery", "Shortlists", "Campaigns", "Support"]) {
-    await nav(p, page);
+    if (page !== "Dashboard") await nav(p, page);
     await p.waitForTimeout(800);
     if ((await p.getByText(/Leave a review|Tell us how the trial went/).count()) > 0) seen.push(page);
   }
