@@ -21,7 +21,7 @@ node --env-file-if-exists=.env --import tsx apps/api/src/server.ts > "$E/api-$LA
 # The worker's start-up reconcile computes each creator's eligibility in the search documents (as after a deploy).
 node --env-file-if-exists=.env --import tsx apps/worker/src/main.ts > "$E/worker-$LABEL.log" 2>&1 & echo $! > "$E/worker.pid"
 for i in $(seq 1 90); do curl -s -m 2 http://localhost:4100/health/ready | grep -q '"database":"ok"' && grep -q "reconciled at start-up" "$E/worker-$LABEL.log" && break; sleep 1; done
-cd "$H" && node journey.mjs "$LABEL"
+cd "$H" && node "${E2E_STAFF_JOURNEY:-journey.mjs}" "$LABEL"
 STATUS=$?
 for f in "$E/api.pid" "$E/worker.pid"; do [ -f "$f" ] && { pid="$(cat "$f")"; command -v taskkill >/dev/null 2>&1 && taskkill //PID "$(cat /proc/$pid/winpid 2>/dev/null || echo "$pid")" //T //F >/dev/null 2>&1; kill "$pid" 2>/dev/null; }; rm -f "$f"; done
 exit $STATUS

@@ -28,9 +28,32 @@ export async function refreshAdminSession(): Promise<z.output<typeof staffSessio
   return session;
 }
 
-/** Staff API call with the access token; a 401 triggers one refresh and one retry. */
+/**
+ * Asks for the security key (set by the console's StepUpProvider). Any staff button whose change the server refuses with
+ * "hardware_key_required" asks for the key once and is retried, so no button simply fails after the 5-minute
+ * confirmation runs out (button sweep, 29 Nov). Calls made at the same moment share one prompt.
+ */
+let keyHandler: (() => Promise<boolean>) | null = null;
+let keyPrompt: Promise<boolean> | null = null;
+export const setKeyHandler = (fn: (() => Promise<boolean>) | null) => {
+  keyHandler = fn;
+};
+async function needsKey(res: Response): Promise<boolean> {
+  if (res.status !== 403) return false;
+  const body = (await res.clone().json().catch(() => null)) as { error?: { details?: { reason?: string } } } | null;
+  return body?.error?.details?.reason === "hardware_key_required";
+}
+
+/** Staff API call with the access token; a 401 triggers one refresh and one retry, a key refusal one key prompt and one retry. */
 export async function adminRequest<S extends z.ZodType>(path: string, schema: S, init: { method?: string; body?: unknown } = {}): Promise<z.output<S>> {
   let res = await send(path, init, accessToken);
   if (res.status === 401 && (await refreshAdminSession())) res = await send(path, init, accessToken);
+  // Never for the security endpoints themselves (the key prompt uses them).
+  if (keyHandler && !path.startsWith("/admin/v1/security") && (await needsKey(res))) {
+    keyPrompt ??= keyHandler().finally(() => {
+      keyPrompt = null;
+    });
+    if (await keyPrompt) res = await send(path, init, accessToken);
+  }
   return readApiResponse(res, schema);
 }

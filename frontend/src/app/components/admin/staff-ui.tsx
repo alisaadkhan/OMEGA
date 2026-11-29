@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { setKeyHandler } from "../../admin/adminApi";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, ShieldCheck } from "lucide-react";
 import { keyErrorMessage, securityState, stepUp, webauthnSupported } from "../../admin/webauthn";
@@ -41,6 +42,11 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
       setBusy(false);
     }
   }, [qc, toast]);
+  // Every staff call that the server refuses for want of the key asks here and is retried (adminRequest).
+  useEffect(() => {
+    setKeyHandler(confirm);
+    return () => setKeyHandler(null);
+  }, [confirm]);
   const value = { confirmed: q.data?.factors.includes("hwk") ?? false, required: q.data?.hardwareKeyRequired ?? false, hasKey: (q.data?.keys.length ?? 0) > 0, busy, confirm };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

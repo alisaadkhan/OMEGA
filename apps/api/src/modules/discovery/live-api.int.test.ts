@@ -101,9 +101,11 @@ describe("staff review API", () => {
     await s.app.inject({ method: "POST", url: "/v1/public/removal-requests", payload: { urls: ["instagram.com/review_me"], email: "me@example.com", confirm: true } });
     expect((await s.app.inject({ method: "GET", url: "/admin/v1/removal-requests" })).statusCode).toBe(401);
     expect((await s.app.inject({ method: "GET", url: "/admin/v1/removal-requests", headers: await staffToken(s, "support") })).statusCode).toBe(403);
-    // Approving a removal is an admin action: TOTP alone is refused until a hardware-key sign-in exists (DOC-029).
+    // Seeing the queue is viewing (button sweep, 29 Nov): two-factor is enough. Approving still needs the key (DOC-029).
     const totpAdmin = await staffToken(s, "admin");
-    const refused = await s.app.inject({ method: "GET", url: "/admin/v1/removal-requests?status=received", headers: totpAdmin });
+    const seen = (await s.app.inject({ method: "GET", url: "/admin/v1/removal-requests?status=received", headers: totpAdmin })).json() as { requests: { id: string }[] };
+    expect(seen.requests).toHaveLength(1);
+    const refused = await s.app.inject({ method: "POST", url: `/admin/v1/removal-requests/${seen.requests[0]?.id ?? ""}/approve`, headers: totpAdmin });
     expect(refused.statusCode).toBe(403);
     expect(refused.json()).toMatchObject({ error: { details: { reason: "hardware_key_required" } } });
     const keyAdmin = await s.staff.createStaffAccount({ email: `hwk-${randomUUID().slice(0, 6)}@mushin.pk`, name: "Key admin", role: "admin" });

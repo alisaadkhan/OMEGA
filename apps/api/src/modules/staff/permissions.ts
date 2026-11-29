@@ -37,6 +37,8 @@ export const STAFF_PERMISSIONS = {
   // Admin (operations) and above. These require a hardware-key step-up (HARDWARE_KEY_ACTIONS).
   "staff.webauthn.manage": ADMIN,
   "creators.removal.review": ADMIN,
+  // Seeing the removal queue is viewing, so it needs no key (button sweep, 29 Nov); approving and rejecting still do.
+  "creators.removal.read": ADMIN,
   "ops.providers.read": ADMIN,
   "ops.alerts.test": ADMIN,
   "ops.providers.control": ADMIN,
