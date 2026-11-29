@@ -80,7 +80,7 @@ describe("summary and plans", () => {
     });
     expect(p.topupPacks.map((x) => x.credits)).toEqual([1000, 5000, 15000]);
     // Owner pricing 2026-10-14 (migration 0027); audience estimates have no approved price and stay disabled.
-    expect(p.actionCosts).toEqual({ search_existing: 50, find_new: 50, live_creator: 10, reveal_contact: 5, refresh_data: 50, refresh_tiktok: 50, audience_estimate: 5 });
+    expect(p.actionCosts).toEqual({ search_existing: 50, find_new: 50, live_creator: 10, reveal_contact: 5, refresh_data: 50, refresh_tiktok: 50, audience_estimate: 5, upload_creator: 200 });
   });
 });
 
