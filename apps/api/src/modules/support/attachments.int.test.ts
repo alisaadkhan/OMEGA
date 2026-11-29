@@ -86,7 +86,7 @@ describe("support attachments", () => {
     const c = await customer();
     const t = await support.create(c, { subject: "Done", category: "other", body: "Thanks." });
     await ownerQuery(`update wp.support_tickets set status = 'closed' where id = '${t.id}'`);
-    await expect(att.request({ kind: "customer", ctx: c }, t.id, { fileName: "a.pdf", contentType: "application/pdf", sizeBytes: 10 })).rejects.toMatchObject({ code: "CONFLICT", details: { reason: "ticket_closed" } });
+    await expect(att.request({ kind: "customer", ctx: c }, t.id, { fileName: "a.pdf", contentType: "application/pdf", sizeBytes: 10 })).rejects.toMatchObject({ code: "CONFLICT", details: { reason: "ticket_resolved" } });
   });
 
   it("purges files 90 days after the ticket is resolved or closed, unless on legal hold", async () => {
