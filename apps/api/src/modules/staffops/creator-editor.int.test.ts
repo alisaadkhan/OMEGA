@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createLogger } from "@mushin/core";
+import { createLogger, decryptSecret } from "@mushin/core";
 import { createTestDatabase, ownerQuery, resetTables } from "@mushin/db/testing";
 import { MockPayments } from "@mushin/integrations";
 import { createCustomerGuard } from "../../auth/customer-guard";
@@ -45,7 +45,7 @@ async function setup() {
         billing,
         requireStaff: staff.requireStaff,
         createStaffAccount: staff.createStaffAccount,
-        creators: { reindex: async (ids) => void reindexed.push(...ids), remove: async (id) => void removed.push(id) },
+        creators: { encryptionKey: TEST_KEY, reindex: async (ids) => void reindexed.push(...ids), remove: async (id) => void removed.push(id) },
       }),
     ],
   });
@@ -176,5 +176,46 @@ describe("staff creator editor (owner, 22 Nov)", () => {
     // Only location unproven (owner, 25 Nov): every rule met except proof of Pakistan; a too-small creator is not here.
     expect(all.problems).toMatchObject({ location_only: 1 });
     expect(((await get("filter=unqualified&problem=location_only")).json() as { items: { displayName: string }[] }).items.map((i) => i.displayName)).toEqual(["Country Unproven"]);
+  });
+
+  it("contacts (owner, 29 Nov): a customer's 'wrong contact' lands in its list; staff mark it wrong or add a checked one, which closes the report", async () => {
+    const { app, as, customer, reindexed } = await setup();
+    const [admin, support] = [await as("admin"), await as("support")];
+    const id = await addIndexedCreator(db, { displayName: "Wrong Email Creator" });
+    const me = await customer();
+    await ownerQuery(`insert into wp.contact_feedback (workspace_id, creator_id, correct, created_by) values ('${me.workspace.id}', '${id}', false, '${me.user.id}')`);
+    type Row = { id: string; contactReportedWrong: boolean; contacts: { id: string; kind: string; masked: string; status: string; source: string }[] };
+    const page = async () => (await app.inject({ method: "GET", url: "/admin/v1/catalogue/all?filter=wrong_contact", headers: support })).json() as { items: Row[]; counts: { wrong_contact: number } };
+    const before = await page();
+    expect(before.counts.wrong_contact).toBe(1);
+    expect(before.items[0]).toMatchObject({ id, contactReportedWrong: true, contacts: [expect.objectContaining({ kind: "email", status: "unverified" })] });
+    expect(JSON.stringify(before.items[0]?.contacts)).not.toContain("fixture.invalid"); // masked only
+    const old = before.items[0]?.contacts[0]?.id as string;
+
+    const why = "Emailed the creator, address bounced";
+    const url = `/admin/v1/catalogue/creators/${id}/contacts`;
+    expect((await app.inject({ method: "PATCH", url: `${url}/${old}`, headers: support, payload: { status: "invalid", reason: why } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "PATCH", url: `${url}/${randomUUID()}`, headers: admin, payload: { status: "invalid", reason: why } })).statusCode).toBe(404);
+    expect((await app.inject({ method: "PATCH", url: `${url}/${old}`, headers: admin, payload: { status: "invalid", reason: why } })).statusCode).toBe(200);
+    expect((await page()).counts.wrong_contact).toBe(0);
+    expect((await ownerQuery<{ r: boolean }>(`select resolved_at is not null r from wp.contact_feedback where creator_id = '${id}'`))[0]?.r).toBe(true);
+
+    expect((await app.inject({ method: "POST", url, headers: admin, payload: { kind: "email", value: "not an email", reason: why } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "POST", url, headers: admin, payload: { kind: "phone", value: "12345", reason: why } })).statusCode).toBe(400);
+    expect((await app.inject({ method: "POST", url, headers: support, payload: { kind: "email", value: "hira@studio.pk", reason: why } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "POST", url, headers: admin, payload: { kind: "email", value: " Hira@Studio.pk ", verified: true, reason: "Creator confirmed by phone call" } })).statusCode).toBe(200);
+    expect((await app.inject({ method: "POST", url, headers: admin, payload: { kind: "phone", value: "0300 1234567", reason: "Number from the creator's website" } })).statusCode).toBe(200);
+    const rows = await ownerQuery<{ kind: string; value_encrypted: string; masked: string; status: string; trust: string; source: string }>(
+      `select kind, value_encrypted, masked, status, trust, source from gcp.creator_contacts where creator_id = '${id}' and source = 'staff' order by kind`);
+    expect(rows.map((r) => [r.kind, decryptSecret(r.value_encrypted, TEST_KEY), r.status, r.trust])).toEqual([["email", "hira@studio.pk", "verified", "verified"], ["phone", "+923001234567", "unverified", "likely"]]);
+    expect(rows[0]?.masked).toBe("h***@s***.pk");
+    // A later report on the creator is closed when staff confirm a contact as right.
+    await ownerQuery(`update wp.contact_feedback set resolved_at = null where creator_id = '${id}'`);
+    const phone = (await page()).items[0]?.contacts.find((c) => c.kind === "phone")?.id as string;
+    expect((await app.inject({ method: "PATCH", url: `${url}/${phone}`, headers: admin, payload: { status: "verified", reason: "Creator answered on this number" } })).statusCode).toBe(200);
+    expect((await page()).counts.wrong_contact).toBe(0);
+    expect(reindexed.filter((x) => x === id)).toHaveLength(4);
+    const audit = await ownerQuery<{ action: string }>(`select action from staff.audit_log`);
+    expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(["catalogue.contact_marked_wrong", "catalogue.contact_added", "catalogue.contact_verified"]));
   });
 });

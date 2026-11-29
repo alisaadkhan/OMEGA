@@ -149,6 +149,14 @@ for (const who of ["super1", "support"]) {
     check("creators", "Creator Checks has a Trash filter and Move to Trash / Ban actions", trashPill && trashBtns, `pill=${trashPill} buttons=${trashBtns}`);
     const pages = p.getByRole("navigation", { name: "Creator pages" });
     check("creators", "Creator Checks opens on Qualifies, with Not reachable and Doesn't qualify sub-pages", await pages.getByRole("button", { name: /^Qualifies/, pressed: true }).isVisible().catch(() => false) && await pages.getByRole("button", { name: /^Not reachable/ }).isVisible() && await pages.getByRole("button", { name: /^Doesn't qualify/ }).isVisible());
+    // Contacts (owner, 29 Nov): the selected creator's contacts, and an Admin adds one with a reason.
+    const contacts = p.getByRole("region", { name: "Contacts" });
+    await contacts.waitFor({ timeout: 15000 }).catch(() => {});
+    await contacts.getByLabel("New contact").fill("e2e-contact@studio.pk").catch(() => {});
+    await contacts.getByLabel("Reason for the contact change").fill("Staff E2E: creator replied from this address").catch(() => {});
+    await contacts.getByRole("button", { name: "Add contact" }).click().catch(() => {});
+    await p.getByText("Contact added").first().waitFor({ timeout: 20000 }).catch(() => {});
+    check("creators", "Creator Checks shows a creator's contacts and an Admin adds one with a reason", await p.getByText("Contact added").first().isVisible().catch(() => false) && /e\*\*\*@s\*\*\*\.pk/.test(await contacts.innerText().catch(() => "")));
     await open("Reported Profiles");
     const flag = p.getByRole("listitem", { name: "Flag on E2E Flagged Shop" });
     await flag.waitFor({ timeout: 20000 }).catch(() => {});

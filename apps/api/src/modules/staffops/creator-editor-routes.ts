@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { PreHandler } from "../../http/types";
 import { parseInput, sendOk } from "../../http/validate";
 import type { StaffAction, StaffPrincipal } from "../staff/index";
-import { creatorEditSchema, creatorListQuerySchema, creatorReasonSchema, creatorTrashSchema, staffCreatorListSchema, type createCreatorEditor } from "./creator-editor";
+import { creatorContactAddSchema, creatorContactSetSchema, creatorEditSchema, creatorListQuerySchema, creatorReasonSchema, creatorTrashSchema, staffCreatorListSchema, type createCreatorEditor } from "./creator-editor";
 
 const idParams = z.object({ id: z.uuid() });
 const ok = z.object({ ok: z.literal(true) });
@@ -19,6 +19,17 @@ export function registerCreatorEditorRoutes(
   app.patch("/admin/v1/catalogue/creators/:id", { preHandler: o.r("catalogue.review.decide") }, async (req, reply) => {
     const { id } = parseInput(idParams, req.params);
     await o.editor.update(o.staffOf(req), id, parseInput(creatorEditSchema, req.body), o.meta(req));
+    return sendOk(reply, ok, { ok: true });
+  });
+  // Contacts (owner, 29 Nov): add a contact, or mark one right or wrong; each closes open "contact is wrong" reports.
+  app.post("/admin/v1/catalogue/creators/:id/contacts", { preHandler: o.r("catalogue.review.decide") }, async (req, reply) => {
+    const { id } = parseInput(idParams, req.params);
+    await o.editor.addContact(o.staffOf(req), id, parseInput(creatorContactAddSchema, req.body), o.meta(req));
+    return sendOk(reply, ok, { ok: true });
+  });
+  app.patch("/admin/v1/catalogue/creators/:id/contacts/:contactId", { preHandler: o.r("catalogue.review.decide") }, async (req, reply) => {
+    const { id, contactId } = parseInput(idParams.extend({ contactId: z.uuid() }), req.params);
+    await o.editor.setContact(o.staffOf(req), id, contactId, parseInput(creatorContactSetSchema, req.body), o.meta(req));
     return sendOk(reply, ok, { ok: true });
   });
   for (const [path, hidden] of [["hide", true], ["unhide", false]] as const) {

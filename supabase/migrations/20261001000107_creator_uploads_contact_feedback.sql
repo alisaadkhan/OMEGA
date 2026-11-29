@@ -83,6 +83,15 @@ $$;
 revoke all on function platform.staff_wrong_contact_ids() from public;
 grant execute on function platform.staff_wrong_contact_ids() to mushin_worker;
 
+-- Staff close the reports once they fixed or confirmed the contact (Creator Checks contact editor).
+create or replace function platform.staff_resolve_contact_reports(p_creator uuid) returns integer
+  language sql volatile security definer set search_path = pg_catalog as $$
+  with done as (update wp.contact_feedback set resolved_at = now() where creator_id = p_creator and not correct and resolved_at is null returning 1)
+  select count(*)::int from done
+$$;
+revoke all on function platform.staff_resolve_contact_reports(uuid) from public;
+grant execute on function platform.staff_resolve_contact_reports(uuid) to mushin_worker;
+
 -- Deleting an account erases its uploads and contact answers too (privacy self-service).
 create or replace function platform.erase_workspace(p_workspace uuid) returns jsonb
   language plpgsql security definer set search_path = pg_catalog as $$
