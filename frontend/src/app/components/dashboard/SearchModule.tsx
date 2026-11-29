@@ -23,7 +23,6 @@ import {
   Upload,
 } from "lucide-react";
 import { CreatorProfilePanel, type Creator } from "./CreatorProfilePanel";
-import { AddByLinkDialog } from "./AddByLinkDialog";
 import { Compare } from "./Compare";
 import { engagementScore, type InterpretResponse, type SearchFilters, type SearchRequest } from "@mushin/contracts";
 import { useCreateSavedSearch, useCreatorSearch, useDeleteSavedSearch, useInterpret, useSavedSearches } from "../../api/search";
@@ -115,9 +114,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
   const [profileId, setProfileId] = useState<string | null>(null);
   const [shortlistFor, setShortlistFor] = useState<DrawerCreator[] | null>(null);
   const [campaignFor, setCampaignFor] = useState<DrawerCreator[] | null>(null);
-  const [addOpen, setAddOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [linkCreator, setLinkCreator] = useState<Creator | null>(null);
   const [mode, setMode] = useState<"fast" | "live">(liveJobId ? "live" : (was?.mode ?? "fast"));
   const [creditConfirmOpen, setCreditConfirmOpen] = useState(false);
   const [liveJob, setLiveJob] = useState<string | null>(liveJobId ?? was?.liveJob ?? null);
@@ -748,7 +745,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
       <div className="min-h-[420px]">
         {status === "loading" && <ResultsSkeleton view={view} />}
         {status === "error" && <ErrorState message={searchErrorMessage(search.error)} onRetry={() => void search.refetch()} />}
-        {status === "empty" && <EmptyResults applied={appliedLabels(uiFilters(), query)} onReset={resetSearch} onAddByLink={() => setAddOpen(true)} onFindNew={() => setCreditConfirmOpen(true)} />}
+        {status === "empty" && <EmptyResults applied={appliedLabels(uiFilters(), query)} onReset={resetSearch} onFindNew={() => setCreditConfirmOpen(true)} />}
 
         {(status === "results" || status === "streaming") && (
           <div className="space-y-3">
@@ -786,8 +783,6 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
               <p className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
                 Only a few creators match: MUSHIN's catalogue has limited coverage for this search.
                 <button onClick={() => setCreditConfirmOpen(true)} className="text-indigo-600 hover:text-indigo-700" style={{ fontWeight: 600 }}>Find new creators</button>
-                or
-                <button onClick={() => setAddOpen(true)} className="text-indigo-600 hover:text-indigo-700" style={{ fontWeight: 600 }}>add a creator by profile link</button>.
               </p>
             )}
             <div className="flex items-center justify-between text-xs text-slate-500">
@@ -911,7 +906,6 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
         onSavePreset={savePreset}
       />
 
-      <AddByLinkDialog open={addOpen} onClose={() => setAddOpen(false)} onOpenCreator={setLinkCreator} />
       <UploadCreatorsDialog open={uploadOpen} onClose={() => setUploadOpen(false)} />
 
       <ShortlistDrawer open={shortlistFor !== null} creators={shortlistFor ?? []} onClose={() => setShortlistFor(null)} />
@@ -920,11 +914,10 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
       {/* Creator profile panel (Vol 4B) */}
       <CreatorProfilePanel
         onGoToCampaigns={onGoToCampaigns}
-        creator={activeProfile ?? linkCreator}
+        creator={activeProfile}
         sourceMode={profileId !== null && liveCards.some((c) => c.id === profileId) ? "live_discovery" : "db_search"}
         onClose={() => {
           setProfileId(null);
-          setLinkCreator(null);
         }}
         onCompare={(c) => {
           setSelected((prev) => new Set(prev).add(c.id));
