@@ -87,22 +87,26 @@ export function createSupportService(deps: { db: Db }) {
         return detailIn(tx, ctx, t.id);
       });
     },
-    /** A customer reply reopens a ticket that was waiting on them or resolved. Closed tickets need reopening first. */
+    /** A customer reply on a waiting ticket opens it again. Resolved and closed tickets are read-only (owner, 29 Nov). */
     async reply(ctx: TenantContext, id: string, text: string): Promise<TicketDetail> {
       return deps.db.withTenant(tenant(ctx), async (tx) => {
         const [t] = await tx.select({ status: supportTickets.status }).from(supportTickets).where(and(eq(supportTickets.workspaceId, ctx.workspaceId), eq(supportTickets.id, id))).for("update");
         if (!t) throw new AppError("NOT_FOUND", "Support request not found");
-        if (t.status === "closed") throw new AppError("CONFLICT", "This request is closed. Reopen it to reply.");
+        if (t.status === "closed" || t.status === "resolved") throw new AppError("CONFLICT", "This request is resolved. Open a new request if you need more help.", { reason: "ticket_resolved" });
         await tx.insert(supportMessages).values({ ticketId: id, workspaceId: ctx.workspaceId, authorKind: "customer", authorUserId: ctx.userId, body: text });
         // A reply reopens a waiting, resolved or closed request; one staff already work on stays in progress (0064).
         await tx.update(supportTickets).set({ status: sql`case when ${supportTickets.status} = 'in_progress' then 'in_progress' else 'open' end`, lastMessageAt: sql`now()` }).where(and(eq(supportTickets.workspaceId, ctx.workspaceId), eq(supportTickets.id, id)));
         return detailIn(tx, ctx, id);
       });
     },
+    /** A customer can mark their request resolved; once resolved or closed it stays that way for them (no reopening). */
     async setStatus(ctx: TenantContext, id: string, status: "open" | "resolved" | "closed"): Promise<TicketSummary> {
       return deps.db.withTenant(tenant(ctx), async (tx) => {
-        const rows = await tx.update(supportTickets).set({ status }).where(and(eq(supportTickets.workspaceId, ctx.workspaceId), eq(supportTickets.id, id))).returning({ id: supportTickets.id });
-        if (rows.length === 0) throw new AppError("NOT_FOUND", "Support request not found");
+        const [t] = await tx.select({ status: supportTickets.status }).from(supportTickets).where(and(eq(supportTickets.workspaceId, ctx.workspaceId), eq(supportTickets.id, id))).for("update");
+        if (!t) throw new AppError("NOT_FOUND", "Support request not found");
+        if (t.status === "resolved" || t.status === "closed") throw new AppError("CONFLICT", "This request is resolved. Open a new request if you need more help.", { reason: "ticket_resolved" });
+        if (status === "open") throw new AppError("VALIDATION_FAILED", "A request is opened by writing to us.", { reason: "status_not_allowed" });
+        await tx.update(supportTickets).set({ status }).where(and(eq(supportTickets.workspaceId, ctx.workspaceId), eq(supportTickets.id, id)));
         const [s] = await summaries(tx, ctx.workspaceId, id);
         if (!s) throw new AppError("NOT_FOUND", "Support request not found");
         return s;

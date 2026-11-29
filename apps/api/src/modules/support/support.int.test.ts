@@ -23,13 +23,17 @@ describe("customer support requests", () => {
     expect(n?.n).toBe(20);
   });
 
-  it("refuses a reply on a closed request until it is reopened", async () => {
+  it("a resolved or closed request is read-only for the customer: no reply, no reopening (owner, 29 Nov)", async () => {
     const c = await customer();
-    const t = await support.create(c, ticket(1));
-    await support.setStatus(c, t.id, "closed");
-    await expect(support.reply(c, t.id, "One more thing")).rejects.toMatchObject({ code: "CONFLICT" });
-    await support.setStatus(c, t.id, "open");
-    expect((await support.reply(c, t.id, "One more thing")).thread).toHaveLength(2);
+    for (const end of ["resolved", "closed"] as const) {
+      const t = await support.create(c, ticket(1));
+      await support.setStatus(c, t.id, end);
+      await expect(support.reply(c, t.id, "One more thing")).rejects.toMatchObject({ code: "CONFLICT", details: { reason: "ticket_resolved" } });
+      await expect(support.setStatus(c, t.id, "open")).rejects.toMatchObject({ code: "CONFLICT" });
+      expect((await support.detail(c, t.id)).thread).toHaveLength(1); // the conversation is still there to read
+    }
+    // Opening is done by writing, never by setting the status.
+    await expect(support.setStatus(c, (await support.create(c, ticket(2))).id, "open")).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
   });
 
   it("stores the customer's category and priority (default medium; 0083)", async () => {
@@ -83,7 +87,7 @@ describe("ticket lifecycle and staff performance (0064)", () => {
     expect((await support.list(mate)).tickets[0]?.unread).toBe(true); // a teammate still sees it as new
   });
 
-  it("TKT-02 a customer reply keeps an in-progress request in progress and reopens a resolved one, counting the reopen", async () => {
+  it("TKT-02 a customer reply keeps an in-progress request in progress; a resolved one is read-only and only staff reopen it, counted", async () => {
     const c = await customer();
     const t = await support.create(c, ticket(1));
     const s = await staffMember("Bilal");
@@ -92,7 +96,8 @@ describe("ticket lifecycle and staff performance (0064)", () => {
     expect(await row(t.id)).toMatchObject({ status: "in_progress" });
     await staffUpdate(t.id, s, "Fixed", "resolved");
     expect(await row(t.id)).toMatchObject({ status: "resolved", resolved: true, reopened_count: 0 });
-    await support.reply(c, t.id, "It happened again");
+    await expect(support.reply(c, t.id, "It happened again")).rejects.toMatchObject({ code: "CONFLICT" });
+    await staffUpdate(t.id, s, null, "open");
     expect(await row(t.id)).toMatchObject({ status: "open", resolved: false, reopened_count: 1 });
     expect((await events(t.id)).filter((e) => e.startsWith("reopened"))).toEqual(["reopened:open"]);
   });
@@ -114,7 +119,7 @@ describe("ticket lifecycle and staff performance (0064)", () => {
     await ownerQuery(`update wp.support_tickets set assigned_staff_id = '${s}' where id in ('${a.id}', '${b.id}')`);
     await staffUpdate(a.id, s, "On it", "in_progress");
     await staffUpdate(a.id, s, null, "resolved");
-    await support.setStatus(c, a.id, "open");
+    await staffUpdate(a.id, s, null, "open");
     const [p] = await ownerQuery<{ v: { backlog: number; people: { name: string; workload: number; resolved: number; reopened: number; pending: number; firstResponseMinutes: number | null }[] } }>(`select platform.staff_support_performance(30) v`);
     const hina = p?.v.people.find((x) => x.name === "Hina");
     expect(p?.v.backlog).toBe(2);

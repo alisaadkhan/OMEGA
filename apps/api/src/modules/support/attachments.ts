@@ -81,8 +81,8 @@ export function createAttachments(deps: { db: Db; storage: ObjectStorage | null;
       if (!EXTENSIONS[type].test(body.fileName)) throw new AppError("VALIDATION_FAILED", "The file name does not match its type.", { reason: "extension_mismatch" });
       if (!Number.isInteger(body.sizeBytes) || body.sizeBytes < 1 || body.sizeBytes > MAX_ATTACHMENT_BYTES) throw new AppError("VALIDATION_FAILED", "Files can be at most 5 MB.", { reason: "too_large" });
       const t = await ticket(who, ticketId);
-      // As with replies, a customer reopens a closed request before adding to it.
-      if (who.kind === "customer" && t.status === "closed") throw new AppError("CONFLICT", "This request is closed. Reopen it to add a file.", { reason: "ticket_closed" });
+      // As with replies, a resolved or closed request is read-only for the customer (owner, 29 Nov).
+      if (who.kind === "customer" && (t.status === "closed" || t.status === "resolved")) throw new AppError("CONFLICT", "This request is resolved. Open a new request if you need more help.", { reason: "ticket_resolved" });
       const ws = t.ws;
       const id = randomUUID();
       const key = `${ws}/${ticketId}/${id}`;
