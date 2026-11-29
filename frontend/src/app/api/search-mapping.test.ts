@@ -20,6 +20,7 @@ import {
   CONTACT_AVAILABILITY_TEXT,
   uiContactState,
   withoutExtra,
+  catalogueFilters,
   platformMixText,
   type UiFilters,
 } from "./search-mapping";
@@ -118,7 +119,10 @@ describe("search mapping", () => {
 
   it("builds one request from the screen state, and tells when a search must be re-fetched rather than re-keyed", () => {
     const r = requestFor("bridal", ui, 50);
-    expect(r).toEqual({ text: "bridal", filters: toFilters(ui), confirmedCost: 50 });
+    expect(r).toEqual({ text: "bridal", filters: catalogueFilters(toFilters(ui)), confirmedCost: 50 });
+    // Catalogue search sends no niche, engagement, authenticity, verified, contact or fresh filter (owner, 29 Nov).
+    expect(requestFor("x", { ...ui, niche: "Food & Drink", minEng: "5%+", minScore: "85+", verifiedOnly: true, contactOnly: true, freshOnly: true }, 50).filters).toMatchObject({ niches: [], verifiedOnly: false, hasContact: false, freshOnly: false });
+    expect(requestFor("x", { ...ui, minEng: "5%+" }, 50).filters.engagementMin).toBeUndefined();
     expect(requestFor("bridal", ui, 50, "next-page")).toEqual({ ...r, cursor: "next-page" });
     expect(sameRequest(r, requestFor("bridal", { ...ui }, 50))).toBe(true);
     expect(sameRequest(r, requestFor("bridal", { ...ui, platform: "tiktok" }, 50))).toBe(false);

@@ -1,6 +1,7 @@
 import type { ComponentType, MouseEvent, SVGProps } from "react";
 import { Asterisk, AtSign, Facebook, Ghost, Globe, Instagram, Link2, Linkedin, MessagesSquare, Music2, Twitch, Youtube } from "lucide-react";
 import { LINK_KIND_NAME, type BioLink, type LinkKind } from "@mushin/contracts";
+import { PlatformIcon } from "./PlatformIcon";
 
 type Icon = ComponentType<Omit<SVGProps<SVGSVGElement>, "ref"> & { strokeWidth?: number | string }>;
 
@@ -21,19 +22,27 @@ const ICON: Record<LinkKind, Icon> = {
   twitch: Twitch, discord: MessagesSquare, spotify: Music2, website: Globe,
 };
 
+/** One link per kind (owner, 29 Nov: "every creator has one of each social"): the first one wins. */
+export function onePerKind(links: readonly BioLink[]): BioLink[] {
+  const seen = new Set<string>();
+  return links.filter((l) => !seen.has(l.kind) && (seen.add(l.kind), true));
+}
+
 /**
- * A creator's links as one row of brand icons (owner, 24 Nov): never a raw URL. Each icon opens in a new tab, says
- * what it is on hover ("Instagram · @handle", "Linktree", a domain) and never triggers the card it sits on.
+ * A creator's links as one row of logos (owner, 24 Nov; 29 Nov: just the logo, one per kind). Instagram, YouTube and
+ * TikTok use their brand marks; each opens in a new tab, says what it is on hover and never triggers the card it sits on.
  */
 export function CreatorLinkIcons({ links, size = "md", className = "" }: { links: readonly BioLink[]; size?: "sm" | "md"; className?: string }) {
-  if (links.length === 0) return null;
-  const box = size === "sm" ? "h-7 w-7 rounded-xl" : "h-8 w-8 rounded-xl";
-  const icon = size === "sm" ? "h-3.5 w-3.5" : "h-4 w-4";
+  const shown = onePerKind(links);
+  if (shown.length === 0) return null;
+  const box = size === "sm" ? "h-6 w-6 rounded-md" : "h-7 w-7 rounded-md";
+  const icon = size === "sm" ? "h-4 w-4" : "h-[18px] w-[18px]";
   const stop = (e: MouseEvent) => e.stopPropagation();
   return (
     <ul role="list" aria-label="Creator links" className={`flex flex-wrap items-center gap-1.5 ${className}`} onClick={stop}>
-      {links.map((l) => {
+      {shown.map((l) => {
         const Glyph = ICON[l.kind] ?? Globe;
+        const brand = l.kind === "instagram" || l.kind === "youtube" || l.kind === "tiktok" ? l.kind : null;
         return (
           <li key={l.url} className="group relative">
             <a
@@ -43,9 +52,9 @@ export function CreatorLinkIcons({ links, size = "md", className = "" }: { links
               onClick={stop}
               aria-label={l.label}
               data-link-kind={l.kind}
-              className={`flex ${box} items-center justify-center border border-slate-200/80 bg-white text-[#0A0F24] shadow-sm transition-colors hover:border-[#06B6D4] hover:bg-[#06B6D4]/10 hover:text-[#0891B2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]/50`}
+              className={`flex ${box} items-center justify-center text-[#0A0F24] transition-opacity hover:opacity-75 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]/50`}
             >
-              <Glyph className={icon} strokeWidth={2} />
+              {brand ? <PlatformIcon platform={brand} className={icon} /> : <Glyph className={icon} strokeWidth={2} />}
             </a>
             <span role="tooltip" className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#0A0F24] px-2 py-1 text-[10.5px] font-semibold text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
               {l.label}

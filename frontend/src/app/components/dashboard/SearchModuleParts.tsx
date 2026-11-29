@@ -249,11 +249,6 @@ export function AdvancedFilterDrawer(props: {
   city: string | null; setCity: (v: string | null) => void;
   niche: string | null; setNiche: (v: string | null) => void;
   followerBand: string | null; setFollowerBand: (v: string | null) => void;
-  minEng: string | null; setMinEng: (v: string | null) => void;
-  minScore: string | null; setMinScore: (v: string | null) => void;
-  verifiedOnly: boolean; setVerifiedOnly: (v: boolean) => void;
-  contactOnly: boolean; setContactOnly: (v: boolean) => void;
-  freshOnly: boolean; setFreshOnly: (v: boolean) => void;
   onReset: () => void;
   onSavePreset: () => void;
 }) {
@@ -282,7 +277,6 @@ export function AdvancedFilterDrawer(props: {
                 <div className="text-slate-900" style={{ fontSize: 15, fontWeight: 600, letterSpacing: "-0.01em" }}>
                   Advanced filters
                 </div>
-                <div className="mt-0.5 text-xs text-slate-500">Refine your search</div>
               </div>
               <button onClick={onClose} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100">
                 <X className="h-4 w-4" strokeWidth={1.75} />
@@ -300,7 +294,8 @@ export function AdvancedFilterDrawer(props: {
                 </FilterGroup>
               )}
 
-              <FilterGroup label="Niche" icon={Sparkles}>
+              {/* Niche is used only by "Find new creators" (owner, 29 Nov); searching the catalogue ignores it. */}
+              <FilterGroup label="Niche · for Find new creators" icon={Sparkles}>
                 {NICHE_GROUPS.map((g) => {
                   const active = props.niche !== null && nicheGroupLabel(props.niche) === g.label;
                   return (
@@ -319,60 +314,6 @@ export function AdvancedFilterDrawer(props: {
                 ))}
               </FilterGroup>
 
-              <FilterGroup label="Engagement rate" icon={Sparkles}>
-                {["2%+", "5%+", "8%+"].map((e) => (
-                  <Chip key={e} active={props.minEng === e} onClick={() => props.setMinEng(props.minEng === e ? null : e)}>
-                    {e}
-                  </Chip>
-                ))}
-              </FilterGroup>
-
-              <FilterGroup label="Authenticity score" icon={Star}>
-                {["70+", "85+", "90+"].map((s) => (
-                  <Chip key={s} active={props.minScore === s} onClick={() => props.setMinScore(props.minScore === s ? null : s)}>
-                    {s}
-                  </Chip>
-                ))}
-              </FilterGroup>
-
-              <label className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
-                <input
-                  type="checkbox"
-                  checked={props.verifiedOnly}
-                  onChange={(e) => props.setVerifiedOnly(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                />
-                <div className="flex-1">
-                  <div className="text-slate-900" style={{ fontSize: 13, fontWeight: 500 }}>Verified only</div>
-                  <div className="text-xs text-slate-500">Show only platform-verified accounts</div>
-                </div>
-              </label>
-
-              <label className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
-                <input
-                  type="checkbox"
-                  checked={props.contactOnly}
-                  onChange={(e) => props.setContactOnly(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                />
-                <div className="flex-1">
-                  <div className="text-slate-900" style={{ fontSize: 13, fontWeight: 500 }}>Contact available</div>
-                  <div className="text-xs text-slate-500">Only creators with a usable contact on file</div>
-                </div>
-              </label>
-
-              <label className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
-                <input
-                  type="checkbox"
-                  checked={props.freshOnly}
-                  onChange={(e) => props.setFreshOnly(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                />
-                <div className="flex-1">
-                  <div className="text-slate-900" style={{ fontSize: 13, fontWeight: 500 }}>Fresh data only</div>
-                  <div className="text-xs text-slate-500">Hide creators whose data is 30 days old or more</div>
-                </div>
-              </label>
             </div>
 
             <div className="flex items-center justify-between gap-2 border-t border-slate-200 px-5 py-3">

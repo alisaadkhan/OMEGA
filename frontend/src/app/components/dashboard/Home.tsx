@@ -10,7 +10,6 @@ import { useLists } from "../../api/lists";
 import { useAuth } from "../../auth/AuthContext";
 import { Button, Card, CountUp, EASE, Pill, Progress, Skeleton, Stagger, StaggerItem } from "../../ui/kit";
 import type { Creator } from "./CreatorProfilePanel";
-import { FeaturedCreators } from "./FeaturedCreators";
 import type { DashView } from "./Sidebar";
 
 const monthRange = () => {
@@ -51,7 +50,7 @@ export function Home({ setView, onOpenCampaign, onTour, onOpenCreator }: { setVi
       <section className="mb-8 flex flex-col justify-between gap-5 pt-2 lg:flex-row lg:items-center">
         <motion.div className="min-w-0" initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5, ease: EASE }}>
           <h1 className="text-[32px] font-bold leading-10 tracking-[-0.025em] text-on">Welcome back{first ? `, ${first}` : ""}.</h1>
-          <p className="mt-1 text-sm text-ink-soft">Here is the overview of your account, creator shortlists and campaigns.</p>
+          <p className="mt-1 text-sm text-ink-soft">Your lists and campaigns.</p>
         </motion.div>
         <motion.div initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5, ease: EASE, delay: 0.05 }} className="flex shrink-0 flex-wrap items-center gap-3 lg:flex-nowrap">
           <div className="flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-cyan-pale/50 px-4 py-2.5 text-[11px] font-semibold tracking-wide text-teal-deep ring-1 ring-cyan-soft/40">
@@ -83,8 +82,6 @@ export function Home({ setView, onOpenCampaign, onTour, onOpenCreator }: { setVi
         <Button type="submit" variant="primary" icon={ArrowRight}>Search</Button>
       </motion.form>
 
-      <FeaturedCreators onOpenCreator={onOpenCreator} />
-
       <section className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
         <div className="flex flex-col gap-4 lg:col-span-7">
           <div className="flex items-center justify-between px-1">
@@ -98,7 +95,7 @@ export function Home({ setView, onOpenCampaign, onTour, onOpenCreator }: { setVi
               <div className="flex flex-col items-center py-8 text-center">
                 <FolderPlus className="h-8 w-8 text-teal" />
                 <p className="mt-3 text-sm font-semibold text-on">No campaigns yet</p>
-                <p className="mt-1 text-xs text-ink-soft">Create a campaign to track creators, stages and agreed fees.</p>
+                <p className="mt-1 text-xs text-ink-soft">Create a campaign to track creators and fees.</p>
                 <Button className="mt-4" size="sm" onClick={() => setView("campaigns")}>Create campaign</Button>
               </div>
             ) : (

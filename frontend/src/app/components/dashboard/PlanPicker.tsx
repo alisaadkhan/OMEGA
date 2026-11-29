@@ -31,7 +31,7 @@ export function PlanPicker(p: {
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
             <div>
               <h2 className="text-2xl font-semibold tracking-tight text-on">{p.hasPlan ? "Change your plan" : "Choose a plan"}</h2>
-              <p className="mt-1 text-[13px] text-ink-soft">Upgrades apply now; downgrades and cancellations at the end of the billing period. Prices in Pakistani Rupees.</p>
+              <p className="mt-1 text-[13px] text-ink-soft">Upgrades start now. Downgrades start next billing period. Prices in PKR.</p>
             </div>
             {p.annual && <Segmented value={p.interval} onChange={p.setInterval} options={[{ id: "month", label: "Monthly" }, { id: "year", label: "Yearly" }]} />}
           </div>

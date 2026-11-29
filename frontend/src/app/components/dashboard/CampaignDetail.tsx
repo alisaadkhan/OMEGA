@@ -8,27 +8,24 @@ import { useConfirm, useToast } from "../../lib/toast";
 import { Alert, Button, Card, CountUp, EASE, Progress, shortRupees, Skeleton, Stagger, StaggerItem, Toggle } from "../../ui/kit";
 import { cn } from "../ui/utils";
 import { CampaignModal, PLATFORM_NAME, STAGE_LABEL, STATUS_DOT, STATUS_LABEL, STATUS_TONE } from "./Campaigns";
-import { CampaignOutreachTab } from "./CampaignOutreachTab";
 import { PipelineTab, RosterTab, TimelineTab } from "./CampaignRoster";
 import type { Creator } from "./CreatorProfilePanel";
 import { ErrorState } from "./states";
 
-type Tab = "overview" | "creators" | "pipeline" | "timeline" | "outreach" | "analytics" | "settings";
+type Tab = "overview" | "creators" | "pipeline" | "timeline" | "analytics" | "settings";
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "creators", label: "Creators" },
   { id: "pipeline", label: "Pipeline" },
   { id: "timeline", label: "Timeline" },
-  { id: "outreach", label: "Outreach" },
   { id: "analytics", label: "Analytics" },
   { id: "settings", label: "Settings" },
 ];
 
-export function CampaignDetail({ id, onBack, onOpenCreator, onGoToSearch, initialMailFor = null }: { id: string; onBack: () => void; onOpenCreator: (c: Creator) => void; onGoToSearch: () => void; initialMailFor?: string | null }) {
+export function CampaignDetail({ id, onBack, onOpenCreator, onGoToSearch }: { id: string; onBack: () => void; onOpenCreator: (c: Creator) => void; onGoToSearch: () => void }) {
   const campaign = useCampaign(id);
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>(initialMailFor ? "outreach" : "overview");
-  const [mailFor, setMailFor] = useState<string | null>(initialMailFor);
+  const [tab, setTab] = useState<Tab>("overview");
   if (campaign.isPending) return <div className="space-y-4"><Skeleton className="h-20" /><Skeleton className="h-10" /><Skeleton className="h-72" /></div>;
   if (campaign.isError) return <ErrorState body={campaign.error instanceof Error ? campaign.error.message : undefined} onRetry={() => void campaign.refetch()} />;
   const c = campaign.data;
@@ -75,8 +72,7 @@ export function CampaignDetail({ id, onBack, onOpenCreator, onGoToSearch, initia
           {tab === "creators" && <RosterTab c={c} onOpenCreator={onOpenCreator} onGoToSearch={onGoToSearch} />}
           {tab === "pipeline" && <PipelineTab c={c} onOpenCreator={onOpenCreator} onGoToSearch={onGoToSearch} />}
           {tab === "timeline" && <TimelineTab c={c} onOpenCreator={onOpenCreator} />}
-          {tab === "outreach" && <CampaignOutreachTab c={c} initialId={mailFor} />}
-          {tab === "analytics" && <AnalyticsTab c={c} onViewMail={(cid) => { setMailFor(cid); setTab("outreach"); }} />}
+          {tab === "analytics" && <AnalyticsTab c={c} />}
           {tab === "settings" && <SettingsTab c={c} onDeleted={onBack} />}
         </motion.div>
       </AnimatePresence>
@@ -139,7 +135,7 @@ function OverviewTab({ c }: { c: Detail }) {
 const CONTENT = { none: "Not started", content_pending: "Content pending", posted: "Posted", completed: "Completed" } as const;
 
 /** Analytics (owner design 2026-11-16): spend and creators posted, then per-creator performance with a link to the mail. */
-function AnalyticsTab({ c, onViewMail }: { c: Detail; onViewMail: (creatorId: string) => void }) {
+function AnalyticsTab({ c }: { c: Detail }) {
   const open = live(c);
   const isPosted = (x: Detail["creators"][number]) => x.contentStatus === "posted" || x.contentStatus === "completed";
   const posted = open.filter(isPosted).length;
@@ -176,7 +172,7 @@ function AnalyticsTab({ c, onViewMail }: { c: Detail; onViewMail: (creatorId: st
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left">
-            <thead><tr className="bg-surface-low/60 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-soft"><th className="rounded-l-xl px-4 py-3">Creator</th><th className="px-4 py-3">Platform</th><th className="px-4 py-3">Deliverables Posted</th><th className="px-4 py-3">Total Views</th><th className="rounded-r-xl px-4 py-3 text-right">Action</th></tr></thead>
+            <thead><tr className="bg-surface-low/60 text-[11px] font-semibold uppercase tracking-[0.04em] text-ink-soft"><th className="rounded-l-xl px-4 py-3">Creator</th><th className="px-4 py-3">Platform</th><th className="px-4 py-3">Deliverables Posted</th><th className="rounded-r-xl px-4 py-3">Total Views</th></tr></thead>
             <motion.tbody initial="h" animate="s" variants={{ h: {}, s: { transition: { staggerChildren: 0.05 } } }} className="divide-y divide-surface-mid">
               {open.map((x) => (
                 <motion.tr key={x.creator.id} variants={{ h: { opacity: 0, y: 6 }, s: { opacity: 1, y: 0 } }} className="group transition-colors hover:bg-surface-low/40">
@@ -184,10 +180,9 @@ function AnalyticsTab({ c, onViewMail }: { c: Detail; onViewMail: (creatorId: st
                   <td className="whitespace-nowrap px-4 py-4"><span className="rounded-lg bg-surface-mid px-2.5 py-1 text-[11px] font-medium text-on">{PLATFORM_NAME[x.creator.platform]}</span></td>
                   <td className="px-4 py-4 text-[13px] text-on">{x.note ? <span className="line-clamp-1 max-w-xs">{x.note}</span> : null}<span className="block text-[11px] text-ink-soft">{CONTENT[x.contentStatus]}</span></td>
                   <td className="whitespace-nowrap px-4 py-4 text-[13px] text-faint" title="Post views are not tracked yet">—</td>
-                  <td className="whitespace-nowrap px-4 py-4 text-right"><button onClick={() => onViewMail(x.creator.id)} className="inline-flex items-center gap-1 text-[13px] font-medium text-on transition-colors hover:text-teal">View Mail <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" /></button></td>
                 </motion.tr>
               ))}
-              {open.length === 0 && <tr><td colSpan={5} className="px-4 py-6 text-center text-sm text-ink-soft">No creators in this campaign yet.</td></tr>}
+              {open.length === 0 && <tr><td colSpan={4} className="px-4 py-6 text-center text-sm text-ink-soft">No creators in this campaign yet.</td></tr>}
             </motion.tbody>
           </table>
         </div>

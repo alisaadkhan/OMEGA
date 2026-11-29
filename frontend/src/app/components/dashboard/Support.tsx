@@ -9,7 +9,6 @@ import { relative } from "../../lib/time";
 import { useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "./states";
 import { TicketAttachments } from "./TicketAttachments";
-import { TrialFeedback } from "./TrialFeedback";
 import { Alert, Segmented, Stagger, StaggerItem } from "../../ui/kit";
 
 // Categories of the master directive §6.1 (0083); "search" is shown for earlier requests only.
@@ -40,7 +39,7 @@ export function Support() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-[32px] font-bold leading-10 tracking-[-0.025em] text-slate-900">Support</h1>
-          <p className="mt-1 text-sm text-slate-500">Direct communication line with the MUSHIN support team. Replies appear here.</p>
+          <p className="mt-1 text-sm text-slate-500">Ask the MUSHIN team. Replies appear here.</p>
         </div>
         <button onClick={() => { setCreating(true); setOpenId(null); }} className="inline-flex items-center gap-2 self-start rounded-xl bg-[#57dffe] px-4 py-2.5 text-sm font-semibold text-[#001f26] shadow-sm transition-all hover:bg-[#4cd7f6] focus:outline-none focus:ring-2 focus:ring-cyan-400/60 active:scale-95">
           <Plus className="h-4 w-4" /> New Ticket
@@ -89,7 +88,6 @@ export function Support() {
           </AnimatePresence>
         </div>
       </div>
-      <TrialFeedback />
     </div>
   );
 }
@@ -188,10 +186,10 @@ function TicketThread({ id }: { id: string }) {
   if (q.isPending) return <div className="p-6"><LoadingBlock lines={5} /></div>;
   if (q.isError) return <div className="p-6"><ErrorState body={q.error instanceof Error ? q.error.message : undefined} onRetry={() => void q.refetch()} /></div>;
   const t = q.data;
-  const closed = t.status === "closed";
-  const resolved = t.status === "resolved";
-  const change = (s: "open" | "resolved" | "closed", done: string) =>
-    setStatus.mutate(s, { onSuccess: () => toast.success(done), onError: (err) => toast.error("Couldn't update the request", err instanceof Error ? err.message : undefined) });
+  // Resolved or closed: the customer reads the conversation, nothing else (owner, 29 Nov).
+  const done = t.status === "closed" || t.status === "resolved";
+  const change = (s: "open" | "resolved" | "closed", msg: string) =>
+    setStatus.mutate(s, { onSuccess: () => toast.success(msg), onError: (err) => toast.error("Couldn't update the request", err instanceof Error ? err.message : undefined) });
   const send = () => {
     if (!text.trim() || reply.isPending) return;
     reply.mutate(text.trim(), { onSuccess: () => setText(""), onError: (err) => toast.error("Couldn't send the reply", err instanceof Error ? err.message : undefined) });
@@ -207,17 +205,12 @@ function TicketThread({ id }: { id: string }) {
           <p className="text-xs text-slate-500">{CATEGORY[t.category]} · opened {relative(t.createdAt)}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {closed || resolved ? (
-            <button onClick={() => change("open", "Request reopened")} disabled={setStatus.isPending} className="btn btn-soft">Reopen</button>
-          ) : (
-            <button onClick={() => change("resolved", "Marked as solved")} disabled={setStatus.isPending} className="btn btn-success"><CheckCircle2 className="h-3.5 w-3.5" /> Mark as solved</button>
-          )}
-          {!closed && <button onClick={() => change("closed", "Request ended")} disabled={setStatus.isPending} className="btn btn-outline">End request</button>}
+          {!done && <button onClick={() => change("resolved", "Marked as solved")} disabled={setStatus.isPending} className="btn btn-success"><CheckCircle2 className="h-3.5 w-3.5" /> Mark as solved</button>}
         </div>
       </header>
-      {resolved && (
+      {done && (
         <div role="status" className="flex items-center gap-2 border-b border-emerald-100 bg-emerald-50 px-6 py-2.5 text-[12.5px] text-emerald-800">
-          <CheckCircle2 className="h-4 w-4 shrink-0" /> This request is solved. Reply below if anything is still wrong and it opens again.
+          <CheckCircle2 className="h-4 w-4 shrink-0" /> Solved. Need more help? Start a new request.
         </div>
       )}
       <ol className="flex-1 space-y-4 overflow-y-auto bg-slate-50/60 p-6" aria-live="polite">
@@ -238,11 +231,9 @@ function TicketThread({ id }: { id: string }) {
         <li ref={end} aria-hidden className="h-px" />
       </ol>
       <div className="bg-white px-6 pt-3">
-        <TicketAttachments base={`/v1/support/tickets/${id}/attachments`} request={apiRequest} canUpload={!closed} queryKey={["support", "attachments", id]} />
+        <TicketAttachments base={`/v1/support/tickets/${id}/attachments`} request={apiRequest} canUpload={!done} queryKey={["support", "attachments", id]} />
       </div>
-      {closed ? (
-        <p className="bg-white px-6 py-4 text-xs text-slate-500">This request has ended. Reopen it to write again.</p>
-      ) : (
+      {done ? null : (
         <form className="bg-white p-4" onSubmit={(e) => { e.preventDefault(); send(); }}>
           <div className="mb-2"><Alert tone="error">{reply.isError ? (reply.error instanceof Error ? reply.error.message : "Couldn't send the reply.") : null}</Alert></div>
           <div className="flex items-end gap-2 rounded-2xl bg-slate-100 p-2.5 transition-shadow focus-within:bg-white focus-within:shadow-md focus-within:ring-2 focus-within:ring-cyan-400/40">

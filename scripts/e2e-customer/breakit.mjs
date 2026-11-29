@@ -172,86 +172,28 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
   await b.context().close();
 }
 
-// ── REV: "Leave a review" at the bottom of the app (plan Phase 12): stored, no email queued ──
+// ── REV: "Leave a review" was removed from every page (owner, 29 Nov) ──
 {
-  const ws = sql(`select m.workspace_id from wp.workspace_members m join wp.users u on u.id = m.user_id where u.email = '${ids.owner.email}' and m.role = 'owner' limit 1`);
-  const outbox = () => sql(`select count(*) from platform.outbox`);
-  const before = outbox();
   const p = await pageAs("owner");
   await p.goto("http://localhost:5173/#/dashboard");
-  await nav(p, "Search & Discovery");
-  await p.getByRole("button", { name: "Leave a review" }).first().click({ timeout: 15000 });
-  await p.getByRole("radio", { name: "4 out of 5" }).click();
-  await p.getByLabel("Anything to add? (optional)").fill("Breakit review");
-  await p.getByRole("button", { name: "Send review" }).click();
-  await p.getByText("Thanks for your review").first().waitFor({ timeout: 15000 }).catch(() => {});
-  const row = sql(`select rating || ':' || page from wp.product_reviews where workspace_id = '${ws}' and comment = 'Breakit review'`);
-  check("REV-1", "a review left at the bottom of the app is stored with its rating and page, and no email is queued", row === "4:search" && outbox() === before, `${row} outbox ${before}→${outbox()}`);
+  const seen = [];
+  for (const page of ["Dashboard", "Search & Discovery", "Shortlists", "Campaigns", "Support"]) {
+    await nav(p, page);
+    await p.waitForTimeout(800);
+    if ((await p.getByText(/Leave a review|Tell us how the trial went/).count()) > 0) seen.push(page);
+  }
+  check("REV-1", "no page offers Leave a review or the trial review form", seen.length === 0, seen.join(", "));
   await p.context().close();
 }
 
-// ── OUT: outreach composer through the UI ──
+// ── OUT: the campaign Outreach page was removed (owner, 29 Nov) ──
 {
   const p = await pageAs("owner");
   await p.goto(`http://localhost:5173/#/dashboard`);
   await nav(p, "Campaigns");
   await p.getByRole("button", { name: /Breakit campaign/ }).first().click();
   await p.getByRole("heading", { name: "Breakit campaign" }).waitFor();
-  // Redesign 2026-11-16: the Outreach tab, the creator's conversation, then New Outreach opens the composer.
-  await p.getByRole("tab", { name: /Outreach/ }).click();
-  await p.getByRole("button", { name: new RegExp(FX.mainName) }).first().click();
-  await p.getByRole("button", { name: "New Outreach" }).click();
-  const op = p.getByRole("dialog", { name: /Outreach for/ });
-  const usage = (await api("owner", "GET", "/v1/outreach/usage")).json;
-  if (usage?.mode === "off" || usage?.limit === 0) {
-    check("OUT-0", "the composer explains why sending is unavailable and still offers manual outreach", await op.getByText(/Contact them yourself/).waitFor({ state: "visible", timeout: 15000 }).then(() => true, () => false), JSON.stringify(usage));
-  } else {
-    await op.getByLabel("Subject").waitFor({ timeout: 15000 });
-    const subject = await op.getByLabel("Subject").inputValue();
-    check("OUT-1", "the draft uses the real brand and campaign names", subject.includes("Shan Foods") && subject.includes("Breakit campaign"), subject);
-    const body = await op.getByLabel("Message").inputValue();
-    check("OUT-2", "the draft never claims a deal is agreed", /Nothing is agreed or confirmed yet/.test(body) && !/you (have been|are) selected/i.test(body));
-    // A typed address (no reveal needed), previewed before sending.
-    await op.getByLabel("Recipient").selectOption({ label: "Enter another address…" });
-    await op.getByLabel(/Email address you have for/).fill("agent@shanfoods.pk");
-    await op.getByRole("button", { name: "Preview the email" }).click();
-    const preview = op.getByRole("region", { name: "Email preview" });
-    await preview.waitFor({ timeout: 15000 });
-    const pt = (await preview.innerText()).replace(/\s+/g, " ");
-    check("OUT-3", "the preview names the sender transparently, the reply-to person, and has the opt-out footer", /via MUSHIN/.test(pt) && pt.includes(ids.owner.email) && /To stop receiving emails sent through MUSHIN/.test(pt), pt.slice(0, 200));
-    check("OUT-4", "the preview warns that a typed address is unverified", /has not checked it/.test(pt));
-    const sendBtn = op.getByRole("button", { name: "Send email" });
-    check("OUT-5", "Send stays disabled until the person confirms", await sendBtn.isDisabled());
-    // Lost response: the server commits the send, the browser never sees the answer, the person clicks again.
-    let first = true;
-    await p.route("**/v1/campaigns/*/creators/*/emails", async (route) => {
-      if (route.request().method() === "POST" && first) {
-        first = false;
-        await route.fetch(); // reaches the server and is committed
-        await route.abort("connectionreset");
-      } else await route.continue();
-    });
-    await op.getByRole("checkbox").check();
-    await sendBtn.click();
-    await p.waitForTimeout(1500);
-    await op.getByRole("checkbox").check().catch(() => {});
-    await sendBtn.click({ timeout: 5000 }).catch(() => {});
-    await p.waitForTimeout(2000);
-    const rows = sql(`select count(*) from wp.outreach_emails where campaign_id = '${campaignId}'`);
-    check("OUT-6", "a retry after a lost response does not send a second email (same idempotency key)", rows === "1", rows);
-    // Double click on a fresh send.
-    await p.unroute("**/v1/campaigns/*/creators/*/emails");
-    await op.getByLabel("Subject").fill("Second note");
-    await op.getByRole("button", { name: "Preview the email" }).click();
-    await preview.waitFor();
-    await op.getByRole("checkbox").check();
-    await sendBtn.dblclick();
-    await p.waitForTimeout(2500);
-    check("OUT-7", "a double click sends once", sql(`select count(*) from wp.outreach_emails where campaign_id = '${campaignId}' and subject = 'Second note'`) === "1");
-    check("OUT-8", "the typed address is stored for this workspace only, unverified, and the creator's own contacts are unchanged",
-      sql(`select count(*) from wp.workspace_contacts where workspace_id = '${ws}' and source = 'user_provided' and status = 'unverified'`) === "1" && sql(`select count(*) from wp.workspace_contacts where workspace_id <> '${ws}'`) === "0");
-  }
-  await shot(p, "out-composer");
+  check("OUT-0", "a campaign has no Outreach tab and no outreach composer", (await p.getByRole("tab", { name: /Outreach/ }).count()) === 0 && (await p.getByRole("button", { name: "New Outreach" }).count()) === 0);
   await p.context().close();
 }
 
@@ -283,23 +225,35 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
   await p.context().close();
 }
 
-// ── IMP: import through the UI ──
+// ── UPL: upload creators from Search (owner, 29 Nov): preview, price per creator found, always shown to the uploader ──
 {
+  const ws = sql(`select m.workspace_id from wp.workspace_members m join wp.users u on u.id = m.user_id where u.email = '${ids.owner.email}' and m.role = 'owner' limit 1`);
   const p = await pageAs("owner");
   await p.goto(`http://localhost:5173/#/dashboard`);
   await nav(p, "Shortlists");
-  await p.getByRole("button", { name: "Import creators" }).click();
-  const csvPath = join(tmpdir(), `breakit-${label}.csv`);
-  writeFileSync(csvPath, `profile_url,platform,niche,country\nhttps://youtube.com/@${FX.main},youtube,cooking,Pakistan\nyoutube.com/@${FX.main},,,\nhttps://facebook.com/x,,,\n=HYPERLINK("http://evil"),,,\n`);
-  await p.getByLabel("CSV file").setInputFiles(csvPath);
-  await p.getByLabel("Where the list comes from").fill("Breakit agency list");
-  await p.getByRole("button", { name: "Import", exact: true }).click();
-  await p.getByText(/rows: /).waitFor({ timeout: 20000 });
-  const t = (await p.getByRole("region", { name: "Import creators" }).innerText()).replace(/\s+/g, " ");
-  check("IMP-2", "the UI import reports matched, duplicate and unusable rows", /4 rows: 1 in MUSHIN, 0 not in MUSHIN yet, 2 not usable, 1 duplicates/.test(t), t.slice(t.indexOf("rows:") - 3, t.indexOf("rows:") + 120));
-  check("IMP-3", "a formula-like cell is shown as plain text, never evaluated", t.includes('=HYPERLINK("http://evil")'));
-  check("IMP-4", "the import never changed the shared catalogue's niches or country", sql(`select count(*) from gcp.creator_attribute_evidence where source not in ('profile_text','post_text','platform_registration','ai_assessment','display_name','account_category')`) === "0");
-  await shot(p, "imp-ui");
+  check("UPL-0", "Shortlists no longer offers Import creators", (await p.getByRole("button", { name: "Import creators" }).count()) === 0);
+  await nav(p, "Search & Discovery");
+  await p.getByRole("button", { name: "Upload creators" }).click();
+  const d = p.getByRole("dialog", { name: "Upload creators" });
+  await d.getByLabel("Creators").fill(`https://youtube.com/@${FX.main}
+@${FX.main}
+not a creator!`);
+  await d.getByLabel(/Usernames are on/).selectOption("youtube");
+  await d.getByRole("button", { name: "Check file" }).click();
+  await d.getByText(/× \d+ credits =/).waitFor({ timeout: 20000 });
+  const pt = (await d.innerText()).replace(/\s+/g, " ");
+  const price = Number(sql(`select credits from platform.credit_action_costs where action = 'upload_creator'`));
+  check("UPL-1", "the preview marks ready, repeated and unusable lines and states the price before charging", /Ready/.test(pt) && /Already in this file/.test(pt) && /Not a creator link/.test(pt) && pt.includes(`1 × ${price} credits = ${price} credits`), pt.slice(0, 200));
+  const before = (await api("owner", "GET", "/v1/billing/summary")).json.balance.available;
+  await d.getByRole("button", { name: new RegExp(`Upload for ${price} credits`) }).click();
+  await d.getByText("Added").first().waitFor({ timeout: 20000 });
+  const after = (await api("owner", "GET", "/v1/billing/summary")).json.balance.available;
+  check("UPL-2", "a creator MUSHIN already has is charged the upload price once and added", before - after === price && sql(`select count(*) from wp.creator_uploads where workspace_id = '${ws}' and creator_id is not null`) === "1", `${before}→${after}`);
+  await d.getByRole("button", { name: "Done" }).click();
+  const mine = p.getByRole("region", { name: "My uploads" });
+  await mine.waitFor({ timeout: 15000 });
+  check("UPL-3", "My uploads shows the uploaded creator", (await mine.getByRole("button").count()) === 1);
+  await shot(p, "upl-ui");
   await p.context().close();
 }
 

@@ -359,22 +359,8 @@ if (phase === "main") {
   check("search", "platform filter applied (API and UI)", yt.results.every((r) => r.platform === "youtube") && handles(t).every((h) => yt.results.some((r) => `@${r.handle}` === h)));
   await p.getByRole("button", { name: "All Platforms", exact: true }).first().click().catch(() => {});
   const spendsBeforeEmpty = searchSpends(ws);
-  // Chat (owner, 18 Nov): a card whose creator has an email offers Chat; it opens the outreach email panel.
-  {
-    // Counted on the cards shown: each card states its contact availability (checked above against the API).
-    const withEmail = await p.getByText(/^(Email & mobile available|Email available · (Unverified|Verified))$/).count();
-    const chats = p.getByRole("button", { name: /^Chat with / });
-    check("search", "Chat shows only on creators with an email", (await chats.count()) === withEmail, `${await chats.count()} buttons / ${withEmail} with email`);
-    if (withEmail > 0) {
-      await chats.first().click();
-      const drawer = p.getByRole("dialog", { name: /^Chat with / });
-      await drawer.waitFor({ timeout: 10000 });
-      // The panel loads the creator's campaigns first (a spinner); wait for it rather than reading it mid-load.
-      await drawer.getByText(/Add to Campaign|Sent from the campaign|Campaign/).first().waitFor({ timeout: 15000 }).catch(() => {});
-      check("search", "Chat opens the outreach email panel (campaign composer or add to a campaign first)", /Add to Campaign|Sent from the campaign|Campaign/.test(await drawer.innerText()));
-      await p.keyboard.press("Escape");
-    }
-  }
+  // Outreach was removed (owner, 29 Nov): no card offers Chat any more.
+  check("search", "no card offers Chat (outreach page removed)", (await p.getByRole("button", { name: /^Chat with / }).count()) === 0);
   t = await search(p, "zzqx nothing matches this");
   check("search", "empty result is explained, says it was free and offers live discovery", /No creators match/.test(t) && /this search cost nothing/.test(t) && /Find new creators/i.test(t));
   // Owner decision D-05 (2026-10-28): a search that finds no eligible creator costs nothing.
@@ -509,17 +495,10 @@ if (phase === "main") {
   let kd = (await api("owner", "GET", `/v1/campaigns/${k.id}`)).json;
   check("campaigns", "stage, fee (agreed) and declined outcome persist; totals exclude declined", kd.stageCounts.confirmed === 1 && kd.declinedCount === 1 && kd.agreedFeesMinor === 4_000_000);
   check("campaigns", "one person editing a campaign never gets a stale-version conflict (fee saved once)", campaignConflicts.length === 0, campaignConflicts.slice(0, 2).join(" | "));
-  // Outreach tab: choose the conversation, then "New Outreach" opens the logging panel.
-  await p.getByRole("tab", { name: /Outreach/ }).click();
-  await p.getByRole("button", { name: new RegExp(FX.mainName) }).first().click();
-  await p.getByRole("button", { name: "New Outreach" }).click();
-  const op = p.getByRole("dialog", { name: /Outreach for/ });
-  await op.getByLabel("Channel").selectOption("email");
-  await op.getByLabel("What happened").selectOption("agreed");
-  await op.getByRole("button", { name: "Log outreach" }).click();
-  await p.waitForTimeout(1500);
-  await shot(p, "04b-outreach");
-  await op.getByRole("listitem").first().waitFor();
+  // The campaign Outreach page was removed (owner, 29 Nov); outreach is still recorded through the API for the dashboard.
+  check("campaigns", "the campaign has no Outreach tab", (await p.getByRole("tab", { name: /Outreach/ }).count()) === 0);
+  const mainId = sql(`select id from gcp.creators where display_name = '${FX.mainName.replace(/'/g, "''")}' limit 1`);
+  await api("owner", "POST", `/v1/campaigns/${k.id}/creators/${mainId}/outreach`, { channel: "email", outcome: "agreed" });
   check("campaigns", "outreach logged with author", sql(`select count(*) from wp.outreach_events where outcome = 'agreed' and logged_by = '${ids.owner.sub}'`) === "1");
   await closeAll(p);
   await shot(p, "04-campaign");
@@ -608,13 +587,13 @@ if (phase === "main") {
     const again = await api("owner", "POST", `/v1/creators/${withContact.id}/reveal`, { confirmedCost: 5 }, { "idempotency-key": `e2e-reveal-again-${label}` });
     check("profile", "revealing again is free (already revealed)", again.json?.charged === false && (await api("owner", "GET", "/v1/billing/summary")).json.balance.available === after, `${again.status} charged=${again.json?.charged}`);
     await closeAll(p);
-    // Reach out (owner, 22 Nov): opens the campaign's Outreach page with this creator; with no campaign, adding comes first.
+    // Reach out (owner, 22 Nov): opens the creator's campaign (29 Nov: the Outreach page is gone); with no campaign, adding comes first.
     {
       const joined = (await api("owner", "GET", `/v1/campaigns?creatorId=${withContact.id}`)).json.campaigns.filter((c) => c.containsCreator && !c.archivedAt);
       const ro = await openProfile(p, FX.second);
       await ro.getByRole("button", { name: "Reach out" }).click();
       await p.waitForTimeout(1500);
-      if (joined.length) check("reach-out", "Reach out opens the campaign Outreach tab", (await p.getByRole("tab", { name: "Outreach", selected: true }).count()) === 1);
+      if (joined.length) check("reach-out", "Reach out opens the creator's campaign", await p.getByRole("tab", { name: "Creators" }).first().isVisible().catch(() => false));
       else check("reach-out", "Reach out on a creator in no campaign asks to add them to one first", await p.getByText("Add to a campaign first").isVisible().catch(() => false));
       await closeAll(p);
     }
@@ -813,13 +792,7 @@ if (phase === "main") {
   await nav(pl, "Campaigns");
   await pl.getByRole("button", { name: /Eid food push/ }).first().click();
   await pl.getByRole("heading", { name: "Eid food push" }).waitFor();
-  // Redesign 2026-11-16: the Outreach tab, the creator's conversation, then New Outreach opens the panel.
-  await pl.getByRole("tab", { name: /Outreach/ }).click();
-  await pl.getByRole("button", { name: new RegExp(FX.mainName) }).first().click();
-  await pl.getByRole("button", { name: "New Outreach" }).click();
-  await pl.getByText("Your plan does not include outreach emails").first().waitFor({ timeout: 15000 });
-  check("plans", "Starter: outreach email is refused by the API and the panel says the plan does not include it", emailDenied?.error?.details?.reason === "plan_feature");
-  await pl.keyboard.press("Escape");
+  check("plans", "Starter: outreach email is refused by the API", emailDenied?.error?.details?.reason === "plan_feature");
 
   // Upgrade to Scale (mock provider; effective now): the email panel unlocks, nothing is deleted.
   const campaignsBefore = sql(`select count(*) from wp.campaigns where workspace_id = '${ws}'`);

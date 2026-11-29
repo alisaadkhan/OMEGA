@@ -96,16 +96,18 @@ export function classifyLink(raw: string): BioLink | null {
   return { kind, url, label, handle };
 }
 
-/** Classified and de-duplicated: one entry per destination (case, www., trailing slash and http/https ignored). */
+/**
+ * Classified and de-duplicated: one link per kind (owner, 29 Nov: "every creator has one of each social", not the same
+ * Instagram twice), the first one listed winning; the order given puts the creator's own profiles first.
+ */
 export function bioLinksFrom(urls: readonly string[], max = 12): BioLink[] {
   const seen = new Set<string>();
   const out: BioLink[] = [];
   for (const raw of urls) {
     const l = classifyLink(raw);
     if (!l) continue;
-    const key = l.url.toLowerCase().replace(/^https:\/\/(www\.|m\.)?/, "");
-    if (seen.has(key)) continue;
-    seen.add(key);
+    if (seen.has(l.kind)) continue;
+    seen.add(l.kind);
     out.push(l);
     if (out.length >= max) break;
   }

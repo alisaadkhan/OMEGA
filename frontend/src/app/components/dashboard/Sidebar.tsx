@@ -1,8 +1,7 @@
 import { motion } from "motion/react";
-import { Bookmark, CreditCard, LayoutDashboard, LifeBuoy, LogOut, Megaphone, Search, Settings, Star } from "lucide-react";
+import { Bookmark, CreditCard, LayoutDashboard, LifeBuoy, LogOut, Megaphone, Search, Settings } from "lucide-react";
 import { useBillingSummary } from "../../api/billing";
 import { useAuth } from "../../auth/AuthContext";
-import { OPEN_REVIEW_EVENT } from "./LeaveReview";
 import { useNotifications } from "../../api/notifications";
 
 /**
@@ -87,9 +86,6 @@ export function Sidebar({ view, setView, onExit }: Props) {
             <span className="h-2 w-2 rounded-full bg-cyan-soft shadow-[0_0_8px_#57dffe]" />
           </button>
         )}
-        <button onClick={() => window.dispatchEvent(new Event(OPEN_REVIEW_EVENT))} className={foot}>
-          <Star className="h-4 w-4" /> Leave a review
-        </button>
         <button onClick={() => { void logout(); onExit?.(); }} className={foot}>
           <LogOut className="h-4 w-4" /> Sign out
         </button>

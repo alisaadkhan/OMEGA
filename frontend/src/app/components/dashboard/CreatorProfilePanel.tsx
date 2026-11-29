@@ -19,7 +19,9 @@ import { CampaignDrawer } from "./CampaignDrawer";
 import { CreatorLinkIcons } from "./CreatorLinkIcons";
 import type { DrawerCreator } from "./ShortlistDrawer";
 import { VerifiedBadge } from "./VerifiedBadge";
-import type { BioLink } from "@mushin/contracts";
+import { contactFeedbackResultSchema, type BioLink } from "@mushin/contracts";
+import { useMutation } from "@tanstack/react-query";
+import { apiRequest } from "../../api/client";
 
 export type Creator = {
   /** Set on catalogue search cards: why the creator matched the query (CAT-005). */
@@ -207,7 +209,7 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
   const authenticity = !auth
     ? { value: "—", note: "" }
     : auth.status === "assessed"
-      ? { value: `${auth.score}%`, note: auth.score >= 80 ? "High human confidence" : auth.score >= 60 ? "Mostly genuine audience" : auth.score >= 40 ? "Mixed signals" : "Likely inflated" }
+      ? { value: `${auth.score}%`, note: "" }
       : { value: "—", note: auth.status === "restricted" ? "Not assessed for YouTube" : auth.status === "pending" ? "Assessment in progress" : auth.status === "insufficient_data" ? "Not enough posts to assess" : "Not assessed yet" };
   const steady = consistency(auth?.status === "assessed" ? auth.evidence : [], primary);
   const email = p?.contacts.find((c) => c.kind === "email");
@@ -284,14 +286,14 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
                       <div className="flex flex-col justify-between rounded-xl bg-slate-50 px-3.5 py-2">
                         <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Engagement score</div>
                         <div className="my-0.5"><EngagementScore rate={engagement} platform={shownPlatform} size="md" /></div>
-                        <div className="text-xs text-slate-500">{engagement === null ? missingNote(primary?.metricsNote ?? null) : `Median of ${primary?.engagementSample ?? "recent"} recent posts`}</div>
+                        {engagement === null && <div className="text-xs text-slate-500">{missingNote(primary?.metricsNote ?? null)}</div>}
                       </div>
                       {/* Video reach next to engagement (owner, 25 Nov): typical views, and for TikTok engagement per view. */}
                       {shownPlatform !== "instagram" && (
-                        <Tile label="Typical views" value={primary?.typicalViews == null ? "—" : formatCount(primary.typicalViews)} note={primary?.typicalViews == null ? "Not enough recent videos" : `Median of ${primary.typicalViewsSample ?? "recent"} videos`} />
+                        <Tile label="Typical views" value={primary?.typicalViews == null ? "—" : formatCount(primary.typicalViews)} note={primary?.typicalViews == null ? "Not enough recent videos" : ""} />
                       )}
                       {shownPlatform === "tiktok" && (
-                        <Tile label="Engagement per view" accent value={primary?.engagementPerView == null ? "—" : formatEr(primary.engagementPerView)} level={primary?.engagementPerView == null ? undefined : perViewLevel(primary.engagementPerView)} note="Likes, comments and shares per play" />
+                        <Tile label="Engagement per view" accent value={primary?.engagementPerView == null ? "—" : formatEr(primary.engagementPerView)} level={primary?.engagementPerView == null ? undefined : perViewLevel(primary.engagementPerView)} note="" />
                       )}
                       <Tile label="Audience authenticity" value={authenticity.value} valueIcon={auth?.status === "assessed"} note={authenticity.note} />
                       <Tile label="Content consistency" value={steady.value} note={steady.note} />
@@ -324,6 +326,7 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
                         )}
                       </div>
                     )}
+                    {p.revealed && contactLine.length > 0 && <ContactCheck creatorId={p.id} />}
 
                     <div className="flex items-center gap-2 pt-0.5">
                       {/* Reach out (owner, 22 Nov): only for creators MUSHIN holds an email for; sends through a campaign. */}
@@ -357,9 +360,33 @@ function Tile({ label, value, note, accent = false, valueIcon = false, icon: Ico
         {valueIcon && <ShieldCheck aria-hidden className="h-3.5 w-3.5 shrink-0 text-[#06B6D4]" />}
         {level && <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${level.chip}`}>{level.word}</span>}
       </div>
-      <div className={`flex items-center gap-1 text-xs ${Icon ? "font-medium text-cyan-700" : "text-slate-500"}`}>
+      {/* Notes only say why a figure is missing; filled tiles stay clean (owner, 29 Nov). */}
+      {(note || Icon) && <div className={`flex items-center gap-1 text-xs ${Icon ? "font-medium text-cyan-700" : "text-slate-500"}`}>
         {Icon && <Icon aria-hidden className="h-3.5 w-3.5" />}
         <span>{note}</span>
+      </div>}
+    </div>
+  );
+}
+
+/**
+ * "Was this contact right?" (owner, 29 Nov), asked once the contact is revealed: yes marks it verified, no sends the
+ * creator to MUSHIN staff to fix. One answer per account; it can be changed.
+ */
+function ContactCheck({ creatorId }: { creatorId: string }) {
+  const toast = useToast();
+  const [answer, setAnswer] = useState<boolean | null>(null);
+  const send = useMutation({
+    mutationFn: (correct: boolean) => apiRequest(`/v1/creators/${creatorId}/contact-feedback`, contactFeedbackResultSchema, { method: "POST", body: { correct } }),
+    onSuccess: (r) => { setAnswer(r.correct); toast.success(r.correct ? "Thanks: contact marked as verified" : "Thanks: we'll check this contact"); },
+    onError: (e) => toast.error("Couldn't save your answer", e instanceof Error ? e.message : undefined),
+  });
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 px-3 py-2 text-xs">
+      <span className="text-slate-700">{answer === null ? "Was this contact right?" : answer ? "Contact verified" : "Sent to MUSHIN to check"}</span>
+      <div className="flex gap-1.5">
+        <button type="button" disabled={send.isPending} aria-pressed={answer === true} onClick={() => send.mutate(true)} className={`btn btn-sm ${answer === true ? "btn-success" : "btn-outline"}`}>Yes</button>
+        <button type="button" disabled={send.isPending} aria-pressed={answer === false} onClick={() => send.mutate(false)} className={`btn btn-sm ${answer === false ? "btn-danger" : "btn-outline"}`}>No</button>
       </div>
     </div>
   );
