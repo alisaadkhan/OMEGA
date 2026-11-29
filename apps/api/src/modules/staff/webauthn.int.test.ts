@@ -19,6 +19,7 @@ const keyProbe = { name: "key-probe", register: (a: FastifyInstance) => {
   // Creator Checks changes (owner decision, 26 Nov): no hardware key, still Admin or CEO only.
   a.get("/admin/v1/creator-probe", { preHandler: staff.requireStaff("catalogue.review.decide") }, async () => ({ ok: true }));
   a.get("/admin/v1/suspend-probe", { preHandler: staff.requireStaff("ops.account.suspend") }, async () => ({ ok: true }));
+  a.get("/admin/v1/removals-probe", { preHandler: staff.requireStaff("creators.removal.read") }, async () => ({ ok: true }));
 } };
 const app = await buildTestApp({ modules: [staff.module, createOpsModule({ db, requireStaff: staff.requireStaff }), keyProbe] });
 beforeEach(resetTables);
@@ -188,6 +189,8 @@ describe("Creator Checks without the security key (owner decision, 26 Nov)", () 
     expect(suspend.statusCode).toBe(403);
     expect(suspend.json().error.details).toMatchObject({ reason: "hardware_key_required" });
     expect((await call("GET", "/admin/v1/key-probe", admin.auth)).statusCode).toBe(403);
+    // Seeing the data-removal queue is viewing: no key (button sweep, 29 Nov).
+    expect((await call("GET", "/admin/v1/removals-probe", admin.auth)).statusCode).toBe(200);
     const support = await signIn("support");
     expect((await call("GET", "/admin/v1/creator-probe", support.auth)).statusCode).toBe(403);
     // A password-only session (two-factor off) cannot.

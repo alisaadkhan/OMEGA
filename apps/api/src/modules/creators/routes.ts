@@ -116,7 +116,7 @@ export function registerCreatorRoutes(
       return sendOk(reply, removalReceivedSchema, { status: "received" }, 202);
     });
 
-    app.get("/admin/v1/removal-requests", staffOnly, async (req, reply) => {
+    app.get("/admin/v1/removal-requests", { preHandler: requireStaff("creators.removal.read") }, async (req, reply) => {
       const { status } = parseInput(z.object({ status: z.enum(["received", "processed", "rejected"]).default("received") }), req.query);
       return sendOk(reply, staffRemovalListSchema, { requests: await removals.list(status) });
     });
