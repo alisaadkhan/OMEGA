@@ -693,7 +693,9 @@ export async function workspaceHasCreator(tx: TenantTx, creatorId: string): Prom
         or exists (select 1 from wp.campaign_creators where creator_id = ${creatorId})
         or exists (select 1 from wp.contact_reveals where creator_id = ${creatorId})
         or exists (select 1 from wp.discovery_results where creator_id = ${creatorId})
-        or exists (select 1 from wp.creator_import_rows where creator_id = ${creatorId}) as held`);
+        or exists (select 1 from wp.creator_import_rows where creator_id = ${creatorId})
+        -- Uploaded from Search (owner, 29 Nov): the uploader always sees it, whatever the catalogue rules say.
+        or exists (select 1 from wp.creator_uploads where creator_id = ${creatorId}) as held`);
   return row?.held === true;
 }
 

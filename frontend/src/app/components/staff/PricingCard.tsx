@@ -15,6 +15,7 @@ const ACTION_LABEL: Record<string, string> = {
   refresh_data: "Refresh a creator",
   refresh_tiktok: "Refresh a TikTok creator",
   audience_estimate: "Audience estimate",
+  upload_creator: "Uploaded creator (each one found)",
 };
 const cell = "w-28 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-right font-mono text-[12.5px] tabular-nums focus:border-cyan-600 focus:outline-none disabled:bg-slate-50";
 
