@@ -44,7 +44,7 @@ export type StaffCreator = z.infer<typeof staffCreatorSchema>;
 export const TRASH_DAYS = 45;
 export const trashDaysLeft = (trashedAt: string | null): number | null =>
   trashedAt === null ? null : Math.max(0, TRASH_DAYS - Math.floor((Date.now() - new Date(trashedAt).getTime()) / 86_400_000));
-export const FILTERS = ["qualified", "unreachable", "unqualified", "refresh", "country", "organisation", "assessment", "minor", "reported", "hidden", "trash", "all"] as const;
+export const FILTERS = ["qualified", "unreachable", "unqualified", "refresh", "country", "organisation", "assessment", "minor", "reported", "wrong_contact", "hidden", "trash", "all"] as const;
 export type Filter = (typeof FILTERS)[number];
 export const staffCreatorListSchema = z.object({ items: z.array(staffCreatorSchema), total: z.number(), counts: z.record(z.enum(FILTERS), z.number()), problems: z.record(z.string(), z.number()).default({}) });
 
@@ -58,6 +58,7 @@ export const FILTER_LABEL: Record<Filter, string> = {
   assessment: "Assessment",
   minor: "Age",
   reported: "Reported",
+  wrong_contact: "Contact reported wrong",
   hidden: "Hidden",
   trash: "Trash",
   all: "All",
@@ -73,6 +74,7 @@ export const FILTER_HELP: Record<Filter, string> = {
   assessment: "Not assessed yet, or not enough data to assess.",
   minor: "Possible minors, kept out of customer views until cleared.",
   reported: "Customers reported something about these creators.",
+  wrong_contact: "A customer said the email or phone they were shown is wrong. Fix it or confirm it.",
   hidden: "Hidden from customers by staff.",
   trash: "Restorable for 45 days, then erased for good.",
   all: "Every creator that is not in Trash.",

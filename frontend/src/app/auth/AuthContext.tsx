@@ -1,3 +1,4 @@
+import { forgetSearch } from "../api/search-memory";
 import { friendlyPasswordError } from "./password-rules";
 import { normalizeEmail, signupOutcome, type SignupOutcome } from "../api/signup-outcome";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
@@ -134,6 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signingOut = false;
       }
       queryClient.clear();
+      forgetSearch();
     },
     async resendConfirmation(email) {
       rememberEmailLink("signup");

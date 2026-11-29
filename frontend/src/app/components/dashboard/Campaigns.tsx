@@ -14,7 +14,7 @@ import { ErrorState } from "./states";
  * Campaigns (owner design 2026-11-16): a hub of campaign cards and, per campaign, tabs for overview, creators,
  * pipeline, timeline, outreach, analytics and settings. Every figure comes from the campaign's own records.
  */
-export function Campaigns({ onOpenCreator, onGoToSearch, initialId = null, initialMailFor = null }: { onOpenCreator: (c: Creator) => void; onGoToSearch: () => void; initialId?: string | null; initialMailFor?: string | null }) {
+export function Campaigns({ onOpenCreator, onGoToSearch, initialId = null }: { onOpenCreator: (c: Creator) => void; onGoToSearch: () => void; initialId?: string | null}) {
   const [openId, setOpenId] = useState<string | null>(initialId);
   useEffect(() => {
     setOpenId(initialId);
@@ -23,7 +23,7 @@ export function Campaigns({ onOpenCreator, onGoToSearch, initialId = null, initi
     <AnimatePresence mode="wait">
       {openId ? (
         <motion.div key="detail" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.3, ease: EASE }}>
-          <CampaignDetail key={`${openId}:${openId === initialId ? (initialMailFor ?? "") : ""}`} id={openId} initialMailFor={openId === initialId ? initialMailFor : null} onBack={() => setOpenId(null)} onOpenCreator={onOpenCreator} onGoToSearch={onGoToSearch} />
+          <CampaignDetail key={openId} id={openId} onBack={() => setOpenId(null)} onOpenCreator={onOpenCreator} onGoToSearch={onGoToSearch} />
         </motion.div>
       ) : (
         <motion.div key="hub" initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24 }} transition={{ duration: 0.3, ease: EASE }}>
@@ -78,7 +78,7 @@ export function CampaignModal({ open, initial, title, submitLabel, busy, error, 
         <div className="flex items-start justify-between border-b border-surface-mid p-6 pb-4">
           <div>
             <h2 className="text-lg font-bold tracking-tight text-on">{title}</h2>
-            <p className="mt-1 text-xs text-ink-soft">Track creators from first contact to confirmed, with fees and an outreach log.</p>
+            <p className="mt-1 text-xs text-ink-soft">Track creators and fees.</p>
           </div>
         </div>
         <div className="max-h-[62vh] space-y-4 overflow-y-auto p-6">
@@ -182,7 +182,7 @@ function CampaignHub({ onOpen }: { onOpen: (id: string) => void }) {
       <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
           <h1 className="text-[32px] font-bold leading-10 tracking-tight text-on">Campaigns</h1>
-          <p className="mt-1 text-sm text-ink-soft">Track active campaigns, manage budgets, and coordinate with creators.</p>
+          <p className="mt-1 text-sm text-ink-soft">Your campaigns.</p>
         </motion.div>
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex min-w-0 flex-1 items-center sm:min-w-[260px]">
@@ -222,7 +222,7 @@ function CampaignHub({ onOpen }: { onOpen: (id: string) => void }) {
       ) : campaigns.isError ? (
         <ErrorState body={campaigns.error instanceof Error ? campaigns.error.message : undefined} onRetry={() => void campaigns.refetch()} />
       ) : all.length === 0 ? (
-        <EmptyState icon={Megaphone} title="No campaigns yet" body="Create a campaign, then add creators from Search, a shortlist or a creator's profile." action={<Button icon={Plus} onClick={() => setCreating(true)}>New Campaign</Button>} />
+        <EmptyState icon={Megaphone} title="No campaigns yet" body="Create one, then add creators from Search." action={<Button icon={Plus} onClick={() => setCreating(true)}>New Campaign</Button>} />
       ) : (
         <Stagger className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3" gap={0.06}>
           {shown.map((c) => <StaggerItem key={c.id}><CampaignCard c={c} onOpen={() => onOpen(c.id)} /></StaggerItem>)}

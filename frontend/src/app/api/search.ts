@@ -31,7 +31,9 @@ export function useCreatorSearch(req: SearchRequest | null) {
       return out;
     },
     enabled: status === "signedIn" && req !== null,
-    staleTime: 30_000,
+    // Results stay until reload or sign-out: coming back to Search shows them again without searching (and paying) twice.
+    staleTime: Infinity,
+    gcTime: Infinity,
   });
 }
 

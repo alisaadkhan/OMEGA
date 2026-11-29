@@ -9,7 +9,7 @@ import { recordStaffAudit, type StaffPrincipal } from "../staff/index";
 type Meta = { ip: string | null; requestId: string | null };
 const reason = z.string().trim().min(12, "Give a reason of at least 12 characters").max(500);
 
-export const creatorFilterSchema = z.enum(["qualified", "unreachable", "unqualified", "refresh", "all", "reported", "country", "minor", "organisation", "assessment", "hidden", "trash"]);
+export const creatorFilterSchema = z.enum(["qualified", "unreachable", "unqualified", "refresh", "all", "reported", "country", "minor", "organisation", "assessment", "hidden", "trash", "wrong_contact"]);
 export const creatorListQuerySchema = z.object({
   q: z.string().trim().max(80).default(""),
   filter: creatorFilterSchema.default("qualified"),
@@ -85,6 +85,8 @@ const WHERE: Record<z.infer<typeof creatorFilterSchema>, ReturnType<typeof sql>>
   assessment: sql`c.status = 'active' and (c.assessment_status is null or c.assessment_status in ('pending', 'insufficient_data'))
     and exists (select 1 from gcp.creator_profiles p where p.creator_id = c.id and p.followers >= 5000)`,
   hidden: sql`c.status = 'hidden'`,
+  // A customer said the contact they were shown was wrong (owner, 29 Nov): fix or confirm it in the editor.
+  wrong_contact: sql`c.status in ('active', 'hidden') and c.id = any(platform.staff_wrong_contact_ids())`,
   trash: sql`c.status = 'trashed'`,
 };
 // Creators who meet every rule except proof of Pakistan (owner, 25 Nov: "they qualify, the problem is location; I will
@@ -148,7 +150,7 @@ export function createCreatorEditor(deps: { db: Db; reindex: (ids: string[]) => 
           select r, count(*)::int n from (select d.eligibility_reasons rs from ${FROM} where ${WHERE.unqualified}) x, unnest(x.rs) r group by r
           union all select ${LOCATION_ONLY}, count(*)::int from ${FROM} where ${WHERE.unqualified} and ${ONLY_LOCATION}
           ${sql.join(Object.entries(GAPS).map(([k, g]) => sql`union all select ${k}, count(*)::int from ${FROM} where ${gapBase} and ${g}`), sql` `)}`);
-        return { items: [...items], total: t?.n ?? 0, problems: Object.fromEntries(problems.map((p) => [p.r, p.n])), counts: cnt ?? { qualified: 0, unreachable: 0, unqualified: 0, refresh: 0, all: 0, reported: 0, country: 0, minor: 0, organisation: 0, assessment: 0, hidden: 0, trash: 0 } };
+        return { items: [...items], total: t?.n ?? 0, problems: Object.fromEntries(problems.map((p) => [p.r, p.n])), counts: cnt ?? { qualified: 0, unreachable: 0, unqualified: 0, refresh: 0, all: 0, reported: 0, country: 0, minor: 0, organisation: 0, assessment: 0, hidden: 0, trash: 0, wrong_contact: 0 } };
       });
     },
 

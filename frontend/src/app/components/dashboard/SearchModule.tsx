@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useAuth } from "../../auth/AuthContext";
+import { recallSearch, rememberSearch } from "../../api/search-memory";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Search,
@@ -18,6 +20,7 @@ import {
   Zap,
   Wand2,
   Check,
+  Upload,
 } from "lucide-react";
 import { CreatorProfilePanel, type Creator } from "./CreatorProfilePanel";
 import { AddByLinkDialog } from "./AddByLinkDialog";
@@ -46,10 +49,10 @@ import {
 import { nicheGroupLabel } from "../../api/niche-groups";
 import { useToast } from "../../lib/toast";
 import { FindNewDialog } from "./FindNewDialog";
+import { MyUploads, UploadCreatorsDialog } from "./UploadCreators";
 import { SearchCreatorCard } from "./SearchCreatorCard";
 import { ShortlistDrawer, type DrawerCreator } from "./ShortlistDrawer";
 import { CampaignDrawer } from "./CampaignDrawer";
-import { ChatDrawer } from "./ChatDrawer";
 import { useCancelJob, useDiscoveryJob, useLiveResults } from "../../api/discovery";
 import { liveFoundText } from "../../api/discovery-mapping";
 import {
@@ -91,30 +94,33 @@ const asDrawer = (c: Creator): DrawerCreator => ({ id: c.id, name: c.name, handl
 
 export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?: string | null; onGoToCampaigns?: () => void } = {}) {
   const toast = useToast();
-  const [query, setQuery] = useState("");
-  const [platform, setPlatform] = useState<Platform>("all");
-  const [city, setCity] = useState<string | null>(null);
-  const [niche, setNiche] = useState<string | null>(null);
-  const [followerBand, setFollowerBand] = useState<string | null>(null);
+  const { user } = useAuth();
+  // The last search comes back after visiting another page, until a reload or sign-out (owner, 29 Nov).
+  const [was] = useState(() => recallSearch<SearchRequest>(user?.id));
+  const [query, setQuery] = useState(was?.query ?? "");
+  const [platform, setPlatform] = useState<Platform>((was?.platform as Platform | undefined) ?? "all");
+  const [city, setCity] = useState<string | null>(was?.city ?? null);
+  const [niche, setNiche] = useState<string | null>(was?.niche ?? null);
+  const [followerBand, setFollowerBand] = useState<string | null>(was?.followerBand ?? null);
   const [minEng, setMinEng] = useState<string | null>(null);
   const [minScore, setMinScore] = useState<string | null>(null);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [contactOnly, setContactOnly] = useState(false);
   const [freshOnly, setFreshOnly] = useState(false);
-  const [view, setView] = useState<ViewMode>("grid");
-  const [sortKey, setSortKey] = useState<SortKey>("relevance");
+  const [view, setView] = useState<ViewMode>((was?.view as ViewMode | undefined) ?? "grid");
+  const [sortKey, setSortKey] = useState<SortKey>((was?.sortKey as SortKey | undefined) ?? "relevance");
   const [sortOpen, setSortOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [profileId, setProfileId] = useState<string | null>(null);
   const [shortlistFor, setShortlistFor] = useState<DrawerCreator[] | null>(null);
   const [campaignFor, setCampaignFor] = useState<DrawerCreator[] | null>(null);
-  const [chatWith, setChatWith] = useState<DrawerCreator | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [linkCreator, setLinkCreator] = useState<Creator | null>(null);
-  const [mode, setMode] = useState<"fast" | "live">("fast");
+  const [mode, setMode] = useState<"fast" | "live">(liveJobId ? "live" : (was?.mode ?? "fast"));
   const [creditConfirmOpen, setCreditConfirmOpen] = useState(false);
-  const [liveJob, setLiveJob] = useState<string | null>(liveJobId);
+  const [liveJob, setLiveJob] = useState<string | null>(liveJobId ?? was?.liveJob ?? null);
   useEffect(() => {
     if (liveJobId) setLiveJob(liveJobId);
   }, [liveJobId]);
@@ -126,7 +132,22 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
   const stopping = liveJobInfo.data?.cancelRequested === true;
   const [showInterpret, setShowInterpret] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
-  const [request, setRequest] = useState<SearchRequest | null>(null);
+  const [request, setRequest] = useState<SearchRequest | null>(was?.request ?? null);
+  useEffect(() => {
+    if (!user) return;
+    rememberSearch<SearchRequest>(user.id, { query, platform, city, niche, followerBand, request, view, sortKey, mode, liveJob, scrollY: window.scrollY });
+  }, [user, query, platform, city, niche, followerBand, request, view, sortKey, mode, liveJob]);
+  // Back where the user left the results, once they are on screen again.
+  useEffect(() => {
+    if (!was?.scrollY) return;
+    const t = window.setTimeout(() => window.scrollTo({ top: was.scrollY }), 150);
+    return () => window.clearTimeout(t);
+  }, [was]);
+  useEffect(() => {
+    const keep = () => { const snap = user ? recallSearch<SearchRequest>(user.id) : null; if (user && snap) rememberSearch(user.id, { ...snap, scrollY: window.scrollY }); };
+    window.addEventListener("scroll", keep, { passive: true });
+    return () => window.removeEventListener("scroll", keep);
+  }, [user]);
   const [extra, setExtra] = useState<Partial<SearchFilters>>({});
   const [suggested, setSuggested] = useState<ChipState | null>(null);
   /** What the AI reading took from the request: stated vs inferred per filter, topic words, and what is not a filter. */
@@ -310,14 +331,9 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
   const chips: { label: string; onRemove: () => void }[] = [
     platform !== "all" && { label: platform, onRemove: () => setPlatform("all") },
     city && { label: city, onRemove: () => setCity(null) },
-    niche && { label: nicheGroupLabel(niche), onRemove: () => setNiche(null) },
+    niche && { label: `${nicheGroupLabel(niche)} · Find new only`, onRemove: () => setNiche(null) },
     followerBand && { label: followerBand, onRemove: () => setFollowerBand(null) },
-    minEng && { label: `ER ${minEng}`, onRemove: () => setMinEng(null) },
-    minScore && { label: `Authenticity ${minScore}`, onRemove: () => setMinScore(null) },
-    verifiedOnly && { label: "Verified", onRemove: () => setVerifiedOnly(false) },
-    contactOnly && { label: "Has contact", onRemove: () => setContactOnly(false) },
-    freshOnly && { label: "Fresh only", onRemove: () => setFreshOnly(false) },
-    ...extraChips(extra).map((c) => ({ label: c.label, onRemove: () => setExtra((e) => withoutExtra(e, c.key)) })),
+    ...extraChips(extra).filter((c) => c.key !== "engagementMin" && c.key !== "niches").map((c) => ({ label: c.label, onRemove: () => setExtra((e) => withoutExtra(e, c.key)) })),
   ].filter(Boolean) as { label: string; onRemove: () => void }[];
 
   const clearAll = () => {
@@ -348,9 +364,11 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
               Pakistani creators
             </span>
           </div>
-          <p className="mt-1 text-sm text-slate-500">Find creators on Instagram, TikTok and YouTube, check their numbers, and shortlist the right ones.</p>
+          <p className="mt-1 text-sm text-slate-500">Find creators on Instagram, TikTok and YouTube.</p>
         </div>
+        <button onClick={() => setUploadOpen(true)} className="btn btn-outline btn-sm"><Upload className="h-3.5 w-3.5" /> Upload creators</button>
       </div>
+      <MyUploads onOpen={(id) => setProfileId(id)} />
 
       {/* Search bar: the input keeps its full width; the actions sit beside it on wide screens and wrap below it on narrow
           ones (they used to be laid over the input, hiding typed text and shrinking its tap target below WCAG 2.5.8). */}
@@ -706,7 +724,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
                 >
                   {c.discovery.isNew ? "New" : "Already in MUSHIN"}
                 </span>
-                <SearchCreatorCard creator={c} index={i} selected={selected.has(c.id)} onSelect={() => toggleSelect(c.id)} onOpen={() => setProfileId(c.id)} onShortlist={() => setShortlistFor([asDrawer(c)])} onChat={() => setChatWith(asDrawer(c))} sourceMode="live_discovery" />
+                <SearchCreatorCard creator={c} index={i} selected={selected.has(c.id)} onSelect={() => toggleSelect(c.id)} onOpen={() => setProfileId(c.id)} onShortlist={() => setShortlistFor([asDrawer(c)])} sourceMode="live_discovery" />
                 {c.discovery.campaignFit && <p className="px-1 text-[11px] text-indigo-700">Fit based on {c.discovery.campaignFit.sampleSize} recent posts · {Math.round(c.discovery.campaignFit.confidence * 100)}% evidence confidence</p>}
                 {c.discovery.campaignFit && c.discovery.campaignFit.evidence.length > 0 && (
                   <details className="px-1 text-[11px] text-slate-600">
@@ -845,7 +863,6 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
                     onSelect={() => toggleSelect(c.id)}
                     onOpen={() => setProfileId(c.id)}
                     onShortlist={() => setShortlistFor([asDrawer(c)])}
-                    onChat={() => setChatWith(asDrawer(c))}
                   />
                 ))}
               </div>
@@ -890,20 +907,15 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
         city={city} setCity={setCity}
         niche={niche} setNiche={setNiche}
         followerBand={followerBand} setFollowerBand={setFollowerBand}
-        minEng={minEng} setMinEng={setMinEng}
-        minScore={minScore} setMinScore={setMinScore}
-        verifiedOnly={verifiedOnly} setVerifiedOnly={setVerifiedOnly}
-        contactOnly={contactOnly} setContactOnly={setContactOnly}
-        freshOnly={freshOnly} setFreshOnly={setFreshOnly}
         onReset={clearAll}
         onSavePreset={savePreset}
       />
 
       <AddByLinkDialog open={addOpen} onClose={() => setAddOpen(false)} onOpenCreator={setLinkCreator} />
+      <UploadCreatorsDialog open={uploadOpen} onClose={() => setUploadOpen(false)} />
 
       <ShortlistDrawer open={shortlistFor !== null} creators={shortlistFor ?? []} onClose={() => setShortlistFor(null)} />
       <CampaignDrawer open={campaignFor !== null} creators={campaignFor ?? []} onClose={() => setCampaignFor(null)} onGoToCampaigns={onGoToCampaigns} />
-      <ChatDrawer creator={chatWith} onClose={() => setChatWith(null)} onAddToCampaign={() => { const c = chatWith; setChatWith(null); if (c) setCampaignFor([c]); }} />
 
       {/* Creator profile panel (Vol 4B) */}
       <CreatorProfilePanel

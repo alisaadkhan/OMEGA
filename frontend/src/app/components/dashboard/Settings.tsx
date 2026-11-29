@@ -76,7 +76,7 @@ export function Settings({ onOpenSupport, onOpenBilling, initialTab = "profile" 
 
       <div>
         <h1 className="text-[32px] font-bold leading-10 tracking-[-0.025em] text-slate-900">Account Settings</h1>
-        <p className="mt-1 text-sm text-slate-500">Manage your profile, security and account preferences.</p>
+        <p className="mt-1 text-sm text-slate-500">Profile, security and account.</p>
       </div>
 
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">

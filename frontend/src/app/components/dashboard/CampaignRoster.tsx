@@ -74,7 +74,7 @@ export function RosterTab({ c, onOpenCreator, onGoToSearch }: { c: CampaignDetai
     if (!(await confirm({ title: `Remove ${m.creator.displayName} from the campaign?`, body: "Their stage, fee and outreach log in this campaign are deleted.", confirmLabel: "Remove", cancelLabel: "Keep", destructive: true }))) return;
     remove.mutate({ id: c.id, creatorId: m.creator.id }, { onSuccess: () => toast.success(`Removed ${m.creator.displayName}`), onError: (e) => toast.error("Couldn't remove the creator", e instanceof Error ? e.message : undefined) });
   }
-  if (c.creators.length === 0) return <EmptyState icon={Users} title="No creators in this campaign yet" body="Add creators from Search, a shortlist or a creator's profile with Add to Campaign." action={<Button icon={UserPlus} onClick={onGoToSearch}>Add Creator</Button>} />;
+  if (c.creators.length === 0) return <EmptyState icon={Users} title="No creators yet" body="Add creators from Search." action={<Button icon={UserPlus} onClick={onGoToSearch}>Add Creator</Button>} />;
   // Fresh copy of the member being edited (the list refetches after each save).
   const live = editing ? c.creators.find((m) => m.creator.id === editing.creator.id) ?? null : null;
   return (
@@ -210,7 +210,7 @@ export function PipelineTab({ c, onOpenCreator, onGoToSearch }: { c: CampaignDet
   const { change, saving } = useMemberChange(c.id);
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
-  if (c.creators.length === 0) return <EmptyState icon={Users} title="No creators in the pipeline yet" body="Add creators to this campaign to move them from Identified to Confirmed." action={<Button icon={UserPlus} onClick={onGoToSearch}>Add Creator</Button>} />;
+  if (c.creators.length === 0) return <EmptyState icon={Users} title="No creators yet" body="Add creators to this campaign first." action={<Button icon={UserPlus} onClick={onGoToSearch}>Add Creator</Button>} />;
   const byId = (id: string) => c.creators.find((m) => m.creator.id === id);
   const drop = (col: PipelineStage | "declined") => {
     const m = dragging ? byId(dragging) : undefined;
@@ -285,7 +285,7 @@ export function TimelineTab({ c, onOpenCreator }: { c: CampaignDetail; onOpenCre
   const today = new Date().toISOString().slice(0, 10);
   const items = c.creators.filter((m) => m.outcome === "open").sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"));
   const dueToday = items.find((m) => m.dueDate === today && m.contentStatus !== "posted" && m.contentStatus !== "completed");
-  if (items.length === 0) return <EmptyState icon={CalendarClock} title="Nothing scheduled yet" body="Set a due date on a creator's terms to see their deliverable here." />;
+  if (items.length === 0) return <EmptyState icon={CalendarClock} title="Nothing scheduled" body="Set a due date on a creator to see it here." />;
   const when = (d: string | null) => (!d ? "No due date" : d === today ? "Today" : new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }));
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">

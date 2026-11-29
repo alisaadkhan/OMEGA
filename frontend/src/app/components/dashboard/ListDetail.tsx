@@ -117,7 +117,7 @@ export function ListDetail({ id, onBack, onOpenCreator, onGoToSearch }: { id: st
       )}
 
       {l.members.length === 0 ? (
-        <EmptyState icon={Users} title="No creators on this shortlist yet" body="Open a creator from Search and use Save to Shortlist to add them here." action={<Button onClick={onGoToSearch} icon={Search}>Search creators</Button>} />
+        <EmptyState icon={Users} title="No creators yet" body="Save creators here from Search." action={<Button onClick={onGoToSearch} icon={Search}>Search creators</Button>} />
       ) : (
         <div className="flex flex-col overflow-hidden rounded-xl bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 bg-surface-low px-3 py-2">

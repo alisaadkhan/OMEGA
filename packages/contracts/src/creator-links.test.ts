@@ -47,3 +47,10 @@ describe("creator bio links (owner, 24 Nov)", () => {
     expect(links.map((l) => l.kind)).toEqual(["instagram", "linktree", "whatsapp", "website"]);
   });
 });
+
+describe("one link per kind (owner, 29 Nov)", () => {
+  it("keeps the first Instagram, YouTube or website and drops the rest", () => {
+    const out = bioLinksFrom(["https://instagram.com/sana.cooks", "https://instagram.com/sana.backup", "https://youtube.com/@sanacooks", "https://youtube.com/@other", "https://sana.pk", "https://shop.sana.pk"]);
+    expect(out.map((l) => l.url)).toEqual(["https://instagram.com/sana.cooks", "https://youtube.com/@sanacooks", "https://sana.pk"]);
+  });
+});

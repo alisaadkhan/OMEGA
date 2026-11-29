@@ -87,7 +87,16 @@ export function extraChips(extra: Partial<SearchFilters>): { key: ExtraKey; labe
 /** The one place the screen's state becomes an API request. */
 /** The first page of a search; later pages reuse the request with the cursor the API returned. */
 export function requestFor(text: string, ui: UiFilters, confirmedCost: number, cursor?: string): SearchRequest {
-  return { text: text.trim(), filters: toFilters(ui), confirmedCost, ...(cursor ? { cursor } : {}) };
+  return { text: text.trim(), filters: catalogueFilters(toFilters(ui)), confirmedCost, ...(cursor ? { cursor } : {}) };
+}
+
+/**
+ * Catalogue search (owner, 29 Nov) filters by platform and follower size only: niche works for "Find new creators"
+ * alone, and the engagement, authenticity, verified, contact and fresh-data filters were removed.
+ */
+export function catalogueFilters(f: SearchFilters): SearchFilters {
+  const { engagementMin: _e, engagementMax: _x, minAuthenticity: _a, ...rest } = f;
+  return { ...rest, niches: [], verifiedOnly: false, hasContact: false, freshOnly: false };
 }
 
 /** Same request = same query key: re-running it must re-fetch, since setting an equal key fetches nothing. */

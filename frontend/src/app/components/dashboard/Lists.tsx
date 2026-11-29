@@ -8,7 +8,6 @@ import { relative } from "../../lib/time";
 import { useConfirm, useToast } from "../../lib/toast";
 import { Button, Card, CountUp, EASE, EmptyState, Field, Modal, Skeleton, Stagger, StaggerItem } from "../../ui/kit";
 import type { Creator } from "./CreatorProfilePanel";
-import { ImportCreators } from "./ImportCreators";
 import { ListDetail } from "./ListDetail";
 import { ErrorState } from "./states";
 
@@ -75,7 +74,6 @@ function ListIndex({ onOpen, onGoToSearch }: { onOpen: (id: string) => void; onG
   const toast = useToast();
   const confirm = useConfirm();
   const [creating, setCreating] = useState(false);
-  const [importing, setImporting] = useState(false);
   const [renaming, setRenaming] = useState<ListSummary | null>(null);
   const [find, setFind] = useState("");
   const [sort, setSort] = useState<"updated" | "name" | "size">("updated");
@@ -103,21 +101,17 @@ function ListIndex({ onOpen, onGoToSearch }: { onOpen: (id: string) => void; onG
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ ease: EASE }}>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-on">Shortlists</h1>
-            <span className="rounded-full bg-cyan-pale/50 px-2 py-0.5 text-[10px] font-semibold text-teal-deep">Roster Hub</span>
           </div>
-          <p className="mt-1 max-w-2xl text-[13px] text-ink-soft">Organize and curate creators into targeted rosters before activating campaigns.</p>
+          <p className="mt-1 max-w-2xl text-[13px] text-ink-soft">Save creators into lists.</p>
         </motion.div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex items-center">
             <Search className="pointer-events-none absolute left-3 h-[18px] w-[18px] text-faint" />
             <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a list..." aria-label="Find a list" className="w-64 rounded-xl bg-white py-2 pl-9 pr-3 text-[13px] text-on shadow-sm transition-all placeholder:text-faint focus:outline-none focus:ring-2 focus:ring-cyan-soft" />
           </div>
-          <Button variant="outline" onClick={() => setImporting(true)}>Import creators</Button>
           <Button onClick={() => setCreating(true)} icon={Plus} className="bg-cyan-soft font-semibold text-[#001f26] hover:bg-cyan-dim">Create List</Button>
         </div>
       </div>
-
-      {importing && <div className="mt-4"><ImportCreators onClose={() => setImporting(false)} /></div>}
 
       <ListFormModal
         key={creating ? "c" : "c0"}
@@ -173,7 +167,7 @@ function ListIndex({ onOpen, onGoToSearch }: { onOpen: (id: string) => void; onG
       ) : lists.isError ? (
         <ErrorState body={err(lists.error)} onRetry={() => void lists.refetch()} />
       ) : all.length === 0 ? (
-        <EmptyState icon={Bookmark} title="No shortlists yet" body="Create a shortlist, then save creators to it from Search or a creator's profile." action={<Button onClick={() => setCreating(true)} icon={Plus}>Create List</Button>} />
+        <EmptyState icon={Bookmark} title="No lists yet" body="Create a list, then save creators to it from Search." action={<Button onClick={() => setCreating(true)} icon={Plus}>Create List</Button>} />
       ) : (
         <Stagger className="grid grid-cols-1 gap-5 md:grid-cols-2" gap={0.07}>
           {shown.length === 0 && <p className="col-span-full py-6 text-center text-sm text-ink-soft">No shortlist matches "{find}".</p>}
