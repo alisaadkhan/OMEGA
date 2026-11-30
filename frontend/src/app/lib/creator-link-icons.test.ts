@@ -12,20 +12,16 @@ describe("CreatorLinkIcons (owner, 24 Nov)", () => {
   ]);
   const html = renderToStaticMarkup(createElement(CreatorLinkIcons, { links }));
 
-  it("draws one icon link per unique destination, each opening safely in a new tab", () => {
-    const anchors = html.match(/<a [^>]*>/g) ?? [];
-    expect(anchors).toHaveLength(11);
-    for (const a of anchors) {
-      expect(a).toContain('target="_blank"');
-      expect(a).toContain('rel="noopener noreferrer"');
-    }
+  it("draws one icon button per kind, and no link address anywhere in the markup (owner, 30 Nov)", () => {
+    expect(html.match(/<button [^>]*>/g) ?? []).toHaveLength(11);
+    expect(html).not.toMatch(/<a /);
+    for (const host of ["instagram.com", "youtube.com", "tiktok.com", "linktr.ee", "wa.me", "alieats.pk"]) expect(html).not.toContain(host);
     expect([...html.matchAll(/data-link-kind="([a-z]+)"/g)].map((m) => m[1])).toEqual(["instagram", "youtube", "tiktok", "linktree", "beacons", "whatsapp", "x", "facebook", "snapchat", "linkedin", "website"]);
   });
 
-  it("labels each icon with the platform and handle or domain, and never prints a raw URL as text", () => {
-    for (const label of ["Instagram · @ali.food", "YouTube · @AliFoodPK", "TikTok · @ali_eats", "Linktree · @alieats", "WhatsApp", "X · @alieats", "alieats.pk"]) expect(html).toContain(`aria-label="${label}"`);
-    const text = html.replace(/<[^>]+>/g, " ");
-    expect(text).not.toMatch(/https?:\/\//);
+  it("names each icon by its platform only, on hover and for screen readers", () => {
+    for (const name of ["Instagram", "YouTube", "TikTok", "Linktree", "WhatsApp", "X", "Website"]) expect(html).toContain(`aria-label="Open ${name}"`);
+    expect(html).not.toContain("@ali.food");
   });
 
   it("renders nothing when there are no links", () => {

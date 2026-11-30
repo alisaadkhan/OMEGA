@@ -40,8 +40,8 @@ export function FreeTrial({ onExit, onSignup }: { onExit: () => void; onSignup: 
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
         body: JSON.stringify({
-          contactName: f.contactName.trim(),
-          businessName: f.businessName.trim(),
+          contactName: f.contactName.trim() || undefined,
+          businessName: f.businessName.trim() || undefined,
           email: f.email.trim() || undefined,
           phone: f.phone.trim() || undefined,
           callbackWindow: f.callbackWindow,
@@ -64,9 +64,9 @@ export function FreeTrial({ onExit, onSignup }: { onExit: () => void; onSignup: 
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
       <div className="w-full max-w-lg rounded-2xl border border-slate-200/80 bg-white p-6">
         <button onClick={onExit} className="mb-4 flex items-center gap-2 text-xs text-slate-500 hover:text-slate-800"><LogoMark size={20} /> Back to mushin.io</button>
-        <h1 className="text-slate-900" style={{ fontSize: 20, fontWeight: 600 }}>Call us for a free 14-day trial</h1>
+        <h1 className="text-slate-900" style={{ fontSize: 20, fontWeight: 600 }}>Get a free 14-day trial</h1>
         <p className="mt-2 text-sm text-slate-600">
-          A short call helps us set MUSHIN up for your brand. After the call our team activates your 14-day trial with 2,500 credits. No card is needed and
+          Leave your business email and our team activates your 14-day trial with 2,500 credits. No card is needed and
           nothing is charged when the trial ends.
         </p>
         {phone && (
@@ -77,33 +77,32 @@ export function FreeTrial({ onExit, onSignup }: { onExit: () => void; onSignup: 
         {state === "done" ? (
           <div className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status">
             <p style={{ fontWeight: 600 }}>Thanks, we've received your request.</p>
-            <p className="mt-1">We'll call or email you in the window you chose. To save time, create your MUSHIN account now with the same email; your trial is activated on it after the call.</p>
+            <p className="mt-1">We'll email you (or call, if you gave a number). To save time, create your MUSHIN account now with the same email; your trial is activated on it after the call.</p>
             <button onClick={onSignup} className="mt-3 rounded-md bg-slate-900 px-3 py-1.5 text-xs text-white hover:bg-slate-800" style={{ fontWeight: 600 }}>Create your account</button>
           </div>
         ) : (
-          <form onSubmit={submit} className="mt-5 space-y-3 text-sm" aria-label="Request a call back">
-            <h2 className="text-slate-900" style={{ fontSize: 15, fontWeight: 600 }}>{phone ? "Can't call now? We'll call you back" : "Request a call back"}</h2>
+          <form onSubmit={submit} className="mt-5 space-y-3 text-sm" aria-label="Request your free trial">
+            <h2 className="text-slate-900" style={{ fontSize: 15, fontWeight: 600 }}>{phone ? "Can't call now? Leave your email" : "Request your free trial"}</h2>
+            <div>
+              <label className={label} style={{ fontWeight: 600 }} htmlFor="ft-email">Business email</label>
+              <input id="ft-email" type="email" required maxLength={254} value={f.email} onChange={set("email")} autoComplete="email" placeholder="name@brand.com" className={input} />
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className={label} style={{ fontWeight: 600 }} htmlFor="ft-name">Your name</label>
-                <input id="ft-name" required maxLength={120} value={f.contactName} onChange={set("contactName")} autoComplete="name" className={input} />
+                <label className={label} style={{ fontWeight: 600 }} htmlFor="ft-name">Your name (optional)</label>
+                <input id="ft-name" maxLength={120} value={f.contactName} onChange={set("contactName")} autoComplete="name" className={input} />
               </div>
               <div>
-                <label className={label} style={{ fontWeight: 600 }} htmlFor="ft-business">Business name</label>
-                <input id="ft-business" required maxLength={160} value={f.businessName} onChange={set("businessName")} autoComplete="organization" className={input} />
+                <label className={label} style={{ fontWeight: 600 }} htmlFor="ft-business">Business name (optional)</label>
+                <input id="ft-business" maxLength={160} value={f.businessName} onChange={set("businessName")} autoComplete="organization" className={input} />
               </div>
-              <div>
-                <label className={label} style={{ fontWeight: 600 }} htmlFor="ft-email">Business email</label>
-                <input id="ft-email" type="email" maxLength={254} value={f.email} onChange={set("email")} autoComplete="email" className={input} />
-              </div>
-              <div>
-                <label className={label} style={{ fontWeight: 600 }} htmlFor="ft-phone">Phone</label>
+              <div className="sm:col-span-2">
+                <label className={label} style={{ fontWeight: 600 }} htmlFor="ft-phone">Phone (optional)</label>
                 <input id="ft-phone" type="tel" maxLength={24} value={f.phone} onChange={set("phone")} autoComplete="tel" placeholder="+92 …" className={input} />
               </div>
             </div>
-            <p className="text-[11px] text-slate-500">Give an email, a phone number, or both.</p>
             <div>
-              <label className={label} style={{ fontWeight: 600 }} htmlFor="ft-window">Best time to call (Pakistan time)</label>
+              <label className={label} style={{ fontWeight: 600 }} htmlFor="ft-window">Best time to call (Pakistan time, optional)</label>
               <select id="ft-window" value={f.callbackWindow} onChange={set("callbackWindow")} className={input}>
                 {WINDOWS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
               </select>
@@ -118,8 +117,8 @@ export function FreeTrial({ onExit, onSignup }: { onExit: () => void; onSignup: 
               {TRIAL_CONSENT_TEXT}
             </label>
             {error && <p className="text-xs text-red-600" role="alert">{error}</p>}
-            <button type="submit" disabled={state === "sending" || !consent || !f.contactName.trim() || !f.businessName.trim() || !(f.email.trim() || f.phone.trim())} className="w-full rounded-md bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-800 disabled:opacity-50" style={{ fontWeight: 500 }}>
-              {state === "sending" ? "Sending…" : "Request a call back"}
+            <button type="submit" disabled={state === "sending" || !consent || !f.email.trim()} className="w-full rounded-md bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-800 disabled:opacity-50" style={{ fontWeight: 500 }}>
+              {state === "sending" ? "Sending…" : "Request your free trial"}
             </button>
             <p className="text-[11px] text-slate-500">See our <a href="#/privacy" className="underline">Privacy notice</a>.</p>
           </form>

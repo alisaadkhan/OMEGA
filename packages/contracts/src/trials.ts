@@ -6,7 +6,7 @@ import { planIdSchema } from "./billing";
  * back needs; the server stores this exact consent wording with each request, never wording sent by the browser.
  */
 export const TRIAL_CONSENT_TEXT =
-  "I agree that MUSHIN may contact me by the phone number or email I entered, only about this trial request.";
+  "I agree that MUSHIN may contact me by the email (or phone number) I entered, only about this trial request.";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const optionalText = (max: number) => z.string().trim().max(max).optional().transform((v) => (v ? v : undefined));
@@ -15,18 +15,22 @@ export const callbackWindowSchema = z.enum(["morning", "afternoon", "evening", "
 
 export const trialRequestCreateSchema = z
   .object({
-    contactName: text(120),
-    businessName: text(160),
-    email: optionalText(254).pipe(z.email().max(254).optional()),
+    // Owner, 30 Nov: only a business email is needed. Name and business default to the email's name and domain.
+    contactName: optionalText(120),
+    businessName: optionalText(160),
+    email: z.string().trim().max(254).pipe(z.email({ error: "Enter a valid email address, e.g. name@brand.com." })),
     phone: optionalText(24).pipe(z.string().regex(/^\+?[0-9][0-9 ()-]{6,19}$/, "Enter a phone number with digits only, e.g. +92 300 1234567").optional()),
-    callbackWindow: callbackWindowSchema,
+    callbackWindow: callbackWindowSchema.default("anytime"),
     useCase: optionalText(1000),
     consent: z.literal(true, { error: "Please agree to be contacted about this request." }),
     /** Hidden field: people never fill it, simple bots do. A filled value is accepted silently and dropped. */
     website: z.string().max(200).optional(),
   })
   .strict()
-  .refine((v) => v.email || v.phone, { message: "Enter an email address or a phone number.", path: ["email"] });
+  .transform((v) => {
+    const [local = "", domain = ""] = v.email.split("@");
+    return { ...v, contactName: v.contactName ?? local.slice(0, 120), businessName: v.businessName ?? domain.slice(0, 160) };
+  });
 export type TrialRequestCreate = z.input<typeof trialRequestCreateSchema>;
 export const trialReceivedSchema = z.object({ received: z.literal(true) });
 

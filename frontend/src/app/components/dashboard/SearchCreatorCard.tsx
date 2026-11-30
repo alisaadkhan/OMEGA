@@ -1,7 +1,7 @@
 import { memo, useState } from "react";
 import { motion } from "motion/react";
 import { ArrowRight, Ban, Bookmark, Check, Clock, Instagram, Mail, MapPin, MessageCircle, Music2, Phone, Star, Youtube } from "lucide-react";
-import { CONTACT_AVAILABILITY_TEXT, initialsAvatar, matchSummary, formatEr } from "../../api/search-mapping";
+import { CONTACT_AVAILABILITY_TEXT, initialsAvatar, formatEr } from "../../api/search-mapping";
 import { erLevel, iqLevel } from "../../api/levels";
 import { FreshnessBadge } from "./states";
 import type { Creator } from "./CreatorProfilePanel";
@@ -49,7 +49,6 @@ function SearchCreatorCardView({
   // A stored photo that fails to load shows the initials avatar, like a creator with no photo (never an empty box).
   const [photoFailed, setPhotoFailed] = useState(false);
   const noPhoto = creator.avatar.startsWith("data:") || photoFailed;
-  const matched = matchSummary(creator.matchedOn);
   const place = [creator.city, creator.niche].filter((x) => x && x !== "Unknown").join(" • ");
   // Typical views beside engagement for video platforms (owner, 25 Nov).
   const showViews = creator.platform === "youtube" || creator.platform === "tiktok";
@@ -104,7 +103,6 @@ function SearchCreatorCardView({
               <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0 text-slate-400" />
               <span className="truncate">{place || "Place and niche not known yet"}</span>
             </span>
-            {creator.nicheNote && <span className="mt-1 block text-[11px] font-medium text-slate-500">{creator.nicheNote}</span>}
           </button>
           {creator.bioLinks && creator.bioLinks.length > 0 && <CreatorLinkIcons links={creator.bioLinks} size="sm" className="mt-2" />}
 
@@ -131,12 +129,6 @@ function SearchCreatorCardView({
                 </div>
               )}
             </dl>
-            {matched && (
-              <p className="mb-2 line-clamp-2 text-[11px] leading-4 text-slate-500" data-testid="match-reasons">
-                <span className="font-medium text-slate-700">Matched: </span>
-                {matched}
-              </p>
-            )}
             <div className="mb-3 flex flex-wrap items-center gap-1.5">
               <FreshnessBadge value={creator.followersFreshness} />
               <span

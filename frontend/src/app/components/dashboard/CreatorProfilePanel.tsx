@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Crosshair, Eye, Lock, Mail, MapPin, Plus, ShieldCheck, Star, TrendingUp } from "lucide-react";
+import { Check, Eye, Lock, Mail, MapPin, Plus, ShieldCheck, Star, TrendingUp } from "lucide-react";
 import { useBillingSummary } from "../../api/billing";
 import { useAddToCampaign, useCampaigns, useCreateCampaign } from "../../api/campaigns";
 import { requestReachOut } from "../../lib/reach-out";
@@ -71,14 +71,6 @@ const PLATFORM_URL: Record<Creator["platform"], (h: string) => string> = {
   youtube: (h) => `https://youtube.com/@${h}`,
 };
 
-/** The five location outcomes (master directive Part 4), each said plainly. */
-const LOCATION_TEXT: Record<"PAKISTAN_CONFIRMED" | "NON_PAKISTANI_CONFIRMED" | "PAKISTANI_DIASPORA" | "UNKNOWN" | "CONFLICTING_EVIDENCE", (shown: string | null) => string> = {
-  PAKISTAN_CONFIRMED: (s) => `Location: ${s ?? "Pakistan"}${s?.includes("confirmed") ? "" : " (confirmed)"}`,
-  NON_PAKISTANI_CONFIRMED: (s) => `Based outside Pakistan${s ? `: ${s}` : ""}`,
-  PAKISTANI_DIASPORA: (s) => `Pakistani creator based abroad${s ? `: ${s}` : ""}`,
-  UNKNOWN: () => "Location not confirmed yet: no public evidence found.",
-  CONFLICTING_EVIDENCE: () => "Location unclear: public sources disagree.",
-};
 
 /** The API's own reason a metric is missing, never a generic "Unavailable" (master directive 2026-11-03, Part 7). */
 function missingNote(note: "policy_restricted" | "not_collected" | "insufficient_posts" | null): string {
@@ -299,13 +291,7 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
                       <Tile label="Content consistency" value={steady.value} note={steady.note} />
                     </div>
 
-                    <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-1.5">
-                      <div className="flex items-center gap-1.5 text-slate-600">
-                        <Crosshair aria-hidden className="h-3.5 w-3.5 shrink-0 text-[#06B6D4]" />
-                        <span className="text-[11px]">{LOCATION_TEXT[primary?.location ?? "UNKNOWN"](location)}</span>
-                      </div>
-                      <span className="shrink-0 text-[9px] font-semibold uppercase tracking-wider text-slate-500">Evidence</span>
-                    </div>
+                    {/* Owner, 30 Nov: no location-evidence line ("Location: Pakistan · stated in the creator's bio") for customers. */}
 
                     {!p.minorProtected && (
                       <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50/70 p-2.5">

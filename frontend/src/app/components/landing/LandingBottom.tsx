@@ -155,7 +155,6 @@ function LandingCta({ onTrial, onPrimary }: { onTrial: () => void; onPrimary: ()
               <Phone className="h-[19px] w-[19px]" /> Ask for a free 14-day trial
             </button>
           )}
-          <button onClick={onTrial} className="flex h-12 items-center justify-center rounded-xl border border-white/10 bg-white/5 px-7 text-sm font-semibold text-slate-300 transition-colors hover:bg-white/10">Request a call back</button>
         </div>
         <button onClick={onPrimary} className="relative mt-5 text-xs text-slate-400 underline-offset-4 hover:text-white hover:underline">or create an account</button>
       </div>

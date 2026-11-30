@@ -1,6 +1,7 @@
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { AlertTriangle, ArrowRight, CheckCircle2, Eye, EyeOff, Info, Lock, Mail, MailCheck, RefreshCw, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Eye, EyeOff, Info, Lock, Mail, MailCheck, RefreshCw } from "lucide-react";
+import { LogoMark } from "../landing/Logo";
 
 export function AuthShell({
   title,
@@ -42,9 +43,8 @@ export function AuthShell({
           >
             <div className="flex flex-col items-center text-center">
               <motion.a href="#/" aria-label="MUSHIN home" initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 300, damping: 18, delay: 0.1 }} className="flex items-center gap-2">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-black text-white shadow-md">
-                  <Sparkles className="h-5 w-5 fill-white" aria-hidden />
-                </span>
+                {/* Owner, 30 Nov: the same MUSHIN mark as everywhere else, not a generic icon. */}
+                <LogoMark size={36} />
                 <span className="text-2xl font-semibold tracking-tight text-black">MUSHIN</span>
               </motion.a>
             </div>

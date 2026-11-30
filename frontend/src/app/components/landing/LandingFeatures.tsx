@@ -1,6 +1,10 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { z } from "zod";
+import { apiRequest } from "../../api/client";
+import { formatCount, formatEr, initialsAvatar } from "../../api/search-mapping";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, BadgeCheck, Check, ClipboardList, Database, FileText, LineChart, MapPinned, Megaphone, Radar, Search, Send, SlidersHorizontal, Sparkles, TrendingUp, Users, type LucideIcon } from "lucide-react";
+import { ArrowRight, BadgeCheck, Check, ClipboardList, Database, LineChart, Megaphone, Radar, Search, SlidersHorizontal, Sparkles, Users, type LucideIcon } from "lucide-react";
 import { EASE, Reveal } from "../../ui/kit";
 import { cn } from "../ui/utils";
 import { scrollToId } from "./LandingTop";
@@ -80,7 +84,7 @@ function EvidenceSection() {
   const C = 2 * Math.PI * 50;
   return (
     <div className="mt-28 w-full border-t border-slate-200 pt-20">
-      <SectionHead eyebrow="Evidence First" title="Know exactly who you're paying." body="Every creator gets a MUSHIN IQ for your search, with the evidence behind their location, niche and engagement." />
+      <SectionHead eyebrow="Evidence First" title="Know exactly who you're paying." body="Every creator in your results gets a MUSHIN IQ: a score for how well they fit your search and how well their content performs." />
       <div className="mt-14 grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
         <Reveal className="lg:col-span-5">
           <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200/90 bg-white p-8 text-center shadow-[0_10px_30px_-5px_rgba(0,0,0,0.04)] sm:p-10">
@@ -95,14 +99,14 @@ function EvidenceSection() {
                 <span className="mt-0.5 text-xs font-medium text-slate-500">out of 100</span>
               </div>
             </div>
-            <p className="mt-3 max-w-xs text-xs text-slate-500">Our score for how well a creator matches your search. It weighs how closely their niche and content match what you typed, how close they are to your filters (city, platform, followers, engagement), their engagement rate, how real their audience looks, and how fresh their figures are.</p>
+            <p className="mt-3 max-w-xs text-xs text-slate-500">Our score for each creator in your search. It weighs how closely their niche and content match what you typed, how close they are to your filters, and how well their content performs: their engagement rate across recent posts. Location, data age and audience checks are not part of the score.</p>
           </div>
         </Reveal>
         <div className="flex flex-col gap-4 lg:col-span-7">
           {[
-            { i: MapPinned, t: "Location you can check", b: "Country and city come from evidence on the profile, shown with its source. MUSHIN never guesses where someone lives from their name or looks." },
-            { i: LineChart, t: "Engagement you can trust", b: "Engagement rate is the median over recent posts, and unusual follower or engagement patterns are flagged as signals to review." },
-            { i: ClipboardList, t: "Freshness on every figure", b: "Each number shows when it was last observed, so you always know how current the data is, and you can refresh a creator on demand." },
+            { i: LineChart, t: "Scored on performance", b: "The IQ rewards creators whose recent posts get strong engagement for their size, so the creators people actually engage with rise to the top." },
+            { i: Search, t: "Matched to your search", b: "Niche, content and your filters (platform, city, followers) decide which creators appear; performance decides their order." },
+            { i: ClipboardList, t: "Real numbers, plainly shown", b: "Followers, engagement rate and typical views come from each creator's public profile, with the date they were last checked." },
           ].map((x, k) => (
             <Reveal key={x.t} delay={0.08 * k}>
               <div className="flex items-start gap-4 rounded-xl border border-slate-200/90 bg-white p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md">
@@ -120,21 +124,43 @@ function EvidenceSection() {
   );
 }
 
-type TabId = "search" | "signals" | "campaigns" | "outreach";
+type TabId = "search" | "lists" | "campaigns";
 const TABS: { id: TabId; label: string; icon: LucideIcon; tag: string; title: string; body: string }[] = [
-  { id: "search", label: "Search", icon: Search, tag: "Discovery Suite", title: "Find Pakistan-based creators across Instagram, TikTok & YouTube with precise filters.", body: "Search in English or Roman Urdu, and filter by platform, city, niche, follower band and engagement to find Karachi, Lahore and Islamabad creators fast." },
-  { id: "signals", label: "Signals", icon: TrendingUp, tag: "Evidence", title: "Know exactly who you're paying, before you sign.", body: "Review suspicious activity signals: unusual follower patterns and engagement anomalies worth investigating before you commit budget." },
-  { id: "campaigns", label: "Campaigns", icon: Megaphone, tag: "Campaign Execution", title: "Keep creators, conversations and campaigns tidy in one platform.", body: "Lists, campaign stages, agreed fees and a shared activity feed keep the whole team on the same page." },
-  { id: "outreach", label: "Outreach", icon: Send, tag: "Outreach", title: "Keep every creator conversation next to the campaign.", body: "Use outreach templates, log every contact and its outcome, and keep the history next to the creators you discover and qualify." },
+  { id: "search", label: "Search", icon: Search, tag: "Discovery", title: "Find Pakistan-based creators across Instagram, TikTok & YouTube.", body: "Search in English or Roman Urdu, filter by platform, city, niche and followers, and see each creator's real followers and engagement rate." },
+  { id: "lists", label: "Shortlists", icon: ClipboardList, tag: "Shortlists", title: "Save the creators you like into shortlists.", body: "Keep a shortlist per brief or brand, compare creators side by side and come back to them any time." },
+  { id: "campaigns", label: "Campaigns", icon: Megaphone, tag: "Campaigns", title: "Move creators through your campaign in one place.", body: "Track each creator from shortlisted to confirmed, so the whole team sees where every collaboration stands." },
 ];
+
+/** Real creators from the catalogue (the landing showcase), shared by the workflow previews: no invented names or numbers. */
+const showcaseSchema = z.object({
+  creators: z.array(
+    z.object({
+      displayName: z.string(),
+      handle: z.string(),
+      platform: z.enum(["instagram", "tiktok", "youtube"]),
+      avatarUrl: z.string().nullable(),
+      city: z.string().nullable(),
+      niches: z.array(z.string()),
+      followers: z.number().nullable(),
+      engagementRate: z.number().nullable(),
+      verified: z.boolean(),
+    }),
+  ),
+});
+type Real = z.infer<typeof showcaseSchema>["creators"][number];
+function useRealCreators(): Real[] {
+  const q = useQuery({ queryKey: ["public", "showcase-workflow"], queryFn: () => apiRequest("/v1/public/creators/showcase", showcaseSchema), staleTime: 10 * 60_000 });
+  return q.data?.creators ?? [];
+}
 
 function WorkflowTabs() {
   const [tab, setTab] = useState<TabId>("search");
   const t = TABS.find((x) => x.id === tab)!;
+  const creators = useRealCreators();
   return (
     <div id="capabilities" className="mt-28 w-full border-t border-slate-200 pt-20">
-      <SectionHead eyebrow="Core Workflow" title="A single, grounded platform." body="Every step of campaign delivery handled in one system." />
-      <div role="tablist" className="no-scrollbar mx-auto mt-10 flex w-full max-w-xl items-center gap-1.5 overflow-x-auto rounded-full border border-slate-300/60 bg-slate-200 p-1.5 shadow-inner sm:gap-2">
+      <SectionHead eyebrow="Core Workflow" title="From search to signed, in one place." body="Find creators, shortlist them and run the campaign without leaving MUSHIN. The creators below are real profiles from the catalogue." />
+      <div role="tablist" className="no-scrollbar mx-auto mt-10 flex w-full max-w-md items-center gap-1.5 overflow-x-auto rounded-full border border-slate-300/60 bg-slate-200 p-1.5 shadow-inner sm:gap-2">
         {TABS.map((x) => (
           <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setTab(x.id)} className={cn("relative flex shrink-0 items-center justify-center gap-1.5 rounded-full px-3 py-2.5 sm:flex-1 text-xs font-semibold transition-colors sm:px-4 sm:text-sm", tab === x.id ? "text-white" : "text-slate-600 hover:text-slate-900")}>
             {tab === x.id && <motion.span layoutId="wf-tab" className="absolute inset-0 rounded-full bg-navy shadow-md" transition={{ type: "spring", stiffness: 400, damping: 34 }} />}
@@ -151,14 +177,19 @@ function WorkflowTabs() {
               <h3 className="font-display text-2xl font-extrabold leading-tight text-slate-900 sm:text-3xl">{t.title}</h3>
               <p className="mt-4 text-sm leading-relaxed text-slate-600 sm:text-base">{t.body}</p>
               <button onClick={() => scrollToId("pricing")} className="group mt-6 inline-flex items-center gap-2 text-sm font-bold text-teal hover:text-teal-deep">
-                Explore {t.label} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                See plans <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
               </button>
             </div>
             <div className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-[0_10px_30px_-5px_rgba(0,0,0,0.04)] sm:p-6 lg:col-span-7">
-              {tab === "search" && <SearchMock />}
-              {tab === "signals" && <SignalsMock />}
-              {tab === "campaigns" && <KanbanMock />}
-              {tab === "outreach" && <OutreachMock />}
+              {creators.length === 0 ? (
+                <p className="py-10 text-center text-sm text-slate-500">Loading creators from the catalogue…</p>
+              ) : tab === "search" ? (
+                <SearchPreview creators={creators} />
+              ) : tab === "lists" ? (
+                <ListPreview creators={creators} />
+              ) : (
+                <CampaignPreview creators={creators} />
+              )}
             </div>
           </motion.div>
         </AnimatePresence>
@@ -168,122 +199,96 @@ function WorkflowTabs() {
 }
 
 const rowIn = (i: number) => ({ initial: { opacity: 0, x: 12 }, animate: { opacity: 1, x: 0 }, transition: { delay: 0.1 + i * 0.07, ease: EASE } });
+const PLATFORM_NAME: Record<Real["platform"], string> = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube" };
 
-function SearchMock() {
-  const rows = [["AM", "Ayesha M.", "Lahore • 410K followers", 94], ["FQ", "Fahad Q.", "Karachi • 280K followers", 92], ["ZT", "Zainab T.", "Islamabad • 195K followers", 91], ["BH", "Bilal H.", "Lahore • 518K followers", 90]] as const;
+function CreatorRow({ c, i, right }: { c: Real; i: number; right?: React.ReactNode }) {
+  return (
+    <motion.div {...rowIn(i)} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200/70 bg-slate-50/60 p-2.5">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <img
+          src={c.avatarUrl ?? initialsAvatar(c.displayName)}
+          onError={(e) => { e.currentTarget.src = initialsAvatar(c.displayName); }}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="h-8 w-8 shrink-0 rounded-full border border-slate-200 object-cover"
+        />
+        <div className="min-w-0">
+          <div className="flex items-center gap-1 text-xs font-bold text-slate-900"><span className="truncate">{c.displayName}</span>{c.verified && <BadgeCheck className="h-3 w-3 shrink-0 text-cyan-600" />}</div>
+          <span className="block truncate text-[11px] text-slate-500">{[c.city, PLATFORM_NAME[c.platform], `${formatCount(c.followers)} followers`].filter(Boolean).join(" • ")}</span>
+        </div>
+      </div>
+      {right}
+    </motion.div>
+  );
+}
+
+function SearchPreview({ creators }: { creators: Real[] }) {
+  const shown = creators.slice(0, 4);
+  const niches = [...new Set(shown.flatMap((c) => c.niches))].slice(0, 2);
+  const filters: [string, string][] = [["Country", "Pakistan"], ["Platform", "Instagram · TikTok · YouTube"], ...(niches.length ? [["Niche", niches.join(", ")] as [string, string]] : [])];
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-      <div className="flex flex-col justify-between rounded-2xl border border-slate-200/70 bg-slate-50/90 p-3.5 sm:col-span-4">
-        <div>
-          <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-2.5 text-slate-500"><span className="text-[11px] font-bold uppercase tracking-wider text-slate-700">Filters</span><SlidersHorizontal className="h-3.5 w-3.5" /></div>
-          {[["Platform", "Instagram"], ["Niche", "Bridal & Couture"], ["Followers", "100K - 1M"], ["Engagement", "ER > 5.0%"]].map(([k, v], i) => (
-            <motion.div key={k} {...rowIn(i)} className="mb-2">
-              <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">{k}</span>
-              <div className="flex items-center justify-between rounded-lg border border-cyan-200/70 bg-cyan-50 px-2.5 py-1.5 text-xs font-semibold text-teal">{v}<Check className="h-3 w-3" /></div>
-            </motion.div>
-          ))}
-        </div>
-        <div className="mt-4 border-t border-slate-200/80 pt-2.5 text-center text-[11px] font-medium text-slate-500">84 creators match</div>
+      <div className="flex flex-col rounded-2xl border border-slate-200/70 bg-slate-50/90 p-3.5 sm:col-span-4">
+        <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-2.5 text-slate-500"><span className="text-[11px] font-bold uppercase tracking-wider text-slate-700">Filters</span><SlidersHorizontal className="h-3.5 w-3.5" /></div>
+        {filters.map(([k, v], i) => (
+          <motion.div key={k} {...rowIn(i)} className="mb-2">
+            <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">{k}</span>
+            <div className="flex items-center justify-between gap-1 rounded-lg border border-cyan-200/70 bg-cyan-50 px-2.5 py-1.5 text-xs font-semibold text-teal"><span className="truncate">{v}</span><Check className="h-3 w-3 shrink-0" /></div>
+          </motion.div>
+        ))}
       </div>
       <div className="flex flex-col gap-2.5 sm:col-span-8">
-        {rows.map(([ini, n, sub, fit], i) => (
-          <motion.div key={n} {...rowIn(i)} className="flex items-center justify-between rounded-xl border border-slate-200/70 bg-slate-50/60 p-2.5 transition-colors hover:bg-slate-50">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full border border-cyan-200 bg-cyan-100 text-xs font-bold text-teal">{ini}</div>
-              <div>
-                <div className="flex items-center gap-1 text-xs font-bold text-slate-900">{n}<BadgeCheck className="h-3 w-3 text-cyan-600" /></div>
-                <span className="text-[11px] text-slate-500">{sub}</span>
-              </div>
-            </div>
-            <span className="shrink-0 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-extrabold text-emerald-700">IQ {fit}</span>
-          </motion.div>
+        {shown.map((c, i) => (
+          <CreatorRow
+            key={c.handle + c.platform}
+            c={c}
+            i={i}
+            right={c.engagementRate === null ? null : <span className="shrink-0 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-extrabold text-emerald-700">ER {formatEr(c.engagementRate)}</span>}
+          />
         ))}
       </div>
     </div>
   );
 }
 
-function SignalsMock() {
-  return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-      <div className="flex flex-col gap-2 rounded-2xl border border-slate-200/70 bg-slate-50/80 p-4 sm:col-span-5">
-        <div className="flex items-center justify-between border-b border-slate-200 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500"><span>Evidence</span><span className="text-emerald-700">3 of 4 found</span></div>
-        {[["Country", "Pakistan", "Bio mentions Lahore"], ["City", "Lahore", "Location tag on 6 posts"], ["Niche", "Bridal", "From 12 recent posts"], ["Language", "—", "Not enough evidence"]].map(([k, v, s], i) => (
-          <motion.div key={k} {...rowIn(i)} className="rounded-xl border border-slate-200/70 bg-white p-2">
-            <span className="block text-[9px] font-bold uppercase text-slate-400">{k}</span>
-            <span className="text-xs font-bold text-slate-800">{v}</span>
-            <span className="block text-[10px] text-slate-500">{s}</span>
-          </motion.div>
-        ))}
-      </div>
-      <div className="flex flex-col justify-between gap-3 sm:col-span-7">
-        <div className="flex h-full flex-col justify-between rounded-2xl border border-slate-200/70 bg-slate-50/70 p-4">
-          <div className="mb-2 flex items-center justify-between"><span className="text-xs font-bold text-slate-800">Engagement over recent posts</span><span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-500">Last 10 posts</span></div>
-          <svg className="h-28 w-full overflow-visible" preserveAspectRatio="none" viewBox="0 0 300 80" aria-hidden>
-            <defs><linearGradient id="lp-sig" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#00687A" stopOpacity="0.25" /><stop offset="100%" stopColor="#00687A" stopOpacity="0" /></linearGradient></defs>
-            <path d="M 0 60 Q 40 50, 80 55 T 160 40 T 210 12 T 240 45 T 300 35 L 300 80 L 0 80 Z" fill="url(#lp-sig)" />
-            <motion.path d="M 0 60 Q 40 50, 80 55 T 160 40 T 210 12 T 240 45 T 300 35" fill="transparent" stroke="#00687A" strokeWidth="2.5" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1.4, ease: EASE }} />
-            <motion.circle cx="210" cy="12" r="4.5" fill="#f59e0b" stroke="#fff" strokeWidth="2" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay: 1.2 }} />
-          </svg>
-        </div>
-        <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.3 }} className="flex items-center gap-2.5 rounded-xl border border-amber-200/90 bg-amber-50 p-3 text-xs font-medium text-amber-900">
-          One engagement spike flagged for review
-        </motion.div>
-      </div>
-    </div>
-  );
-}
-
-function KanbanMock() {
-  const cols = [["Identified", "bg-slate-200 text-slate-700", [["Mariam K.", "1 Reel", "Rs. 85K"], ["Usman B.", "2 Stories", "Rs. 45K"]]], ["Contacted", "bg-cyan-100 text-cyan-800", [["Zoya K.", "Brief Sent", "Rs. 120K"]]], ["Negotiating", "bg-amber-100 text-amber-800", [["Bilal H.", "Reel + Story", "Rs. 160K"]]], ["Confirmed", "bg-emerald-100 text-emerald-800", [["Ayla M.", "Signed", "Rs. 140K"], ["Sana R.", "Signed", "Rs. 180K"]]]] as const;
+function ListPreview({ creators }: { creators: Real[] }) {
+  const shown = creators.length > 4 ? creators.slice(4, 8) : creators.slice(0, 4);
   return (
     <>
       <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3 text-xs">
-        <div className="flex items-center gap-2 font-bold text-slate-900"><Megaphone className="h-4 w-4 text-teal" /> Summer Eid Roster '26</div>
-        <span className="text-[11px] font-medium text-slate-500"><Users className="mr-1 inline h-3 w-3" />6 creators</span>
+        <div className="flex items-center gap-2 font-bold text-slate-900"><ClipboardList className="h-4 w-4 text-teal" /> My shortlist</div>
+        <span className="text-[11px] font-medium text-slate-500"><Users className="mr-1 inline h-3 w-3" />{shown.length} creators</span>
       </div>
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        {cols.map(([name, badge, cards], ci) => (
-          <div key={name} className="flex flex-col gap-2 rounded-2xl border border-slate-200/70 bg-slate-50/90 p-2.5">
-            <div className="flex items-center justify-between border-b border-slate-200/80 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-600"><span>{name}</span><span className={cn("rounded-full px-1.5 py-0.5", badge)}>{cards.length}</span></div>
-            {(cards as readonly (readonly [string, string, string])[]).map(([n, d, fee], i: number) => (
-              <motion.div key={n} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 + ci * 0.1 + i * 0.06 }} className="rounded-xl border border-slate-200/80 bg-white p-2">
-                <p className="text-[11px] font-bold text-slate-800">{n}</p>
-                <div className="mt-1.5 flex items-center justify-between text-[9px]"><span className="rounded bg-slate-100 px-1 py-0.5 font-medium text-slate-500">{d}</span><span className="font-bold text-slate-700">{fee}</span></div>
-              </motion.div>
-            ))}
-          </div>
+      <div className="flex flex-col gap-2.5">
+        {shown.map((c, i) => (
+          <CreatorRow key={c.handle + c.platform} c={c} i={i} right={<span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">{c.niches[0] ?? "Creator"}</span>} />
         ))}
       </div>
     </>
   );
 }
 
-function OutreachMock() {
+const STAGES = [["Shortlisted", "bg-slate-200 text-slate-700"], ["Contacted", "bg-cyan-100 text-cyan-800"], ["Confirmed", "bg-emerald-100 text-emerald-800"]] as const;
+
+function CampaignPreview({ creators }: { creators: Real[] }) {
+  const pool = creators.slice(0, 6);
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-      <div className="flex flex-col gap-2 rounded-2xl border border-slate-200/70 bg-slate-50/90 p-3 sm:col-span-4">
-        <div className="border-b border-slate-200 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-600">Conversations</div>
-        {[["Ayesha M.", "Draft ready", true], ["Bilal H.", "Rate card received", false], ["Sana R.", "Script confirmed", false]].map(([n, s, on], i) => (
-          <motion.div key={String(n)} {...rowIn(i)} className={cn("rounded-xl border p-2.5", on ? "border-cyan-300 bg-white" : "border-slate-200/60 bg-white/60")}>
-            <span className="text-xs font-bold text-slate-900">{n}</span>
-            <p className="mt-0.5 truncate text-[10px] text-slate-500">{s}</p>
-          </motion.div>
-        ))}
-      </div>
-      <div className="flex flex-col justify-between rounded-2xl border border-slate-200/70 bg-slate-50/60 p-4 sm:col-span-8">
-        <div className="space-y-2 text-xs">
-          <div className="flex items-center gap-2 border-b border-slate-200/80 pb-2"><span className="font-medium text-slate-400">Subject:</span><span className="font-semibold text-slate-800">Eid Sale 2026 collaboration</span></div>
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }} className="mt-2 rounded-xl border border-cyan-200/80 bg-cyan-50/80 p-3 text-[11px] leading-relaxed text-slate-700">
-            <div className="mb-1.5 flex items-center gap-1.5 font-bold text-teal"><FileText className="h-3.5 w-3.5" /> From your template</div>
-            <p className="italic text-slate-600">"Hi Ayesha, loved your recent Lahore bridal series! We're putting together our Eid '26 launch and think your audience is a great fit..."</p>
-          </motion.div>
-        </div>
-        <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-3">
-          <span className="text-[11px] text-slate-500">Every contact is logged on the campaign</span>
-          <span className="flex items-center gap-1.5 rounded-xl bg-navy px-4 py-1.5 text-xs font-bold text-white shadow-sm">Log outreach <Send className="h-3 w-3" /></span>
-        </div>
-      </div>
+    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+      {STAGES.map(([name, badge], si) => {
+        const cards = pool.filter((_, i) => i % 3 === si);
+        return (
+          <div key={name} className="flex flex-col gap-2 rounded-2xl border border-slate-200/70 bg-slate-50/90 p-2.5">
+            <div className="flex items-center justify-between border-b border-slate-200/80 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-600"><span>{name}</span><span className={cn("rounded-full px-1.5 py-0.5", badge)}>{cards.length}</span></div>
+            {cards.map((c, i) => (
+              <motion.div key={c.handle + c.platform} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 + si * 0.1 + i * 0.06 }} className="rounded-xl border border-slate-200/80 bg-white p-2">
+                <p className="truncate text-[11px] font-bold text-slate-800">{c.displayName}</p>
+                <p className="mt-0.5 truncate text-[10px] text-slate-500">{PLATFORM_NAME[c.platform]} · {formatCount(c.followers)}</p>
+              </motion.div>
+            ))}
+          </div>
+        );
+      })}
     </div>
   );
 }

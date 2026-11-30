@@ -199,19 +199,18 @@ if (phase === "main") {
     await t.goto("http://localhost:5173/#/");
     // Redesign 2026-11-16: the closing call to action offers the trial ("Ask for…" when no business number is set).
     await t.getByRole("button", { name: "Ask for a free 14-day trial" }).first().click();
-    await t.getByRole("heading", { name: "Call us for a free 14-day trial" }).waitFor({ timeout: 15000 });
+    await t.getByRole("heading", { name: "Get a free 14-day trial" }).waitFor({ timeout: 15000 });
     check("trial", "the landing page's trial button opens the free-trial page", t.url().endsWith("#/free-trial"));
     check("trial", "without a configured business number no phone number or call link is shown", (await t.locator('a[href^="tel:"]').count()) === 0);
-    const form = t.getByRole("form", { name: "Request a call back" });
-    await form.getByLabel("Your name").fill("E2E Caller");
-    await form.getByLabel("Business name").fill("E2E Bakery");
+    const form = t.getByRole("form", { name: "Request your free trial" });
+    // Owner, 30 Nov: a business email is all that is needed; name and business are optional.
     await form.getByLabel("Business email").fill("caller@e2e-bakery.test");
-    const send = form.getByRole("button", { name: "Request a call back" });
+    const send = form.getByRole("button", { name: "Request your free trial" });
     check("trial", "the request cannot be sent before agreeing to be contacted", await send.isDisabled());
     await form.getByRole("checkbox").check();
     await send.click();
     await t.getByText("Thanks, we've received your request.").waitFor({ timeout: 15000 }).catch(() => {});
-    check("trial", "a callback request shows a clear confirmation", await t.getByText("Thanks, we've received your request.").isVisible());
+    check("trial", "an email-only trial request shows a clear confirmation", await t.getByText("Thanks, we've received your request.").isVisible());
     check("trial", "the request is stored as new with the server's consent wording", sql(`select status || '|' || (consent_text like 'I agree that MUSHIN may contact me%') from platform.trial_requests where email = 'caller@e2e-bakery.test'`) === "new|true");
     const found = await axeFindings(t);
     check("a11y", "Free-trial page: no serious or critical WCAG 2.2 A/AA issues", found.length === 0, found.join(" | "));
@@ -329,11 +328,8 @@ if (phase === "main") {
     const noReason = await api("owner", "POST", `/v1/creators/${firstId}/reviews`, { verdict: "invalid", sourceMode: "db_search" }, { "idempotency-key": randomUUID() });
     check("reviews", "a report without a reason is refused (API 400)", noReason.status === 400, `${noReason.status}`);
   }
-  // CAT-005: every result explains where "food" matched, and the card shows that explanation.
-  const explained = apiFood.results.filter((r) => r.matchedOn.some((m) => m.term === "food"));
-  // mainText collapses whitespace, so count the label itself (one per explained card).
-  const matchedLines = (t.match(/Matched: /g) ?? []).length;
-  check("search", "each result says where the query matched (API matchedOn shown on the card)", apiFood.results.length > 0 && explained.length === apiFood.results.length && matchedLines >= Math.min(explained.length, 10), `explained ${explained.length}/${apiFood.results.length}; card lines ${matchedLines}`);
+  // Owner, 30 Nov: cards no longer print "Matched: ..." (the API still returns matchedOn for ranking).
+  check("search", "result cards show no 'Matched:' line", !/Matched: /.test(t));
   // Owner plan 2026-11-14 (Phase 2): the same states and words as the API and the frontend table.
   const LABELS = { email_and_phone: "Email & mobile available", email_unverified: "Email available · Unverified", email_verified: "Email available · Verified", email_invalid: "Email invalid", phone_unverified: "Mobile available · Unverified", collab_route: "Collab route in bio", none: "Not publicly listed" };
   check("search", "every card states contact availability from the API, never a value or an unproven claim", apiFood.results.every((r) => r.contactAvailability in LABELS && t.includes(LABELS[r.contactAvailability])) && !/Contact on file|Contactable/.test(t) && !/[a-z0-9._%+-]+@[a-z0-9-]+[.][a-z]{2,}/i.test(t), [...new Set(apiFood.results.map((r) => r.contactAvailability))].join(", "));
@@ -379,12 +375,14 @@ if (phase === "main") {
   // View details (owner design, 18 Nov) shows the masked contact itself, not an availability label.
   { const txt = await panel.innerText(); const shown = prof.contacts.length ? prof.contacts.some((c) => txt.includes(c.masked)) : txt.includes("No email or mobile listed");
     check("profile", "profile shows the masked direct contact; each contact keeps its source and check state", shown && prof.contacts.every((c) => c.source && c.firstSeenAt && c.status), prof.contactAvailability); }
-  // Bio links as icons (owner, 24 Nov): one icon per link the API returns, each a new-tab link, no raw URL text.
+  // Bio links as icons (owner, 24 Nov; 30 Nov: one per kind, and no link address shown or reachable by hover).
   {
-    const icons = panel.getByRole("list", { name: "Creator links" }).getByRole("link");
+    const list = panel.getByRole("list", { name: "Creator links" });
+    const icons = list.getByRole("button");
     const n = await icons.count();
-    const safe = n === 0 || (await icons.evaluateAll((as) => as.every((a) => a.target === "_blank" && a.rel.includes("noopener") && !/https?:\/\//.test(a.textContent ?? ""))));
-    check("profile", "bio and About links show as one icon each, opening in a new tab, never as raw URLs", n === (prof.bioLinks ?? []).length && safe, `${n} icons / ${(prof.bioLinks ?? []).length} links`);
+    const kinds = new Set((prof.bioLinks ?? []).map((l) => l.kind)).size;
+    const noAddress = (await list.count()) === 0 || !/https?:\/\/|www\.|\.com\//.test(await list.evaluate((el) => el.outerHTML.replace(/xmlns="[^"]*"/g, "")));
+    check("profile", "bio and About links show as one icon per kind, with no link address in the page", n === kinds && (await list.getByRole("link").count()) === 0 && noAddress, `${n} icons / ${kinds} kinds`);
   }
   await shot(p, "03-profile");
 
