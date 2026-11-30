@@ -48,6 +48,21 @@ describe("daily maintenance route (audit 2026-11-17)", () => {
     expect(checks).toBe(1);
   });
 
+  it("runs every retention clean-up (no worker on Vercel); one failing does not stop the others", async () => {
+    const ran: string[] = [];
+    const { app } = await appWith({
+      purges: {
+        expiredRecords: async () => { ran.push("expiredRecords"); return 3; },
+        removalRequestEmails: async () => { ran.push("removalRequestEmails"); throw new Error("db down"); },
+        supportAttachments: async () => { ran.push("supportAttachments"); return 0; },
+      },
+    });
+    const res = await app.inject({ method: "GET", url: "/v1/internal/cron/daily", headers: { authorization: `Bearer ${secret}` } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ purged: { expiredRecords: 3, removalRequestEmails: "failed", supportAttachments: 0 } });
+    expect(ran).toEqual(["expiredRecords", "removalRequestEmails", "supportAttachments"]);
+  });
+
   it("does nothing while a worker runs the schedules", async () => {
     const { app, calls } = await appWith({ workerAvailable: async () => true });
     const res = await app.inject({ method: "GET", url: "/v1/internal/cron/daily", headers: { authorization: `Bearer ${secret}` } });
