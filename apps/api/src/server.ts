@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createLogger, loadApiConfig } from "@mushin/core";
-import { createDatabase, createDbProviderCallSink, llmSpendSince, providerPaused, recordAlertEvent, UNVERIFIED_TLS_WARNING, workerHeartbeatAgeSeconds } from "@mushin/db";
+import { createDatabase, createDbProviderCallSink, llmSpendSince, providerPaused, purgeExpiredRecords, recordAlertEvent, UNVERIFIED_TLS_WARNING, workerHeartbeatAgeSeconds } from "@mushin/db";
 import { createLlm, createObjectStorage, createPayments, createSearchIndex, MockEmailProvider, pausableLlm, ResendEmailProvider } from "@mushin/integrations";
 import { buildApp } from "./app";
 import { createSupabaseEmailVerification, createSupabaseIdentityDeletion, createSupabaseTwoStepStatus } from "./auth/auth-admin";
@@ -227,6 +227,11 @@ const app = await buildApp({
         const a = await notificationMailer.drain(100);
         const b = await staffMailer.drain(100).catch(() => ({ sent: 0, failed: 0 }));
         return { sent: a.sent + b.sent, failed: a.failed + b.failed };
+      },
+      purges: {
+        expiredRecords: async () => Object.values(await db.withSystem((tx) => purgeExpiredRecords(tx))).reduce((a, b) => a + b, 0),
+        removalRequestEmails: () => createEraser({ db, storage: createObjectStorage(config.storage, logger), logger }).clearOldEmails(),
+        supportAttachments: () => supportAttachments.purgeExpired(),
       },
       workerAvailable,
     })] : []),

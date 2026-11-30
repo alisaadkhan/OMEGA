@@ -18,6 +18,17 @@ export async function workerHeartbeatAgeSeconds(tx: SystemTx): Promise<number | 
   return r ? Number(r.age) : null;
 }
 
+/**
+ * Hourly housekeeping shared by the worker and, on a deployment without one, the daily cron: expired idempotency keys,
+ * old rate-limit windows and expired data-export files. Returns the rows removed for each.
+ */
+export async function purgeExpiredRecords(tx: SystemTx): Promise<{ idempotencyKeys: number; rateLimitWindows: number; exports: number }> {
+  const [keys] = await tx.execute<{ n: number }>(sql`with d as (delete from platform.idempotency_keys where expires_at < now() returning 1) select count(*)::int as n from d`);
+  const [windows] = await tx.execute<{ n: number }>(sql`select platform.rate_limit_purge() as n`);
+  const [exports] = await tx.execute<{ n: number }>(sql`select platform.purge_expired_exports() as n`);
+  return { idempotencyKeys: Number(keys?.n ?? 0), rateLimitWindows: Number(windows?.n ?? 0), exports: Number(exports?.n ?? 0) };
+}
+
 /** The worker's proof that its queue runs (a scheduled job every minute). */
 export async function recordWorkerHeartbeat(tx: SystemTx): Promise<void> {
   await tx.execute(sql`insert into platform.process_heartbeats (process, beat_at) values ('worker', now())

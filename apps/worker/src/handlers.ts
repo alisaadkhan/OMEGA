@@ -1,5 +1,4 @@
-import { sql } from "drizzle-orm";
-import { recordWorkerHeartbeat, type Db } from "@mushin/db";
+import { purgeExpiredRecords, recordWorkerHeartbeat, type Db } from "@mushin/db";
 import type { HandlerRegistry } from "./dispatcher";
 
 export function defaultHandlers(db: Db, o: { reconcileProviderRuns?: () => Promise<void>; checkProviders?: () => Promise<unknown> } = {}): HandlerRegistry {
@@ -19,14 +18,7 @@ export function defaultHandlers(db: Db, o: { reconcileProviderRuns?: () => Promi
       logger.info({ payload: data.payload }, "system.ping handled");
     },
     "system.purge_expired": async (_data, { logger }) => {
-      const deleted = await db.withSystem((tx) =>
-        tx.execute<{ n: number }>(sql`with d as (delete from platform.idempotency_keys where expires_at < now() returning 1) select count(*)::int as n from d`),
-      );
-      logger.info({ deleted: deleted[0]?.n ?? 0 }, "purged expired idempotency keys");
-      const counters = await db.withSystem((tx) => tx.execute<{ n: number }>(sql`select platform.rate_limit_purge() as n`));
-      logger.info({ deleted: counters[0]?.n ?? 0 }, "purged old rate-limit windows");
-      const exports = await db.withSystem((tx) => tx.execute<{ n: number }>(sql`select platform.purge_expired_exports() as n`));
-      logger.info({ purged: exports[0]?.n ?? 0 }, "removed expired data export files");
+      logger.info(await db.withSystem((tx) => purgeExpiredRecords(tx)), "purged expired idempotency keys, rate-limit windows and export files");
     },
   };
 }

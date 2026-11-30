@@ -22,6 +22,12 @@ export type CronDeps = {
   purgeTrash?: () => Promise<string[]>;
   /** Sends notification emails still waiting (0100): the retry for any a request could not send at once. */
   sendNotifications?: () => Promise<{ sent: number; failed: number }>;
+  /**
+   * Retention clean-ups the worker otherwise runs (audit 2026-11-30, PRIV-004): expired idempotency keys, rate-limit
+   * windows and export files, old removal-request emails, support attachments past retention. Each returns the rows
+   * removed; one failing does not stop the others.
+   */
+  purges?: Record<string, () => Promise<number>>;
   /** True while a worker process is running the schedules itself: the cron then does nothing. */
   workerAvailable: () => Promise<boolean>;
 };
@@ -92,8 +98,17 @@ export function createCronModule(d: CronDeps): AppModule {
             d.logger.error({ err, entryPoint: "cron" }, "daily cron: alert check failed");
           }
         }
-        d.logger.info({ entryPoint: "cron", billing, youtubeExpired, trashErased, alerts, notifications }, "daily cron finished");
-        return reply.send({ billing, youtubeExpired, trashErased, alerts, notifications });
+        const purged: Record<string, number | "failed"> = {};
+        for (const [name, purge] of Object.entries(d.purges ?? {})) {
+          try {
+            purged[name] = await purge();
+          } catch (err) {
+            purged[name] = "failed";
+            d.logger.error({ err, purge: name, entryPoint: "cron" }, "daily cron: retention clean-up failed");
+          }
+        }
+        d.logger.info({ entryPoint: "cron", billing, youtubeExpired, trashErased, alerts, notifications, purged }, "daily cron finished");
+        return reply.send({ billing, youtubeExpired, trashErased, alerts, notifications, purged });
       });
     },
   };
