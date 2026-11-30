@@ -45,19 +45,18 @@ export function CreatorLinkIcons({ links, size = "md", className = "" }: { links
         const brand = l.kind === "instagram" || l.kind === "youtube" || l.kind === "tiktok" ? l.kind : null;
         return (
           <li key={l.url} className="group relative">
-            <a
-              href={l.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={stop}
-              aria-label={l.label}
+            {/* Owner, 30 Nov: hovering never shows the address of the creator's other profiles, only what it is. */}
+            <button
+              type="button"
+              onClick={(e) => { stop(e); window.open(l.url, "_blank", "noopener,noreferrer"); }}
+              aria-label={`Open ${LINK_KIND_NAME[l.kind] ?? "link"}`}
               data-link-kind={l.kind}
               className={`flex ${box} items-center justify-center text-[#0A0F24] transition-opacity hover:opacity-75 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]/50`}
             >
               {brand ? <PlatformIcon platform={brand} className={icon} /> : <Glyph className={icon} strokeWidth={2} />}
-            </a>
+            </button>
             <span role="tooltip" className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[#0A0F24] px-2 py-1 text-[10.5px] font-semibold text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-              {l.label}
+              {LINK_KIND_NAME[l.kind] ?? "Link"}
             </span>
           </li>
         );

@@ -92,6 +92,7 @@ describe("public callback request", () => {
     for (const bad of [
       { ...valid, consent: false },
       { ...valid, email: undefined, phone: undefined },
+      { ...valid, email: undefined }, // owner, 30 Nov: the email is the one required contact
       { ...valid, email: "not-an-email" },
       { ...valid, phone: "call me maybe" },
       { ...valid, callbackWindow: "midnight" },
@@ -105,6 +106,9 @@ describe("public callback request", () => {
     expect((await submit()).statusCode).toBe(202);
     expect((await submit({ ...valid, email: "AYESHA@lahorebakes.pk" })).statusCode).toBe(202);
     expect((await ownerQuery(`select 1 from platform.trial_requests`)).length).toBe(1);
+    // Email only: name and business default to the email's name and domain.
+    expect((await submit({ email: "sana@brand.pk", consent: true })).statusCode).toBe(202);
+    expect(await ownerQuery(`select contact_name, business_name, callback_window from platform.trial_requests where email = 'sana@brand.pk'`)).toEqual([{ contact_name: "sana", business_name: "brand.pk", callback_window: "anytime" }]);
   });
 
   it("is rate-limited per address", async () => {

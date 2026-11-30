@@ -28,7 +28,11 @@ export async function readApiResponse<S extends z.ZodType>(res: Response, schema
     const envelope = errorEnvelopeSchema.safeParse(body);
     if (envelope.success) {
       const e = envelope.data.error;
-      throw new ApiError(e.code, e.message, res.status, e.requestId);
+      // "Request validation failed" tells people nothing: show the first field's own message instead.
+      const issues = e.details?.["issues"];
+      const first = Array.isArray(issues) ? (issues[0] as { message?: unknown } | undefined)?.message : undefined;
+      const message = e.code === "VALIDATION_FAILED" && typeof first === "string" && first ? first : e.message;
+      throw new ApiError(e.code, message, res.status, e.requestId);
     }
     throw new ApiError("INTERNAL", `Unexpected server response (${res.status}). Please try again.`, res.status, res.headers.get("x-request-id"));
   }
