@@ -285,3 +285,5 @@ export function createStaffOpsModule(o: {
 
 export { createStaffActions } from "./actions";
 export { createAlertNotifier, createLogSender, createWebhookSender, type AlertNotifier } from "./alert-notifier";
+export { createStaffMailer, type StaffMailer } from "./staff-notifications";
+export { createCreatorFlags } from "./creator-flags";

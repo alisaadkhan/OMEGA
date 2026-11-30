@@ -3,7 +3,7 @@ import { creatorReviewRequestSchema } from "@mushin/contracts";
 import type { TenantContext } from "@mushin/core";
 import { createTestDatabase, ownerQuery, resetTables } from "@mushin/db/testing";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createCreatorFlags } from "../staffops/creator-flags";
+import { createCreatorFlags } from "../staffops";
 import { submitCreatorReview } from "./reviews";
 import { addCreator } from "./test-fixtures";
 

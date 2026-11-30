@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { listMembers, lists, type TenantTx } from "@mushin/db";
-import { CREATOR_VISIBLE } from "../creators/visibility";
+import { CREATOR_VISIBLE } from "../creators";
 
 export type ListRow = typeof lists.$inferSelect;
 export type SummaryRow = ListRow & { count: number; preview: { id: string; displayName: string; avatarUrl: string | null }[]; containsCreator: boolean | null };

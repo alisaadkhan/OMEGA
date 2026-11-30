@@ -5,7 +5,7 @@ import type { createCreditEngine } from "./engine";
 import { isPaying, minDate } from "./subscription-status";
 import * as repo from "./repository";
 import { addMonths } from "./rules";
-import type { BillingDeps } from "./service";
+import type { BillingDeps } from "./deps";
 
 /**
  * Payment provider webhooks (Paddle): stored first, then applied once each — transactions grant credits, failed

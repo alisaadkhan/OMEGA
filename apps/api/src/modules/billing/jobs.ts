@@ -7,7 +7,7 @@ import type { createCreditEngine } from "./engine";
 import * as repo from "./repository";
 import { addMonths } from "./rules";
 import { COMP_REF_PREFIX, downgradeDue, isComp, isPaying, minDate } from "./subscription-status";
-import type { BillingDeps } from "./service";
+import type { BillingDeps } from "./deps";
 
 /**
  * The scheduled billing jobs (renewals, monthly grants, credit expiry, trial notices and ends, scheduled plan changes,

@@ -1,9 +1,9 @@
 import { TIKTOK_LIVE_MINIMUM_CREDITS } from "@mushin/contracts";
 import type { BillingInterval, BillingPlans, BillingSummary, Capabilities, CheckoutRequest, CreditAction, Entitlements, InvoicesResponse, LedgerPage, PlanChangeRequest, PlanChangeResponse } from "@mushin/contracts";
-import { AppError, type Logger, type TenantContext } from "@mushin/core";
-import { writeOutbox, type Db, type TenantTx } from "@mushin/db";
-import { isMockPayments, type Payments, type PriceRef, type SubscriptionRef } from "@mushin/integrations";
-import type { Access, AccessCache } from "./access-cache";
+import { AppError, type TenantContext } from "@mushin/core";
+import { writeOutbox, type TenantTx } from "@mushin/db";
+import { isMockPayments, type PriceRef, type SubscriptionRef } from "@mushin/integrations";
+import type { Access } from "./access-cache";
 import { createCreditEngine, type SpendRequest } from "./engine";
 import { createBillingJobs } from "./jobs";
 import { createBillingWebhooks } from "./webhooks";
@@ -13,7 +13,8 @@ import { classifyChange, daysLeft, decodeCursor, effectiveStatus, encodeCursor, 
 
 /** `capabilities`: the server-wide switches (see capabilitiesSchema); omitted means everything gated stays off. */
 /** `paymentsOpen` false (public deployment without a real provider): nothing renews or is sold through the mock. */
-export type BillingDeps = { db: Db; payments: Payments; cache: AccessCache; logger: Logger; now?: () => Date; capabilities?: Capabilities; paymentsOpen?: boolean };
+import type { BillingDeps } from "./deps";
+export type { BillingDeps };
 const CAPABILITIES_OFF: Capabilities = { audienceDetails: false, outreachEmail: "off", export: false };
 export type Customer = TenantContext & { email: string };
 

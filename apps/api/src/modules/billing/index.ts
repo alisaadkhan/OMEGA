@@ -23,3 +23,4 @@ export function createBillingModule(o: { service: BillingService; payments: Paym
     },
   };
 }
+export { COMP_REF_PREFIX } from "./service";
