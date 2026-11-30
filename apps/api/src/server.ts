@@ -17,7 +17,7 @@ import { createActivityModule, createActivityService } from "./modules/activity"
 import { createOpsModule } from "./modules/ops";
 import { createFeaturedModule } from "./modules/featured";
 import { createNotificationMailer, createNotificationsModule } from "./modules/notifications";
-import { createStaffMailer } from "./modules/staffops/staff-notifications";
+import { createStaffMailer } from "./modules/staffops";
 import { createCronModule } from "./modules/cron";
 import { createAttachments, createSupportModule, createSupportService } from "./modules/support";
 import { createAnalyticsModule, createAnalyticsService } from "./modules/analytics";

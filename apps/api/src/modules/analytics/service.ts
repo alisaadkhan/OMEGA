@@ -2,7 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { AnalyticsSummary } from "@mushin/contracts";
 import type { TenantContext } from "@mushin/core";
 import type { Db } from "@mushin/db";
-import { CREATOR_VISIBLE } from "../creators/visibility";
+import { CREATOR_VISIBLE } from "../creators";
 
 const VISIBLE = CREATOR_VISIBLE;
 const n = (v: unknown) => Number(v ?? 0);

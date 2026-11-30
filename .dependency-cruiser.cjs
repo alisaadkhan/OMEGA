@@ -15,14 +15,15 @@ module.exports = {
       name: "test-fixtures-only-in-tests",
       comment: "A module's test-fixtures.ts may be shared with other modules' tests, never with running code.",
       severity: "error",
-      from: { pathNot: ["\\.test\\.ts$", "test-fixtures\\.ts$"] },
+      // The e2e harnesses seed their throwaway databases with the same fixtures the tests use (audit 2026-11-30).
+      from: { pathNot: ["\\.test\\.ts$", "test-fixtures\\.ts$", "^scripts/e2e"] },
       to: { path: "^apps/api/src/modules/[^/]+/test-fixtures\\.ts$" },
     },
     {
       name: "no-module-internals-from-outside",
-      comment: "Code outside the modules folder uses modules only through index.ts.",
+      comment: "Code outside the modules folder uses modules only through index.ts. Operator scripts in scripts/ (catalogue builds, evaluations, one-off maintenance) may reach the pure helpers inside a module on purpose (audit 2026-11-30); the running API and worker may not.",
       severity: "error",
-      from: { pathNot: "^apps/api/src/modules/" },
+      from: { pathNot: ["^apps/api/src/modules/", "^scripts/"] },
       to: { path: "^apps/api/src/modules/[^/]+/", pathNot: "^apps/api/src/modules/[^/]+/index\\.ts$" },
     },
     {

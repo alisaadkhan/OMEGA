@@ -7,7 +7,7 @@ import { creditLedger, plans, subscriptions, workspaces, type Db } from "@mushin
 import type { PreHandler } from "../../http/types";
 import { parseInput, sendOk } from "../../http/validate";
 import type { BillingService } from "../billing/index";
-import { COMP_REF_PREFIX } from "../billing/service";
+import { COMP_REF_PREFIX } from "../billing";
 import { recordStaffAudit, type StaffAction } from "../staff/index";
 
 const idParams = z.object({ id: z.uuid() });

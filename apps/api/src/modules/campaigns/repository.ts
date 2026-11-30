@@ -1,6 +1,6 @@
 import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { campaignCreators, campaigns, outreachEvents, type TenantTx } from "@mushin/db";
-import { CREATOR_VISIBLE } from "../creators/visibility";
+import { CREATOR_VISIBLE } from "../creators";
 
 export type CampaignRow = typeof campaigns.$inferSelect;
 export type MemberRow = typeof campaignCreators.$inferSelect;

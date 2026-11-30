@@ -2,10 +2,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { AppError, encryptSecret, sha256Hex } from "@mushin/core";
 import { writeOutbox, type Db, type SystemTx } from "@mushin/db";
-import { ACCOUNT_TYPES } from "../creators/account-type";
-import { normPhone } from "../creators/enrichment/links";
-import { maskContact } from "../creators/rules";
-import { NICHE_TAXONOMY } from "../creators/terminology";
+import { ACCOUNT_TYPES, maskContact, NICHE_TAXONOMY, normPhone } from "../creators";
 import { recordStaffAudit, type StaffPrincipal } from "../staff/index";
 
 type Meta = { ip: string | null; requestId: string | null };

@@ -5,7 +5,7 @@ import type { Db } from "@mushin/db";
 import { tenantOf } from "../../auth/customer-guard";
 import type { Guards } from "../../http/types";
 import { parseInput, sendOk } from "../../http/validate";
-import { CREATOR_VISIBLE } from "../creators/visibility";
+import { CREATOR_VISIBLE } from "../creators";
 
 /** Which latest outcomes each Inbox filter shows. "Waiting": you reached out and have not logged an answer yet. */
 const FILTER_OUTCOMES: Record<Exclude<InboxFilter, "all">, string[]> = { waiting: ["attempted", "no_response"], replied: ["replied"], agreed: ["agreed"], declined: ["declined"] };

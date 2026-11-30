@@ -9,7 +9,7 @@ import { MemoryRateLimiter } from "../../rate-limit/memory";
 import { buildTestApp } from "../../test-support/app";
 import { createTestIssuer } from "../../test-support/keys";
 import { createBillingService, MemoryAccessCache } from "../billing/index";
-import { createEraser } from "../creators/erasure/eraser";
+import { createEraser } from "../creators";
 import { addCreator, addIndexedCreator, TEST_KEY } from "../creators/test-fixtures";
 import { createIdentityModule } from "../identity/index";
 import { createPlatformModule } from "../platform/index";

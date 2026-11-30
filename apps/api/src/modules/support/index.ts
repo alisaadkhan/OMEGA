@@ -152,3 +152,4 @@ export function createSupportModule(o: { service: SupportService; attachments?: 
   return { name: "support", register: (app, guards) => registerSupportRoutes(app, guards, o.service, o.attachments ?? null) };
 }
 export { createAttachments, type Attachments } from "./attachments";
+export { ATTACHMENT_BUCKET } from "./attachments";

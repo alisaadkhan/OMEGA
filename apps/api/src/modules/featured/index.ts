@@ -1,10 +1,9 @@
-import { creatorTopics, displayNiches } from "../creators/topics";
+import { CREATOR_VISIBLE, creatorTopics, displayNiches } from "../creators";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@mushin/db";
 import type { AppModule } from "../../http/types";
 import { sendOk } from "../../http/validate";
-import { CREATOR_VISIBLE } from "../creators/visibility";
 
 export const featuredCreatorSchema = z.object({
   id: z.uuid(),
