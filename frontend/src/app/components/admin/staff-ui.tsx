@@ -76,6 +76,16 @@ export function StepUpBar({ onSetUp }: { onSetUp: () => void }) {
 }
 
 /**
+ * Owner, 30 Nov: buttons work without typing anything. A note is optional; when it is short or empty the action and
+ * page are written as the reason, so the audit log always says what was done and where (the API wants 12+ characters).
+ */
+export function withNote(note: string, action: string): string {
+  const n = note.trim();
+  if (n.length >= 12) return n;
+  return `${action}${n ? `: ${n}` : ""} (staff console)`;
+}
+
+/**
  * A small form for an action that needs a written reason (at least 12 characters, as the API requires). The action is
  * only offered as a button until opened, so nothing happens on a single click.
  */
@@ -92,7 +102,7 @@ export function ReasonAction({ label, confirmLabel, onSubmit, destructive, disab
       </button>
     );
   }
-  const ok = reason.trim().length >= 12;
+  const ok = true;
   return (
     <form
       className="flex flex-wrap items-center gap-1.5"
@@ -101,13 +111,13 @@ export function ReasonAction({ label, confirmLabel, onSubmit, destructive, disab
         if (!ok) return;
         setBusy(true);
         try {
-          await onSubmit(reason.trim());
+          await onSubmit(withNote(reason, label));
           setOpen(false);
           setReason("");
         } catch (err) {
           if (needsKey(err) && (await step.confirm())) {
             try {
-              await onSubmit(reason.trim());
+              await onSubmit(withNote(reason, label));
               setOpen(false);
               setReason("");
             } catch (again) {
@@ -119,7 +129,7 @@ export function ReasonAction({ label, confirmLabel, onSubmit, destructive, disab
         }
       }}
     >
-      <input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} aria-label={`Reason to ${label.toLowerCase()}`} placeholder="Reason (at least 12 characters)" className="w-64 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11.5px] focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20" />
+      <input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} aria-label={`Reason to ${label.toLowerCase()}`} placeholder="Note (optional)" className="w-64 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11.5px] focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/20" />
       <button type="submit" disabled={!ok || busy} className={`btn btn-sm ${destructive ? "btn-danger" : "btn-primary"}`}>{busy ? "Working…" : confirmLabel}</button>
       <button type="button" onClick={() => setOpen(false)} className="text-[11px] text-slate-500 hover:underline">Cancel</button>
     </form>

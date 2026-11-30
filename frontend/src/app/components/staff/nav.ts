@@ -13,6 +13,7 @@ export type StaffView =
 
 const ALL: AdminRole[] = ["support", "admin", "super_admin"];
 const ADMINS: AdminRole[] = ["admin", "super_admin"];
+// Owner, 30 Nov: Support sees Overview, Users, Tickets, Creator Checks, Reported Profiles, Trials, Stats and Settings.
 export type BadgeKey = "tickets" | "scans" | "checks" | "reports";
 export type NavItem = { id: StaffView; label: string; icon: LucideIcon; roles: AdminRole[]; badge?: BadgeKey };
 
@@ -21,11 +22,11 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     group: "System",
     items: [
       { id: "overview", label: "Overview", icon: LayoutGrid, roles: ALL },
-      { id: "health", label: "System Health", icon: Activity, roles: ALL },
+      { id: "health", label: "System Health", icon: Activity, roles: ADMINS },
       { id: "users", label: "Users", icon: Users, roles: ALL },
       { id: "subscriptions", label: "Subscriptions", icon: CreditCard, roles: ADMINS },
-      { id: "tickets", label: "Help Desk", icon: LifeBuoy, roles: ALL, badge: "tickets" },
-      { id: "scans", label: "Live Scans", icon: Radar, roles: ALL, badge: "scans" },
+      { id: "tickets", label: "Tickets", icon: LifeBuoy, roles: ALL, badge: "tickets" },
+      { id: "scans", label: "Live Scans", icon: Radar, roles: ADMINS, badge: "scans" },
     ],
   },
   {
@@ -40,7 +41,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { id: "staff", label: "Staff Team", icon: UserCog, roles: ADMINS },
       { id: "trials", label: "Trials", icon: ClipboardList, roles: ALL },
-      { id: "stats", label: "Stats & Usage", icon: BarChart3, roles: ADMINS },
+      { id: "stats", label: "Stats & Usage", icon: BarChart3, roles: ALL },
       { id: "activity", label: "Activity Log", icon: Shield, roles: ADMINS },
       { id: "settings", label: "Settings", icon: Settings, roles: ALL },
     ],

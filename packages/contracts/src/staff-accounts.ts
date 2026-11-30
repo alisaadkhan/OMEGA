@@ -154,3 +154,15 @@ export const staffNotificationListSchema = z.object({
 });
 export const staffNotificationReadSchema = z.object({ ids: z.array(z.uuid()).min(1).max(100).optional(), page: z.string().regex(/^[a-z]{2,20}$/).optional() });
 export const staffNotificationEmailSchema = z.object({ on: z.boolean() });
+
+/** Settings → Password (owner design, 25 Nov): the current password, and a new one of at least 12 characters. */
+export const staffPasswordChangeSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(12, "Use at least 12 characters.").max(200),
+});
+/** Settings → Active sessions: each signed-in device, the requesting one marked current. */
+export const staffSessionListSchema = z.object({
+  sessions: z.array(z.object({ id: z.uuid(), ip: z.string().nullable(), userAgent: z.string().nullable(), signedInAt: z.iso.datetime(), current: z.boolean() })),
+});
+/** Settings → Alert preferences: the bell and email kinds this person has turned off. */
+export const staffNotificationPrefsSchema = z.object({ muted: z.array(staffNotificationSchema.shape.kind) });

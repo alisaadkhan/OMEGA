@@ -28,8 +28,16 @@ export const STAFF_PERMISSIONS = {
   // Founder-assisted trial: everyone sees the callback queue and records a call back (0050).
   "trials.read": ALL,
   "trials.contact": ALL,
-  // Catalogue review queue (owner directive 2026-11-03): everyone can look; deciding a country or a minor flag is Admin.
+  // Catalogue review queue (owner directive 2026-11-03): everyone can look. Owner, 30 Nov: Support also does the
+  // checks (edits creators and decides reports in Creator Checks and Reported Profiles).
   "catalogue.review.read": ALL,
+  "catalogue.review.decide": ALL,
+  // Owner, 30 Nov: Support views every user's account (plan, credits, people, activity) and the stats, without changing
+  // them, and approves trials. Credits, plans, suspensions, pricing and staff stay with Admin and the CEO.
+  "ops.account.read": ALL,
+  "ops.activity.read": ALL,
+  "analytics.read": ALL,
+  "trials.decide": ALL,
   // Each staff member's own bell and email setting (owner, 25 Nov). What they see is filtered by role in the query.
   "staff.notifications.read": ALL,
   // Their own profile photo (owner, 25 Nov).
@@ -45,12 +53,8 @@ export const STAFF_PERMISSIONS = {
   "ops.jobs.retry": ADMIN,
   "ops.jobs.cancel": ADMIN,
   "support.tickets.assign": ADMIN,
-  "catalogue.review.decide": ADMIN,
   "staff.audit.read": ADMIN,
-  // A customer's activity history (owner, 17 Nov: the Activity Log is admin-only now), each viewing audited.
-  "ops.activity.read": ADMIN,
-  // One account's plan, credits and members, and subscription totals (owner, 22 Nov: staff Users and Subscriptions pages).
-  "ops.account.read": ADMIN,
+  // Subscription totals (owner, 22 Nov: staff Subscriptions page).
   "ops.subscriptions.read": ADMIN,
   // Suspending or restoring a customer account (owner, 22 Nov), with a reason and the hardware key.
   "ops.account.suspend": ADMIN,
@@ -61,7 +65,6 @@ export const STAFF_PERMISSIONS = {
   // Product reviews and usage analytics (plan Phase 12, 2026-10-29): Staff Admin and Super Admin.
   "feedback.read": ADMIN,
   "feedback.review": ADMIN,
-  "analytics.read": ADMIN,
   // Super Admin only.
   // Staff performance oversight (plan Phase 11).
   "support.performance.read": SUPER,
@@ -70,8 +73,7 @@ export const STAFF_PERMISSIONS = {
   "billing.plan.grant": SUPER,
   // Plan credits, shown prices and action credit costs (owner, 22 Nov).
   "billing.pricing.manage": SUPER,
-  // Owner decision 2026-10-19: only the platform owners approve, reject or look up trials, and read trial feedback.
-  "trials.decide": SUPER,
+  // Trial feedback stays with the platform owners (owner decision 2026-10-19); approving moved to everyone on 30 Nov.
   "trials.feedback.read": SUPER,
 } as const satisfies Record<string, readonly StaffRole[]>;
 

@@ -6,7 +6,7 @@ import { adminRequest } from "../../admin/adminApi";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { errText } from "./kit";
 
-type Event = ReturnType<typeof staffAuditListSchema.parse>["events"][number];
+export type Event = ReturnType<typeof staffAuditListSchema.parse>["events"][number];
 type Cat = "all" | "credits" | "staff" | "sessions" | "moderation" | "support";
 const CATS: { id: Cat; label: string; test: (a: string) => boolean }[] = [
   { id: "all", label: "All", test: () => true },
@@ -71,15 +71,24 @@ const TEXT: Record<string, string> = {
   "trials.approved": "Approved a trial",
   "trials.rejected": "Rejected a trial",
   "trials.contacted": "Contacted a trial applicant",
+  "catalogue.flag_resolve": "Marked a reported profile fixed",
+  "catalogue.flag_dismiss": "Dismissed a report on a creator",
+  "catalogue.flag_exclude": "Hid a reported creator from search",
+  "credits.grant": "Added credits to an account",
+  "staff.role.change": "Changed a staff member's role",
+  "staff.suspend": "Revoked a staff member's access",
+  "ops.provider.paused": "Paused an API",
+  "ops.provider.resumed": "Resumed an API",
+  "ops.alerts.test_sent": "Sent a test alert",
 };
-const words = (e: Event) => {
+export const words = (e: Event) => {
   const base = TEXT[e.action] ?? e.action.replace(/[._]/g, " ").replace(/^\w/, (c) => c.toUpperCase());
   const m = e.metadata;
   const type = typeof m["type"] === "string" ? ` (${String(m["type"]).replace(/[._]/g, " ")})` : "";
   const amount = typeof m["amount"] === "number" ? ` · ${m["amount"]} credits` : "";
   return `${base}${e.action.startsWith("approvals.") ? type : ""}${amount}`;
 };
-const target = (e: Event) => {
+export const target = (e: Event) => {
   const m = e.metadata;
   const name = ["workspaceName", "displayName", "email", "name"].map((k) => m[k]).find((v) => typeof v === "string") as string | undefined;
   if (name) return name;
@@ -88,25 +97,44 @@ const target = (e: Event) => {
   if (e.targetId) return `${e.targetType ?? "Item"} ${e.targetId.slice(0, 8)}`;
   return "—";
 };
+/** The console page each action belongs to (owner, 30 Nov: "what it did on each page"). */
+export function pageOf(action: string): string {
+  if (/^staff\.(login|logout|session|two_factor|webauthn|super_admin)/.test(action)) return "Sign-in & Settings";
+  if (/^(staff\.(created|role|suspend|revoked|restored)|approvals\.)/.test(action)) return "Staff Team";
+  if (action.startsWith("billing.")) return "Subscriptions";
+  if (/^(credits\.|ops\.account|ops\.workspaces|support\.access)/.test(action)) return "Users";
+  if (action.startsWith("ops.job")) return "Live Scans";
+  if (action.startsWith("ops.provider") || action.startsWith("ops.alerts")) return "Overview";
+  if (action.startsWith("catalogue.flag")) return "Reported Profiles";
+  if (action.startsWith("catalogue.") || action.startsWith("creators.")) return "Creator Checks";
+  if (action.startsWith("support.")) return "Tickets";
+  if (action.startsWith("trials.")) return "Trials";
+  if (action.startsWith("feedback.")) return "Stats & Usage";
+  return "Console";
+}
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
 /**
  * Activity Log (owner design, 29 Nov): every staff action and sign-in in plain words, newest first, with a search, a
  * category filter and a CSV download. The history is append-only; nothing here can change it.
  */
-export function ActivityLogPage() {
+export function ActivityLogPage({ meName }: { meName?: string } = {}) {
   const [before, setBefore] = useState<string | null>(null);
   const [cat, setCat] = useState<Cat>("all");
   const [search, setSearch] = useState("");
+  // Owner, 30 Nov: the log opens on the CEO's own actions; "Everyone" and each staff member are one pick away.
+  const [who, setWho] = useState<string>(meName ? "me" : "all");
   const q = useQuery({ queryKey: ["admin", "audit-search", before], queryFn: () => adminRequest(`/admin/v1/audit/search?limit=100${before ? `&before=${encodeURIComponent(before)}` : ""}`, staffAuditListSchema) });
   const events = q.data?.events ?? [];
   const term = search.trim().toLowerCase();
   const test = CATS.find((c) => c.id === cat)?.test ?? (() => true);
-  const shown = events.filter((e) => test(e.action) && (!term || [words(e), e.staffName ?? "", target(e), e.ip ?? "", e.action].some((v) => v.toLowerCase().includes(term))));
+  const people = [...new Set(events.map((e) => e.staffName).filter((n): n is string => !!n))].sort();
+  const byWho = (e: Event) => who === "all" || (who === "me" ? e.staffName === meName : e.staffName === who);
+  const shown = events.filter((e) => byWho(e) && test(e.action) && (!term || [words(e), e.staffName ?? "", target(e), e.ip ?? "", e.action, pageOf(e.action)].some((v) => v.toLowerCase().includes(term))));
   const day = events.filter((e) => Date.now() - Date.parse(e.createdAt) < 86_400_000).length;
   const csv = () => {
     const cell = (v: string) => `"${v.replace(/"/g, '""')}"`;
-    const rows = [["When", "What happened", "Who", "Role", "Target", "IP", "Action code"], ...shown.map((e) => [e.createdAt, words(e), e.staffName ?? "", e.staffRole ?? "", target(e), e.ip ?? "", e.action])];
+    const rows = [["When", "What happened", "Page", "Who", "Role", "Target", "IP", "Action code"], ...shown.map((e) => [e.createdAt, words(e), pageOf(e.action), e.staffName ?? "", e.staffRole ?? "", target(e), e.ip ?? "", e.action])];
     const url = URL.createObjectURL(new Blob([rows.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
@@ -120,7 +148,7 @@ export function ActivityLogPage() {
         <div>
           <span className="flex items-center gap-2 text-[10px] font-semibold uppercase text-[#00687a]"><span className="h-2 w-2 rounded-full bg-[#00687a]" />Audit trail</span>
           <h1 className="text-2xl font-semibold text-slate-900">Activity Log</h1>
-          <p className="text-[13px] text-slate-600">Every staff sign-in and action, in plain words. Nothing here can be edited.</p>
+          <p className="text-[13px] text-slate-600">What you and your team did, on which page, in plain words. Nothing here can be edited.</p>
         </div>
         <div className="flex items-center gap-2">
           <div className="rounded-2xl bg-white px-5 py-3 shadow-sm"><div className="text-[10px] font-semibold uppercase text-slate-600">Events (24h)</div><div className="text-xl font-semibold tabular-nums text-slate-900">{q.data ? day : "—"}</div></div>
@@ -130,6 +158,14 @@ export function ActivityLogPage() {
       <div className="space-y-3 rounded-2xl bg-white p-5 shadow-sm">
         <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
           <input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search activity" placeholder="Search by action, staff, target or IP…" className="h-10 w-full rounded-xl bg-slate-100 px-3 text-[13px] text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-cyan-500 lg:max-w-md" />
+          <label className="flex items-center gap-2 text-[12px] font-semibold text-slate-600">
+            Who
+            <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Whose activity" className="h-9 rounded-xl border border-slate-200 bg-white px-2 text-[12.5px] font-semibold text-slate-900">
+              {meName && <option value="me">Only me ({meName})</option>}
+              <option value="all">Everyone</option>
+              {people.filter((n) => n !== meName).map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
           <div role="group" aria-label="Filter activity" className="flex flex-wrap items-center gap-1">
             {CATS.map((c) => <button key={c.id} type="button" aria-pressed={cat === c.id} onClick={() => setCat(c.id)} className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors ${cat === c.id ? "bg-[#131b2e] text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>{c.label}</button>)}
           </div>
@@ -137,11 +173,12 @@ export function ActivityLogPage() {
         {q.isPending ? <LoadingBlock lines={5} /> : q.isError ? <ErrorState body={errText(q.error)} onRetry={() => void q.refetch()} /> : shown.length === 0 ? <p className="py-7 text-center text-[13px] text-slate-600">No activity matches.</p> : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-[13px] text-slate-900">
-              <thead><tr className="bg-slate-100 text-[10px] font-semibold uppercase text-slate-600"><th className="rounded-l-xl px-3 py-3">What happened</th><th className="px-3 py-3">Who did it</th><th className="px-3 py-3">Target</th><th className="px-3 py-3">IP</th><th className="rounded-r-xl px-3 py-3 text-right">When</th></tr></thead>
+              <thead><tr className="bg-slate-100 text-[10px] font-semibold uppercase text-slate-600"><th className="rounded-l-xl px-3 py-3">What happened</th><th className="px-3 py-3">Page</th><th className="px-3 py-3">Who did it</th><th className="px-3 py-3">Target</th><th className="px-3 py-3">IP</th><th className="rounded-r-xl px-3 py-3 text-right">When</th></tr></thead>
               <tbody>
                 {shown.map((e) => (
                   <tr key={e.id} className="hover:bg-slate-50">
                     <td className="px-3 py-3"><div>{words(e)}</div>{typeof e.metadata["reason"] === "string" && <div className="mt-0.5 line-clamp-2 text-xs text-slate-600">“{String(e.metadata["reason"])}”</div>}</td>
+                    <td className="px-3 py-3"><span className="whitespace-nowrap rounded-full bg-cyan-50 px-2.5 py-1 text-[11px] font-semibold text-cyan-800">{pageOf(e.action)}</span></td>
                     <td className="px-3 py-3"><div className="font-medium">{e.staffName ?? "—"}</div>{e.staffRole && <div className="text-xs text-slate-600">{e.staffRole === "super_admin" ? "CEO" : e.staffRole === "admin" ? "Admin" : "Support"}</div>}</td>
                     <td className="max-w-[16rem] truncate px-3 py-3">{target(e)}</td>
                     <td className="px-3 py-3 text-xs tabular-nums text-slate-600">{e.ip ?? "—"}</td>

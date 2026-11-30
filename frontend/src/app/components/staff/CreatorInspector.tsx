@@ -4,7 +4,7 @@ import { z } from "zod";
 import { BadgeCheck, Ban, EyeOff, ExternalLink, MapPin, RotateCcw, Save, ShieldOff, Trash2, UserCheck } from "lucide-react";
 import { adminRequest } from "../../admin/adminApi";
 import { useConfirm, useToast } from "../../lib/toast";
-import { needsKey, useStepUp } from "../admin/staff-ui";
+import { needsKey, useStepUp, withNote } from "../admin/staff-ui";
 import { Badge, errText, fmtNum } from "./kit";
 import { CreatorContacts } from "./CreatorContacts";
 import { bioLinksFrom } from "@mushin/contracts";
@@ -34,8 +34,8 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
   const [evidence, setEvidence] = useState(top?.url ?? "");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const why = reason.trim();
-  const needWhy = why.length < 12;
+  const why = withNote(reason, "Creator Checks");
+  const needWhy = false;
 
   const run = async (fn: () => Promise<unknown>, done: string): Promise<boolean> => {
     setBusy(true);
@@ -138,7 +138,7 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
         </div>
       ) : canEdit ? (
         <>
-          <label className="mt-5 block"><span className={label}>Reason for this change (needed for every action)</span>
+          <label className="mt-5 block"><span className={label}>Note for the Activity Log (optional)</span>
             <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="e.g. Checked the bio and recent posts by hand" className={`${field} font-normal`} />
           </label>
           <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-5">

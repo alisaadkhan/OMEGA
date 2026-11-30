@@ -6,6 +6,8 @@ import {
   staffTwoFactorSetupSchema,
   staffTwoFactorStatusSchema,
   staffMeResponseSchema,
+  staffPasswordChangeSchema,
+  staffSessionListSchema,
   staffSessionResponseSchema,
   staffTotpRequestSchema,
 } from "@mushin/contracts";
@@ -140,15 +142,34 @@ export function registerStaffRoutes(app: FastifyInstance, service: StaffService,
   app.post("/admin/v1/security/two-factor/setup", { preHandler: requireStaff("staff.two_factor.manage") }, async (req, reply) =>
     sendOk(reply, staffTwoFactorSetupSchema, await service.startTwoFactorSetup(self(req), metaOf(req))),
   );
-  app.post("/admin/v1/security/two-factor/enable", { preHandler: requireStaff("staff.two_factor.manage") }, async (req, reply) => {
-    const body = parseInput(staffTwoFactorCodeSchema.extend({ currentCode: z.string().max(6).optional() }), req.body);
-    await service.enableTwoFactor(self(req), { ...body, keepSessionHash: keepHash(req) }, metaOf(req));
-    return sendOk(reply, staffTwoFactorStatusSchema, await service.twoFactorStatus(self(req)));
+  // Turning two-factor on or off signs out the person's other devices but keeps this one. The browser sends the refresh
+  // cookie only under /admin/v1/auth, so these are served there (audit 2026-11-30, F-05: under /admin/v1/security the
+  // cookie never arrived and this device was signed out too, minutes later). The old paths stay for older pages.
+  for (const base of ["/admin/v1/auth/two-factor", "/admin/v1/security/two-factor"]) {
+    app.post(`${base}/enable`, { preHandler: requireStaff("staff.two_factor.manage") }, async (req, reply) => {
+      const body = parseInput(staffTwoFactorCodeSchema.extend({ currentCode: z.string().max(6).optional() }), req.body);
+      await service.enableTwoFactor(self(req), { ...body, keepSessionHash: keepHash(req) }, metaOf(req));
+      return sendOk(reply, staffTwoFactorStatusSchema, await service.twoFactorStatus(self(req)));
+    });
+    app.post(`${base}/disable`, { preHandler: requireStaff("staff.two_factor.manage") }, async (req, reply) => {
+      const { code } = parseInput(z.object({ code: z.string().max(6).default("") }), req.body);
+      await service.disableTwoFactor(self(req), code, metaOf(req), keepHash(req));
+      return sendOk(reply, staffTwoFactorStatusSchema, await service.twoFactorStatus(self(req)));
+    });
+  }
+
+  // Settings (owner design, 25 Nov): password and signed-in devices. They live under /admin/v1/auth so the browser sends
+  // the refresh cookie, which tells which session is this one (it stays signed in; the others are signed out).
+  app.post("/admin/v1/auth/password", { preHandler: requireStaff("staff.me.read") }, async (req, reply) => {
+    await service.changePassword(self(req), parseInput(staffPasswordChangeSchema, req.body), metaOf(req), keepHash(req));
+    return reply.status(204).send();
   });
-  app.post("/admin/v1/security/two-factor/disable", { preHandler: requireStaff("staff.two_factor.manage") }, async (req, reply) => {
-    const { code } = parseInput(z.object({ code: z.string().max(6).default("") }), req.body);
-    await service.disableTwoFactor(self(req), code, metaOf(req), keepHash(req));
-    return sendOk(reply, staffTwoFactorStatusSchema, await service.twoFactorStatus(self(req)));
+  app.get("/admin/v1/auth/sessions", { preHandler: requireStaff("staff.me.read") }, async (req, reply) =>
+    sendOk(reply, staffSessionListSchema, { sessions: await service.sessions(self(req), keepHash(req)) }),
+  );
+  app.post("/admin/v1/auth/sessions/sign-out-others", { preHandler: requireStaff("staff.me.read") }, async (req, reply) => {
+    await service.signOutOthers(self(req), metaOf(req), keepHash(req));
+    return reply.status(204).send();
   });
 
   app.get("/admin/v1/me", { preHandler: requireStaff("staff.me.read") }, async (req, reply) => {

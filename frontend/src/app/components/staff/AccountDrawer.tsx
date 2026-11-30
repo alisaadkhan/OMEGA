@@ -5,7 +5,7 @@ import type { AdminRole } from "../../admin/AdminAuthContext";
 import { adminRequest } from "../../admin/adminApi";
 import { useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
-import { needsKey, useStepUp } from "../admin/staff-ui";
+import { needsKey, useStepUp, withNote } from "../admin/staff-ui";
 import { AccountHistory } from "./AccountHistory";
 import { X } from "lucide-react";
 import { Badge, Drawer, errText, fmtAgo, fmtNum, fmtWhen, initials } from "./kit";
@@ -47,7 +47,7 @@ function AssignPlan({ workspaceId, onDone }: { workspaceId: string; onDone: () =
     e.preventDefault();
     setBusy(true);
     try {
-      const r = await keyed(() => adminRequest(`/admin/v1/ops/workspaces/${workspaceId}/plan`, staffPlanGrantResultSchema, { method: "POST", body: { planId, months, reason: reason.trim() } }));
+      const r = await keyed(() => adminRequest(`/admin/v1/ops/workspaces/${workspaceId}/plan`, staffPlanGrantResultSchema, { method: "POST", body: { planId, months, reason: withNote(reason, `Assigned ${planId} plan for ${months} month(s)`) } }));
       toast.success(`Plan assigned until ${fmtWhen(r.periodEnd)}`, `${fmtNum(r.monthlyCredits)} credits granted for the first month.`);
       setReason("");
       onDone();
@@ -63,8 +63,8 @@ function AssignPlan({ workspaceId, onDone }: { workspaceId: string; onDone: () =
         <label className="text-[11px] font-semibold text-slate-600">Plan<select value={planId} onChange={(e) => setPlanId(e.target.value as typeof planId)} className={`mt-1 ${input}`}>{PLANS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
         <label className="text-[11px] font-semibold text-slate-600">Months (no payment)<input type="number" min={1} max={24} value={months} onChange={(e) => setMonths(Math.max(1, Math.min(24, Number(e.target.value) || 1)))} className={`mt-1 ${input} tabular-nums`} /></label>
       </div>
-      <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} placeholder="Reason (at least 12 characters)" aria-label="Reason for the plan" className={input} />
-      <button type="submit" disabled={busy || reason.trim().length < 12} className="btn btn-primary w-full">{busy ? "Assigning…" : "Assign complimentary plan"}</button>
+      <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} placeholder="Note (optional)" aria-label="Reason for the plan" className={input} />
+      <button type="submit" disabled={busy} className="btn btn-primary w-full">{busy ? "Assigning…" : "Assign complimentary plan"}</button>
       <p className="text-[11px] text-slate-500">Refused when the account already pays through the payment provider. Recorded in the audit log.</p>
     </form>
   );
@@ -81,7 +81,7 @@ export function AddCredits({ workspaceId, role, onDone }: { workspaceId: string;
     e.preventDefault();
     setBusy(true);
     try {
-      const body = { action: "credits.grant", payload: { workspaceId, amount, expiresInDays: days }, reason: reason.trim() };
+      const body = { action: "credits.grant", payload: { workspaceId, amount, expiresInDays: days }, reason: withNote(reason, `Added ${amount} credits`) };
       const req = await keyed(() => adminRequest("/admin/v1/approvals", approvalSchema, { method: "POST", body }));
       // A Super Admin may approve their own credit grant (0071); anyone else waits for a second person.
       if (role === "super_admin") {
@@ -102,8 +102,8 @@ export function AddCredits({ workspaceId, role, onDone }: { workspaceId: string;
         <label className="text-[11px] font-semibold text-slate-600">Credits<input type="number" min={1} max={100000} value={amount} onChange={(e) => setAmount(Math.max(1, Math.min(100_000, Math.round(Number(e.target.value) || 1))))} className={`mt-1 ${input} tabular-nums`} /></label>
         <label className="text-[11px] font-semibold text-slate-600">Expire after (days)<input type="number" min={1} max={365} value={days} onChange={(e) => setDays(Math.max(1, Math.min(365, Math.round(Number(e.target.value) || 1))))} className={`mt-1 ${input} tabular-nums`} /></label>
       </div>
-      <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} placeholder="Reason (at least 12 characters)" aria-label="Reason for the credits" className={input} />
-      <button type="submit" disabled={busy || reason.trim().length < 12} className="btn btn-primary w-full">{busy ? "Working…" : role === "super_admin" ? "Add credits" : "Request credits (needs a second person)"}</button>
+      <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} placeholder="Note (optional)" aria-label="Reason for the credits" className={input} />
+      <button type="submit" disabled={busy} className="btn btn-primary w-full">{busy ? "Working…" : role === "super_admin" ? "Add credits" : "Request credits (needs a second person)"}</button>
     </form>
   );
 }
@@ -117,7 +117,7 @@ function SuspendAccount({ workspaceId, suspended, onDone }: { workspaceId: strin
     e.preventDefault();
     setBusy(true);
     try {
-      const r = await keyed(() => adminRequest(`/admin/v1/ops/workspaces/${workspaceId}/${suspended ? "restore" : "suspend"}`, staffSuspendResultSchema, { method: "POST", body: { reason: reason.trim() } }));
+      const r = await keyed(() => adminRequest(`/admin/v1/ops/workspaces/${workspaceId}/${suspended ? "restore" : "suspend"}`, staffSuspendResultSchema, { method: "POST", body: { reason: withNote(reason, suspended ? "Restored the account" : "Suspended the account") } }));
       toast.success(r.suspended ? "Account suspended" : "Account restored", `${r.people} ${r.people === 1 ? "person" : "people"} affected.`);
       setReason("");
       onDone();
@@ -130,8 +130,8 @@ function SuspendAccount({ workspaceId, suspended, onDone }: { workspaceId: strin
   return (
     <form onSubmit={(e) => void submit(e)} className={`space-y-2 rounded-xl border p-3 ${suspended ? "border-amber-200 bg-amber-50/50" : "border-rose-200 bg-rose-50/40"}`}>
       <p className="text-[11.5px] text-slate-700">{suspended ? "This account is suspended: its people cannot sign in or use MUSHIN." : "Suspending stops everyone in this account from signing in or using MUSHIN until it is restored. Nothing is deleted."}</p>
-      <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} placeholder="Reason (at least 12 characters)" aria-label={suspended ? "Reason to restore" : "Reason to suspend"} className={input} />
-      <button type="submit" disabled={busy || reason.trim().length < 12} className={`btn w-full ${suspended ? "btn-success" : "btn-danger"}`}>{busy ? "Working…" : suspended ? "Restore account" : "Suspend account"}</button>
+      <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} placeholder="Note (optional)" aria-label={suspended ? "Reason to restore" : "Reason to suspend"} className={input} />
+      <button type="submit" disabled={busy} className={`btn w-full ${suspended ? "btn-success" : "btn-danger"}`}>{busy ? "Working…" : suspended ? "Restore account" : "Suspend account"}</button>
     </form>
   );
 }
@@ -156,7 +156,7 @@ export function AccountDrawer({ workspace, role, onClose }: { workspace: StaffWo
 
 /** Beside the account list (Users, owner design 29 Nov): a dark header with the photo, id, plan and age, then the details. */
 export function AccountPanel({ workspace, role, onClose }: { workspace: StaffWorkspace; role: AdminRole; onClose: () => void }) {
-  const acct = useQuery({ queryKey: ["admin", "account", workspace.id], queryFn: () => adminRequest(`/admin/v1/ops/workspaces/${workspace.id}/account`, staffAccountSchema), enabled: role !== "support" });
+  const acct = useQuery({ queryKey: ["admin", "account", workspace.id], queryFn: () => adminRequest(`/admin/v1/ops/workspaces/${workspace.id}/account`, staffAccountSchema) });
   const plan = acct.data?.plan;
   return (
     <aside aria-label="Account details" className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
@@ -185,7 +185,9 @@ export function AccountPanel({ workspace, role, onClose }: { workspace: StaffWor
 
 function AccountDetails({ workspace, role }: { workspace: StaffWorkspace; role: AdminRole }) {
   const qc = useQueryClient();
-  const admin = role !== "support";
+  // Owner, 30 Nov: Support sees the whole account too; only Admins and the CEO change it.
+  const admin = true;
+  const canChange = role !== "support";
   const acct = useQuery({ queryKey: ["admin", "account", workspace.id], queryFn: () => adminRequest(`/admin/v1/ops/workspaces/${workspace.id}/account`, staffAccountSchema), enabled: admin });
   const [allActivity, setAllActivity] = useState(false);
   const limit = allActivity ? 100 : 20;
@@ -241,7 +243,7 @@ function AccountDetails({ workspace, role }: { workspace: StaffWorkspace; role: 
             )}
           </Section>
           {role === "super_admin" && <Section title="Add credits"><AddCredits workspaceId={workspace.id} role={role} onDone={refresh} /></Section>}
-          <Section title={a.history.suspended ? "Suspended" : "Suspend account"}><SuspendAccount workspaceId={workspace.id} suspended={a.history.suspended} onDone={refresh} /></Section>
+          {canChange && <Section title={a.history.suspended ? "Suspended" : "Suspend account"}><SuspendAccount workspaceId={workspace.id} suspended={a.history.suspended} onDone={refresh} /></Section>}
           {role === "super_admin" && <Section title="Assign plan"><AssignPlan workspaceId={workspace.id} onDone={refresh} /></Section>}
         </>
       ) : null}

@@ -9,6 +9,7 @@ import { csvCell } from "../../lib/csv";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { Empty, PageHeader } from "../staff/kit";
 import { AccountDrawer } from "../staff/AccountDrawer";
+import { withNote } from "./staff-ui";
 
 type Status = TrialRequest["status"];
 const STATUS_LABEL: Record<Status, string> = { new: "New", contacted: "Contacted", approved: "Approved", rejected: "Rejected" };
@@ -97,7 +98,7 @@ export function TrialRequests({ role }: { role: AdminRole }) {
               </div>
               {r.useCase && <p className="text-slate-600">“{r.useCase}”</p>}
               {r.decidedAt && <p className="text-slate-500">{STATUS_LABEL[r.status]} by {r.decidedBy} on {formatTrialDate(r.decidedAt)}{r.decisionNote ? `: ${r.decisionNote}` : ""}</p>}
-              {r.workspaceId && role !== "support" && (
+              {r.workspaceId && (
                 <button type="button" onClick={() => setAccount(r)} className="btn btn-violet btn-sm">Open account: plan, credits and usage</button>
               )}
               {(r.status === "new" || r.status === "contacted") && (
@@ -105,14 +106,15 @@ export function TrialRequests({ role }: { role: AdminRole }) {
                   {r.status === "new" && (
                     <button onClick={() => contacted.mutate(r.id, { onError: (e) => toast.error("Couldn't update", e instanceof Error ? e.message : undefined) })} className="btn btn-outline btn-sm">Mark as called</button>
                   )}
-                  {owner && (
+                  {/* Owner, 30 Nov: Support approves trials too. */}
+                  {(
                     <>
                       <input aria-label="Account email" placeholder="Email they signed up with" value={emails[r.id] ?? r.email ?? ""} onChange={(e) => setEmails((p) => ({ ...p, [r.id]: e.target.value }))} className="min-w-52 flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 focus:border-cyan-600 focus:outline-none focus:ring-2 focus:ring-cyan-200" />
-                      <input aria-label="Note" placeholder="Note (required to reject)" value={notes[r.id] ?? ""} onChange={(e) => setNotes((p) => ({ ...p, [r.id]: e.target.value }))} className="min-w-40 flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 focus:border-cyan-600 focus:outline-none focus:ring-2 focus:ring-cyan-200" />
+                      <input aria-label="Note" placeholder="Note (optional)" value={notes[r.id] ?? ""} onChange={(e) => setNotes((p) => ({ ...p, [r.id]: e.target.value }))} className="min-w-40 flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 focus:border-cyan-600 focus:outline-none focus:ring-2 focus:ring-cyan-200" />
                       <button disabled={approve.isPending} onClick={() => void onApprove(r)} className="btn btn-success btn-sm">Approve trial</button>
                       <button
-                        disabled={reject.isPending || !notes[r.id]?.trim()}
-                        onClick={() => reject.mutate({ id: r.id, note: notes[r.id]?.trim() ?? "" }, { onSuccess: () => toast.success("Request rejected"), onError: (e) => toast.error("Couldn't reject", e instanceof Error ? e.message : undefined) })}
+                        disabled={reject.isPending}
+                        onClick={() => reject.mutate({ id: r.id, note: withNote(notes[r.id] ?? "", "Rejected the trial request") }, { onSuccess: () => toast.success("Request rejected"), onError: (e) => toast.error("Couldn't reject", e instanceof Error ? e.message : undefined) })}
                         className="btn btn-danger-outline btn-sm"
                       >
                         Reject

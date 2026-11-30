@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Plus, ShieldCheck, Users as UsersIcon, X } from "lucide-react";
-import { approvalSchema, staffCreatedSchema, staffDirectorySchema, type ApprovalRequest } from "@mushin/contracts";
+import { approvalSchema, staffAuditListSchema, staffCreatedSchema, staffDirectorySchema, type ApprovalRequest } from "@mushin/contracts";
 import type { AdminRole } from "../../admin/AdminAuthContext";
 import { adminRequest } from "../../admin/adminApi";
 import { useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { errText, needsKey, useStepUp } from "../admin/staff-ui";
-import { fmtAgo, initials } from "./kit";
+import { Drawer, fmtAgo, fmtWhen, initials } from "./kit";
+import { pageOf, target, words } from "./ActivityLogPage";
 
 const ROLE_LABEL: Record<string, string> = { support: "Support", admin: "Admin", super_admin: "CEO" };
 const input = "h-10 w-full rounded-lg bg-slate-100 px-3 text-[13px] text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-cyan-500";
@@ -61,6 +62,58 @@ function AddStaff({ onClose }: { onClose: () => void }) {
   );
 }
 
+type StaffRow = NonNullable<ReturnType<typeof staffDirectorySchema.parse>["staff"]>[number];
+
+/**
+ * One staff member's profile (owner, 30 Nov: "open each profile and see their activity, and revoke their access"):
+ * who they are, their role and status, everything they did in the console (newest first, with the page) and, for the
+ * CEO, revoking or restoring their access.
+ */
+function StaffProfile({ s, canChange, busy, onRevoke, onRestore, onClose }: { s: StaffRow; canChange: boolean; busy: boolean; onRevoke: () => void; onRestore: () => void; onClose: () => void }) {
+  const off = s.status !== "active";
+  const log = useQuery({ queryKey: ["admin", "staff-activity", s.id], queryFn: () => adminRequest(`/admin/v1/audit/search?staffId=${s.id}&limit=200`, staffAuditListSchema) });
+  const events = log.data?.events ?? [];
+  const pages = events.reduce<Record<string, number>>((acc, e) => ((acc[pageOf(e.action)] = (acc[pageOf(e.action)] ?? 0) + 1), acc), {});
+  return (
+    <Drawer eyebrow="Staff profile" title={s.name} sub={`${s.email} · ${ROLE_LABEL[s.role] ?? s.role}`} onClose={onClose}>
+      <dl className="grid grid-cols-3 gap-2">
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50 p-3"><dt className="text-[10px] font-semibold uppercase text-slate-500">Status</dt><dd className={`mt-0.5 font-bold ${off ? "text-rose-700" : "text-[#00687a]"}`}>{off ? "Access revoked" : "Active"}</dd></div>
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50 p-3"><dt className="text-[10px] font-semibold uppercase text-slate-500">Last sign-in</dt><dd className="mt-0.5 font-bold text-slate-900">{s.lastLoginAt ? fmtAgo(s.lastLoginAt) : "Never"}</dd></div>
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50 p-3"><dt className="text-[10px] font-semibold uppercase text-slate-500">Actions</dt><dd className="mt-0.5 font-bold tabular-nums text-slate-900">{log.data ? events.length : "—"}</dd></div>
+      </dl>
+      {canChange && (
+        <div className={`rounded-xl p-4 ring-1 ${off ? "bg-cyan-50 ring-cyan-200" : "bg-rose-50 ring-rose-200"}`}>
+          <p className="text-[12.5px] text-slate-800">{off ? `${s.name} cannot sign in. Restoring lets them sign in again with their own password and code.` : `Revoking access signs ${s.name} out everywhere and stops them signing in. Nothing they did is deleted.`}</p>
+          {off ? (
+            <button type="button" disabled={busy} onClick={onRestore} className="btn btn-primary btn-sm mt-3">Restore access</button>
+          ) : (
+            <button type="button" disabled={busy} onClick={onRevoke} className="btn btn-danger btn-sm mt-3">Revoke access</button>
+          )}
+        </div>
+      )}
+      {Object.keys(pages).length > 0 && (
+        <div>
+          <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Where they worked</h3>
+          <div className="flex flex-wrap gap-1.5">{Object.entries(pages).sort((a, b) => b[1] - a[1]).map(([page, n]) => <span key={page} className="rounded-full bg-cyan-50 px-2.5 py-1 text-[11px] font-semibold text-cyan-800">{page} · {n}</span>)}</div>
+        </div>
+      )}
+      <div>
+        <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Activity</h3>
+        {log.isPending ? <LoadingBlock lines={4} /> : log.isError ? <ErrorState body={errText(log.error)} onRetry={() => void log.refetch()} /> : events.length === 0 ? <p className="text-slate-500">Nothing recorded yet.</p> : (
+          <ul className="space-y-1.5">
+            {events.map((e) => (
+              <li key={e.id} className="rounded-xl border border-slate-200/80 bg-white p-2.5">
+                <div className="flex items-start justify-between gap-2"><span className="font-semibold text-slate-900">{words(e)}</span><span className="shrink-0 font-mono text-[10px] text-slate-500">{fmtWhen(e.createdAt)}</span></div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600"><span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">{pageOf(e.action)}</span>{target(e) !== "—" && <span>{target(e)}</span>}</div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Drawer>
+  );
+}
+
 /**
  * Staff Team (owner design, 29 Nov): everyone with console access. The CEO adds staff, changes a role or suspends someone
  * in one step (no Approvals page any more); each change is audited. The CEO account itself is never changed here.
@@ -72,6 +125,7 @@ export function StaffTeamPage({ me, role }: { me: string; role: AdminRole }) {
   const q = useQuery({ queryKey: ["admin", "staff"], queryFn: () => adminRequest("/admin/v1/staff", staffDirectorySchema) });
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const ceo = role === "super_admin";
   /** Request and approve in one go: the CEO's own request is approved at once (0108). */
   const apply = async (staffId: string, body: ApprovalRequest, done: string) => {
@@ -110,7 +164,7 @@ export function StaffTeamPage({ me, role }: { me: string; role: AdminRole }) {
         {ceo && <button type="button" onClick={() => setAdding(true)} className="inline-flex h-9 items-center gap-2 self-start rounded-lg bg-black px-4 text-[13px] font-medium text-white hover:bg-[#131b2e]"><Plus className="h-4 w-4" />Add staff</button>}
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        {([["Total staff", staff.length, UsersIcon, "text-slate-900"], ["Active", active, ShieldCheck, "text-[#00687a]"], ["Suspended", suspended, Ban, "text-slate-900"]] as const).map(([label, n, Icon, tone]) => (
+        {([["Total staff", staff.length, UsersIcon, "text-slate-900"], ["Active", active, ShieldCheck, "text-[#00687a]"], ["Access revoked", suspended, Ban, "text-slate-900"]] as const).map(([label, n, Icon, tone]) => (
           <div key={label} className="flex items-center justify-between rounded-2xl bg-white p-5 shadow-sm">
             <div><div className="text-[10px] font-semibold uppercase text-slate-600">{label}</div><div className={`text-xl font-semibold tabular-nums ${tone}`}>{q.data ? n : "—"}</div></div>
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-600"><Icon className="h-5 w-5" /></div>
@@ -129,10 +183,10 @@ export function StaffTeamPage({ me, role }: { me: string; role: AdminRole }) {
                   return (
                     <tr key={s.id} className={`${i % 2 ? "bg-slate-50/60" : "bg-white"} hover:bg-slate-100/60`}>
                       <td className="px-6 py-3.5">
-                        <div className="flex items-center gap-3">
+                        <button type="button" onClick={() => setOpenId(s.id)} aria-label={`Open ${s.name}'s profile`} className="flex items-center gap-3 rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500">
                           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#dae2fd] text-[11px] font-semibold text-[#131b2e]">{initials(s.name)}</div>
-                          <div className="min-w-0"><div className="truncate text-[13px] font-medium text-slate-900">{s.name}{s.id === me ? " (you)" : ""}</div><div className="truncate text-xs text-slate-600">{s.email}</div></div>
-                        </div>
+                          <div className="min-w-0"><div className="truncate text-[13px] font-medium text-slate-900 hover:underline">{s.name}{s.id === me ? " (you)" : ""}</div><div className="truncate text-xs text-slate-600">{s.email}</div></div>
+                        </button>
                       </td>
                       <td className="px-3 py-3.5">
                         {editable ? (
@@ -143,14 +197,14 @@ export function StaffTeamPage({ me, role }: { me: string; role: AdminRole }) {
                         ) : <span className="text-[13px] text-slate-800">{ROLE_LABEL[s.role] ?? s.role}</span>}
                       </td>
                       <td className="px-3 py-3.5">
-                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${off ? "bg-[#ffdad6] text-[#93000a]" : "bg-[#acedff] text-[#004e5c]"}`}><span className={`h-1.5 w-1.5 rounded-full ${off ? "bg-[#ba1a1a]" : "bg-[#00687a]"}`} />{off ? "Suspended" : "Active"}</span>
+                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${off ? "bg-[#ffdad6] text-[#93000a]" : "bg-[#acedff] text-[#004e5c]"}`}><span className={`h-1.5 w-1.5 rounded-full ${off ? "bg-[#ba1a1a]" : "bg-[#00687a]"}`} />{off ? "Access revoked" : "Active"}</span>
                       </td>
                       <td className="px-3 py-3.5 text-[13px] tabular-nums text-slate-600">{s.lastLoginAt ? fmtAgo(s.lastLoginAt) : "Never"}</td>
                       <td className="px-6 py-3.5 text-right">
                         {editable && (off ? (
-                          <button type="button" disabled={busy === s.id} onClick={() => void apply(s.id, { action: "staff.suspend", payload: { staffId: s.id, suspended: false }, reason: "Reinstated from the Staff Team page" }, `${s.name} can sign in again`)} className="h-8 rounded-lg bg-[#00687a] px-3 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-50">Activate</button>
+                          <button type="button" disabled={busy === s.id} onClick={() => void apply(s.id, { action: "staff.suspend", payload: { staffId: s.id, suspended: false }, reason: "Reinstated from the Staff Team page" }, `${s.name} can sign in again`)} className="h-8 rounded-lg bg-[#00687a] px-3 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-50">Restore access</button>
                         ) : (
-                          <button type="button" disabled={busy === s.id} onClick={() => void apply(s.id, { action: "staff.suspend", payload: { staffId: s.id, suspended: true }, reason: "Suspended from the Staff Team page" }, `${s.name} is suspended`)} className="h-8 rounded-lg bg-slate-100 px-3 text-[11px] font-semibold text-slate-900 hover:bg-[#ffdad6] hover:text-[#93000a] disabled:opacity-50">Suspend</button>
+                          <button type="button" disabled={busy === s.id} onClick={() => void apply(s.id, { action: "staff.suspend", payload: { staffId: s.id, suspended: true }, reason: "Suspended from the Staff Team page" }, `${s.name} is suspended`)} className="h-8 rounded-lg bg-slate-100 px-3 text-[11px] font-semibold text-slate-900 hover:bg-[#ffdad6] hover:text-[#93000a] disabled:opacity-50">Revoke access</button>
                         ))}
                       </td>
                     </tr>
@@ -162,6 +216,21 @@ export function StaffTeamPage({ me, role }: { me: string; role: AdminRole }) {
         </div>
       )}
       {adding && <AddStaff onClose={() => setAdding(false)} />}
+      {(() => {
+        const s = staff.find((x) => x.id === openId);
+        if (!s) return null;
+        const canChange = ceo && s.id !== me && s.role !== "super_admin";
+        return (
+          <StaffProfile
+            s={s}
+            canChange={canChange}
+            busy={busy === s.id}
+            onRevoke={() => void apply(s.id, { action: "staff.suspend", payload: { staffId: s.id, suspended: true }, reason: "Access revoked from the staff profile" }, `${s.name}'s access is revoked`)}
+            onRestore={() => void apply(s.id, { action: "staff.suspend", payload: { staffId: s.id, suspended: false }, reason: "Access restored from the staff profile" }, `${s.name} can sign in again`)}
+            onClose={() => setOpenId(null)}
+          />
+        );
+      })()}
     </div>
   );
 }

@@ -58,8 +58,8 @@ export function TwoFactorCard() {
       setBusy(false);
     }
   };
-  const enable = (e: FormEvent) => { e.preventDefault(); void run(() => adminRequest("/admin/v1/security/two-factor/enable", staffTwoFactorStatusSchema, { method: "POST", body: { code, ...(on ? { currentCode: current } : {}) } }), on ? "New authenticator is on; your other sessions were signed out" : "Two-factor sign-in is on; your other sessions were signed out"); };
-  const disable = (e: FormEvent) => { e.preventDefault(); void run(() => adminRequest("/admin/v1/security/two-factor/disable", staffTwoFactorStatusSchema, { method: "POST", body: { code } }), "Two-factor sign-in is off; your other sessions were signed out"); };
+  const enable = (e: FormEvent) => { e.preventDefault(); void run(() => adminRequest("/admin/v1/auth/two-factor/enable", staffTwoFactorStatusSchema, { method: "POST", body: { code, ...(on ? { currentCode: current } : {}) } }), on ? "New authenticator is on; your other sessions were signed out" : "Two-factor sign-in is on; your other sessions were signed out"); };
+  const disable = (e: FormEvent) => { e.preventDefault(); void run(() => adminRequest("/admin/v1/auth/two-factor/disable", staffTwoFactorStatusSchema, { method: "POST", body: { code } }), "Two-factor sign-in is off; your other sessions were signed out"); };
   const on = status.data?.enabled ?? false;
 
   return (

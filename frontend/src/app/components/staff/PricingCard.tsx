@@ -4,7 +4,7 @@ import { staffPricingSchema, type StaffPricing } from "@mushin/contracts";
 import { adminRequest } from "../../admin/adminApi";
 import { useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
-import { needsKey, useStepUp } from "../admin/staff-ui";
+import { needsKey, useStepUp, withNote } from "../admin/staff-ui";
 import { Card, CardTitle, errText, fmtNum } from "./kit";
 
 const ACTION_LABEL: Record<string, string> = {
@@ -40,11 +40,11 @@ export function PricingCard({ canEdit }: { canEdit: boolean }) {
       const credits = Number(val(`c:${plan.id}`, plan.monthlyCredits));
       const price = Number(val(`p:${plan.id}`, plan.displayMonthlyMinor / 100)) * 100;
       if (credits !== plan.monthlyCredits || price !== plan.displayMonthlyMinor)
-        calls.push(() => adminRequest(`/admin/v1/ops/pricing/plans/${plan.id}`, staffPricingSchema, { method: "PUT", body: { monthlyCredits: credits, displayMonthlyMinor: price, reason: reason.trim() } }));
+        calls.push(() => adminRequest(`/admin/v1/ops/pricing/plans/${plan.id}`, staffPricingSchema, { method: "PUT", body: { monthlyCredits: credits, displayMonthlyMinor: price, reason: withNote(reason, `Changed the ${plan.name ?? plan.id} plan`) } }));
     }
     for (const a of p.actions) {
       const credits = Number(val(`a:${a.action}`, a.credits));
-      if (credits !== a.credits) calls.push(() => adminRequest(`/admin/v1/ops/pricing/actions/${a.action}`, staffPricingSchema, { method: "PUT", body: { credits, reason: reason.trim() } }));
+      if (credits !== a.credits) calls.push(() => adminRequest(`/admin/v1/ops/pricing/actions/${a.action}`, staffPricingSchema, { method: "PUT", body: { credits, reason: withNote(reason, `Changed the cost of ${a.action}`) } }));
     }
     if (calls.length === 0) return toast.error("Nothing changed");
     setBusy(true);
@@ -100,8 +100,8 @@ export function PricingCard({ canEdit }: { canEdit: boolean }) {
           </table>
           {canEdit && (
             <div className="flex flex-wrap items-center gap-2 lg:col-span-2">
-              <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} placeholder="Reason for the change (at least 12 characters)" aria-label="Reason for the pricing change" className="min-w-[260px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[12.5px] focus:border-cyan-600 focus:bg-white focus:outline-none" />
-              <button type="button" disabled={busy || reason.trim().length < 12} onClick={() => void save(q.data)} className="btn btn-primary">{busy ? "Saving…" : "Save pricing"}</button>
+              <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} placeholder="Note (optional)" aria-label="Reason for the pricing change" className="min-w-[260px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[12.5px] focus:border-cyan-600 focus:bg-white focus:outline-none" />
+              <button type="button" disabled={busy} onClick={() => void save(q.data)} className="btn btn-primary">{busy ? "Saving…" : "Save pricing"}</button>
               <span className="text-[11px] text-slate-500">{fmtNum(q.data.actions.length)} actions · new values apply to the next charge or monthly grant.</span>
             </div>
           )}

@@ -72,3 +72,48 @@ describe("staff sessions", () => {
     expect((await refreshWith(a, "nope")).statusCode).toBe(401);
   });
 });
+
+describe("Settings: password and signed-in devices (owner design, 25 Nov)", () => {
+  async function twoDevices() {
+    const acct = await staff.createStaffAccount({ email: "ceo@mushin.pk", name: "CEO", role: "admin" });
+    const a = await buildTestApp({ modules: [staff.module] });
+    const device = async () => {
+      const { challengeToken } = (await a.inject({ method: "POST", url: "/admin/v1/auth/login", payload: { email: "ceo@mushin.pk", password: acct.password } })).json();
+      // A code works once: wait for the next 30-second step before the second device signs in.
+      const res = await a.inject({ method: "POST", url: "/admin/v1/auth/totp", payload: { challengeToken, code: await generate({ secret: acct.totpSecret }) } });
+      return { access: res.json().accessToken as string, refresh: cookieValue(res.headers["set-cookie"]) };
+    };
+    const one = await device();
+    await ownerQuery(`update staff.staff_users set last_totp_step = null`);
+    const two = await device();
+    return { a, acct, one, two };
+  }
+  const as = (d: { access: string; refresh: string }) => ({ headers: { authorization: `Bearer ${d.access}` }, cookies: { mushin_staff_rt: d.refresh } });
+
+  it("lists each device, marks this one, and signs out the others", async () => {
+    const { a, one, two } = await twoDevices();
+    const list = (await a.inject({ method: "GET", url: "/admin/v1/auth/sessions", ...as(one) })).json() as { sessions: { current: boolean }[] };
+    expect(list.sessions).toHaveLength(2);
+    expect(list.sessions.filter((s) => s.current)).toHaveLength(1);
+    expect((await a.inject({ method: "POST", url: "/admin/v1/auth/sessions/sign-out-others", ...as(one) })).statusCode).toBe(204);
+    expect((await refreshWith(a, two.refresh)).statusCode).toBe(401);
+    expect((await refreshWith(a, one.refresh)).statusCode).toBe(200);
+    // Without this device's cookie nothing is signed out (so a request can never sign everyone out by accident).
+    expect((await a.inject({ method: "POST", url: "/admin/v1/auth/sessions/sign-out-others", headers: { authorization: `Bearer ${one.access}` } })).statusCode).toBe(401);
+  });
+
+  it("changes the password with the current one, signs out the other devices, and refuses a wrong or short one", async () => {
+    const { a, acct, one, two } = await twoDevices();
+    const change = (body: object) => a.inject({ method: "POST", url: "/admin/v1/auth/password", payload: body, ...as(one) });
+    expect((await change({ currentPassword: "not-it-at-all", newPassword: "a-brand-new-passphrase" })).statusCode).toBe(400);
+    expect((await change({ currentPassword: acct.password, newPassword: "short" })).statusCode).toBe(400);
+    expect((await change({ currentPassword: acct.password, newPassword: "a-brand-new-passphrase" })).statusCode).toBe(204);
+    expect((await refreshWith(a, two.refresh)).statusCode).toBe(401);
+    expect((await refreshWith(a, one.refresh)).statusCode).toBe(200);
+    const login = (password: string) => a.inject({ method: "POST", url: "/admin/v1/auth/login", payload: { email: "ceo@mushin.pk", password } });
+    expect((await login(acct.password)).statusCode).toBe(401);
+    expect((await login("a-brand-new-passphrase")).statusCode).toBe(200);
+    const audit = await ownerQuery<{ action: string }>(`select action from staff.audit_log where action = 'staff.password.changed'`);
+    expect(audit).toHaveLength(1);
+  });
+});

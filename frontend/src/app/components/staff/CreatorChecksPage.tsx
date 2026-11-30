@@ -93,6 +93,13 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
             <button type="button" onClick={() => { setOnly(null); setSelected(null); window.history.replaceState(null, "", "#/checks"); }} className="btn btn-outline btn-sm">Show all creators</button>
           </div>
         )}
+        {/* Owner, 30 Nov: reported creators stand out on every tab, one click away. */}
+        {!only && filter !== "reported" && (counts?.reported ?? 0) > 0 && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-50 px-3.5 py-2.5 text-[12.5px] text-rose-900 ring-1 ring-rose-200">
+            <span className="flex items-center gap-2 font-semibold"><Flag className="h-4 w-4" />{fmtNum(counts?.reported ?? 0)} creator{counts?.reported === 1 ? " was" : "s were"} reported by customers. Reported creators are marked in red in every list.</span>
+            <button type="button" onClick={() => { setFilter("reported"); setProblem(null); setOffset(0); setSelected(null); }} className="btn btn-sm bg-rose-600 text-white hover:bg-rose-700">Show reported creators</button>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-1.5">
           {FILTERS.map((f) => (
             <button key={f} type="button" aria-pressed={!only && filter === f} onClick={() => { setOnly(null); setFilter(f); setProblem(null); setOffset(0); setSelected(null); }}

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { z } from "zod";
 import { Check, Plus, X } from "lucide-react";
 import { adminRequest } from "../../admin/adminApi";
+import { withNote } from "../admin/staff-ui";
 import { Badge } from "./kit";
 import type { StaffCreator } from "./creatorTypes";
 
@@ -23,8 +24,8 @@ export function CreatorContacts({ c, canEdit, busy, run }: { c: StaffCreator; ca
   const [value, setValue] = useState("");
   const [verified, setVerified] = useState(false);
   const [reason, setReason] = useState("");
-  const why = reason.trim();
-  const needWhy = why.length < 12;
+  const why = withNote(reason, "Creator contacts");
+  const needWhy = false;
   const url = `/admin/v1/catalogue/creators/${c.id}/contacts`;
   const mark = (id: string, status: "verified" | "invalid") =>
     run(() => adminRequest(`${url}/${id}`, okSchema, { method: "PATCH", body: { status, reason: why } }), status === "verified" ? "Marked right" : "Marked wrong").then((ok) => ok && setReason(""));
@@ -71,7 +72,7 @@ export function CreatorContacts({ c, canEdit, busy, run }: { c: StaffCreator; ca
             <input value={value} onChange={(e) => setValue(e.target.value)} maxLength={254} aria-label="New contact" placeholder={kind === "email" ? "name@example.com" : "0300 1234567"} className={`${field} min-w-0 flex-1`} />
             <label className="flex items-center gap-1.5 text-xs text-slate-700"><input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} />Confirmed with the creator</label>
           </div>
-          <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} aria-label="Reason for the contact change" placeholder="Reason (e.g. Creator replied from this address)" className={`${field} w-full`} />
+          <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} aria-label="Reason for the contact change" placeholder="Note (optional, e.g. Creator replied from this address)" className={`${field} w-full`} />
           <button type="button" disabled={busy || needWhy || value.trim().length < 3} onClick={() => void add()} className="btn btn-primary btn-sm"><Plus className="h-3.5 w-3.5" />Add contact</button>
         </div>
       )}
