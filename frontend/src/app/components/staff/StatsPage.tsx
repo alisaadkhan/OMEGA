@@ -24,7 +24,7 @@ function NicheBars({ rows, bar }: { rows: { label: string; count: number }[]; ba
       {rows.slice(0, 7).map((n, i) => (
         <li key={n.label}>
           <div className="mb-1.5 flex items-center justify-between text-[12.5px] tabular-nums">
-            <span className="flex items-center gap-2"><span className="w-4 text-[11px] font-extrabold text-slate-400">{i + 1}</span><span className="font-bold text-[#0f172a]">{n.label}</span></span>
+            <span className="flex items-center gap-2"><span className="w-4 text-[11px] font-extrabold text-slate-500">{i + 1}</span><span className="font-bold text-[#0f172a]">{n.label}</span></span>
             <span className="font-extrabold text-slate-800">{fmtNum(n.count)} searches · <span className="text-[#00687a]">{Math.round((n.count / total) * 100)}%</span></span>
           </div>
           <div className="pl-6"><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${bar}`} style={{ width: `${Math.max(6, (n.count / max) * 100)}%` }} /></div></div>
@@ -39,6 +39,14 @@ function NicheBars({ rows, bar }: { rows: { label: string; count: number }[]; ba
  * per platform), the niches searched overall and per platform, and how support is doing. Every figure is a count from
  * MUSHIN's own records; no search text is stored.
  */
+/** A creator's photo, or their initials when there is none or it fails to load (owner, 30 Nov: complete cards). */
+function CreatorPhoto({ src, name, small }: { src: string | null; name: string; small?: boolean }) {
+  const [broken, setBroken] = useState(false);
+  const box = small ? "h-8 w-8 text-[11px]" : "h-11 w-11 text-[12px]";
+  if (!src || broken) return <span className={`flex ${box} shrink-0 items-center justify-center rounded-full bg-[#131b2e] font-extrabold text-[#06B6D4]`}>{initials(name)}</span>;
+  return <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className={`${box} shrink-0 rounded-full bg-slate-100 object-cover`} />;
+}
+
 export function StatsPage({ role }: { role: AdminRole }) {
   const [days, setDays] = useState<Window>("30");
   const [find, setFind] = useState("");
@@ -71,7 +79,7 @@ export function StatsPage({ role }: { role: AdminRole }) {
             <div className="flex flex-col justify-between gap-4 border-b border-slate-100 p-5 lg:flex-row lg:items-center">
               <div>
                 <h2 className="text-[16.5px] font-extrabold text-[#0f172a]">Overall top creators</h2>
-                <p className="mt-0.5 text-[12.5px] text-slate-500">Ranked by profile opens plus list and campaign saves. Open one in Creator Checks.</p>
+                <p className="mt-0.5 text-[12.5px] text-slate-500">Creators customers opened or saved most come first; the rest follow by followers. Open one in Creator Checks.</p>
               </div>
               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
                 <input value={find} onChange={(e) => setFind(e.target.value)} aria-label="Filter creators" placeholder="Filter creator or handle…" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-[12.5px] focus:border-[#06B6D4] focus:outline-none sm:w-52" />
@@ -81,26 +89,35 @@ export function StatsPage({ role }: { role: AdminRole }) {
                 </select>
               </div>
             </div>
-            {top.length === 0 ? <p className="p-8 text-center text-[12.5px] text-slate-500">No creator was opened or saved in this window.</p> : (
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-[12.5px] tabular-nums">
-                  <thead><tr className="border-b border-slate-200/80 bg-slate-50/90 text-[10.5px] font-bold uppercase tracking-wider text-slate-500"><th className="w-12 px-5 py-3">Rank</th><th className="px-3 py-3">Creator</th><th className="px-3 py-3">Niche</th><th className="px-3 py-3">Platforms</th><th className="px-3 py-3 text-right">Followers</th><th className="px-3 py-3 text-right">Eng. rate</th><th className="px-3 py-3 text-right">Profile opens</th><th className="px-5 py-3 text-right">List &amp; campaign saves</th></tr></thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {top.map((x, i) => (
-                      <tr key={x.creatorId} onClick={open(x.creatorId)} className="group cursor-pointer hover:bg-slate-50/90">
-                        <td className="px-5 py-3.5 font-extrabold text-slate-400">#{i + 1}</td>
-                        <td className="px-3 py-3.5"><div className="flex items-center gap-3"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#131b2e] text-[11.5px] font-extrabold text-[#06B6D4]">{initials(x.name)}</div><div className="min-w-0"><div className="truncate font-extrabold text-[#0f172a] group-hover:text-[#00687a]">{x.name}</div><div className="truncate text-[11px] text-slate-500">@{x.handle}{x.city ? ` · ${x.city}` : ""}</div></div></div></td>
-                        <td className="px-3 py-3.5">{x.niche ? <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-[11.5px] font-bold text-slate-700">{x.niche}</span> : <span className="text-slate-400">—</span>}</td>
-                        <td className="px-3 py-3.5"><span className="flex items-center gap-1.5">{x.platforms.map((p) => <PlatformIcon key={p} platform={p as Platform} className="h-4 w-4" />)}</span></td>
-                        <td className="px-3 py-3.5 text-right font-extrabold text-slate-900">{fmtFollowers(x.followers)}</td>
-                        <td className="px-3 py-3.5 text-right font-bold text-emerald-700">{x.engagementRate === null ? "—" : `${x.engagementRate.toFixed(1)}%`}</td>
-                        <td className="px-3 py-3.5 text-right font-extrabold text-[#00687a]">{fmtNum(x.views)}</td>
-                        <td className="px-5 py-3.5 text-right font-extrabold text-slate-900">{fmtNum(x.saves)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            {top.length === 0 ? <p className="p-8 text-center text-[12.5px] text-slate-500">No creator matches the filter.</p> : (
+              <ul className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 xl:grid-cols-4">
+                {top.map((x, i) => (
+                  <li key={x.creatorId}>
+                    <button type="button" onClick={open(x.creatorId)} className="group flex h-full w-full flex-col rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-[0_1px_8px_rgba(0,0,0,0.03)] transition hover:-translate-y-0.5 hover:border-cyan-200 hover:shadow-md">
+                      <span className="flex items-start justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-3">
+                          <CreatorPhoto src={x.avatarUrl} name={x.name} />
+                          <span className="min-w-0">
+                            <span className="block truncate text-[13.5px] font-extrabold text-[#0f172a] group-hover:text-[#00687a]">{x.name}</span>
+                            <span className="block truncate text-[11.5px] text-slate-500">@{x.handle}</span>
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-[12px] font-extrabold text-slate-500">#{i + 1}</span>
+                      </span>
+                      <span className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        {x.niche ? <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">{x.niche}</span> : <span className="rounded-lg bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">Niche not set</span>}
+                        {x.city && <span className="text-[11px] text-slate-500">{x.city}</span>}
+                        <span className="ml-auto flex items-center gap-1">{x.platforms.map((p) => <PlatformIcon key={p} platform={p as Platform} className="h-3.5 w-3.5" />)}</span>
+                      </span>
+                      <span className="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-2.5 text-center tabular-nums">
+                        <span><span className="block text-[9.5px] font-bold uppercase text-slate-500">Followers</span><span className="text-[13px] font-extrabold text-slate-900">{fmtFollowers(x.followers)}</span></span>
+                        <span><span className="block text-[9.5px] font-bold uppercase text-slate-500">Eng. rate</span><span className="text-[13px] font-extrabold text-emerald-700">{x.engagementRate === null ? "—" : `${x.engagementRate.toFixed(1)}%`}</span></span>
+                        <span><span className="block text-[9.5px] font-bold uppercase text-slate-500">Opens · saves</span><span className="text-[13px] font-extrabold text-[#00687a]">{fmtNum(x.views)} · {fmtNum(x.saves)}</span></span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
           </section>
 
@@ -117,12 +134,12 @@ export function StatsPage({ role }: { role: AdminRole }) {
                       <span className="text-[12px] font-extrabold tabular-nums text-slate-900">{fmtNum(meta?.creators ?? 0)} creators</span>
                     </div>
                     <div className="my-3 flex items-center justify-between rounded-xl border border-slate-200/70 bg-slate-50 px-2.5 py-2 text-[11.5px]"><span className="font-medium text-slate-500">Top niche on {NAME[p]}:</span><span className="font-extrabold text-[#0f172a]">{meta?.topNiche ?? "—"}</span></div>
-                    {rows.length === 0 ? <p className="text-[12px] text-slate-500">No creator opened yet.</p> : (
+                    {rows.length === 0 ? <p className="text-[12px] text-slate-500">No creators on {NAME[p]} yet.</p> : (
                       <ol className="space-y-1">
                         {rows.map((x, i) => (
                           <li key={x.creatorId}>
                             <button type="button" onClick={open(x.creatorId)} className="group flex w-full items-center justify-between gap-2.5 rounded-xl p-2.5 text-left hover:bg-slate-50">
-                              <span className="flex min-w-0 items-center gap-2.5"><span className="w-4 shrink-0 text-[11px] font-extrabold text-slate-400">{i + 1}</span><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-[11px] font-extrabold text-slate-800">{initials(x.name)}</span><span className="min-w-0"><span className="block truncate text-[12.5px] font-bold text-slate-900 group-hover:text-[#00687a]">{x.name}</span><span className="block truncate text-[11px] text-slate-500">{x.niche ?? "Niche not set"} · {fmtFollowers(x.followers)}</span></span></span>
+                              <span className="flex min-w-0 items-center gap-2.5"><span className="w-4 shrink-0 text-[11px] font-extrabold text-slate-500">{i + 1}</span><CreatorPhoto src={x.avatarUrl} name={x.name} small /><span className="min-w-0"><span className="block truncate text-[12.5px] font-bold text-slate-900 group-hover:text-[#00687a]">{x.name}</span><span className="block truncate text-[11px] text-slate-500">{x.niche ?? "Niche not set"} · {fmtFollowers(x.followers)}{x.engagementRate === null ? "" : ` · ${x.engagementRate.toFixed(1)}% ER`}</span></span></span>
                               <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-extrabold tabular-nums text-slate-800">{fmtNum(x.views)} opens</span>
                             </button>
                           </li>

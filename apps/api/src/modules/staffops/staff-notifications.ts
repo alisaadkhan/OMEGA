@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { PreHandler } from "../../http/types";
-import { staffNotificationEmailSchema, staffNotificationListSchema, staffNotificationReadSchema, type StaffNotification } from "@mushin/contracts";
+import { staffNotificationEmailSchema, staffNotificationListSchema, staffNotificationPrefsSchema, staffNotificationReadSchema, type StaffNotification } from "@mushin/contracts";
 import type { Logger } from "@mushin/core";
 import type { Db } from "@mushin/db";
 import type { EmailProvider } from "@mushin/integrations";
@@ -63,7 +63,9 @@ export function registerStaffNotificationRoutes(
   app: FastifyInstance,
   o: { db: Db; r: (a: StaffAction) => PreHandler; staffOf: (req: FastifyRequest) => StaffPrincipal; mailer?: StaffMailer },
 ) {
-  const audience = (p: StaffPrincipal) => (p.role === "support" ? sql`n.audience = 'all'` : sql`true`);
+  // What each person sees: Support only staff-wide alerts, and nobody the kinds they muted in Settings (0111).
+  const audience = (p: StaffPrincipal) =>
+    sql`${p.role === "support" ? sql`n.audience = 'all'` : sql`true`} and not exists (select 1 from staff.staff_users s where s.id = ${p.staffId} and n.kind = any(s.notify_muted))`;
   app.get("/admin/v1/notifications", { preHandler: o.r("staff.notifications.read") }, async (req, reply) => {
     const p = o.staffOf(req);
     // The bell is the console's heartbeat: send any staff emails still waiting while we are here.
@@ -102,6 +104,18 @@ export function registerStaffNotificationRoutes(
         select ${p.staffId}, n.id from staff.notifications n where ${audience(p)} ${only} on conflict do nothing`),
     );
     return reply.status(204).send();
+  });
+  app.get("/admin/v1/notifications/preferences", { preHandler: o.r("staff.notifications.read") }, async (req, reply) => {
+    const p = o.staffOf(req);
+    const [me] = await o.db.withSystem((tx) => tx.execute<{ muted: string[] }>(sql`select notify_muted muted from staff.staff_users where id = ${p.staffId}`));
+    return sendOk(reply, staffNotificationPrefsSchema, { muted: (me?.muted ?? []) as never });
+  });
+  app.put("/admin/v1/notifications/preferences", { preHandler: o.r("staff.notifications.read") }, async (req, reply) => {
+    const p = o.staffOf(req);
+    const { muted } = parseInput(staffNotificationPrefsSchema, req.body);
+    const list = [...new Set(muted)];
+    await o.db.withSystem((tx) => tx.execute(sql`update staff.staff_users set notify_muted = ${`{${list.join(",")}}`}::text[], updated_at = now() where id = ${p.staffId}`));
+    return sendOk(reply, staffNotificationPrefsSchema, { muted: list });
   });
   app.put("/admin/v1/notifications/email", { preHandler: o.r("staff.notifications.read") }, async (req, reply) => {
     const p = o.staffOf(req);

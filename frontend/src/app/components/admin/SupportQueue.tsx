@@ -45,7 +45,7 @@ export function SupportQueue({ me, canAssignOthers, role }: { me: string; canAss
   const openCount = all.filter((t) => t.status !== "resolved" && t.status !== "closed").length;
   return (
     <div>
-      <h1 className="sr-only">Help Desk</h1>
+      <h1 className="sr-only">Tickets</h1>
       <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-2.5 shadow-sm">
         <span className="inline-flex items-center gap-1.5 rounded-md border border-cyan-200 bg-cyan-50 px-2.5 py-1 text-xs font-bold text-cyan-900"><span className="h-2 w-2 rounded-full bg-[#06b6d4]" />Support Inbox</span>
         <span className="text-xs font-semibold tabular-nums text-slate-700">{openCount} open ticket{openCount === 1 ? "" : "s"}</span>
@@ -209,11 +209,11 @@ function TicketPanel({ id, me, canAssignOthers, role }: { id: string; me: string
           <span>Account: <strong className="font-semibold text-cyan-800">{t.workspaceName}</strong></span><span>•</span><span>{t.category}</span><span>•</span><span>Opened {when(t.createdAt)}</span>
         </div>
         <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
-          <label>Priority <select value={t.priority} onChange={(e) => void setPriority(e.target.value as Priority)} className="ml-1 rounded-md border border-slate-200 px-1.5 py-0.5">{Object.entries(PRIORITY).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-          <span>Assigned: {t.assignedStaffName ?? "nobody"}</span>
+          <label className="text-[11.5px] font-semibold text-slate-600">Priority <select value={t.priority} onChange={(e) => void setPriority(e.target.value as Priority)} className="ml-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-[11.5px] font-semibold text-slate-900">{Object.entries(PRIORITY).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+          <span className="text-[11.5px]">Assigned: {t.assignedStaffName ?? "nobody"}</span>
           {t.assignedStaffId !== me && <button type="button" onClick={() => void assign(me).catch((err: unknown) => toast.error("Could not take the ticket", errText(err)))} className="btn btn-outline btn-sm">Take it</button>}
           {canAssignOthers && staff.data && (
-            <label>Assign to <select value={t.assignedStaffId ?? ""} onChange={(e) => void assign(e.target.value || null).catch((err: unknown) => toast.error("Could not assign the ticket", errText(err)))} className="ml-1 rounded-md border border-slate-200 px-1.5 py-0.5"><option value="">Nobody</option>{staff.data.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+            <label className="text-[11.5px] font-semibold text-slate-600">Assign to <select value={t.assignedStaffId ?? ""} onChange={(e) => void assign(e.target.value || null).catch((err: unknown) => toast.error("Could not assign the ticket", errText(err)))} className="ml-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-[11.5px] font-semibold text-slate-900"><option value="">Nobody</option>{staff.data.staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           )}
         </div>
       </div>

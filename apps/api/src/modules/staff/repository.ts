@@ -131,6 +131,20 @@ export async function setTwoFactor(tx: SystemTx, id: string, patch: { totpEnable
 }
 
 /** Signs the person out everywhere except the session making the change (two-factor changes, security review 22 Nov). */
+export async function setPassword(tx: SystemTx, id: string, passwordHash: string): Promise<void> {
+  await tx.update(staffUsers).set({ passwordHash, updatedAt: sql`now()` }).where(eq(staffUsers.id, id));
+}
+
+/** Signed-in devices: live (not revoked, not expired) sessions, newest first. */
+export async function activeSessions(tx: SystemTx, staffId: string, now: Date) {
+  return tx
+    .select({ id: staffSessions.id, ip: staffSessions.ip, userAgent: staffSessions.userAgent, createdAt: staffSessions.createdAt, refreshTokenHash: staffSessions.refreshTokenHash })
+    .from(staffSessions)
+    .where(and(eq(staffSessions.staffId, staffId), isNull(staffSessions.revokedAt), sql`${staffSessions.expiresAt} > ${now.toISOString()}::timestamptz`))
+    .orderBy(sql`${staffSessions.createdAt} desc`)
+    .limit(20);
+}
+
 export async function revokeOtherSessions(tx: SystemTx, staffId: string, keepHash: string | null): Promise<void> {
   await tx.execute(sql`update staff.staff_sessions set revoked_at = now()
     where staff_id = ${staffId} and revoked_at is null ${keepHash ? sql`and refresh_token_hash <> ${keepHash}` : sql``}`);

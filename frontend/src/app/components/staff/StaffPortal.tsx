@@ -73,12 +73,12 @@ export function StaffPortal() {
       {current === "subscriptions" && <SubscriptionsPage canEditPricing={role === "super_admin"} />}
       {current === "tickets" && <SupportQueue me={admin.id} canAssignOthers={isAdmin} role={role} />}
       {current === "scans" && <LiveScansPage canAct={isAdmin} />}
-      {current === "checks" && <CreatorChecksPage canEdit={isAdmin} />}
-      {current === "reports" && <CreatorFlags canDecide={isAdmin} />}
+      {current === "checks" && <CreatorChecksPage canEdit />}
+      {current === "reports" && <CreatorFlags canDecide />}
       {current === "staff" && <StaffTeamPage me={admin.id} role={role} />}
       {current === "trials" && <TrialRequests role={role} />}
       {current === "stats" && <StatsPage role={role} />}
-      {current === "activity" && <ActivityLogPage />}
+      {current === "activity" && <ActivityLogPage meName={admin.name ?? undefined} />}
       {current === "settings" && <SettingsPage admin={admin} security={<StaffSecurity />} />}
     </StaffShell>
   );

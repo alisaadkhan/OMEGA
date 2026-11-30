@@ -40,6 +40,12 @@ function ReceiptDrawer({ p, onClose }: { p: Payment; onClose: () => void }) {
  * Every figure comes from the accounts and recorded payments: there is no manual invoice entry, because billing records
  * come from the payment provider alone.
  */
+const PLAN_TAG = [
+  { label: "Entry level", tone: "bg-slate-100 text-slate-700" },
+  { label: "Core operational", tone: "bg-cyan-50 text-cyan-800" },
+  { label: "Enterprise", tone: "bg-[#131b2e] text-white" },
+];
+
 export function SubscriptionsPage({ canEditPricing }: { canEditPricing: boolean }) {
   const q = useQuery({ queryKey: ["admin", "subscriptions"], queryFn: () => adminRequest("/admin/v1/ops/subscriptions", staffSubscriptionsSchema), refetchInterval: 60_000 });
   const [text, setText] = useState("");
@@ -47,6 +53,7 @@ export function SubscriptionsPage({ canEditPricing }: { canEditPricing: boolean 
   const [status, setStatus] = useState<Status>("all");
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState<Payment | null>(null);
+  const [pricing, setPricing] = useState(false);
   if (q.isPending) return <LoadingBlock lines={6} />;
   if (q.isError) return <ErrorState body={errText(q.error)} onRetry={() => void q.refetch()} />;
   const d = q.data;
@@ -58,7 +65,8 @@ export function SubscriptionsPage({ canEditPricing }: { canEditPricing: boolean 
   const since = Date.now() - 30 * 86_400_000;
   const paid30 = d.payments.filter(isPaid).filter((p) => Date.parse(p.createdAt) >= since);
   const received = paid30.filter((p) => p.currency === currency).reduce((s, p) => s + p.amountMinor - p.refundedMinor, 0);
-  const popular = d.plans.reduce<string | null>((best, p) => (p.accounts > 0 && (!best || p.accounts > (d.plans.find((x) => x.id === best)?.accounts ?? 0)) ? p.id : best), null);
+  // The plan with the most accounts; the middle plan until anyone has one (owner design, 29 Nov).
+  const popular = d.plans.reduce<string | null>((best, p) => (p.accounts > 0 && (!best || p.accounts > (d.plans.find((x) => x.id === best)?.accounts ?? 0)) ? p.id : best), null) ?? d.plans[Math.floor(d.plans.length / 2)]?.id ?? null;
   const planned = Math.max(1, d.plans.reduce((s, p) => s + p.accounts, 0));
 
   const term = text.trim().toLowerCase();
@@ -82,7 +90,8 @@ export function SubscriptionsPage({ canEditPricing }: { canEditPricing: boolean 
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Revenue" title="Subscriptions" sub={`Plans, subscribed accounts and recorded payments. Read ${fmtWhen(d.at)}.`} />
+      <PageHeader eyebrow="Revenue" title="Subscriptions" sub={`Plans, subscribed accounts and recorded payments. Read ${fmtWhen(d.at)}.`} actions={canEditPricing && <button type="button" onClick={() => setPricing((v) => !v)} aria-expanded={pricing} className="btn btn-primary">{pricing ? "Close plan editor" : "Edit plans & credit costs"}</button>} />
+      {canEditPricing && pricing && <PricingCard canEdit />}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Monthly recurring revenue" value={money(mrr, currency)} icon={<TrendingUp className="h-4 w-4" />} tone="emerald" hint="Paying accounts × their plan's list price" />
         <Kpi label="Paying accounts" value={fmtNum(paying)} icon={<CreditCard className="h-4 w-4" />} tone="cyan" hint={`${fmtNum(trials)} on trial · ${fmtNum(comp)} given by MUSHIN · ${fmtNum(d.withoutPlan)} without a plan`} />
@@ -93,14 +102,15 @@ export function SubscriptionsPage({ canEditPricing }: { canEditPricing: boolean 
       <Card label="Plan distribution">
         <CardTitle title="Plan distribution" sub="Accounts on each plan right now, and what the paying ones bring in each month" right={<Badge tone="cyan">Billed monthly</Badge>} />
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-          {d.plans.map((p) => {
+          {d.plans.map((p, i) => {
             const top = p.id === popular;
+            const tag = PLAN_TAG[Math.min(i, PLAN_TAG.length - 1)] ?? PLAN_TAG[0];
             const share = Math.round((p.accounts / planned) * 100);
             return (
               <div key={p.id} className={`relative flex flex-col justify-between rounded-2xl bg-white p-5 ${top ? "border-2 border-cyan-400 shadow-md shadow-cyan-100" : "border border-slate-200"}`}>
-                {top && <span className="absolute -top-3 left-5 rounded-full bg-cyan-600 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">★ Most popular</span>}
+                {top && <span className="absolute -top-3 left-5 rounded-full bg-cyan-800 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">★ Most popular</span>}
                 <div>
-                  <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold uppercase tracking-wider text-slate-500"><span>{share}% of accounts</span></div>
+                  <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold uppercase tracking-wider"><span className={`rounded-md px-2 py-0.5 ${tag?.tone}`}>{tag?.label}</span><span className={top ? "text-cyan-700" : "text-slate-500"}>{share}% share</span></div>
                   <div className="mt-1 flex items-baseline justify-between gap-2">
                     <h3 className="text-lg font-bold text-slate-900">{p.name}</h3>
                     <div className="font-mono text-base font-extrabold text-slate-900">{money(p.displayMonthlyMinor, p.displayCurrency)}<span className="text-[11px] font-medium text-slate-500">/mo</span></div>
@@ -122,10 +132,9 @@ export function SubscriptionsPage({ canEditPricing }: { canEditPricing: boolean 
         </div>
       </Card>
 
-      <PricingCard canEdit={canEditPricing} />
 
       <Card label="Payments">
-        <CardTitle title="Payments and top-ups" sub="Recorded by the payment provider, newest first (the last 100). Open one for its receipt details." right={<div className="w-56"><SearchInput value={text} onChange={reset(setText)} placeholder="Filter by account…" label="Filter payments by account" /></div>} />
+        <CardTitle title="Recent billing & top-up ledger" sub="Recorded by the payment provider, newest first (the last 100). Open one for its receipt details." right={<div className="w-56"><SearchInput value={text} onChange={reset(setText)} placeholder="Filter by account…" label="Filter payments by account" /></div>} />
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <Pills<Kind> value={kind} onChange={reset(setKind)} label="Payment kind" options={[{ id: "all", label: "Everything" }, { id: "subscription", label: "Subscriptions" }, { id: "topup", label: "Credit top-ups" }]} />
           <Pills<Status> value={status} onChange={reset(setStatus)} label="Payment status" options={[{ id: "all", label: "Any status" }, { id: "paid", label: "Paid" }, { id: "other", label: "Pending or failed" }]} />

@@ -120,7 +120,7 @@ describe("public callback request", () => {
 });
 
 describe("owner-approved activation", () => {
-  it("sign-up waits for approval; only a stepped-up Super Admin can approve; dates and 2,500 credits apply once", async () => {
+  it("sign-up waits for approval; staff approve (Support too); dates and 2,500 credits apply once", async () => {
     const { call, customer, signIn, submit, requestId, credits } = await setup();
     const c = await customer("ayesha@lahorebakes.pk");
     const before = (await call("GET", "/v1/billing/summary", c.h)).json();
@@ -133,16 +133,15 @@ describe("owner-approved activation", () => {
     expect((await call("GET", "/admin/v1/trial-requests", support.h)).json().requests).toHaveLength(1);
     expect((await call("POST", `/admin/v1/trial-requests/${id}/contacted`, support.h)).json().status).toBe("contacted");
     const approve = { accountEmail: "ayesha@lahorebakes.pk" };
-    expect((await call("POST", `/admin/v1/trial-requests/${id}/approve`, support.h, approve)).statusCode).toBe(403);
-    expect((await call("POST", `/admin/v1/trial-requests/${id}/approve`, admin.h, approve)).statusCode).toBe(403);
-    expect((await call("POST", `/admin/v1/trial-requests/${id}/approve`, owner.totp, approve)).json().error.details).toMatchObject({ reason: "hardware_key_required" });
     expect((await call("POST", `/v1/public/trial-requests`, c.h, { ...valid, status: "approved" })).statusCode).toBe(400);
+    void admin;
 
-    const res = await call("POST", `/admin/v1/trial-requests/${id}/approve`, owner.h, approve);
+    // Owner, 30 Nov: Support approves trials too, with their normal two-factor sign-in.
+    const res = await call("POST", `/admin/v1/trial-requests/${id}/approve`, support.h, approve);
     expect(res.statusCode).toBe(200);
     const out = res.json() as { trialStartedAt: string; trialEndsAt: string; credits: number; request: { status: string; workspaceId: string; decidedBy: string } };
     expect(out.credits).toBe(2500);
-    expect(out.request).toMatchObject({ status: "approved", workspaceId: c.workspaceId, decidedBy: "super_admin person" });
+    expect(out.request).toMatchObject({ status: "approved", workspaceId: c.workspaceId, decidedBy: "support person" });
     expect(Date.parse(out.trialEndsAt) - Date.parse(out.trialStartedAt)).toBeGreaterThan(14 * DAY - 60_000);
     expect(Date.parse(out.trialEndsAt) - Date.parse(out.trialStartedAt)).toBeLessThan(14 * DAY + 60_000);
     expect(await credits(c.workspaceId)).toBe(2500);

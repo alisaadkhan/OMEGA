@@ -90,8 +90,8 @@ export type CreatorStats = z.infer<typeof creatorStatsSchema>;
 export const catalogueStatsSchema = z.object({
   days: z.number().int(),
   catalogue: z.object({ total: z.number().int(), added: z.number().int(), platforms: z.array(z.object({ platform: z.string(), creators: z.number().int(), topNiche: z.string().nullable() })) }),
-  topCreators: z.array(z.object({ creatorId: z.string(), name: z.string(), handle: z.string(), platform: z.string(), niche: z.string().nullable(), city: z.string().nullable(), followers: z.number().nullable(), engagementRate: z.number().nullable(), platforms: z.array(z.string()), views: z.number().int(), saves: z.number().int() })),
-  topByPlatform: z.array(z.object({ creatorId: z.string(), name: z.string(), handle: z.string(), platform: z.string(), niche: z.string().nullable(), followers: z.number().nullable(), views: z.number().int() })),
+  topCreators: z.array(z.object({ creatorId: z.string(), name: z.string(), handle: z.string(), platform: z.string(), niche: z.string().nullable(), city: z.string().nullable(), avatarUrl: z.string().nullable().default(null), followers: z.number().nullable(), engagementRate: z.number().nullable(), platforms: z.array(z.string()), views: z.number().int(), saves: z.number().int() })),
+  topByPlatform: z.array(z.object({ creatorId: z.string(), name: z.string(), handle: z.string(), platform: z.string(), niche: z.string().nullable(), city: z.string().nullable().default(null), avatarUrl: z.string().nullable().default(null), followers: z.number().nullable(), engagementRate: z.number().nullable().default(null), views: z.number().int() })),
   nichesByPlatform: z.array(z.object({ platform: z.string(), niche: z.string(), count: z.number().int() })),
 });
 export type CatalogueStats = z.infer<typeof catalogueStatsSchema>;

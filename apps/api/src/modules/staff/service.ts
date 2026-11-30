@@ -211,6 +211,44 @@ export function createStaffService(o: { db: Db; tokens: StaffTokens; encryptionK
       if (!ok) throw new AppError("VALIDATION_FAILED", "A code did not match. Enter the newest 6 digits from the app (and, when replacing an authenticator, from the current one).");
     },
 
+    /**
+     * Settings → Password (owner design, 25 Nov): the current password proves it is them; the new one replaces it and
+     * every other signed-in device is signed out. A wrong current password counts towards the sign-in lock.
+     */
+    async changePassword(staffId: string, input: { currentPassword: string; newPassword: string }, meta: RequestMeta, keepSessionHash?: string): Promise<void> {
+      if (!keepSessionHash) throw invalidSession();
+      const hash = await hashPassword(input.newPassword);
+      const ok = await o.db.withSystem(async (tx) => {
+        const staff = await repo.findStaffByIdForUpdate(tx, staffId);
+        if (!staff || staff.status !== "active") throw invalidSession();
+        if (staff.lockedUntil && staff.lockedUntil > now()) throw tooManyAttempts();
+        if (!(await verifyPassword(staff.passwordHash, input.currentPassword))) {
+          await recordFailure(tx, staffId, "bad_password_change", meta);
+          return false;
+        }
+        await repo.setPassword(tx, staffId, hash);
+        await repo.revokeOtherSessions(tx, staffId, keepSessionHash);
+        await repo.audit(tx, { staffId, action: "staff.password.changed", ip: meta.ip, requestId: meta.requestId });
+        return true;
+      });
+      if (!ok) throw new AppError("VALIDATION_FAILED", "Your current password is not right.");
+    },
+
+    /** Settings → Active sessions: this person's signed-in devices, newest first, with the one making the request marked. */
+    async sessions(staffId: string, keepSessionHash?: string): Promise<{ id: string; ip: string | null; userAgent: string | null; signedInAt: string; current: boolean }[]> {
+      const rows = await o.db.withSystem((tx) => repo.activeSessions(tx, staffId, now()));
+      return rows.map((r) => ({ id: r.id, ip: r.ip, userAgent: r.userAgent, signedInAt: r.createdAt.toISOString(), current: !!keepSessionHash && r.refreshTokenHash === keepSessionHash }));
+    },
+
+    /** Signs out every other device; the one making the request stays signed in. */
+    async signOutOthers(staffId: string, meta: RequestMeta, keepSessionHash?: string): Promise<void> {
+      if (!keepSessionHash) throw invalidSession();
+      await o.db.withSystem(async (tx) => {
+        await repo.revokeOtherSessions(tx, staffId, keepSessionHash);
+        await repo.audit(tx, { staffId, action: "staff.session.others_signed_out", ip: meta.ip, requestId: meta.requestId });
+      });
+    },
+
     /** Turns two-factor off; while it is on, a current code from the active authenticator is required. */
     async disableTwoFactor(staffId: string, code: string, meta: RequestMeta, keepSessionHash?: string): Promise<void> {
       const ok = await o.db.withSystem(async (tx) => {

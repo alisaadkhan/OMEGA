@@ -57,8 +57,9 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 const serverErrors = [];
 const pageErrors = [];
 const coverageCards = {};
-const ADMIN_ONLY = ["Subscriptions", "Staff Team", "Stats & Usage", "Activity Log"];
-const EVERYONE = ["Overview", "System Health", "Users", "Help Desk", "Live Scans", "Creator Checks", "Reported Profiles", "Trials", "Settings"];
+// Owner, 30 Nov: Support sees Overview, Users, Tickets, Creator Checks, Reported Profiles, Trials, Stats and Settings.
+const ADMIN_ONLY = ["System Health", "Subscriptions", "Live Scans", "Staff Team", "Activity Log"];
+const EVERYONE = ["Overview", "Users", "Tickets", "Creator Checks", "Reported Profiles", "Trials", "Stats & Usage", "Settings"];
 const nav = (p) => p.getByRole("navigation", { name: "Staff portal" });
 
 // Staff portal (owner, 22 Nov): staff sign in only at /_omega_; the old #/staff and #/admin links show not found.
@@ -100,7 +101,7 @@ for (const who of ["super1", "support"]) {
   const shown = staff[who].role === "super_admin" ? "CEO" : "Support";
   check("staff", `${role} signs in with password and authenticator code`, await p.getByText(shown, { exact: true }).first().isVisible());
   // Each role lands on its own workspace (owner directive 2026-11-15 §2): Support on the support queue, admins on the overview.
-  const landing = who === "support" ? "Help Desk" : "Overview";
+  const landing = who === "support" ? "Tickets" : "Overview";
   await p.getByRole("heading", { name: landing, level: 1 }).waitFor({ timeout: 20000 }).catch(() => {});
   check("portals", `${role} lands on ${landing} after signing in`, await p.getByRole("heading", { name: landing, level: 1 }).isVisible().catch(() => false));
   if (who === "support") await nav(p).getByRole("button", { name: "Overview", exact: true }).click();
@@ -167,7 +168,7 @@ for (const who of ["super1", "support"]) {
     check("creators", "Creator Checks shows every category as a tab, including Reported by customers and Contact reported wrong", tabNames.length >= 13 && tabNames.some((t) => t.startsWith("Reported by customers")) && tabNames.some((t) => t.startsWith("Contact reported wrong")), tabNames.join(" | ").slice(0, 200));
     // Reported Profiles' link opens that exact creator in Creator Checks (by id).
     await open("Reported Profiles");
-    await p.getByRole("listitem", { name: "Flag on E2E Flagged Shop" }).getByRole("link", { name: "Open in Creator Checks" }).click().catch(() => {});
+    await p.getByRole("listitem", { name: "Report on E2E Flagged Shop" }).getByRole("link", { name: "Open in Creator Checks" }).click().catch(() => {});
     await p.getByText("Showing the creator you opened from Reported Profiles.").waitFor({ timeout: 20000 }).catch(() => {});
     await p.getByRole("region", { name: "Creators" }).getByText("E2E Flagged Shop").first().waitFor({ timeout: 20000 }).catch(() => {});
     check("creators", "a creator opened by id from Reported Profiles is shown in Creator Checks", await p.getByRole("region", { name: "Creators" }).getByText("E2E Flagged Shop").first().isVisible().catch(() => false), `${p.url()} | ${(await p.getByRole("main").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 400)}`);
@@ -181,16 +182,23 @@ for (const who of ["super1", "support"]) {
     await p.getByText("Contact added").first().waitFor({ timeout: 20000 }).catch(() => {});
     check("creators", "Creator Checks shows a creator's contacts and an Admin adds one with a reason", await p.getByText("Contact added").first().isVisible().catch(() => false) && /e\*\*\*@s\*\*\*\.pk/.test(await contacts.innerText().catch(() => "")));
     await open("Reported Profiles");
-    const flag = p.getByRole("listitem", { name: "Flag on E2E Flagged Shop" });
+    const flag = p.getByRole("listitem", { name: "Report on E2E Flagged Shop" });
     await flag.waitFor({ timeout: 20000 }).catch(() => {});
     const flagText = (await flag.innerText().catch(() => "")).replace(/\s+/g, " ");
     check("flags", "the customer's flag is listed with its reason, note and source, without the submitter", /Not an individual creator/.test(flagText) && flagText.includes("This is a shop, not a person") && /Live Discovery/.test(flagText) && !flagText.includes("brand@e2e-staff.test"), flagText.slice(0, 200));
-    await flag.getByLabel("Decision note for E2E Flagged Shop").fill("Checked: a person runs this account");
+    // Owner, 30 Nov: the reported creator can be edited right on the report.
+    await flag.getByRole("button", { name: "Edit creator" }).click().catch(() => {});
+    await flag.getByRole("region", { name: "Creator E2E Flagged Shop" }).waitFor({ timeout: 20000 }).catch(() => {});
+    check("flags", "Edit creator opens the creator editor inside the report", await flag.getByRole("button", { name: "Save Profile Changes" }).isVisible().catch(() => false));
+    await flag.getByRole("button", { name: "Close editor" }).click().catch(() => {});
+    await flag.getByLabel("Note for E2E Flagged Shop").fill("Checked: a person runs this account");
     await flag.getByRole("button", { name: "Dismiss", exact: true }).click();
-    await p.getByText("Flag dismissed").first().waitFor({ timeout: 20000 }).catch(() => {});
-    check("flags", "a Super Admin dismisses the flag with a note (after the security-key confirmation)", await p.getByText("Flag dismissed").first().isVisible().catch(() => false));
+    await p.getByText("Report dismissed").first().waitFor({ timeout: 20000 }).catch(() => {});
+    check("flags", "a Super Admin dismisses the report with a note", await p.getByText("Report dismissed").first().isVisible().catch(() => false));
     // Activity Log (owner design, 29 Nov): plain words, searchable, with the reason under each action.
     await open("Activity Log");
+    // Owner, 30 Nov: the log opens on the CEO's own actions; the bootstraps were done by the harness, so show everyone.
+    await p.getByLabel("Whose activity").selectOption("all");
     await p.getByLabel("Search activity").fill("CEO account created");
     const rows = p.locator("tbody tr").filter({ hasText: "CEO account created" });
     await rows.first().waitFor({ timeout: 20000 }).catch(() => {});
@@ -240,16 +248,16 @@ check("eligibility", "the Overview coverage card shows the API's counts to Super
   `${coverage.eligible}/${coverage.total} | ${(coverageCards.support ?? "").slice(0, 160)}`);
 const blocked = await Promise.all(["/admin/v1/staff", "/admin/v1/audit", "/admin/v1/ops/provider-controls"].map(async (path) => (await fetch(`${API}${path}`, { headers: { authorization: `Bearer ${supportToken}` } })).status));
 check("roles", "Support is refused staff management, the audit log and provider controls (API 403)", blocked.every((s) => s === 403), blocked.join(","));
-// Catalogue review (owner directive 2026-11-03): Support sees the queue but cannot decide a country or a minor flag.
+// Catalogue review: Support sees the queue and, since 30 Nov (owner), decides too (an unknown creator is 404, not 403).
 const reviewRead = await fetch(`${API}/admin/v1/catalogue/review?kind=country`, { headers: { authorization: `Bearer ${supportToken}` } });
 const reviewDecide = await fetch(`${API}/admin/v1/catalogue/creators/00000000-0000-4000-8000-000000000000/country`, { method: "POST", headers: { authorization: `Bearer ${supportToken}`, "content-type": "application/json" }, body: JSON.stringify({ country: "PK", evidence: "Staff E2E: should be refused" }) });
-check("roles", "Support can read the catalogue review queue but not decide a country (API 200 / 403)", reviewRead.status === 200 && reviewDecide.status === 403, `${reviewRead.status}/${reviewDecide.status}`);
-// Creator flags: Support reads the queue (the dismissed flag is there) but cannot decide one.
+check("roles", "Support reads the catalogue review queue and may decide a country (API 200 / not 403)", reviewRead.status === 200 && reviewDecide.status !== 403, `${reviewRead.status}/${reviewDecide.status}`);
+// Creator flags: Support reads the queue (the dismissed flag is there) and, since 30 Nov (owner), may decide one.
 const flagsRead = await fetch(`${API}/admin/v1/catalogue/flags?status=dismissed`, { headers: { authorization: `Bearer ${supportToken}` } });
 const dismissed = flagsRead.status === 200 ? (await flagsRead.json()).items : [];
 const flagDecide = await fetch(`${API}/admin/v1/catalogue/flags/00000000-0000-4000-8000-000000000000/decision`, { method: "POST", headers: { authorization: `Bearer ${supportToken}`, "content-type": "application/json" }, body: JSON.stringify({ action: "dismiss", note: "not allowed" }) });
-check("flags", "Support reads the flag queue (dismissed flag listed with the decision) but cannot decide (API 200 / 403)",
-  flagsRead.status === 200 && dismissed.some((f) => f.creatorId === staff.fixtures.creatorId && /a person runs this account/.test(f.resolution ?? "")) && flagDecide.status === 403, `${flagsRead.status}/${flagDecide.status}`);
+check("flags", "Support reads the flag queue (dismissed flag listed with the decision) and may decide (API 200 / not 403)",
+  flagsRead.status === 200 && dismissed.some((f) => f.creatorId === staff.fixtures.creatorId && /a person runs this account/.test(f.resolution ?? "")) && flagDecide.status !== 403, `${flagsRead.status}/${flagDecide.status}`);
 // Support ticket workflow (owner directive 2026-11-15 §5): open the customer's ticket, read the thread, reply, then
 // open → in progress → resolved → closed.
 const sAuth = { authorization: `Bearer ${supportToken}`, "content-type": "application/json" };
