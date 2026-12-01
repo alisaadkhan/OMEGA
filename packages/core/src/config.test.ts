@@ -22,6 +22,12 @@ const valid = {
 };
 
 describe("loadApiConfig", () => {
+  it("sends notification emails through a mailbox when NOTIFY_EMAIL_MODE=smtp (owner, 1 Dec), and needs the login and sender", () => {
+    const c = loadApiConfig({ ...valid, NOTIFY_EMAIL_MODE: "smtp", SMTP_USER: "mushin.app@gmail.com", SMTP_PASS: "abcd efgh ijkl mnop", NOTIFY_EMAIL_FROM: "MUSHIN <mushin.app@gmail.com>" });
+    expect(c.notifyEmail).toEqual({ mode: "smtp", from: "MUSHIN <mushin.app@gmail.com>", host: "smtp.gmail.com", port: 465, user: "mushin.app@gmail.com", pass: "abcd efgh ijkl mnop" });
+    expect(() => loadApiConfig({ ...valid, NOTIFY_EMAIL_MODE: "smtp", SMTP_USER: "mushin.app@gmail.com" })).toThrow(ConfigError);
+  });
+
   it("parses a valid environment", () => {
     const c = loadApiConfig(valid);
     expect(c.port).toBe(4000);

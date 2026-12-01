@@ -1,7 +1,7 @@
 import { createLogger, loadWorkerConfig } from "@mushin/core";
 import { createNotificationMailer } from "../../api/src/modules/notifications/index";
 import { createDatabase, createDbProviderCallSink, createDbProviderRunStore, createDbReservationLedger, llmSpendSince, providerPaused, recordAlertEvent, recordWorkerHeartbeat, UNVERIFIED_TLS_WARNING } from "@mushin/db";
-import { createApifyPool, createSharedSpendGuard, reconcileApifyRuns, createYouTubeAudienceSource, createLlm, pausableGuard, pausableLlm, createObjectStorage, RAW_PAYLOAD_BUCKET, createPayments, createProfileScraper, createSearchIndex, createSerperSearch, createYouTubeSearch, MockEmailProvider, ResendEmailProvider } from "@mushin/integrations";
+import { createApifyPool, createSharedSpendGuard, reconcileApifyRuns, createYouTubeAudienceSource, createLlm, pausableGuard, pausableLlm, createObjectStorage, RAW_PAYLOAD_BUCKET, createPayments, createProfileScraper, createSearchIndex, createSerperSearch, createYouTubeSearch, notifyEmailProvider } from "@mushin/integrations";
 import { createAudienceRunner } from "../../api/src/modules/audience/index";
 import { createBillingService, noAccessCache } from "../../api/src/modules/billing/index";
 import { createContactChecker, createCreatorIndexer, createEnrichmentPipeline, createEraser, createSummaryWriter, getEnrichmentSettings, expireYoutubeApiData, lifecycleSweep, reassessNextBatch, refreshDueYoutube, systemMailResolver } from "../../api/src/modules/creators/index";
@@ -92,7 +92,7 @@ await pipeline.ensureBuckets().catch((err: unknown) => logger.error({ err }, "co
 // Customer notification emails (0100): the same sender as the API, nudged by each notify.* event.
 const notifyDeps = createNotificationMailer({
   db,
-  provider: config.notifyEmail.mode === "resend" ? new ResendEmailProvider({ apiKey: config.notifyEmail.apiKey }) : config.notifyEmail.mode === "test" ? new MockEmailProvider() : null,
+  provider: notifyEmailProvider(config.notifyEmail),
   from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from,
   appUrl: config.appUrl,
   logger,

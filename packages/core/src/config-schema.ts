@@ -204,7 +204,12 @@ export const apiSchema = sharedObject
     RESEND_API_KEY: z.string().min(1).optional(),
     // Customer notification emails sent by the API (0100: support replies, resolved requests, credits, trial, payments,
     // finished live searches). Off: the notifications still appear in the bell. "test" sends nothing.
-    NOTIFY_EMAIL_MODE: z.enum(["off", "test", "resend"]).default("off"),
+    NOTIFY_EMAIL_MODE: z.enum(["off", "test", "resend", "smtp"]).default("off"),
+    // NOTIFY_EMAIL_MODE=smtp (owner, 1 Dec): send through a mailbox, e.g. Gmail with an app password. The password is a secret.
+    SMTP_HOST: z.string().min(1).default("smtp.gmail.com"),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(465),
+    SMTP_USER: z.string().min(3).optional(),
+    SMTP_PASS: z.string().min(1).optional(),
     NOTIFY_EMAIL_FROM: z.string().min(3).max(200).optional(),
     RESEND_WEBHOOK_SECRET: z.string().regex(/^whsec_[A-Za-z0-9+/=]+$/, "must be the whsec_ signing secret").optional(),
     OUTREACH_EMAIL_SENDS_AUTHORIZED: z.enum(["yes", "no"]).default("no"),
@@ -220,6 +225,11 @@ export const apiSchema = sharedObject
     if (v.NOTIFY_EMAIL_MODE === "resend") {
       for (const key of ["RESEND_API_KEY", "NOTIFY_EMAIL_FROM"] as const) {
         if (!v[key]) ctx.addIssue({ code: "custom", path: [key], message: "required when NOTIFY_EMAIL_MODE=resend" });
+      }
+    }
+    if (v.NOTIFY_EMAIL_MODE === "smtp") {
+      for (const key of ["SMTP_USER", "SMTP_PASS", "NOTIFY_EMAIL_FROM"] as const) {
+        if (!v[key]) ctx.addIssue({ code: "custom", path: [key], message: "required when NOTIFY_EMAIL_MODE=smtp" });
       }
     }
     if (v.NOTIFY_EMAIL_MODE === "test" && v.NODE_ENV === "production") {
@@ -331,7 +341,12 @@ export const workerSchema = sharedObject
     SUPABASE_URL: z.url().optional(),
     SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
     // Customer notification emails (trial, credits, payment, live search). Off: only logged. "test" sends nothing.
-    NOTIFY_EMAIL_MODE: z.enum(["off", "test", "resend"]).default("off"),
+    NOTIFY_EMAIL_MODE: z.enum(["off", "test", "resend", "smtp"]).default("off"),
+    // NOTIFY_EMAIL_MODE=smtp (owner, 1 Dec): send through a mailbox, e.g. Gmail with an app password. The password is a secret.
+    SMTP_HOST: z.string().min(1).default("smtp.gmail.com"),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(465),
+    SMTP_USER: z.string().min(3).optional(),
+    SMTP_PASS: z.string().min(1).optional(),
     NOTIFY_EMAIL_FROM: z.string().min(3).max(200).optional(),
     RESEND_API_KEY: z.string().min(1).optional(),
   })
@@ -340,6 +355,11 @@ export const workerSchema = sharedObject
     if (v.NOTIFY_EMAIL_MODE === "resend") {
       for (const key of ["RESEND_API_KEY", "NOTIFY_EMAIL_FROM"] as const) {
         if (!v[key]) ctx.addIssue({ code: "custom", path: [key], message: "required when NOTIFY_EMAIL_MODE=resend" });
+      }
+    }
+    if (v.NOTIFY_EMAIL_MODE === "smtp") {
+      for (const key of ["SMTP_USER", "SMTP_PASS", "NOTIFY_EMAIL_FROM"] as const) {
+        if (!v[key]) ctx.addIssue({ code: "custom", path: [key], message: "required when NOTIFY_EMAIL_MODE=smtp" });
       }
     }
     if (v.NOTIFY_EMAIL_MODE === "test" && v.NODE_ENV === "production") {

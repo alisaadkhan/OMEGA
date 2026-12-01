@@ -1,4 +1,6 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createTransport } from "nodemailer";
+import type { NotifyEmailConfig } from "@mushin/core";
 import { WebhookSignatureError } from "../payments/signature";
 
 /**
@@ -21,7 +23,7 @@ export type OutboundEmail = {
 export type SendResult = { ok: true; messageId: string } | { ok: false; reason: string; retryable: boolean };
 
 export interface EmailProvider {
-  readonly mode: "test" | "resend";
+  readonly mode: "test" | "resend" | "smtp";
   send(email: OutboundEmail): Promise<SendResult>;
 }
 
@@ -77,6 +79,46 @@ export class ResendEmailProvider implements EmailProvider {
 }
 
 // ── Webhooks (Resend signs with Svix: id.timestamp.body, HMAC-SHA256, base64 secret after "whsec_") ──────────────
+/** A mailbox over SMTP (owner, 1 Dec: Gmail with an app password until MUSHIN has its own domain). */
+type SmtpTransport = { sendMail(m: Record<string, unknown>): Promise<{ messageId?: string }> };
+export class SmtpEmailProvider implements EmailProvider {
+  readonly mode = "smtp" as const;
+  private readonly transport: SmtpTransport;
+  constructor(o: { host: string; port: number; user: string; pass: string; transport?: SmtpTransport }) {
+    this.transport =
+      o.transport ??
+      (createTransport({ host: o.host, port: o.port, secure: o.port === 465, auth: { user: o.user, pass: o.pass }, connectionTimeout: 15_000, socketTimeout: 20_000 }) as unknown as SmtpTransport);
+  }
+
+  async send(email: OutboundEmail): Promise<SendResult> {
+    try {
+      const info = await this.transport.sendMail({
+        from: email.from,
+        to: email.to,
+        ...(email.replyTo ? { replyTo: email.replyTo } : {}),
+        subject: email.subject,
+        text: email.text,
+        // A stable id per send, so a mail client can tell a retry from a new message.
+        messageId: `<${email.sendId.replace(/[^A-Za-z0-9._-]/g, "-")}@mushin.notify>`,
+        headers: { "List-Unsubscribe": `<${email.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+      });
+      return { ok: true, messageId: info.messageId ?? email.sendId };
+    } catch (err) {
+      const code = (err as { responseCode?: number; code?: string }).responseCode;
+      // 5xx from the server is a refusal (bad address, wrong password); anything else (timeout, 4xx) may pass later.
+      return { ok: false, reason: err instanceof Error ? err.message.slice(0, 200) : "SMTP send failed", retryable: !(typeof code === "number" && code >= 500) };
+    }
+  }
+}
+
+/** The notification email provider for a configuration (null when emails are off). */
+export function notifyEmailProvider(c: NotifyEmailConfig): EmailProvider | null {
+  if (c.mode === "resend") return new ResendEmailProvider({ apiKey: c.apiKey });
+  if (c.mode === "smtp") return new SmtpEmailProvider(c);
+  if (c.mode === "test") return new MockEmailProvider();
+  return null;
+}
+
 export const EMAIL_WEBHOOK_TOLERANCE_SECONDS = 300;
 type Headers = { id?: string; timestamp?: string; signature?: string };
 
