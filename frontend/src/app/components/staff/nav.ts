@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import { Activity, BarChart3, ClipboardList, CreditCard, Flag, LayoutGrid, LifeBuoy, Radar, Settings, Shield, ShieldCheck, UserCog, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, ClipboardList, CreditCard, Flag, LayoutGrid, LifeBuoy, Radar, Settings, Shield, ShieldCheck, UserCog, Users, type LucideIcon } from "lucide-react";
 import { creatorFlagListSchema, staffOverviewSchema } from "@mushin/contracts";
 import type { AdminRole } from "../../admin/AdminAuthContext";
 import { adminRequest } from "../../admin/adminApi";
 
 /** Staff portal sections (owner design, 22 Nov). The server enforces every permission again; this only hides links. */
 export type StaffView =
-  | "overview" | "health" | "users" | "subscriptions" | "tickets" | "scans"
+  | "overview" | "users" | "subscriptions" | "tickets" | "scans"
   | "checks" | "reports"
   | "stats" | "staff" | "trials" | "activity" | "settings";
 
@@ -22,7 +22,6 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     group: "System",
     items: [
       { id: "overview", label: "Overview", icon: LayoutGrid, roles: ALL },
-      { id: "health", label: "System Health", icon: Activity, roles: ADMINS },
       { id: "users", label: "Users", icon: Users, roles: ALL },
       { id: "subscriptions", label: "Subscriptions", icon: CreditCard, roles: ADMINS },
       { id: "tickets", label: "Tickets", icon: LifeBuoy, roles: ALL, badge: "tickets" },
