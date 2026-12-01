@@ -526,7 +526,8 @@ if (phase === "main") {
   await outsiderPage.getByRole("button", { name: "Up to 15", exact: true }).click();
   await outsiderPage.waitForFunction(() => { const d = document.querySelector("div.max-w-md"); return !!d && /\d+ credits/.test(d.textContent ?? "") && !/Preparing/.test(d.textContent ?? ""); }, null, { timeout: 30000 });
   const outsiderQuote = (await outsiderPage.locator("div.max-w-md").innerText()).replace(/\s+/g, " ");
-  check("discovery", "size above the balance cannot be confirmed (insufficient credits)", /200 credits/.test(outsiderQuote) && (await outsiderPage.getByRole("button", { name: /Confirm · at most/ }).isDisabled()), outsiderQuote.slice(0, 160));
+  const outsiderConfirmOff = await outsiderPage.getByRole("button", { name: /Confirm · at most/ }).isDisabled();
+  check("discovery", "size above the balance cannot be confirmed (insufficient credits)", /200 credits/.test(outsiderQuote) && outsiderConfirmOff, `confirm disabled: ${outsiderConfirmOff}; balance: ${sql(`select coalesce(sum(l.remaining),0) from wp.credit_lots l join wp.workspace_members m on m.workspace_id = l.workspace_id and m.role = 'owner' where m.user_id = '${ids.outsider.sub}'`)}; ${outsiderQuote.replace(/^.*?(Server quote)/, "$1").slice(0, 160)}`);
   await outsiderPage.context().close();
   await search(p, "Lahore food vlogger");
   const before = (await api("owner", "GET", "/v1/billing/summary")).json.balance;

@@ -115,7 +115,7 @@ export function FindNewDialog({ open, onOpenChange, search, onStarted }: { open:
         </div>
         <div className="mt-4 space-y-1 rounded-lg border border-slate-200 bg-slate-50/60 p-3 text-xs text-slate-600">
           <div className="flex justify-between"><span>Creators MUSHIN already knows</span><span>no per-creator charge</span></div>
-          <div className="flex justify-between border-t border-slate-200 pt-1 text-slate-900" style={{ fontWeight: 600 }}><span>Server quote · up to {size} new creators</span><span>{briefProblem ? "—" : estimate.isPending ? "Preparing…" : `${max ?? "—"} credits`}</span></div>
+          <div className="flex justify-between border-t border-slate-200 pt-1 text-slate-900" style={{ fontWeight: 600 }}><span>Server quote · up to {size} new creators</span><span>{briefProblem ? "—" : max !== null ? `${max} credits` : quoteError ? "Not available" : "Preparing…"}</span></div>
           {currentQuote && <p className="pt-1 text-[11px] text-slate-500">Quote expires {new Date(currentQuote.expiresAt).toLocaleTimeString()}.</p>}
           <p className="pt-1 text-[11px] text-slate-500" data-testid="live-charging-rule">{pricing.data ? liveDiscoveryRule(pricing.data) : "The final charge is settled when the run finishes, never above this quote; unused credits come back."} Unused credits come back when the run finishes.</p>
           {currentQuote?.minimumCredits !== undefined && <p className="pt-1 text-[11px] text-slate-500">With TikTok included, a search that finds creators costs at least {currentQuote.minimumCredits} credits.</p>}
