@@ -214,7 +214,8 @@ describe("a customer's activity history for admins (owner, 17 Nov: the Activity 
     expect(events.map((e) => e.text)).toEqual(["created the list Eid shortlist"]);
     expect(events[0]).toMatchObject({ kind: "list_created", actor: { name: expect.any(String) }, at: expect.any(String) });
 
-    expect((await app.inject({ method: "GET", url: `/admin/v1/ops/workspaces/${ws}/activity`, headers: await staffToken("support") })).statusCode).toBe(403);
+    // Owner, 30 Nov: Support views a customer's account and activity too (viewing only).
+    expect((await app.inject({ method: "GET", url: `/admin/v1/ops/workspaces/${ws}/activity`, headers: await staffToken("support") })).statusCode).toBe(200);
     expect((await app.inject({ method: "GET", url: `/admin/v1/ops/workspaces/${ws}/activity`, headers: owner })).statusCode).toBe(401);
     expect((await app.inject({ method: "GET", url: `/admin/v1/ops/workspaces/${randomUUID()}/activity`, headers: admin })).statusCode).toBe(404);
     const audit = (await app.inject({ method: "GET", url: "/admin/v1/audit", headers: admin })).json() as { events: { action: string }[] };

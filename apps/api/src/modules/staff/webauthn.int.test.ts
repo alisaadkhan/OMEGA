@@ -192,7 +192,8 @@ describe("Creator Checks without the security key (owner decision, 26 Nov)", () 
     // Seeing the data-removal queue is viewing: no key (button sweep, 29 Nov).
     expect((await call("GET", "/admin/v1/removals-probe", admin.auth)).statusCode).toBe(200);
     const support = await signIn("support");
-    expect((await call("GET", "/admin/v1/creator-probe", support.auth)).statusCode).toBe(403);
+    // Owner, 30 Nov: Support does creator checks too, with two-factor sign-in and no key.
+    expect((await call("GET", "/admin/v1/creator-probe", support.auth)).statusCode).toBe(200);
     // A password-only session (two-factor off) cannot.
     const passwordOnly = { authorization: `Bearer ${await tokens.signAccess({ staffId: admin.id, role: "admin", factors: [] })}` };
     const refused = await call("GET", "/admin/v1/creator-probe", passwordOnly);

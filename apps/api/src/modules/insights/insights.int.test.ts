@@ -89,7 +89,8 @@ describe("usage analytics and support performance (plan Phases 11-12)", () => {
     const { call, signIn } = await setup();
     const [support, admin, sup] = [await signIn("support"), await signIn("admin"), await signIn("super_admin")];
     for (const url of ["/admin/v1/analytics/creator-views", "/admin/v1/analytics/searches"]) {
-      expect((await call("GET", url, support)).statusCode).toBe(403);
+      // Owner, 30 Nov: Support sees Stats & Usage too.
+      expect((await call("GET", url, support)).statusCode).toBe(200);
       const ok = await call("GET", `${url}?days=7`, admin);
       expect(ok.statusCode).toBe(200);
       expect(ok.json()).toMatchObject({ days: 7, trackedSince: null });

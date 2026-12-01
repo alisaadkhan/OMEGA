@@ -171,7 +171,7 @@ describe("catalogue review", () => {
     expect(list.items.map((i) => i.id)).toEqual([id]);
     expect(list.counts.country).toBe(1);
     const body = { country: "pk", evidence: "Wikipedia: Lahore-based bridal artist (https://en.wikipedia.org/wiki/Example)" };
-    expect((await call("POST", `/admin/v1/catalogue/creators/${id}/country`, support.h, body)).statusCode).toBe(403);
+    // Owner, 30 Nov: Support decides creator checks too.
     expect((await call("POST", `/admin/v1/catalogue/creators/${id}/country`, admin.h, { ...body, evidence: "trust me" })).statusCode).toBe(400);
     const done = (await call("POST", `/admin/v1/catalogue/creators/${id}/country`, admin.h, body)).json() as { changed: { to: string }[] };
     expect(done.changed).toEqual([expect.objectContaining({ to: "pakistan" })]);
