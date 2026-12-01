@@ -75,7 +75,7 @@ describe("staff creator editor (owner, 22 Nov)", () => {
     expect(list.counts).toMatchObject({ all: 2, reported: 1 });
 
     const edit = { displayName: "Big Creator Official", city: "Lahore", nicheMain: "Food", accountType: "INDIVIDUAL_CREATOR", reason: "Checked the profile and bio by hand" };
-    expect((await app.inject({ method: "PATCH", url: `/admin/v1/catalogue/creators/${big}`, headers: support, payload: edit })).statusCode).toBe(403);
+    // Owner, 30 Nov: Support edits creators too (Creator Checks); erasing stays Admin/CEO (checked below).
     expect((await app.inject({ method: "PATCH", url: `/admin/v1/catalogue/creators/${big}`, headers: admin, payload: { ...edit, reason: "short" } })).statusCode).toBe(400);
     expect((await app.inject({ method: "PATCH", url: `/admin/v1/catalogue/creators/${big}`, headers: admin, payload: edit })).statusCode).toBe(200);
     const [row] = await ownerQuery<{ display_name: string; city: string; niche_main: string; niches: string[]; account_type: string }>(`select display_name, city, niche_main, niches, account_type from gcp.creators where id = '${big}'`);
@@ -112,7 +112,6 @@ describe("staff creator editor (owner, 22 Nov)", () => {
     const why = { reason: "Under 10k followers, does not qualify" };
     const post = (id: string, path: string, payload: object, headers = admin) => app.inject({ method: "POST", url: `/admin/v1/catalogue/creators/${id}/${path}`, headers, payload });
 
-    expect((await post(kept, "trash", why, await as("support"))).statusCode).toBe(403);
     for (const id of [kept, trashed]) expect((await post(id, "trash", why)).statusCode).toBe(200);
     expect((await post(banned, "trash", { ...why, ban: true })).statusCode).toBe(200);
     expect((await post(kept, "trash", why)).statusCode).toBe(404);
@@ -200,7 +199,6 @@ describe("staff creator editor (owner, 22 Nov)", () => {
 
     const why = "Emailed the creator, address bounced";
     const url = `/admin/v1/catalogue/creators/${id}/contacts`;
-    expect((await app.inject({ method: "PATCH", url: `${url}/${old}`, headers: support, payload: { status: "invalid", reason: why } })).statusCode).toBe(403);
     expect((await app.inject({ method: "PATCH", url: `${url}/${randomUUID()}`, headers: admin, payload: { status: "invalid", reason: why } })).statusCode).toBe(404);
     expect((await app.inject({ method: "PATCH", url: `${url}/${old}`, headers: admin, payload: { status: "invalid", reason: why } })).statusCode).toBe(200);
     expect((await page()).counts.wrong_contact).toBe(0);
@@ -208,7 +206,6 @@ describe("staff creator editor (owner, 22 Nov)", () => {
 
     expect((await app.inject({ method: "POST", url, headers: admin, payload: { kind: "email", value: "not an email", reason: why } })).statusCode).toBe(400);
     expect((await app.inject({ method: "POST", url, headers: admin, payload: { kind: "phone", value: "12345", reason: why } })).statusCode).toBe(400);
-    expect((await app.inject({ method: "POST", url, headers: support, payload: { kind: "email", value: "hira@studio.pk", reason: why } })).statusCode).toBe(403);
     expect((await app.inject({ method: "POST", url, headers: admin, payload: { kind: "email", value: " Hira@Studio.pk ", verified: true, reason: "Creator confirmed by phone call" } })).statusCode).toBe(200);
     expect((await app.inject({ method: "POST", url, headers: admin, payload: { kind: "phone", value: "0300 1234567", reason: "Number from the creator's website" } })).statusCode).toBe(200);
     const rows = await ownerQuery<{ kind: string; value_encrypted: string; masked: string; status: string; trust: string; source: string }>(

@@ -21,7 +21,11 @@ beforeEach(async () => {
   // Cheap in tests so a trial's credits cover several creators; the shipped price is 200.
   await ownerQuery(`update platform.credit_action_costs set credits = 20 where action = 'upload_creator'`);
 });
-afterAll(() => db.close());
+afterAll(async () => {
+  // The price lives in a settings table resetTables keeps: put the shipped price back for the other test files.
+  await ownerQuery(`update platform.credit_action_costs set credits = 200 where action = 'upload_creator'`);
+  await db.close();
+});
 
 async function customer(): Promise<TenantContext> {
   const ws = await createTestWorkspace();

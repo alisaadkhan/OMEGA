@@ -1,4 +1,5 @@
 import { bigint, boolean, integer, jsonb, pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const staffSchema = pgSchema("staff");
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
@@ -14,6 +15,7 @@ export const staffUsers = staffSchema.table("staff_users", {
   /** A secret being set up, not yet proven with a code (0094). */
   totpPendingEncrypted: text("totp_pending_encrypted"),
   notifyEmail: boolean("notify_email").notNull().default(true),
+  notifyMuted: text("notify_muted").array().notNull().default(sql`'{}'::text[]`),
   avatar: text("avatar"),
   role: text("role", { enum: ["support", "admin", "super_admin"] }).notNull(),
   status: text("status", { enum: ["active", "disabled", "suspended"] }).notNull().default("active"),
