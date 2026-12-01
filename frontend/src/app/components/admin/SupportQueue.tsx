@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { approvalSchema, staffTicketDetailSchema, staffTicketListSchema } from "@mushin/contracts";
+import { staffTicketDetailSchema, staffTicketListSchema, staffWorkspaceListSchema } from "@mushin/contracts";
 import type { AdminRole } from "../../admin/AdminAuthContext";
 import { adminRequest } from "../../admin/adminApi";
 import { useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { TicketAttachments } from "../dashboard/TicketAttachments";
+import { AccountDrawer } from "../staff/AccountDrawer";
 import { errText, needsKey, useStepUp } from "./staff-ui";
 
 const STATUS = { open: "Open", in_progress: "In progress", waiting_on_customer: "Waiting on customer", resolved: "Resolved", closed: "Closed" } as const;
@@ -140,45 +141,20 @@ function TicketPanel({ id, me, canAssignOthers, role }: { id: string; me: string
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ["admin", "ticket", id] }); toast.success("Internal note added"); },
     onError: (err) => toast.error("Couldn't add the note", errText(err)),
   });
-  const [credits, setCredits] = useState("");
-  const [creditReason, setCreditReason] = useState("");
-  const [granting, setGranting] = useState(false);
-  const amount = Number(credits);
-  const creditOk = Number.isInteger(amount) && amount >= 1 && amount <= 100_000 && creditReason.trim().length >= 12;
-  /**
-   * Credits for this ticket's customer (owner directive 2026-11-03): a Super Admin's grant is approved in the same click
-   * (0071); an Admin's goes to Approvals for a second person. Either way an internal note records it on the ticket.
-   */
-  const grantCredits = async (workspaceId: string) => {
-    const withKey = async <T,>(run: () => Promise<T>): Promise<T> => {
-      try {
-        return await run();
-      } catch (err) {
-        if (needsKey(err) && (await step.confirm())) return run();
-        throw err;
-      }
-    };
-    setGranting(true);
-    try {
-      const reason = creditReason.trim();
-      const req = await withKey(() => adminRequest("/admin/v1/approvals", approvalSchema, { method: "POST", body: { action: "credits.grant", payload: { workspaceId, amount, expiresInDays: 90 }, reason } }));
-      const done = role === "super_admin" ? await withKey(() => adminRequest(`/admin/v1/approvals/${req.id}/decision`, approvalSchema, { method: "POST", body: { decision: "approve", note: `Support ticket ${id}` } })) : req;
-      const added = done.status === "executed";
-      await adminRequest(`/admin/v1/support/tickets/${id}/notes`, staffTicketDetailSchema, { method: "POST", body: { body: added ? `Added ${amount} credits (valid 90 days): ${reason}` : `Requested ${amount} credits for approval: ${reason}` } });
-      if (added) toast.success(`Added ${amount} credits`, "They are available to the customer now and expire in 90 days.");
-      else if (done.status === "failed") toast.error("Couldn't add the credits", typeof done.result?.["error"] === "string" ? done.result["error"] : undefined);
-      setCredits("");
-      setCreditReason("");
-      void qc.invalidateQueries({ queryKey: ["admin"] });
-    } catch (err) {
-      toast.error("Couldn't add the credits", errText(err));
-    } finally {
-      setGranting(false);
-    }
-  };
+  // Owner, 1 Dec: open the customer's whole account (plan, credits, people, activity) from the ticket.
+  const [showAccount, setShowAccount] = useState(false);
+  const wsId = q.data?.workspaceId;
+  const account = useQuery({
+    queryKey: ["admin", "workspaces", "by-id", wsId],
+    queryFn: () => adminRequest(`/admin/v1/ops/workspaces?q=${encodeURIComponent(wsId ?? "")}`, staffWorkspaceListSchema),
+    enabled: showAccount && !!wsId,
+  });
   if (q.isPending) return <LoadingBlock lines={5} />;
   if (q.isError) return <ErrorState body={q.error instanceof Error ? q.error.message : undefined} onRetry={() => void q.refetch()} />;
   const t = q.data;
+  // Owner, 1 Dec: a resolved or closed ticket is read-only here too; the conversation stays to read.
+  const done = t.status === "resolved" || t.status === "closed";
+  const ws = account.data?.workspaces.find((w) => w.id === t.workspaceId);
   const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
   const send = (resolve: boolean) => {
     const body = text.trim();
@@ -206,7 +182,7 @@ function TicketPanel({ id, me, canAssignOthers, role }: { id: string; me: string
       <div className="border-b border-slate-200 p-5">
         <h2 className="text-lg font-bold leading-snug tracking-tight text-slate-900">{t.subject}</h2>
         <div className="mt-2 flex flex-wrap items-center gap-2.5 text-xs text-slate-500">
-          <span>Account: <strong className="font-semibold text-cyan-800">{t.workspaceName}</strong></span><span>•</span><span>{t.category}</span><span>•</span><span>Opened {when(t.createdAt)}</span>
+          <span>Account: <strong className="font-semibold text-cyan-800">{t.workspaceName}</strong></span><button type="button" onClick={() => setShowAccount(true)} className="btn btn-outline btn-sm">View customer profile</button><span>•</span><span>{t.category}</span><span>•</span><span>Opened {when(t.createdAt)}</span>
         </div>
         <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
           <label className="text-[11.5px] font-semibold text-slate-600">Priority <select value={t.priority} onChange={(e) => void setPriority(e.target.value as Priority)} className="ml-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-[11.5px] font-semibold text-slate-900">{Object.entries(PRIORITY).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
@@ -242,16 +218,13 @@ function TicketPanel({ id, me, canAssignOthers, role }: { id: string; me: string
         <li ref={end} aria-hidden className="h-px" />
       </ol>
       <div className="border-t border-slate-100 p-3">
-        <TicketAttachments base={`/admin/v1/support/tickets/${id}/attachments`} request={adminRequest} canUpload queryKey={["admin", "ticket-attachments", id]} />
+        <TicketAttachments base={`/admin/v1/support/tickets/${id}/attachments`} request={adminRequest} canUpload={!done} queryKey={["admin", "ticket-attachments", id]} />
       </div>
-      {role === "super_admin" && (
-        <form className="flex flex-wrap items-center gap-2 border-t border-slate-100 p-3 text-xs" aria-label="Credits for this customer" onSubmit={(e) => { e.preventDefault(); if (creditOk && !granting) void grantCredits(t.workspaceId); }}>
-          <span className="font-semibold text-slate-700">Credits</span>
-          <input value={credits} onChange={(e) => setCredits(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))} inputMode="numeric" aria-label="Credits to add" placeholder="Amount" className="w-24 rounded-md border border-slate-200 px-2 py-1.5" />
-          <input value={creditReason} onChange={(e) => setCreditReason(e.target.value)} maxLength={1000} aria-label="Reason for the credits" placeholder="Reason, e.g. refund for a failed search (12+ characters)" className="min-w-[220px] flex-1 rounded-md border border-slate-200 px-2 py-1.5" />
-          <button type="submit" disabled={!creditOk || granting} className="btn btn-primary btn-sm">{granting ? "Working…" : "Add credits"}</button>
-        </form>
-      )}
+      {done ? (
+        <p className="border-t border-slate-200 bg-slate-50 p-4 text-[12.5px] text-slate-600 sm:p-5" role="status">
+          This ticket is {STATUS[t.status].toLowerCase()}. The conversation is saved here to read; no more replies can be sent. To reply again, set the status back to Open.
+        </p>
+      ) : (
       <form className="space-y-3 border-t border-slate-200 bg-white p-4 sm:p-5" onSubmit={(e) => { e.preventDefault(); send(false); }}>
         <textarea rows={3} maxLength={5000} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(false); } }} aria-label={asNote ? "Team note" : "Reply to the customer"} placeholder={asNote ? "Team note for staff (the customer never sees it)…" : `Write a reply to ${t.workspaceName}…`} className={`w-full rounded-xl border px-3.5 py-2.5 text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 ${asNote ? "border-amber-300 bg-amber-50/50 focus:ring-amber-400" : "border-slate-200 bg-slate-50 focus:bg-white focus:ring-cyan-500"}`} />
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
@@ -262,6 +235,8 @@ function TicketPanel({ id, me, canAssignOthers, role }: { id: string; me: string
           </div>
         </div>
       </form>
+      )}
+      {showAccount && (ws ? <AccountDrawer key={ws.id} workspace={ws} role={role} onClose={() => setShowAccount(false)} /> : account.isFetched && <p className="border-t border-slate-200 p-4 text-xs text-rose-700">This customer's account could not be found.</p>)}
     </section>
   );
 }
