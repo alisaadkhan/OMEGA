@@ -10,7 +10,7 @@ import { AlertPreferencesCard, PasswordCard, SessionsCard } from "./SettingsSect
 const ROLE = { super_admin: "CEO", admin: "Admin", support: "Support" } as const;
 
 /**
- * Settings (owner design, 22 Nov): who is signed in, and the security keys. Name, email and role are set when a Super
+ * Settings (owner design, 22 Nov): who is signed in, and the passkeys. Name, email and role are set when a Super
  * Admin creates the staff account and cannot be edited here. Two-factor sign-in is each person's own setting.
  */
 type Section = "all" | "profile" | "password" | "sessions" | "alerts";
@@ -31,7 +31,7 @@ export function SettingsPage({ admin, security }: { admin: AdminUser; security: 
       <PageHeader
         eyebrow="Account & Security"
         title="Settings"
-        sub="Your profile, password, security key, signed-in devices and alert preferences."
+        sub="Your profile, password, passkey, signed-in devices and alert preferences."
         actions={
           <div role="tablist" aria-label="Settings sections" className="flex flex-wrap gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
             {SECTIONS.map((s) => <button key={s.id} type="button" role="tab" aria-selected={section === s.id} onClick={() => setSection(s.id)} className={`rounded-xl px-3 py-1.5 text-[12.5px] font-semibold ${section === s.id ? "bg-[#0A0F24] text-white" : "text-slate-700 hover:bg-slate-100"}`}>{s.label}</button>)}

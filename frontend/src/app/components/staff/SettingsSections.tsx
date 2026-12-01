@@ -40,8 +40,8 @@ export function PasswordCard({ aside }: { aside?: React.ReactNode }) {
   const ok = current.length > 0 && next.length >= 12 && next === again && !change.isPending;
   const type = show ? "text" : "password";
   return (
-    <Card label="Password and security key">
-      <Head icon={<ShieldCheck className="h-5 w-5" />} title="Password & security key" sub="Change your sign-in password and confirm your hardware security key." />
+    <Card label="Password and passkey">
+      <Head icon={<ShieldCheck className="h-5 w-5" />} title="Password & passkey" sub="Change your sign-in password and confirm your passkey." />
       <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_minmax(0,420px)]">
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (ok) change.mutate(); }}>
         <h3 className="text-[14px] font-bold text-slate-900">Change password</h3>

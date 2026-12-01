@@ -1,5 +1,5 @@
 /* global process, console, setTimeout, URL */
-// Visual check of the staff console (local only): signs in as the seeded CEO, confirms with Chrome's virtual security key,
+// Visual check of the staff console (local only): signs in as the seeded CEO, confirms with Chrome's virtual passkey,
 // then saves a full-page screenshot of every console section, and of each design file in LOOK_DESIGNS (optional), into
 // <E2E_STAFF_OUT>/look/. Used to compare the built pages with the owner's designs.  Usage: node look.mjs <label>
 import { readFileSync, readdirSync, mkdirSync } from "node:fs";
@@ -55,7 +55,7 @@ await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2
 await open("Settings");
 await p.getByLabel("Enrolment code").fill(staff.super1.enrolmentCode).catch(() => {});
 await p.getByLabel("Name for a new key").fill("Look virtual key").catch(() => {});
-await p.getByRole("button", { name: "Add security key" }).click().catch(() => {});
+await p.getByRole("button", { name: "Add passkey" }).click().catch(() => {});
 await p.getByText("Look virtual key").first().waitFor({ timeout: 20000 }).catch(() => {});
 await p.getByRole("button", { name: "Confirm key" }).click().catch(() => {});
 await p.waitForTimeout(3000);

@@ -74,6 +74,34 @@ describe("hardware-key (WebAuthn) step-up for privileged staff actions", () => {
     expect(await auditActions(admin.id)).toEqual(expect.arrayContaining(["staff.login.succeeded", "staff.webauthn.registered", "staff.webauthn.step_up"]));
   });
 
+  it("a passkey signs an Admin in on its own (owner, 1 Dec); a wrong one counts as a failed sign-in; unknown emails look the same", async () => {
+    const admin = await signIn("admin");
+    const key = softwareKey();
+    expect((await enrol(admin.auth, key)).statusCode).toBe(201);
+    const options = async (email: string) => ((await app.inject({ method: "POST", url: "/admin/v1/auth/passkey/options", payload: { email } })).json() as { options: { challenge: string; allowCredentials?: unknown[] } }).options;
+
+    const o = await options(admin.email);
+    expect(o.allowCredentials).toHaveLength(1);
+    const res = await app.inject({ method: "POST", url: "/admin/v1/auth/passkey", payload: { email: admin.email, response: key.assert(o) } });
+    expect(res.statusCode).toBe(200);
+    expect(String(res.headers["set-cookie"])).toContain("mushin_staff_rt=");
+    const session = bearer(res);
+    // A passkey is possession plus PIN or fingerprint: two-factor, and the key itself for five minutes.
+    expect((await call("GET", "/admin/v1/security", session)).json()).toMatchObject({ factors: ["otp", "hwk"] });
+    expect((await call("GET", "/admin/v1/key-probe", session)).statusCode).toBe(200);
+    expect(await auditActions(admin.id)).toEqual(expect.arrayContaining(["staff.login.succeeded", "staff.webauthn.step_up"]));
+
+    // An unknown email gets options too (no keys listed), and its sign-in is refused like any other.
+    expect((await options("nobody@mushin.pk")).allowCredentials ?? []).toEqual([]);
+    const unknown = await app.inject({ method: "POST", url: "/admin/v1/auth/passkey", payload: { email: "nobody@mushin.pk", response: key.assert(await options(admin.email)) } });
+    expect(unknown.statusCode).toBe(401);
+    // The right email with a forged answer is refused, audited and counted towards the lockout.
+    const bad = await app.inject({ method: "POST", url: "/admin/v1/auth/passkey", payload: { email: admin.email, response: key.assert(await options(admin.email), { key: generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey }) } });
+    expect(bad.statusCode).toBe(401);
+    const [row] = await ownerQuery<{ n: number }>(`select failed_login_count n from staff.staff_users where id = '${admin.id}'`);
+    expect(Number(row?.n)).toBe(1);
+  });
+
   it("refuses replayed, wrong-origin, unverified-user and wrongly signed assertions, and audits each failure", async () => {
     const admin = await signIn("admin");
     const key = softwareKey();

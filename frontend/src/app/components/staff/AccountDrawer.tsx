@@ -23,7 +23,7 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
   </div>
 );
 
-/** Runs a privileged call; when the server asks for the security key, confirms it once and retries. */
+/** Runs a privileged call; when the server asks for the passkey, confirms it once and retries. */
 function useKeyed() {
   const step = useStepUp();
   return async <T,>(fn: () => Promise<T>): Promise<T> => {

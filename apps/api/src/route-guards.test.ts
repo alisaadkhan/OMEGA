@@ -17,6 +17,8 @@ const PUBLIC = new Set([
   "POST /v1/public/trial-requests", // rate-limited per address, small body
   "POST /admin/v1/auth/login", // staff sign-in itself
   "POST /admin/v1/auth/totp",
+  "POST /admin/v1/auth/passkey/options", // passkey sign-in (owner, 1 Dec): same answer for unknown emails; auth rate limit
+  "POST /admin/v1/auth/passkey", // a failed passkey counts towards the account lockout
   "POST /admin/v1/auth/refresh", // httpOnly refresh cookie
   "POST /admin/v1/auth/logout",
   "POST /webhooks/paddle", // provider signature verified on the raw body

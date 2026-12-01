@@ -54,7 +54,7 @@ export function createWebAuthn(deps: { db: Db; config: WebAuthnConfig; now?: () 
       .orderBy(desc(webauthnChallenges.createdAt))
       .limit(1)
       .for("update");
-    if (!c) throw new AppError("UNAUTHENTICATED", "The security key request expired. Please try again.", { reason: "webauthn_challenge" });
+    if (!c) throw new AppError("UNAUTHENTICATED", "The passkey request expired. Please try again.", { reason: "webauthn_challenge" });
     await tx.update(webauthnChallenges).set({ usedAt: now() }).where(eq(webauthnChallenges.id, c.id));
     return c.challenge;
   }
@@ -81,7 +81,7 @@ export function createWebAuthn(deps: { db: Db; config: WebAuthnConfig; now?: () 
         const s = await staffRow(tx, p.staffId);
         const existing = await activeKeys(tx, p.staffId);
         if (existing.length > 0 && !p.factors.includes("hwk")) {
-          throw new AppError("FORBIDDEN", "Use one of your security keys first to add another.", { reason: "hardware_key_required" });
+          throw new AppError("FORBIDDEN", "Use one of your passkeys first to add another.", { reason: "hardware_key_required" });
         }
         const options = await generateRegistrationOptions({
           rpName: deps.config.rpName,
@@ -91,7 +91,7 @@ export function createWebAuthn(deps: { db: Db; config: WebAuthnConfig; now?: () 
           userDisplayName: s.name,
           attestationType: "none",
           excludeCredentials: existing.map((k) => ({ id: k.credentialId, transports: k.transports as AuthenticatorTransport[] })),
-          authenticatorSelection: { residentKey: "discouraged", userVerification: "required" },
+          authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
         });
         await newChallenge(tx, p.staffId, "registration", options.challenge);
         return options;
@@ -103,7 +103,7 @@ export function createWebAuthn(deps: { db: Db; config: WebAuthnConfig; now?: () 
       const { expectedChallenge, firstKey } = await deps.db.withSystem(async (tx) => {
         await staffRow(tx, p.staffId);
         const hasKeys = (await activeKeys(tx, p.staffId)).length > 0;
-        if (hasKeys && !p.factors.includes("hwk")) throw new AppError("FORBIDDEN", "Use one of your security keys first to add another.", { reason: "hardware_key_required" });
+        if (hasKeys && !p.factors.includes("hwk")) throw new AppError("FORBIDDEN", "Use one of your passkeys first to add another.", { reason: "hardware_key_required" });
         if (!hasKeys && !(enrolmentCode && (await openEnrolmentCode(tx, p.staffId, enrolmentCode, now())))) {
           await audit(tx, { staffId: p.staffId, action: "staff.webauthn.failed", metadata: { ceremony: "registration", reason: enrolmentCode ? "enrolment_code_invalid" : "enrolment_code_missing" }, ip: meta.ip, requestId: meta.requestId });
           return { expectedChallenge: null, firstKey: true };
@@ -122,7 +122,7 @@ export function createWebAuthn(deps: { db: Db; config: WebAuthnConfig; now?: () 
       }
       if (!v?.verified || !v.registrationInfo) {
         await deps.db.withSystem((tx) => audit(tx, { staffId: p.staffId, action: "staff.webauthn.failed", metadata: { ceremony: "registration" }, ip: meta.ip, requestId: meta.requestId }));
-        throw new AppError("VALIDATION_FAILED", "The security key response could not be verified.", { reason: "webauthn_invalid" });
+        throw new AppError("VALIDATION_FAILED", "The passkey response could not be verified.", { reason: "webauthn_invalid" });
       }
       const info = v.registrationInfo;
       return deps.db.withSystem(async (tx) => {
@@ -135,7 +135,7 @@ export function createWebAuthn(deps: { db: Db; config: WebAuthnConfig; now?: () 
         const c = info.credential;
         const [row] = await tx
           .insert(webauthnCredentials)
-          .values({ staffId: p.staffId, credentialId: c.id, publicKey: b64url.encode(c.publicKey), signCount: c.counter, transports: c.transports ?? [], aaguid: info.aaguid, nickname: nickname.trim().slice(0, 60) || "Security key" })
+          .values({ staffId: p.staffId, credentialId: c.id, publicKey: b64url.encode(c.publicKey), signCount: c.counter, transports: c.transports ?? [], aaguid: info.aaguid, nickname: nickname.trim().slice(0, 60) || "Passkey" })
           .returning({ id: webauthnCredentials.id });
         await audit(tx, { staffId: p.staffId, action: "staff.webauthn.registered", metadata: { credentialRef: row?.id, nickname, firstKey }, ip: meta.ip, requestId: meta.requestId });
         // Every enrolment reaches the operations channel (audit SEC-07); who and which key stay in the audit log.
@@ -144,11 +144,23 @@ export function createWebAuthn(deps: { db: Db; config: WebAuthnConfig; now?: () 
       });
     },
 
+    /**
+     * Sign-in options for an email (owner, 1 Dec). An unknown, locked or key-less account gets options too, with no keys
+     * and a challenge that is never stored, so the answer does not reveal which emails have passkeys.
+     */
+    async signInOptions(staffId: string | null) {
+      if (staffId) {
+        const has = await deps.db.withSystem((tx) => activeKeys(tx, staffId));
+        if (has.length > 0) return this.authenticationOptions(staffId);
+      }
+      return generateAuthenticationOptions({ rpID: deps.config.rpId, allowCredentials: [], userVerification: "required" });
+    },
+
     async authenticationOptions(staffId: string) {
       return deps.db.withSystem(async (tx) => {
         await staffRow(tx, staffId);
         const keys = await activeKeys(tx, staffId);
-        if (keys.length === 0) throw new AppError("CONFLICT", "Register a security key first.", { reason: "no_hardware_key" });
+        if (keys.length === 0) throw new AppError("CONFLICT", "Register a passkey first.", { reason: "no_hardware_key" });
         const options = await generateAuthenticationOptions({
           rpID: deps.config.rpId,
           allowCredentials: keys.map((k) => ({ id: k.credentialId, transports: k.transports as AuthenticatorTransport[] })),
@@ -172,7 +184,7 @@ export function createWebAuthn(deps: { db: Db; config: WebAuthnConfig; now?: () 
       });
       const refuse = async (why: string) => {
         await deps.db.withSystem((tx) => audit(tx, { staffId, action: "staff.webauthn.failed", metadata: { ceremony: "authentication", reason: why }, ip: meta.ip, requestId: meta.requestId }));
-        return new AppError("UNAUTHENTICATED", "The security key could not be verified.", { reason: "webauthn_invalid" });
+        return new AppError("UNAUTHENTICATED", "The passkey could not be verified.", { reason: "webauthn_invalid" });
       };
       if (!key) throw await refuse("unknown_key");
       let v: Awaited<ReturnType<typeof verifyAuthenticationResponse>> | null;
@@ -197,7 +209,7 @@ export function createWebAuthn(deps: { db: Db; config: WebAuthnConfig; now?: () 
           .set({ signCount: newCounter, lastUsedAt: now() })
           .where(and(eq(webauthnCredentials.id, key.id), eq(webauthnCredentials.signCount, key.signCount), isNull(webauthnCredentials.revokedAt)))
           .returning({ id: webauthnCredentials.id });
-        if (updated.length === 0) throw new AppError("UNAUTHENTICATED", "The security key could not be verified.", { reason: "webauthn_invalid" });
+        if (updated.length === 0) throw new AppError("UNAUTHENTICATED", "The passkey could not be verified.", { reason: "webauthn_invalid" });
         // The server-side proof that this session used its key (audit SEC-02); it expires with the access token.
         const at = now();
         const [step] = await tx.insert(stepUps).values({ staffId, credentialId: key.id, createdAt: at, expiresAt: new Date(at.getTime() + STEP_UP_TTL_MS) }).returning({ id: stepUps.id });
@@ -209,11 +221,11 @@ export function createWebAuthn(deps: { db: Db; config: WebAuthnConfig; now?: () 
 
     /** Revoking a key needs a key-proven session; the last key cannot be revoked by its owner (lock-out protection). */
     async revoke(p: StaffPrincipal, keyId: string, meta: Meta) {
-      if (!p.factors.includes("hwk")) throw new AppError("FORBIDDEN", "Use a security key first.", { reason: "hardware_key_required" });
+      if (!p.factors.includes("hwk")) throw new AppError("FORBIDDEN", "Use a passkey first.", { reason: "hardware_key_required" });
       return deps.db.withSystem(async (tx) => {
         const keys = await activeKeys(tx, p.staffId);
-        if (!keys.some((k) => k.id === keyId)) throw new AppError("NOT_FOUND", "Security key not found");
-        if (keys.length === 1) throw new AppError("CONFLICT", "Add another security key before removing your last one.", { reason: "last_key" });
+        if (!keys.some((k) => k.id === keyId)) throw new AppError("NOT_FOUND", "Passkey not found");
+        if (keys.length === 1) throw new AppError("CONFLICT", "Add another passkey before removing your last one.", { reason: "last_key" });
         await tx.update(webauthnCredentials).set({ revokedAt: now() }).where(eq(webauthnCredentials.id, keyId));
         await audit(tx, { staffId: p.staffId, action: "staff.webauthn.revoked", metadata: { credentialRef: keyId }, ip: meta.ip, requestId: meta.requestId });
       });

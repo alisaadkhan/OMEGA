@@ -26,11 +26,11 @@ export const webauthnSupported = () => typeof window !== "undefined" && typeof w
 /** A user-facing message for the ways a browser ceremony ends without a key answer. */
 export function keyErrorMessage(err: unknown): string {
   if (err instanceof DOMException) {
-    if (err.name === "NotAllowedError") return "The security key request was cancelled or timed out.";
-    if (err.name === "InvalidStateError") return "This security key is already registered.";
-    if (err.name === "SecurityError") return "Security keys work only on the MUSHIN site itself.";
+    if (err.name === "NotAllowedError") return "The passkey request was cancelled or timed out.";
+    if (err.name === "InvalidStateError") return "This passkey is already added.";
+    if (err.name === "SecurityError") return "Passkeys work only on the MUSHIN site itself.";
   }
-  return err instanceof Error ? err.message : "The security key could not be used.";
+  return err instanceof Error ? err.message : "The passkey could not be used.";
 }
 
 /** `enrolmentCode`: the one-time code for a first key (audit SEC-07); not needed for further keys. */
@@ -50,7 +50,7 @@ export async function registerKey(nickname: string, enrolmentCode?: string): Pro
       authenticatorSelection: o["authenticatorSelection"] as AuthenticatorSelectionCriteria,
     },
   })) as PublicKeyCredential | null;
-  if (!cred) throw new Error("No security key answered.");
+  if (!cred) throw new Error("No passkey answered.");
   const r = cred.response as AuthenticatorAttestationResponse;
   const response = {
     id: cred.id,
@@ -62,13 +62,38 @@ export async function registerKey(nickname: string, enrolmentCode?: string): Pro
   await adminRequest("/admin/v1/security/keys", z.object({ id: z.uuid() }), { method: "POST", body: { response, nickname, ...(enrolmentCode ? { enrolmentCode } : {}) } });
 }
 
+/** The passkey's signed answer to a challenge, as standard WebAuthn JSON. */
+async function assertion(o: Record<string, unknown>) {
+  const cred = (await navigator.credentials.get({
+    publicKey: { challenge: fromB64u(o["challenge"] as string), rpId: o["rpId"] as string, allowCredentials: descriptors(o["allowCredentials"]), userVerification: "required", timeout: o["timeout"] as number | undefined },
+  })) as PublicKeyCredential | null;
+  if (!cred) throw new Error("No passkey answered.");
+  const r = cred.response as AuthenticatorAssertionResponse;
+  return {
+    id: cred.id,
+    rawId: toB64u(cred.rawId),
+    type: cred.type,
+    response: { clientDataJSON: toB64u(r.clientDataJSON), authenticatorData: toB64u(r.authenticatorData), signature: toB64u(r.signature), ...(r.userHandle ? { userHandle: toB64u(r.userHandle) } : {}) },
+    clientExtensionResults: cred.getClientExtensionResults(),
+  };
+}
+
+/** Passkey sign-in (owner, 1 Dec): the email's options, then the passkey; returns the new session. */
+export async function passkeySignIn(email: string) {
+  const { options } = await adminRequest("/admin/v1/auth/passkey/options", webauthnOptionsResponseSchema, { method: "POST", body: { email } });
+  const response = await assertion(options);
+  const session = await adminRequest("/admin/v1/auth/passkey", staffSessionResponseSchema, { method: "POST", body: { email, response } });
+  setAdminToken(session.accessToken);
+  return session;
+}
+
 /** Proves the key for this session; admin actions are allowed for 5 minutes (the server checks its own record). */
 export async function stepUp(): Promise<void> {
   const { options: o } = await adminRequest("/admin/v1/security/step-up/options", webauthnOptionsResponseSchema, { method: "POST" });
   const cred = (await navigator.credentials.get({
     publicKey: { challenge: fromB64u(o["challenge"] as string), rpId: o["rpId"] as string, allowCredentials: descriptors(o["allowCredentials"]), userVerification: "required", timeout: o["timeout"] as number | undefined },
   })) as PublicKeyCredential | null;
-  if (!cred) throw new Error("No security key answered.");
+  if (!cred) throw new Error("No passkey answered.");
   const r = cred.response as AuthenticatorAssertionResponse;
   const response = {
     id: cred.id,
