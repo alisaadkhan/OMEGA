@@ -71,7 +71,7 @@ export function StaffLogin({ onSuccess }: { onSuccess: () => void }) {
   };
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center bg-[#0A0F24] px-4 py-10 text-slate-900 antialiased">
+    <div className="font-staff relative flex min-h-screen flex-col items-center justify-center bg-[#0A0F24] px-4 py-10 text-slate-900 antialiased">
       <Backdrop />
       <main className="relative z-10 w-full max-w-[440px]">
         <div className="rounded-2xl border border-slate-200/80 bg-white p-7 shadow-[0_28px_70px_-15px_rgba(0,0,0,0.65)] sm:p-9">

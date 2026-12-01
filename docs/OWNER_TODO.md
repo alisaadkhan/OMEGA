@@ -5,8 +5,8 @@ Last updated: 1 Dec 2026.
 
 ## Do soon
 
-- [ ] **Push the 30 Nov work.** Say "push". The live session first backs up the live database (include the `auth` schema this time), then applies database updates 0109, 0110 and 0111, then pushes. Claude prepares the instructions.
-- [ ] **Backups must include logins.** The pre-change dumps hold the app data but not the Supabase `auth` schema (customer logins) or stored files. Restoring one alone would leave customers unable to sign in. Either add `auth` to the dumps, or confirm that your Supabase plan's own backups cover it.
+- [ ] **Sign in to /_omega_ and check** Overview, Users, Tickets, Reported Profiles and Settings on live (deployed 1 Dec).
+- [ ] **Stored files are not in the backups** (support attachments, uploads). Logins are now included (1 Dec dump).
 - [ ] **Emails.** The bell notifications work on live; emails do not send yet.
   - Today: make a new Gmail just for the app (e.g. `mushin.notifications@gmail.com`), turn on 2-Step Verification, create an app password named "MUSHIN", then tell Claude "go". Claude adds Gmail sending and gives you the exact Vercel settings.
   - Later: buy your own domain (~$10–15/year), verify it in Resend, then set on Vercel: `NOTIFY_EMAIL_MODE=resend`, `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM=MUSHIN <notifications@yourdomain>`, and redeploy. A domain can also replace the `omega-api-kappa.vercel.app` address.
@@ -33,6 +33,8 @@ Last updated: 1 Dec 2026.
 - [ ] Production on its own Supabase project, separate from staging.
 
 ## Done
+
+- [x] 1 Dec: backup including logins, database updates 0109–0111, and the 30 Nov customer + admin-panel work pushed live (a1af977).
 
 - [x] 30 Nov: live backup, database updates 0107 + 0108, staff console and customer clean-up pushed.
 - [x] 30 Nov: the CEO (super admin) gives credits, changes staff roles and suspends staff alone, no second approver.
