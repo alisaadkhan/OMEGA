@@ -43,7 +43,8 @@ export const webauthnRegisterRequestSchema = z.object({ response: z.record(z.str
 export const webauthnStepUpRequestSchema = z.object({ response: z.record(z.string(), z.unknown()) });
 /** Passkey sign-in (owner, 1 Dec): the email first, for its options; then the passkey's answer. */
 export const staffPasskeyOptionsRequestSchema = z.object({ email: z.string().trim().toLowerCase().min(3).max(254) });
-export const staffPasskeyLoginRequestSchema = z.object({ email: z.string().trim().toLowerCase().min(3).max(254), response: z.record(z.string(), z.unknown()) });
+export const staffPasskeyOptionsResponseSchema = z.object({ options: z.record(z.string(), z.unknown()), challengeToken: z.string().min(20).max(2000) });
+export const staffPasskeyLoginRequestSchema = z.object({ challengeToken: z.string().min(20).max(2000), response: z.record(z.string(), z.unknown()) });
 
 /** Sign-in answer (0094): a challenge for the authenticator code when two-factor is on, otherwise the session. */
 export const staffLoginResponseSchema = z.union([z.object({ challengeToken: z.string() }), staffSessionResponseSchema]);

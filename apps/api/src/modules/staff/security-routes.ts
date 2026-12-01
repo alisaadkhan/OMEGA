@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
@@ -5,6 +6,7 @@ import {
   staffSecuritySchema,
   staffPasskeyLoginRequestSchema,
   staffPasskeyOptionsRequestSchema,
+  staffPasskeyOptionsResponseSchema,
   staffSessionResponseSchema,
   webauthnOptionsResponseSchema,
   webauthnRegisterRequestSchema,
@@ -22,28 +24,33 @@ const needsKey = (role: StaffPrincipal["role"]) =>
   (Object.keys(STAFF_PERMISSIONS) as StaffAction[]).some((a) => HARDWARE_KEY_ACTIONS.has(a) && (STAFF_PERMISSIONS[a] as readonly string[]).includes(role));
 
 /** Hardware-key enrolment and step-up. The step-up returns an access token that also carries the "hwk" factor. */
-export function registerSecurityRoutes(app: FastifyInstance, o: { webauthn: WebAuthn; tokens: StaffTokens; service: StaffService; requireStaff: ReturnType<typeof createRequireStaff> }) {
+export function registerSecurityRoutes(app: FastifyInstance, o: { webauthn: WebAuthn; tokens: StaffTokens; service: StaffService; requireStaff: ReturnType<typeof createRequireStaff>; fakeKeySecret: Buffer }) {
   const me = (p: StaffPrincipal | null): StaffPrincipal => {
     if (!p) throw new AppError("UNAUTHENTICATED", "Admin authentication required");
     return p;
   };
 
-  // Passkey sign-in (owner, 1 Dec): email, then the passkey. A failure counts towards the account's sign-in lockout.
+  // Passkey sign-in (owner, 1 Dec): email, then the passkey. Every email gets the same shape of answer; the challenge
+  // goes to the browser signed (nothing stored for an unauthenticated caller); a failure counts towards the lockout.
+  const fakeKeyId = (email: string) => createHmac("sha256", o.fakeKeySecret).update(`passkey-decoy:${email}`).digest("base64url");
   app.post("/admin/v1/auth/passkey/options", async (req, reply) => {
     const { email } = parseInput(staffPasskeyOptionsRequestSchema, req.body);
-    return sendOk(reply, webauthnOptionsResponseSchema, { options: (await o.webauthn.signInOptions(await o.service.passkeyAccount(email))) as unknown as Record<string, unknown> });
+    const options = await o.webauthn.signInOptions(await o.service.passkeyAccount(email), email, fakeKeyId);
+    return sendOk(reply, staffPasskeyOptionsResponseSchema, { options: options as unknown as Record<string, unknown>, challengeToken: await o.tokens.signPasskeyChallenge(email, options.challenge) });
   });
 
   app.post("/admin/v1/auth/passkey", async (req, reply) => {
     const body = parseInput(staffPasskeyLoginRequestSchema, req.body);
-    const staffId = await o.service.passkeyAccount(body.email);
-    if (!staffId) throw new AppError("UNAUTHENTICATED", "That passkey could not sign you in. Use your password instead.", { reason: "passkey_invalid" });
+    const signed = await o.tokens.verifyPasskeyChallenge(body.challengeToken);
+    const refused = () => new AppError("UNAUTHENTICATED", "That passkey could not sign you in. Use your password instead.", { reason: "passkey_invalid" });
+    const staffId = await o.service.passkeyAccount(signed.email);
+    if (!staffId) throw refused();
     let stepUpId: string;
     try {
-      ({ stepUpId } = await o.webauthn.authenticate(staffId, body.response as unknown as AuthenticationResponseJSON, metaOf(req)));
+      ({ stepUpId } = await o.webauthn.authenticate(staffId, body.response as unknown as AuthenticationResponseJSON, metaOf(req), { challenge: signed.challenge }));
     } catch (err) {
       await o.service.passkeyFailed(staffId, metaOf(req));
-      throw err instanceof AppError && err.code === "UNAUTHENTICATED" ? new AppError("UNAUTHENTICATED", "That passkey could not sign you in. Use your password instead.", { reason: "passkey_invalid" }) : err;
+      throw err instanceof AppError && err.code === "UNAUTHENTICATED" ? refused() : err;
     }
     const session = await o.service.completePasskey(staffId, stepUpId, metaOf(req));
     setRefreshCookie(reply, session.refreshToken);

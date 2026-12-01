@@ -145,15 +145,16 @@ export function createWebAuthn(deps: { db: Db; config: WebAuthnConfig; now?: () 
     },
 
     /**
-     * Sign-in options for an email (owner, 1 Dec). An unknown, locked or key-less account gets options too, with no keys
-     * and a challenge that is never stored, so the answer does not reveal which emails have passkeys.
+     * Sign-in options for an email (owner, 1 Dec). Nothing is stored: the route signs the challenge into a token. An
+     * unknown, locked or key-less account gets the same shape (one made-up key derived from the email with a server
+     * secret), so the answer does not tell which emails are staff or have passkeys.
      */
-    async signInOptions(staffId: string | null) {
-      if (staffId) {
-        const has = await deps.db.withSystem((tx) => activeKeys(tx, staffId));
-        if (has.length > 0) return this.authenticationOptions(staffId);
-      }
-      return generateAuthenticationOptions({ rpID: deps.config.rpId, allowCredentials: [], userVerification: "required" });
+    async signInOptions(staffId: string | null, email: string, fakeKeyId: (email: string) => string) {
+      const keys = staffId ? await deps.db.withSystem((tx) => activeKeys(tx, staffId)) : [];
+      const allow = keys.length > 0
+        ? keys.map((k) => ({ id: k.credentialId, transports: k.transports as AuthenticatorTransport[] }))
+        : [{ id: fakeKeyId(email), transports: ["internal", "hybrid"] as AuthenticatorTransport[] }];
+      return generateAuthenticationOptions({ rpID: deps.config.rpId, allowCredentials: allow, userVerification: "required" });
     },
 
     async authenticationOptions(staffId: string) {
@@ -171,11 +172,23 @@ export function createWebAuthn(deps: { db: Db; config: WebAuthnConfig; now?: () 
       });
     },
 
-    /** Verifies a step-up assertion for this staff member; success means the session may carry the "hwk" factor. */
-    async authenticate(staffId: string, response: AuthenticationResponseJSON, meta: Meta): Promise<{ credentialRef: string; stepUpId: string }> {
+    /**
+     * Verifies a step-up assertion for this staff member; success means the session may carry the "hwk" factor. A
+     * passkey sign-in brings its own signed challenge; it is recorded as already used, so it works once and is never
+     * taken as a step-up challenge.
+     */
+    async authenticate(staffId: string, response: AuthenticationResponseJSON, meta: Meta, signIn?: { challenge: string }): Promise<{ credentialRef: string; stepUpId: string }> {
       const { expectedChallenge, key } = await deps.db.withSystem(async (tx) => {
         await staffRow(tx, staffId);
-        const challenge = await takeChallenge(tx, staffId, "authentication");
+        let challenge: string;
+        if (signIn) {
+          await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`passkey-challenge:${signIn.challenge}`}, 0))`);
+          const [seen] = await tx.select({ id: webauthnChallenges.id }).from(webauthnChallenges).where(and(eq(webauthnChallenges.staffId, staffId), eq(webauthnChallenges.challenge, signIn.challenge)));
+          if (seen) throw new AppError("UNAUTHENTICATED", "The passkey request expired. Please try again.", { reason: "webauthn_challenge" });
+          const at = now();
+          await tx.insert(webauthnChallenges).values({ staffId, kind: "authentication", challenge: signIn.challenge, expiresAt: new Date(at.getTime() + CHALLENGE_TTL_MS), usedAt: at });
+          challenge = signIn.challenge;
+        } else challenge = await takeChallenge(tx, staffId, "authentication");
         const [k] = await tx
           .select()
           .from(webauthnCredentials)
