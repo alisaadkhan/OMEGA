@@ -151,9 +151,9 @@ for (const who of ["super1", "support"]) {
     const filters = await apis.getByRole("group", { name: "Filter APIs" }).getByRole("button").count().catch(() => 0);
     await apis.getByRole("button", { name: /^Open / }).first().click().catch(() => {});
     const inspector = p.getByRole("dialog");
-    await inspector.getByText("Accounts that used it").waitFor({ timeout: 15000 }).catch(() => {});
+    await inspector.getByText("Who called it, and why").waitFor({ timeout: 15000 }).catch(() => {});
     const inspectorText = (await inspector.innerText().catch(() => "")).replace(/\s+/g, " ");
-    check("overview", "Overview lists every API in one grid with All/Online/Warning/Paused, and one opens with quota, spend and accounts", filters === 4 && /Quota left/i.test(inspectorText) && /Spend/i.test(inspectorText) && /Accounts that used it/i.test(inspectorText), `${filters} | ${inspectorText.slice(0, 160)}`);
+    check("overview", "Overview lists every API in one grid with All/Online/Warning/Paused, and one opens with quota, spend, today's calls, limit hits, models and who called it", filters === 4 && /Quota left/i.test(inspectorText) && /Spend/i.test(inspectorText) && /Calls today/i.test(inspectorText) && /Limit reached today/i.test(inspectorText) && /Models/i.test(inspectorText) && /Who called it, and why/i.test(inspectorText), `${filters} | ${inspectorText.slice(0, 160)}`);
     await inspector.getByRole("button", { name: "Done" }).click().catch(() => {});
     await open("Subscriptions");
     check("users", "Subscriptions shows the plan distribution from the database", await p.getByRole("region", { name: "Plan distribution" }).isVisible().catch(() => false));

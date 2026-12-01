@@ -157,7 +157,7 @@ export function StaffLogin({ onSuccess }: { onSuccess: () => void }) {
                 </button>
                 {!challenge && webauthnSupported() && (
                   <>
-                    <div className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400"><span className="h-px flex-1 bg-slate-200" />or<span className="h-px flex-1 bg-slate-200" /></div>
+                    <div className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500"><span className="h-px flex-1 bg-slate-200" />or<span className="h-px flex-1 bg-slate-200" /></div>
                     <button type="button" onClick={() => void withPasskey()} disabled={busy || paused} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-3 text-sm font-bold text-slate-800 transition-colors hover:border-[#06B6D4] hover:bg-cyan-50/40 disabled:opacity-50">
                       <Fingerprint className="h-4 w-4 text-[#06B6D4]" /> Sign in with a passkey
                     </button>
