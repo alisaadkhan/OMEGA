@@ -5,7 +5,7 @@ Last updated: 1 Dec 2026.
 
 ## Do soon
 
-- [ ] **Sign in to /_omega_ and check** Overview, Users, Tickets, Reported Profiles and Settings on live (deployed 1 Dec).
+- [ ] **Sign in to /_omega_ and check the new admin design** (pushed 1 Dec evening as 5e3518d, no database changes). After Vercel finishes, press Ctrl+Shift+R. Check: the new font, Subscriptions, Users, Trials, Tickets (no credits; resolved tickets are read-only; View customer profile), Creator Checks ("In search" + platform filter), Stats & Usage cards, the bell, Settings (password + security key together). System Health and the Ctrl K search are gone.
 - [ ] **Stored files are not in the backups** (support attachments, uploads). Logins are now included (1 Dec dump).
 - [ ] **Emails.** The bell notifications work on live; emails do not send yet.
   - Today: make a new Gmail just for the app (e.g. `mushin.notifications@gmail.com`), turn on 2-Step Verification, create an app password named "MUSHIN", then tell Claude "go". Claude adds Gmail sending and gives you the exact Vercel settings.
