@@ -21,7 +21,7 @@ function parseJson(text: string): unknown {
   }
 }
 
-export async function readApiResponse<S extends z.ZodType>(res: Response, schema: S): Promise<z.output<S>> {
+export async function readApiResponse<S extends z.ZodType>(res: Response, schema: S | null): Promise<z.output<S>> {
   const text = await res.text();
   const body = text ? parseJson(text) : null;
   if (!res.ok) {
@@ -36,6 +36,8 @@ export async function readApiResponse<S extends z.ZodType>(res: Response, schema
     }
     throw new ApiError("INTERNAL", `Unexpected server response (${res.status}). Please try again.`, res.status, res.headers.get("x-request-id"));
   }
+  // No schema: the caller only needs success (a 204, e.g. "mark as read"); there is nothing to read.
+  if (schema === null) return null as z.output<S>;
   const parsed = schema.safeParse(body);
   if (!parsed.success) throw new ApiError("INTERNAL", "Unexpected response from the server.", res.status, res.headers.get("x-request-id"));
   return parsed.data;

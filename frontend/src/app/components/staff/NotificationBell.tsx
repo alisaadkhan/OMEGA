@@ -40,7 +40,18 @@ export function NotificationBell({ onOverview }: { onOverview: () => void }) {
   }, [open]);
   const items = list.data?.notifications ?? [];
   const active = alerts.data?.alerts ?? [];
-  const count = (list.data?.unread ?? 0) + active.length;
+  // Alerts count towards the badge until "Mark all as read"; one only counts again when it is new (stored per browser).
+  const [seenAlerts, setSeenAlerts] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem("mushin.staff.seenAlerts") ?? "[]") as string[]; } catch { return []; }
+  });
+  const newAlerts = active.filter((a) => !seenAlerts.includes(a.key)).length;
+  const count = (list.data?.unread ?? 0) + newAlerts;
+  const markAll = () => {
+    const keys = active.map((a) => a.key);
+    setSeenAlerts(keys);
+    try { localStorage.setItem("mushin.staff.seenAlerts", JSON.stringify(keys)); } catch { /* private window: badge only */ }
+    if ((list.data?.unread ?? 0) > 0) read.mutate(undefined);
+  };
   const openOne = (n: StaffNotification) => {
     if (!n.read) read.mutate([n.id]);
     setOpen(false);
@@ -62,7 +73,7 @@ export function NotificationBell({ onOverview }: { onOverview: () => void }) {
             <div className="space-y-2.5 border-b border-slate-100 p-3.5">
               <div className="flex items-center justify-between">
                 <span className="text-[15px] font-semibold tracking-tight text-slate-900">Notifications</span>
-                <button type="button" onClick={() => read.mutate(undefined)} disabled={unread === 0 || read.isPending} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-semibold text-[#00687a] transition-colors hover:bg-cyan-50 disabled:text-slate-400 disabled:hover:bg-transparent">
+                <button type="button" onClick={markAll} disabled={count === 0 || read.isPending} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-semibold text-[#00687a] transition-colors hover:bg-cyan-50 disabled:text-slate-400 disabled:hover:bg-transparent">
                   <CheckCheck className="h-3.5 w-3.5" /> Mark all as read
                 </button>
               </div>

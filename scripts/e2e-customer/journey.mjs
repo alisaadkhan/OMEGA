@@ -633,6 +633,21 @@ if (phase === "main") {
     check("notifications", "a page with unread notifications shows its count in the sidebar; opening the page clears it", Number(expected) > 0 && shown.startsWith(expected) && cleared, `badge "${shown}" expected ${expected}, cleared ${cleared}`);
   }
 
+  // Owner, 1 Dec: "Mark all as read" in the bell reads every notification and clears its count.
+  {
+    sql(`insert into platform.outbox (event_type, aggregate_type, aggregate_id, workspace_id, payload) values ('notify.credits_low', 'workspace', '${ws}', '${ws}', '{"available": 110}')`);
+    const bell = p.getByRole("button", { name: /^Notifications/ }).first();
+    await p.waitForFunction(() => /unread/.test(document.querySelector('button[aria-label^="Notifications"]')?.getAttribute("aria-label") ?? ""), null, { timeout: 70_000 }).catch(() => {});
+    const before = await bell.getAttribute("aria-label");
+    await bell.click();
+    await p.getByRole("button", { name: "Mark all as read" }).click().catch(() => {});
+    await p.waitForFunction(() => document.querySelector('button[aria-label^="Notifications"]')?.getAttribute("aria-label") === "Notifications", null, { timeout: 15000 }).catch(() => {});
+    const after = await bell.getAttribute("aria-label");
+    const left = sql(`select count(*) from wp.notifications where workspace_id = '${ws}' and user_id = '${ids.owner.sub}' and read_at is null`);
+    check("notifications", "Mark all as read clears the bell and reads every notification in the database", /unread/.test(before ?? "") && after === "Notifications" && left === "0", `before=${before} after=${after} unread in db=${left}`);
+    await p.keyboard.press("Escape");
+  }
+
   // ── 9. Support ──
   await menu(p, "Support");
   await p.getByRole("button", { name: "New Ticket" }).click(); // redesign 2026-11-16

@@ -153,28 +153,28 @@ export function AccountDrawer({ workspace, role, onClose }: { workspace: StaffWo
   );
 }
 
-/** Beside the account list (Users, owner design 29 Nov): a dark header with the photo, id, plan and age, then the details. */
+/** Beside the account list (Users, owner design 29 Nov): a header with the photo, id, plan and age, then the details. */
 export function AccountPanel({ workspace, role, onClose }: { workspace: StaffWorkspace; role: AdminRole; onClose: () => void }) {
   const acct = useQuery({ queryKey: ["admin", "account", workspace.id], queryFn: () => adminRequest(`/admin/v1/ops/workspaces/${workspace.id}/account`, staffAccountSchema) });
   const plan = acct.data?.plan;
   return (
     <aside aria-label="Account details" className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-      <div className="space-y-4 bg-[#131b2e] p-5 text-white">
+      <div className="space-y-4 border-b border-slate-200 bg-white p-5 text-[#0f172a]">
         <div className="flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-[#4cd7f6]"><span className="h-1.5 w-1.5 rounded-full bg-[#06B6D4]" />Account details</span>
-          <button type="button" onClick={onClose} aria-label="Close account details" className="rounded-lg p-1 text-slate-300 hover:bg-white/10 hover:text-white"><X className="h-4 w-4" /></button>
+          <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-[#00687a]"><span className="h-1.5 w-1.5 rounded-full bg-[#06B6D4]" />Account details</span>
+          <button type="button" onClick={onClose} aria-label="Close account details" className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><X className="h-4 w-4" /></button>
         </div>
         <div className="flex min-w-0 items-center gap-3">
-          <Avatar src={workspace.ownerAvatarUrl} name={workspace.name} size="h-11 w-11 text-[13px]" className="ring-1 ring-white/15" />
+          <Avatar src={workspace.ownerAvatarUrl} name={workspace.name} size="h-11 w-11 text-[13px]" className="ring-1 ring-slate-200" />
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2"><h2 className="truncate text-[15.5px] font-bold">{workspace.name}</h2>{acct.data?.history.suspended && <span className="rounded-full border border-rose-400/40 bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-200">Suspended</span>}</div>
-            <p className="truncate font-mono text-[12px] text-slate-300">{workspace.ownerEmail}</p>
+            <div className="flex items-center gap-2"><h2 className="truncate text-[15.5px] font-bold">{workspace.name}</h2>{acct.data?.history.suspended && <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700">Suspended</span>}</div>
+            <p className="truncate font-mono text-[12px] text-slate-500">{workspace.ownerEmail}</p>
           </div>
         </div>
-        <dl className="grid grid-cols-3 gap-2 border-t border-white/10 pt-3 text-[11px]">
-          <div><dt className="text-[9.5px] font-semibold uppercase tracking-wider text-slate-300">Account id</dt><dd className="mt-0.5 font-mono font-bold">{workspace.id.slice(0, 8)}</dd></div>
-          <div><dt className="text-[9.5px] font-semibold uppercase tracking-wider text-slate-300">Plan</dt><dd className="mt-0.5 truncate font-bold text-[#4cd7f6]">{plan ? `${plan.name ?? "Plan"} · ${plan.status === "trialing" ? "trial" : plan.status}` : workspace.subscriptionStatus ?? "No plan"}</dd></div>
-          <div><dt className="text-[9.5px] font-semibold uppercase tracking-wider text-slate-300">Created</dt><dd className="mt-0.5 font-mono font-semibold">{fmtAgo(workspace.createdAt)}</dd></div>
+        <dl className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-[11px]">
+          <div><dt className="text-[9.5px] font-semibold uppercase tracking-wider text-slate-500">Account id</dt><dd className="mt-0.5 font-mono font-bold">{workspace.id.slice(0, 8)}</dd></div>
+          <div><dt className="text-[9.5px] font-semibold uppercase tracking-wider text-slate-500">Plan</dt><dd className="mt-0.5 truncate font-bold text-[#00687a]">{plan ? `${plan.name ?? "Plan"} · ${plan.status === "trialing" ? "trial" : plan.status}` : workspace.subscriptionStatus ?? "No plan"}</dd></div>
+          <div><dt className="text-[9.5px] font-semibold uppercase tracking-wider text-slate-500">Created</dt><dd className="mt-0.5 font-mono font-semibold">{fmtAgo(workspace.createdAt)}</dd></div>
         </dl>
       </div>
       <div className="divide-y divide-slate-100 px-5 text-[12.5px] [&>*]:py-5"><AccountDetails workspace={workspace} role={role} /></div>
