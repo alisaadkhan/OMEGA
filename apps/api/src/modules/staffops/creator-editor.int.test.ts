@@ -156,6 +156,10 @@ describe("staff creator editor (owner, 22 Nov)", () => {
     expect((await page("unreachable")).items.map((i) => i.displayName)).toEqual(["Qualifies No Contact"]);
     expect((await page("unqualified")).items.map((i) => i.displayName)).toEqual(["Too Small"]);
     expect(def.counts).toMatchObject({ qualified: 1, unreachable: 1, unqualified: 1, all: 3 });
+    // In search (owner, 1 Dec): every searchable creator, reachable or not, narrowed by platform.
+    expect((await page("in_search")).items.map((i) => i.displayName).sort()).toEqual(["Qualifies No Contact", "Qualifies With Email"]);
+    expect((await page("in_search&platform=youtube")).items).toEqual([]);
+    expect((await app.inject({ method: "GET", url: "/admin/v1/catalogue/all?filter=in_search&platform=myspace", headers: support })).statusCode).toBe(400);
     expect((await app.inject({ method: "GET", url: "/admin/v1/catalogue/all", headers: support })).json().items.map((i: { displayName: string }) => i.displayName)).toEqual(["Qualifies With Email"]);
   });
 

@@ -58,7 +58,7 @@ const serverErrors = [];
 const pageErrors = [];
 const coverageCards = {};
 // Owner, 30 Nov: Support sees Overview, Users, Tickets, Creator Checks, Reported Profiles, Trials, Stats and Settings.
-const ADMIN_ONLY = ["System Health", "Subscriptions", "Live Scans", "Staff Team", "Activity Log"];
+const ADMIN_ONLY = ["Subscriptions", "Live Scans", "Staff Team", "Activity Log"];
 const EVERYONE = ["Overview", "Users", "Tickets", "Creator Checks", "Reported Profiles", "Trials", "Stats & Usage", "Settings"];
 const nav = (p) => p.getByRole("navigation", { name: "Staff portal" });
 
@@ -121,13 +121,13 @@ for (const who of ["super1", "support"]) {
     await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "usb", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
     await open("Settings");
     await p.getByLabel("Enrolment code").fill(staff.super1.enrolmentCode); // issued with the account, out of band (audit SEC-07)
-    await p.getByLabel("Name").fill("E2E virtual key");
+    await p.getByLabel("Name for a new key").fill("E2E virtual key");
     await p.getByRole("button", { name: "Add security key" }).click();
     await p.getByText("E2E virtual key").first().waitFor({ timeout: 20000 });
     check("security", "a Super Admin registers a security key in Settings", true);
     check("security", "Settings shows two-factor sign-in as on, with a way to turn it off", await p.getByRole("region", { name: "Two-factor sign-in" }).getByText("On", { exact: true }).isVisible().catch(() => false) && await p.getByRole("button", { name: "Turn off" }).isVisible().catch(() => false));
-    await p.getByRole("button", { name: "Confirm with security key" }).click();
-    await p.getByText(/Security key confirmed/).first().waitFor({ timeout: 20000 }).catch(() => {});
+    await p.getByRole("button", { name: "Confirm key" }).click();
+    await p.getByText(/Key confirmed/).first().waitFor({ timeout: 20000 }).catch(() => {});
     await open("Staff Team");
     await p.getByText(staff.support.email).first().waitFor({ timeout: 20000 }).catch(() => {});
     check("security", "after confirming with the key, the staff directory lists every staff account", (await Promise.all(["super1", "super2", "admin", "support"].map((k) => p.getByText(staff[k].email).first().isVisible().catch(() => false)))).every(Boolean));

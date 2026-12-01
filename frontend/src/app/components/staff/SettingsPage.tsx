@@ -3,7 +3,6 @@ import { UserCircle } from "lucide-react";
 import type { AdminUser } from "../../admin/AdminAuthContext";
 import { Card, PageHeader } from "./kit";
 import { TwoFactorCard } from "./TwoFactorCard";
-import { StepUpBar } from "../admin/staff-ui";
 import { NotificationEmailToggle } from "./NotificationBell";
 import { AvatarUpload } from "./StaffAvatar";
 import { AlertPreferencesCard, PasswordCard, SessionsCard } from "./SettingsSections";
@@ -55,11 +54,8 @@ export function SettingsPage({ admin, security }: { admin: AdminUser; security: 
       </Card>}
       {show("password") && (
         <>
-          <PasswordCard />
+          <PasswordCard aside={security} />
           <TwoFactorCard />
-          {/* Admin actions ask for the key on their own when needed; this confirms it ahead of time (5 minutes). */}
-          <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white"><StepUpBar onSetUp={() => document.getElementById("security-keys")?.scrollIntoView({ behavior: "smooth" })} /></div>
-          <div id="security-keys">{security}</div>
         </>
       )}
       {show("sessions") && <SessionsCard />}

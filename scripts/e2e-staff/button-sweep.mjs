@@ -19,7 +19,7 @@ const { chromium } = harness("playwright-core");
 
 // Never clicked: they end the session or remove the sign-in factors the sweep itself needs.
 const SKIP = /sign out|log out|turn off|remove key|delete key|revoke|disable two|open menu|close|cancel|dismiss|^esc$/i;
-const SECTIONS = ["Overview", "System Health", "Users", "Subscriptions", "Tickets", "Live Scans", "Creator Checks", "Reported Profiles", "Trials", "Staff Team", "Stats & Usage", "Activity Log", "Settings"];
+const SECTIONS = ["Overview", "Users", "Subscriptions", "Tickets", "Live Scans", "Creator Checks", "Reported Profiles", "Trials", "Staff Team", "Stats & Usage", "Activity Log", "Settings"];
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: false, args: ["--headless=new"] });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 950 } });
@@ -57,11 +57,11 @@ await cdp.send("WebAuthn.enable");
 await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "usb", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
 await open("Settings");
 await p.getByLabel("Enrolment code").fill(staff.super1.enrolmentCode);
-await p.getByLabel("Name").fill("Sweep key");
+await p.getByLabel("Name for a new key").fill("Sweep key");
 await p.getByRole("button", { name: "Add security key" }).click();
 await p.getByText("Sweep key").first().waitFor({ timeout: 20000 });
 const stepUp = async () => {
-  const b = p.getByRole("button", { name: "Confirm with security key" }).first();
+  const b = p.getByRole("button", { name: "Confirm key" }).first();
   if (await b.isVisible().catch(() => false)) { await b.click(); await p.waitForTimeout(1500); }
 };
 await stepUp();

@@ -1,3 +1,4 @@
+import { Avatar } from "./AccountDrawer";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -71,7 +72,7 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
     <section aria-label={`Creator ${c.displayName}`} className="flex-1 rounded-xl border border-slate-200/80 bg-white p-5 shadow-[0_1px_8px_rgba(0,0,0,0.03)] sm:p-6">
       <div className="flex flex-col justify-between gap-4 border-b border-slate-100 pb-5 xl:flex-row xl:items-center">
         <div className="flex items-center gap-4">
-          <img src={c.avatarUrl ?? ""} alt="" className="h-[52px] w-[52px] shrink-0 rounded-full bg-slate-100 object-cover ring-2 ring-cyan-300/50" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
+          <Avatar src={c.avatarUrl} name={c.displayName} size="h-[52px] w-[52px] text-[15px]" className="ring-2 ring-cyan-300/50" />
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-[19px] font-bold leading-tight text-slate-900">{c.displayName}</h2>

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellRing, Eye, EyeOff, KeyRound, LogOut, Monitor, Smartphone } from "lucide-react";
+import { BellRing, Eye, EyeOff, KeyRound, LogOut, Monitor, ShieldCheck, Smartphone } from "lucide-react";
 import { z } from "zod";
 import { staffNotificationPrefsSchema, staffSessionListSchema } from "@mushin/contracts";
 import { adminRequest } from "../../admin/adminApi";
@@ -20,7 +20,7 @@ const Head = ({ icon, title, sub, right }: { icon: React.ReactNode; title: strin
 const field = "w-full rounded-2xl border border-slate-200 bg-[#F8FAFC] px-4 py-2.5 text-sm text-slate-900 focus:border-cyan-600 focus:bg-white focus:outline-none";
 
 /** Settings → Password (owner design, 25 Nov): current, new and repeated; other devices are signed out after a change. */
-export function PasswordCard() {
+export function PasswordCard({ aside }: { aside?: React.ReactNode }) {
   const toast = useToast();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -40,9 +40,11 @@ export function PasswordCard() {
   const ok = current.length > 0 && next.length >= 12 && next === again && !change.isPending;
   const type = show ? "text" : "password";
   return (
-    <Card label="Password">
-      <Head icon={<KeyRound className="h-5 w-5" />} title="Password" sub="Change your sign-in password. Your other signed-in devices are signed out afterwards." />
-      <form className="mt-5 space-y-4" onSubmit={(e) => { e.preventDefault(); if (ok) change.mutate(); }}>
+    <Card label="Password and security key">
+      <Head icon={<ShieldCheck className="h-5 w-5" />} title="Password & security key" sub="Change your sign-in password and confirm your hardware security key." />
+      <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_minmax(0,420px)]">
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (ok) change.mutate(); }}>
+        <h3 className="text-[14px] font-bold text-slate-900">Change password</h3>
         <label className="block space-y-1.5 text-xs font-bold text-slate-700">Current password
           <input type={type} autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} maxLength={200} className={field} />
         </label>
@@ -58,8 +60,11 @@ export function PasswordCard() {
           <button type="button" onClick={() => setShow((v) => !v)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900">{show ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}{show ? "Hide" : "Show"} passwords</button>
           <span className={`text-xs ${mismatch ? "font-semibold text-rose-700" : "text-slate-500"}`} role={mismatch ? "alert" : undefined}>{mismatch ? "The two new passwords are not the same." : `${next.length} / 12 characters minimum`}</span>
         </div>
-        <button type="submit" disabled={!ok} className="btn btn-primary">{change.isPending ? "Updating…" : "Update password"}</button>
+        <button type="submit" disabled={!ok} className="inline-flex items-center gap-2 rounded-xl bg-[#0A0F24] px-5 py-2.5 text-[13px] font-semibold text-white hover:bg-black disabled:opacity-50"><KeyRound className="h-4 w-4" />{change.isPending ? "Updating…" : "Update password"}</button>
+        <p className="text-[11.5px] text-slate-500">Your other signed-in devices are signed out afterwards.</p>
       </form>
+      {aside}
+      </div>
     </Card>
   );
 }

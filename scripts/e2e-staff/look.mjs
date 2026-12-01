@@ -54,10 +54,10 @@ await cdp.send("WebAuthn.enable");
 await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "usb", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
 await open("Settings");
 await p.getByLabel("Enrolment code").fill(staff.super1.enrolmentCode).catch(() => {});
-await p.getByLabel("Name").fill("Look virtual key").catch(() => {});
+await p.getByLabel("Name for a new key").fill("Look virtual key").catch(() => {});
 await p.getByRole("button", { name: "Add security key" }).click().catch(() => {});
 await p.getByText("Look virtual key").first().waitFor({ timeout: 20000 }).catch(() => {});
-await p.getByRole("button", { name: "Confirm with security key" }).click().catch(() => {});
+await p.getByRole("button", { name: "Confirm key" }).click().catch(() => {});
 await p.waitForTimeout(3000);
 
 const sections = (process.env.LOOK_SECTIONS ?? "").split(",").filter(Boolean);

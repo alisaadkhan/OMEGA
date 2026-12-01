@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { trialApprovalResultSchema, trialFeedbackListSchema, trialRequestListSchema, trialRequestSchema, type TrialRequest } from "@mushin/contracts";
+import { supportPerformanceSchema, trialApprovalResultSchema, trialFeedbackListSchema, trialRequestListSchema, trialRequestSchema, type TrialRequest } from "@mushin/contracts";
 import type { AdminRole } from "../../admin/AdminAuthContext";
 import { adminRequest } from "../../admin/adminApi";
 import { formatTrialDate } from "../../api/trial";
 import { useConfirm, useToast } from "../../lib/toast";
 import { csvCell } from "../../lib/csv";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
-import { Empty, PageHeader } from "../staff/kit";
+import { CheckCircle2, Clock, Download, FileText, MessageSquare, ShieldCheck, User } from "lucide-react";
+import { Empty, initials } from "../staff/kit";
 import { AccountDrawer } from "../staff/AccountDrawer";
 import { withNote } from "./staff-ui";
 
@@ -27,7 +28,6 @@ export function TrialRequests({ role }: { role: AdminRole }) {
   const toast = useToast();
   const confirm = useConfirm();
   const [emails, setEmails] = useState<Record<string, string>>({});
-  const [notes, setNotes] = useState<Record<string, string>>({});
   // The account a request became (owner, 25 Nov: "assign them a plan and see their usage").
   const [account, setAccount] = useState<TrialRequest | null>(null);
   const list = useQuery({ queryKey: ["admin", "trials", status], queryFn: () => adminRequest(`/admin/v1/trial-requests?status=${status}`, trialRequestListSchema), enabled: tab === "requests" });
@@ -47,7 +47,7 @@ export function TrialRequests({ role }: { role: AdminRole }) {
     const ok = await confirm({ title: `Start a 14-day trial for ${accountEmail}?`, body: "Their own account gets 2,500 trial credits for 14 days. Nothing is charged when it ends. A person can have one free trial.", confirmLabel: "Approve trial", cancelLabel: "Cancel" });
     if (!ok) return;
     approve.mutate(
-      { id: r.id, accountEmail, note: notes[r.id]?.trim() || undefined },
+      { id: r.id, accountEmail },
       { onSuccess: (res) => toast.success("Trial started", `${formatTrialDate(res.trialStartedAt)} to ${formatTrialDate(res.trialEndsAt)}`), onError: (e) => toast.error("Couldn't approve", e instanceof Error ? e.message : undefined) },
     );
   }
@@ -64,89 +64,101 @@ export function TrialRequests({ role }: { role: AdminRole }) {
     URL.revokeObjectURL(a.href);
   }
 
+  const reqs = list.data?.requests ?? [];
+  const pendingCount = status === "new" || status === "contacted" ? reqs.length : null;
   return (
-    <div className="space-y-4">
-      <PageHeader eyebrow="Growth" title="Trials" sub="Early-access requests from the website: call them back, then approve or reject the free trial." actions={owner && (
-          <div className="flex gap-1">
-            {(["requests", "feedback"] as const).map((t) => (
-              <button key={t} onClick={() => setTab(t)} className={`tab ${tab === t ? "tab-on" : ""}`}>{t === "requests" ? "Requests" : "Feedback"}</button>
-            ))}
+    // Owner design (25 Nov): the request queue as cards, then the help desk's numbers.
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+        <div>
+          <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[#00687a]">Live pipeline <span className="h-1.5 w-1.5 rounded-full bg-[#06B6D4]" /><span className="font-medium normal-case tracking-normal text-slate-500">Synced</span></p>
+          <h1 className="mt-1 text-[30px] font-bold leading-tight tracking-tight text-slate-900">Trials</h1>
+          <p className="mt-1 text-[14px] text-slate-600">Free-trial requests from the website and the help desk's performance.</p>
+        </div>
+        {owner && (
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setTab(tab === "requests" ? "feedback" : "requests")} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13px] font-semibold text-slate-800 hover:bg-slate-50">{tab === "requests" ? "Trial feedback" : "Trial requests"}</button>
+            {tab === "feedback" && <button type="button" onClick={downloadCsv} disabled={!feedback.data?.feedback.length} className="inline-flex items-center gap-2 rounded-xl bg-[#0A0F24] px-3.5 py-2.5 text-[13px] font-semibold text-white hover:bg-black disabled:opacity-50"><Download className="h-4 w-4" />Export CSV</button>}
           </div>
-        )} />
+        )}
+      </div>
 
       {tab === "requests" && (
-        <>
-          <div className="flex gap-1">
-            {(Object.keys(STATUS_LABEL) as Status[]).map((s) => (
-              <button key={s} onClick={() => setStatus(s)} className={`tab ${status === s ? "tab-on" : ""}`}>{STATUS_LABEL[s]}</button>
-            ))}
+        <section aria-label="Free trial requests" className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+          <div className="mb-5 flex flex-col justify-between gap-3 lg:flex-row lg:items-start">
+            <div>
+              <h2 className="flex items-center gap-2 text-[17px] font-bold text-slate-900">Free trial requests (14-day full access){pendingCount !== null && <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11.5px] font-semibold text-slate-700">{pendingCount} {STATUS_LABEL[status].toLowerCase()}</span>}</h2>
+              <p className="mt-1 text-[13px] text-slate-500">Brands asking for a free trial. Call them back, then approve or decline.</p>
+            </div>
+            <div role="group" aria-label="Request status" className="flex flex-wrap gap-1.5">
+              {(Object.keys(STATUS_LABEL) as Status[]).map((s) => (
+                <button key={s} type="button" aria-pressed={status === s} onClick={() => setStatus(s)} className={`rounded-full px-3 py-1.5 text-[12.5px] font-semibold ${status === s ? "bg-[#0A0F24] text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}>{STATUS_LABEL[s]}</button>
+              ))}
+            </div>
           </div>
           {list.isPending && <LoadingBlock lines={4} />}
           {list.isError && <ErrorState body={list.error instanceof Error ? list.error.message : undefined} onRetry={() => void list.refetch()} />}
-          {list.data?.requests.length === 0 && <Empty title={`No ${STATUS_LABEL[status].toLowerCase()} requests`} body="Requests from Apply for Early Access appear here." />}
-          {list.data?.requests.map((r) => (
-            <div key={r.id} className="space-y-2 rounded-2xl border border-slate-200/90 bg-white p-5 text-xs shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[13px] font-bold text-slate-900">{r.contactName} · {r.businessName}</span>
-                <span className="text-slate-400">{formatTrialDate(r.createdAt)}</span>
-                <span className="ml-auto rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">{STATUS_LABEL[r.status]}</span>
-              </div>
-              <div className="text-slate-600">
-                {r.phone && <a href={`tel:${r.phone.replace(/[\s()-]/g, "")}`} className="mr-3 underline">{r.phone}</a>}
-                {r.email && <a href={`mailto:${r.email}`} className="mr-3 underline">{r.email}</a>}
-                Call: {WINDOW_LABEL[r.callbackWindow]}
-              </div>
-              {r.useCase && <p className="text-slate-600">“{r.useCase}”</p>}
-              {r.decidedAt && <p className="text-slate-500">{STATUS_LABEL[r.status]} by {r.decidedBy} on {formatTrialDate(r.decidedAt)}{r.decisionNote ? `: ${r.decisionNote}` : ""}</p>}
-              {r.workspaceId && (
-                <button type="button" onClick={() => setAccount(r)} className="btn btn-violet btn-sm">Open account: plan, credits and usage</button>
-              )}
-              {(r.status === "new" || r.status === "contacted") && (
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {r.status === "new" && (
-                    <button onClick={() => contacted.mutate(r.id, { onError: (e) => toast.error("Couldn't update", e instanceof Error ? e.message : undefined) })} className="btn btn-outline btn-sm">Mark as called</button>
-                  )}
-                  {/* Owner, 30 Nov: Support approves trials too. */}
-                  {(
-                    <>
-                      <input aria-label="Account email" placeholder="Email they signed up with" value={emails[r.id] ?? r.email ?? ""} onChange={(e) => setEmails((p) => ({ ...p, [r.id]: e.target.value }))} className="min-w-52 flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 focus:border-cyan-600 focus:outline-none focus:ring-2 focus:ring-cyan-200" />
-                      <input aria-label="Note" placeholder="Note (optional)" value={notes[r.id] ?? ""} onChange={(e) => setNotes((p) => ({ ...p, [r.id]: e.target.value }))} className="min-w-40 flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 focus:border-cyan-600 focus:outline-none focus:ring-2 focus:ring-cyan-200" />
-                      <button disabled={approve.isPending} onClick={() => void onApprove(r)} className="btn btn-success btn-sm">Approve trial</button>
-                      <button
-                        disabled={reject.isPending}
-                        onClick={() => reject.mutate({ id: r.id, note: withNote(notes[r.id] ?? "", "Rejected the trial request") }, { onSuccess: () => toast.success("Request rejected"), onError: (e) => toast.error("Couldn't reject", e instanceof Error ? e.message : undefined) })}
-                        className="btn btn-danger-outline btn-sm"
-                      >
-                        Reject
-                      </button>
-                    </>
-                  )}
+          {list.data && reqs.length === 0 && <Empty title={`No ${STATUS_LABEL[status].toLowerCase()} requests`} body="Requests from the website's free-trial form appear here." />}
+          <div className="space-y-4">
+            {reqs.map((r) => (
+              <article key={r.id} className="rounded-2xl border border-slate-200/90 p-5">
+                <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
+                  <div className="flex min-w-0 items-start gap-3.5">
+                    <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0A0F24] text-[13px] font-bold text-white">{initials(r.businessName)}</span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2"><h3 className="text-[15px] font-bold text-slate-900">{r.businessName}</h3><span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-slate-600">{STATUS_LABEL[r.status]}</span></div>
+                      <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[12.5px] text-slate-600"><User className="h-3.5 w-3.5 text-slate-400" />{r.contactName}
+                        {r.email && <> · <a href={`mailto:${r.email}`} className="hover:underline">{r.email}</a></>}
+                        {r.phone && <> · <a href={`tel:${r.phone.replace(/[\s()-]/g, "")}`} className="hover:underline">{r.phone}</a></>}
+                      </p>
+                    </div>
+                  </div>
+                  <dl className="flex shrink-0 divide-x divide-slate-200 rounded-xl border border-slate-200 text-[12px]">
+                    <div className="px-4 py-2.5"><dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Call back</dt><dd className="mt-0.5 font-bold text-slate-900">{WINDOW_LABEL[r.callbackWindow]}</dd></div>
+                    <div className="px-4 py-2.5"><dt className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{r.contactedAt ? "Called" : "Received"}</dt><dd className="mt-0.5 font-bold text-[#00687a]">{formatTrialDate(r.contactedAt ?? r.createdAt)}</dd></div>
+                  </dl>
                 </div>
-              )}
-            </div>
-          ))}
-        </>
+                {r.useCase && <p className="mt-4 flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-[12.5px] text-slate-700"><FileText className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /><span><span className="font-semibold text-slate-900">What they need: </span><span className="italic">“{r.useCase}”</span></span></p>}
+                {r.decidedAt && <p className="mt-3 text-[12px] text-slate-500">{STATUS_LABEL[r.status]} by {r.decidedBy} on {formatTrialDate(r.decidedAt)}{r.decisionNote ? `: ${r.decisionNote}` : ""}</p>}
+                <div className="mt-4 flex flex-col justify-between gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center">
+                  <span className="flex items-center gap-1.5 text-[12px] text-slate-500"><Clock className="h-3.5 w-3.5" />Request received: {formatTrialDate(r.createdAt)} · Status: <span className="font-semibold text-slate-700">{STATUS_LABEL[r.status]}</span></span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {r.workspaceId && <button type="button" onClick={() => setAccount(r)} className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[12.5px] font-semibold text-slate-800 hover:bg-slate-50">Open account</button>}
+                    {(r.status === "new" || r.status === "contacted") && (
+                      <>
+                        {!r.email && <input aria-label="Account email" placeholder="Email they signed up with" value={emails[r.id] ?? ""} onChange={(e) => setEmails((p) => ({ ...p, [r.id]: e.target.value }))} className="min-w-52 rounded-xl border border-slate-200 px-3 py-2 text-[12.5px] focus:border-cyan-600 focus:outline-none" />}
+                        {r.status === "new" && <button type="button" onClick={() => contacted.mutate(r.id, { onError: (e) => toast.error("Couldn't update", e instanceof Error ? e.message : undefined) })} className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[12.5px] font-semibold text-slate-800 hover:bg-slate-50">Mark as called</button>}
+                        <button type="button" disabled={reject.isPending} onClick={() => reject.mutate({ id: r.id, note: withNote("", "Declined the trial request") }, { onSuccess: () => toast.success("Request declined"), onError: (e) => toast.error("Couldn't decline", e instanceof Error ? e.message : undefined) })} className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[12.5px] font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50">Decline</button>
+                        <button type="button" disabled={approve.isPending} onClick={() => void onApprove(r)} className="inline-flex items-center gap-1.5 rounded-xl bg-[#00687a] px-3.5 py-2 text-[12.5px] font-semibold text-white hover:bg-[#005566] disabled:opacity-50"><CheckCircle2 className="h-4 w-4" />Approve 14-day trial</button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
       )}
 
       {owner && tab === "feedback" && (
-        <>
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-slate-500">Answers from trial accounts, newest first. Only real customer answers are stored here.</p>
-            <button onClick={downloadCsv} disabled={!feedback.data?.feedback.length} className="btn btn-outline btn-sm">Download CSV</button>
-          </div>
+        <section aria-label="Trial feedback" className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+          <h2 className="text-[17px] font-bold text-slate-900">Trial feedback</h2>
+          <p className="text-[13px] text-slate-500">Answers from trial accounts, newest first. Only real customer answers are stored here.</p>
           {feedback.isPending && <LoadingBlock lines={4} />}
           {feedback.isError && <ErrorState body={feedback.error instanceof Error ? feedback.error.message : undefined} onRetry={() => void feedback.refetch()} />}
           {feedback.data?.feedback.length === 0 && <Empty title="No feedback yet" body="Answers from trial accounts appear here." />}
           {feedback.data?.feedback.map((f) => (
-            <div key={f.id} className="rounded-2xl border border-slate-200/90 bg-white p-5 text-xs shadow-[0_1px_2px_rgba(15,23,42,0.03)] text-slate-700">
-              <div className="flex justify-between"><span className="text-[13px] font-bold text-slate-900">{f.workspaceName}</span><span className="text-slate-400">{formatTrialDate(f.createdAt)}</span></div>
+            <div key={f.id} className="rounded-2xl border border-slate-200/90 p-5 text-[12.5px] text-slate-700">
+              <div className="flex justify-between"><span className="text-[14px] font-bold text-slate-900">{f.workspaceName}</span><span className="text-slate-400">{formatTrialDate(f.createdAt)}</span></div>
               <p className="mt-1">Search {f.searchQuality ?? "–"}/5 · Contacts {f.contactAccuracy ?? "–"}/5 · Ease {f.easeOfUse ?? "–"}/5 · Saved time: {f.savedTime ?? "–"} · Would pay: {f.wouldPay ?? "–"} · Plan: {f.preferredPlan ?? "–"}</p>
               {f.missingFeatures && <p className="mt-1">Missing: {f.missingFeatures}</p>}
               {f.comments && <p className="mt-1">{f.comments}</p>}
             </div>
           ))}
-        </>
+        </section>
       )}
+
+      {owner && <HelpDeskStats />}
       {account?.workspaceId && (
         <AccountDrawer
           key={account.workspaceId}
@@ -156,5 +168,58 @@ export function TrialRequests({ role }: { role: AdminRole }) {
         />
       )}
     </div>
+  );
+}
+
+const mins = (m: number | null) => (m === null ? "—" : m < 60 ? `${Math.round(m)}m` : `${Math.floor(m / 60)}h ${Math.round(m % 60)}m`);
+
+/** Help desk stats (owner design, 25 Nov), from the support performance read: real tickets only, no ratings invented. */
+function HelpDeskStats() {
+  const perf = useQuery({ queryKey: ["admin", "usage", "perf", "30"], queryFn: () => adminRequest("/admin/v1/support/performance?days=30", supportPerformanceSchema) });
+  const people = perf.data?.people ?? [];
+  const solved = people.reduce((s, p) => s + p.resolved, 0);
+  const avg = (key: "firstResponseMinutes" | "resolutionMinutes") => {
+    const xs = people.filter((p) => p[key] !== null && p.resolved > 0);
+    const w = xs.reduce((s, p) => s + p.resolved, 0);
+    return w ? xs.reduce((s, p) => s + (p[key] ?? 0) * p.resolved, 0) / w : null;
+  };
+  return (
+    <section aria-label="Help desk stats" className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+      <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+        <div><h2 className="text-[17px] font-bold text-slate-900">Help desk stats (last 30 days)</h2><p className="mt-1 text-[13px] text-slate-500">Tickets solved, how fast the team first replies and how long a ticket takes to resolve.</p></div>
+        {perf.data && <span className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-[12px] font-semibold text-slate-700">Open backlog: {perf.data.backlog}</span>}
+      </div>
+      {perf.isPending ? <LoadingBlock lines={3} /> : perf.isError ? <ErrorState body={perf.error instanceof Error ? perf.error.message : undefined} onRetry={() => void perf.refetch()} /> : (
+        <>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {([["Tickets solved", String(solved), `Open backlog ${perf.data.backlog}`, ShieldCheck], ["Average first reply", mins(avg("firstResponseMinutes")), "From the customer's first message", MessageSquare], ["Average resolution", mins(avg("resolutionMinutes")), `Across ${solved} solved ticket${solved === 1 ? "" : "s"}`, Clock]] as const).map(([label, value, hint, Icon]) => (
+              <div key={label} className="flex items-start justify-between rounded-2xl border border-slate-200/80 p-5">
+                <div><div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{label}</div><div className="mt-2 text-[26px] font-bold tabular-nums text-slate-900">{value}</div><div className="mt-1 text-[12px] text-slate-500">{hint}</div></div>
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-500"><Icon className="h-4 w-4" /></span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-5 overflow-x-auto rounded-2xl border border-slate-200/80">
+            <div className="flex items-center justify-between border-b border-slate-200/80 bg-slate-50/80 px-5 py-3.5"><span className="text-[11px] font-bold uppercase tracking-wider text-slate-600">Staff performance leaderboard</span><span className="text-[11.5px] text-slate-500">Ranked by tickets solved</span></div>
+            {people.length === 0 ? <p className="p-6 text-center text-[12.5px] text-slate-500">No tickets in the last 30 days.</p> : (
+              <table className="w-full min-w-[640px] border-collapse text-left text-[13px] tabular-nums">
+                <thead><tr className="border-b border-slate-200/80 text-[10.5px] font-bold uppercase tracking-wider text-slate-500"><th className="px-5 py-3">Staff member</th><th className="px-4 py-3 text-right">Tickets solved</th><th className="px-4 py-3 text-right">Avg first reply</th><th className="px-4 py-3 text-right">Resolution time</th><th className="px-5 py-3 text-right">Active now</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {[...people].sort((a, b) => b.resolved - a.resolved).map((x) => (
+                    <tr key={x.staffId ?? "none"}>
+                      <td className="px-5 py-3.5"><span className="flex items-center gap-3"><span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0A0F24] text-[11px] font-bold text-white">{initials(x.name)}</span><span className="font-semibold text-slate-900">{x.name}</span></span></td>
+                      <td className="px-4 py-3.5 text-right font-bold text-slate-900">{x.resolved}</td>
+                      <td className="px-4 py-3.5 text-right font-semibold text-[#00687a]">{mins(x.firstResponseMinutes)}</td>
+                      <td className="px-4 py-3.5 text-right text-slate-700">{mins(x.resolutionMinutes)}</td>
+                      <td className="px-5 py-3.5 text-right text-slate-700">{x.pending}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </>
+      )}
+    </section>
   );
 }

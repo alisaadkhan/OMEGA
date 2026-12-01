@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
 import { staffJobDetailSchema, staffJobListSchema } from "@mushin/contracts";
 import { adminRequest } from "../../admin/adminApi";
 import { JobActions } from "../admin/OpsControls";
@@ -78,8 +78,9 @@ export function LiveScansPage({ canAct }: { canAct: boolean }) {
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#acedff] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#001f26]"><span className="h-1.5 w-1.5 rounded-full bg-[#00687a]" />Live</span>
           <h1 className="mt-1.5 text-[28px] font-bold leading-tight tracking-tight text-slate-900">Live Scans</h1>
-          <p className="text-[14px] text-slate-600">Customer searches for new creators, uploads and refreshes, as they run. Updates every 10 seconds.</p>
+          <p className="text-[14px] text-slate-600">Customer searches for new creators, uploads and refreshes, as they run.</p>
         </div>
+        <span className="inline-flex items-center gap-2 self-start rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-slate-700 shadow-sm sm:self-auto"><RefreshCw aria-hidden className="h-3.5 w-3.5 text-[#00687a]" />Syncing every 10s</span>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {kpis.map(([label, value, sub, bar]) => (

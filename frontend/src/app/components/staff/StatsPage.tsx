@@ -54,11 +54,11 @@ export function StatsPage({ role }: { role: AdminRole }) {
   const [tab, setTab] = useState<Platform>("instagram");
   const cat = useQuery({ queryKey: ["admin", "catalogue-stats", days], queryFn: () => adminRequest(`/admin/v1/analytics/catalogue-stats?days=${days}`, catalogueStatsSchema) });
   const st = useQuery({ queryKey: ["admin", "creator-stats", days], queryFn: () => adminRequest(`/admin/v1/analytics/creator-stats?days=${days}&limit=10`, creatorStatsSchema) });
-  const perf = useQuery({ queryKey: ["admin", "usage", "perf", days], queryFn: () => adminRequest(`/admin/v1/support/performance?days=${days}`, supportPerformanceSchema), enabled: role === "super_admin" });
   const c = cat.data;
   const s = st.data;
   const niches = (s?.byNiche ?? []).filter((n) => n.label !== "Any niche");
   const nicheTotal = niches.reduce((a, n) => a + n.count, 0);
+  const perf = useQuery({ queryKey: ["admin", "usage", "perf", days], queryFn: () => adminRequest(`/admin/v1/support/performance?days=${days}`, supportPerformanceSchema), enabled: role === "super_admin" });
   const top = c?.topCreators.filter((x) => (!niche || x.niche === niche) && (!find.trim() || `${x.name} ${x.handle}`.toLowerCase().includes(find.trim().toLowerCase()))) ?? [];
   const onTab = (c?.nichesByPlatform ?? []).filter((n) => n.platform === tab).map((n) => ({ label: n.niche, count: n.count }));
   const catTotal = Math.max(1, c?.catalogue.total ?? 0);
@@ -93,26 +93,26 @@ export function StatsPage({ role }: { role: AdminRole }) {
               <ul className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2 xl:grid-cols-4">
                 {top.map((x, i) => (
                   <li key={x.creatorId}>
-                    <button type="button" onClick={open(x.creatorId)} className="group flex h-full w-full flex-col rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-[0_1px_8px_rgba(0,0,0,0.03)] transition hover:-translate-y-0.5 hover:border-cyan-200 hover:shadow-md">
-                      <span className="flex items-start justify-between gap-2">
-                        <span className="flex min-w-0 items-center gap-3">
-                          <CreatorPhoto src={x.avatarUrl} name={x.name} />
-                          <span className="min-w-0">
-                            <span className="block truncate text-[13.5px] font-extrabold text-[#0f172a] group-hover:text-[#00687a]">{x.name}</span>
-                            <span className="block truncate text-[11.5px] text-slate-500">@{x.handle}</span>
-                          </span>
+                    {/* Owner, 1 Dec: the same card customers see in search (photo first, platform over it, two headline figures). */}
+                    <button type="button" onClick={open(x.creatorId)} className="group flex h-full w-full flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg">
+                      <span className="relative block aspect-[4/4.4] w-full overflow-hidden bg-slate-100">
+                        <span className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-slate-100 to-cyan-50"><CreatorPhoto src={null} name={x.name} /></span>
+                        {x.avatarUrl && <img src={x.avatarUrl} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} className="relative h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105" />}
+                        <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-black/20" />
+                        <span className="absolute left-3 top-3 rounded-full bg-slate-900/80 px-2.5 py-1 text-xs font-semibold text-white">#{i + 1}</span>
+                        <span className="absolute bottom-3 right-3 flex items-center gap-1 rounded-full bg-white/90 px-2 py-1">{x.platforms.map((p) => <PlatformIcon key={p} platform={p as Platform} className="h-3.5 w-3.5" />)}</span>
+                      </span>
+                      <span className="flex flex-1 flex-col justify-between p-5">
+                        <span>
+                          <span className="block truncate text-base font-bold tracking-tight text-slate-900 group-hover:text-teal-700">{x.name}</span>
+                          <span className="mb-2 block text-xs font-medium text-slate-500">@{x.handle}</span>
+                          <span className="block truncate text-xs font-medium text-slate-600">{[x.city, x.niche].filter(Boolean).join(" • ") || "Place and niche not known yet"}</span>
                         </span>
-                        <span className="shrink-0 text-[12px] font-extrabold text-slate-500">#{i + 1}</span>
-                      </span>
-                      <span className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                        {x.niche ? <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">{x.niche}</span> : <span className="rounded-lg bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">Niche not set</span>}
-                        {x.city && <span className="text-[11px] text-slate-500">{x.city}</span>}
-                        <span className="ml-auto flex items-center gap-1">{x.platforms.map((p) => <PlatformIcon key={p} platform={p as Platform} className="h-3.5 w-3.5" />)}</span>
-                      </span>
-                      <span className="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-2.5 text-center tabular-nums">
-                        <span><span className="block text-[9.5px] font-bold uppercase text-slate-500">Followers</span><span className="text-[13px] font-extrabold text-slate-900">{fmtFollowers(x.followers)}</span></span>
-                        <span><span className="block text-[9.5px] font-bold uppercase text-slate-500">Eng. rate</span><span className="text-[13px] font-extrabold text-emerald-700">{x.engagementRate === null ? "—" : `${x.engagementRate.toFixed(1)}%`}</span></span>
-                        <span><span className="block text-[9.5px] font-bold uppercase text-slate-500">Opens · saves</span><span className="text-[13px] font-extrabold text-[#00687a]">{fmtNum(x.views)} · {fmtNum(x.saves)}</span></span>
+                        <span className="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 tabular-nums">
+                          <span><span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Followers</span><span className="text-lg font-bold leading-none text-slate-900">{fmtFollowers(x.followers)}</span></span>
+                          <span className="border-l border-slate-200/60 pl-3"><span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Engagement</span><span className="text-lg font-bold leading-none text-emerald-700">{x.engagementRate === null ? "—" : `${x.engagementRate.toFixed(1)}%`}</span></span>
+                        </span>
+                        <span className="mt-2.5 block text-[11.5px] font-medium text-slate-500">Opened <span className="font-bold text-[#00687a]">{fmtNum(x.views)}</span> · saved <span className="font-bold text-[#00687a]">{fmtNum(x.saves)}</span></span>
                       </span>
                     </button>
                   </li>
