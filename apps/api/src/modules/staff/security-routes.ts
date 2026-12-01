@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import {
   staffSecuritySchema,
+  staffPasskeyLoginRequestSchema,
+  staffPasskeyOptionsRequestSchema,
   staffSessionResponseSchema,
   webauthnOptionsResponseSchema,
   webauthnRegisterRequestSchema,
@@ -11,7 +13,7 @@ import {
 import { AppError } from "@mushin/core";
 import { parseInput, sendOk } from "../../http/validate";
 import { HARDWARE_KEY_ACTIONS, STAFF_PERMISSIONS, type StaffAction } from "./permissions";
-import { metaOf, type createRequireStaff } from "./routes";
+import { metaOf, setRefreshCookie, type createRequireStaff } from "./routes";
 import { ACCESS_TTL_SECONDS, type StaffPrincipal, type StaffTokens } from "./tokens";
 import type { StaffService } from "./service";
 import type { WebAuthn } from "./webauthn";
@@ -25,6 +27,28 @@ export function registerSecurityRoutes(app: FastifyInstance, o: { webauthn: WebA
     if (!p) throw new AppError("UNAUTHENTICATED", "Admin authentication required");
     return p;
   };
+
+  // Passkey sign-in (owner, 1 Dec): email, then the passkey. A failure counts towards the account's sign-in lockout.
+  app.post("/admin/v1/auth/passkey/options", async (req, reply) => {
+    const { email } = parseInput(staffPasskeyOptionsRequestSchema, req.body);
+    return sendOk(reply, webauthnOptionsResponseSchema, { options: (await o.webauthn.signInOptions(await o.service.passkeyAccount(email))) as unknown as Record<string, unknown> });
+  });
+
+  app.post("/admin/v1/auth/passkey", async (req, reply) => {
+    const body = parseInput(staffPasskeyLoginRequestSchema, req.body);
+    const staffId = await o.service.passkeyAccount(body.email);
+    if (!staffId) throw new AppError("UNAUTHENTICATED", "That passkey could not sign you in. Use your password instead.", { reason: "passkey_invalid" });
+    let stepUpId: string;
+    try {
+      ({ stepUpId } = await o.webauthn.authenticate(staffId, body.response as unknown as AuthenticationResponseJSON, metaOf(req)));
+    } catch (err) {
+      await o.service.passkeyFailed(staffId, metaOf(req));
+      throw err instanceof AppError && err.code === "UNAUTHENTICATED" ? new AppError("UNAUTHENTICATED", "That passkey could not sign you in. Use your password instead.", { reason: "passkey_invalid" }) : err;
+    }
+    const session = await o.service.completePasskey(staffId, stepUpId, metaOf(req));
+    setRefreshCookie(reply, session.refreshToken);
+    return sendOk(reply, staffSessionResponseSchema, { accessToken: session.accessToken, expiresInSeconds: session.expiresInSeconds, staff: session.staff });
+  });
 
   app.get("/admin/v1/security", { preHandler: o.requireStaff("staff.security.read") }, async (req, reply) => {
     const p = me(req.staff);

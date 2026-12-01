@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { AlertCircle, ArrowLeft, ArrowRight, Clock, Eye, EyeOff, Info, KeyRound, Lock, Mail, ShieldCheck } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Clock, Eye, EyeOff, Fingerprint, Info, KeyRound, Lock, Mail, ShieldCheck } from "lucide-react";
 import { useAdminAuth } from "../../admin/AdminAuthContext";
+import { keyErrorMessage, webauthnSupported } from "../../admin/webauthn";
 import { LogoMark } from "../landing/Logo";
 
 /**
@@ -32,7 +33,7 @@ function Backdrop() {
 }
 
 export function StaffLogin({ onSuccess }: { onSuccess: () => void }) {
-  const { startLogin, completeLogin } = useAdminAuth();
+  const { startLogin, completeLogin, passkeyLogin } = useAdminAuth();
   const [view, setView] = useState<"signin" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -65,6 +66,20 @@ export function StaffLogin({ onSuccess }: { onSuccess: () => void }) {
     } catch (err) {
       setCode("");
       setError(err instanceof Error ? err.message : "Sign-in failed. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const withPasskey = async () => {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError("Enter your staff work email, then choose Sign in with a passkey.");
+    setError(null);
+    setBusy(true);
+    try {
+      await passkeyLogin(email.trim());
+      onSuccess();
+    } catch (err) {
+      setError(keyErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -140,6 +155,14 @@ export function StaffLogin({ onSuccess }: { onSuccess: () => void }) {
                 <button type="submit" disabled={busy || paused} className="btn btn-primary w-full !py-3 !text-sm">
                   {busy ? "Signing in…" : challenge ? <>Verify Code <ArrowRight className="h-4 w-4" /></> : <>Sign In <ArrowRight className="h-4 w-4" /></>}
                 </button>
+                {!challenge && webauthnSupported() && (
+                  <>
+                    <div className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400"><span className="h-px flex-1 bg-slate-200" />or<span className="h-px flex-1 bg-slate-200" /></div>
+                    <button type="button" onClick={() => void withPasskey()} disabled={busy || paused} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-3 text-sm font-bold text-slate-800 transition-colors hover:border-[#06B6D4] hover:bg-cyan-50/40 disabled:opacity-50">
+                      <Fingerprint className="h-4 w-4 text-[#06B6D4]" /> Sign in with a passkey
+                    </button>
+                  </>
+                )}
                 {challenge && (
                   <button type="button" onClick={() => { setChallenge(null); setCode(""); setError(null); }} className="w-full text-center text-xs font-semibold text-slate-500 hover:text-slate-900">Use another account</button>
                 )}

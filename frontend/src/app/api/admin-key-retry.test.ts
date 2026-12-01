@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { adminRequest, setKeyHandler } from "../admin/adminApi";
 
-// Button sweep (29 Nov): a staff button whose change needs the security key asks for it once and is retried, instead of
+// Button sweep (29 Nov): a staff button whose change needs the passkey asks for it once and is retried, instead of
 // failing after the 5-minute confirmation runs out.
 const keyRefusal = () =>
-  new Response(JSON.stringify({ error: { code: "FORBIDDEN", message: "This action needs your security key.", details: { reason: "hardware_key_required" } } }), { status: 403, headers: { "content-type": "application/json" } });
+  new Response(JSON.stringify({ error: { code: "FORBIDDEN", message: "This action needs your passkey.", details: { reason: "hardware_key_required" } } }), { status: 403, headers: { "content-type": "application/json" } });
 const ok = () => new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
 const schema = z.object({ ok: z.boolean() });
 
@@ -14,7 +14,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("staff calls that need the security key", () => {
+describe("staff calls that need the passkey", () => {
   it("ask for the key once and retry; two calls at once share one prompt", async () => {
     const calls: string[] = [];
     let refused = 0;

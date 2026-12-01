@@ -1,6 +1,6 @@
 /* global process, console, setTimeout, URL -- Node script driving a browser */
 // Staff console button sweep (owner, 29 Nov: "buttons in the admin panel missing backend functionality"). Signs in as a
-// Super Admin with a virtual security key, opens every section, clicks every button on it once (and every button in a
+// Super Admin with a virtual passkey, opens every section, clicks every button on it once (and every button in a
 // drawer or dialog it opens), and reports each click that made an API call fail (4xx/5xx) or threw a page error.
 // Local only, against mushin_e2e_team. Usage: E2E_STAFF_JOURNEY=button-sweep.mjs bash scripts/e2e/run-suite.sh staff
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -58,7 +58,7 @@ await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2
 await open("Settings");
 await p.getByLabel("Enrolment code").fill(staff.super1.enrolmentCode);
 await p.getByLabel("Name for a new key").fill("Sweep key");
-await p.getByRole("button", { name: "Add security key" }).click();
+await p.getByRole("button", { name: "Add passkey" }).click();
 await p.getByText("Sweep key").first().waitFor({ timeout: 20000 });
 const stepUp = async () => {
   const b = p.getByRole("button", { name: "Confirm key" }).first();

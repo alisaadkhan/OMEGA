@@ -76,7 +76,7 @@ export function createRequireStaff(
       if (stepped) principal.factors = [...principal.factors, "hwk"];
       if (!can(principal.role, action)) throw new AppError("FORBIDDEN", "You do not have permission to do this");
       if (HARDWARE_KEY_ACTIONS.has(action) && !principal.factors.includes("hwk")) {
-        throw new AppError("FORBIDDEN", "This action needs your security key. Confirm with it, then try again.", { reason: "hardware_key_required" });
+        throw new AppError("FORBIDDEN", "This action needs your passkey. Confirm with it, then try again.", { reason: "hardware_key_required" });
       }
       // Without the key, Creator Checks changes still need a two-factor sign-in, never a password alone (security review).
       if (NO_KEY_ACTIONS.has(action) && !principal.factors.includes("otp") && !principal.factors.includes("hwk")) {

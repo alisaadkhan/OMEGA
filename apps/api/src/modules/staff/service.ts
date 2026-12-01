@@ -122,6 +122,40 @@ export function createStaffService(o: { db: Db; tokens: StaffTokens; encryptionK
       return { kind: "session", session: await toSession(done.staff, done.refreshToken) };
     },
 
+    /** The account a passkey sign-in is for: active and not locked, else null (the caller answers the same either way). */
+    async passkeyAccount(email: string): Promise<string | null> {
+      const staff = await o.db.withSystem((tx) => repo.findStaffByEmail(tx, email.trim().toLowerCase()));
+      if (!staff || staff.status !== "active" || (staff.lockedUntil && staff.lockedUntil > now())) return null;
+      return staff.id;
+    },
+
+    /** A failed passkey sign-in counts towards the same lockout as a wrong password or code. */
+    async passkeyFailed(staffId: string, meta: RequestMeta) {
+      await o.db.withSystem((tx) => recordFailure(tx, staffId, "bad_passkey", meta));
+    },
+
+    /**
+     * Owner, 1 Dec: a passkey (phone, Windows Hello or security key, with its PIN or fingerprint) signs staff in on its
+     * own. It is possession plus user verification, so the session counts as a two-factor sign-in ("otp") and carries the
+     * key step-up made by the same ceremony for its first five minutes.
+     */
+    async completePasskey(staffId: string, stepUpId: string, meta: RequestMeta): Promise<StaffSession> {
+      const done = await o.db.withSystem(async (tx) => {
+        const staff = await repo.findStaffByIdForUpdate(tx, staffId);
+        if (!staff || staff.status !== "active") return null;
+        await repo.recordSuccessfulLogin(tx, staff.id);
+        await repo.audit(tx, { staffId: staff.id, action: "staff.login.succeeded", metadata: { method: "passkey" }, ip: meta.ip, requestId: meta.requestId });
+        return { staff, refreshToken: await insertNewSession(tx, staff.id, randomUUID(), meta) };
+      });
+      if (!done) throw invalidCredentials();
+      return {
+        accessToken: await o.tokens.signAccess({ staffId: done.staff.id, role: done.staff.role, factors: ["otp", "hwk"], stepUpId }),
+        expiresInSeconds: ACCESS_TTL_SECONDS,
+        refreshToken: done.refreshToken,
+        staff: profileOf(done.staff),
+      };
+    },
+
     async completeTotp(input: { challengeToken: string; code: string }, meta: RequestMeta): Promise<StaffSession> {
       const staffId = await o.tokens.verifyChallenge(input.challengeToken);
       // One row lock covers the lockout check, the code check and claiming its time step, so codes cannot be

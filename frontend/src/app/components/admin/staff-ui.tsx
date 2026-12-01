@@ -6,8 +6,8 @@ import { keyErrorMessage, securityState, stepUp, webauthnSupported } from "../..
 import { ApiError } from "../../api/http";
 import { useToast } from "../../lib/toast";
 
-/** "Needs your security key" errors from the staff API (reason hardware_key_required). */
-export const needsKey = (err: unknown) => err instanceof ApiError && err.status === 403 && /security key/i.test(err.message);
+/** "Needs your passkey" errors from the staff API (reason hardware_key_required). */
+export const needsKey = (err: unknown) => err instanceof ApiError && err.status === 403 && /passkey/i.test(err.message);
 export const errText = (err: unknown) => (err instanceof Error ? err.message : undefined);
 
 type StepUpCtx = { confirmed: boolean; required: boolean; hasKey: boolean; busy: boolean; confirm: () => Promise<boolean> };
@@ -26,17 +26,17 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
   const q = useQuery({ queryKey: ["admin", "security"], queryFn: securityState, staleTime: 30_000, refetchInterval: 30_000 });
   const confirm = useCallback(async () => {
     if (!webauthnSupported()) {
-      toast.error("This browser cannot use security keys");
+      toast.error("This browser cannot use passkeys");
       return false;
     }
     setBusy(true);
     try {
       await stepUp();
       await qc.invalidateQueries({ queryKey: ["admin"] });
-      toast.success("Security key confirmed for 5 minutes");
+      toast.success("Passkey confirmed for 5 minutes");
       return true;
     } catch (err) {
-      toast.error("Security key not confirmed", keyErrorMessage(err));
+      toast.error("Passkey not confirmed", keyErrorMessage(err));
       return false;
     } finally {
       setBusy(false);

@@ -1,7 +1,7 @@
 /* global process, console, document, URL, setTimeout, fetch -- Node script driving a browser */
 // Staff portal smoke at /_omega_ (local only, mushin_e2e_team): password + authenticator sign-in through the UI for a Super Admin
 // and a Support account, every console section each role is offered, role limits in the UI and the API, axe-core
-// (WCAG 2.2 A/AA, serious and critical) on each section, and no 5xx. Security keys (WebAuthn step-up) are not
+// (WCAG 2.2 A/AA, serious and critical) on each section, and no 5xx. Passkeys (WebAuthn step-up) are not
 // exercised here: they need a real or virtual authenticator.  Usage: node journey.mjs <label>
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -112,21 +112,21 @@ for (const who of ["super1", "support"]) {
   coverageCards[who] = (await card.innerText().catch(() => "")).replace(/\s+/g, " ");
 
   if (who === "super1") {
-    // Admin sections need a security key. Chrome's virtual authenticator stands in for a hardware key (WebAuthn).
+    // Admin sections need a passkey. Chrome's virtual authenticator stands in for a hardware key (WebAuthn).
     const open = async (name) => { await nav(p).getByRole("button", { name, exact: true }).click(); await p.waitForTimeout(1000); };
     await open("Staff Team");
     // Viewing is not changing (owner, 23 Nov, option b): admin sections open without a key; changes still need one.
     await p.getByText(staff.support.email).first().waitFor({ timeout: 15000 }).catch(() => {});
-    check("security", "without a security key, admin sections still show their data (viewing needs no key)", await p.getByText(staff.support.email).first().isVisible().catch(() => false));
+    check("security", "without a passkey, admin sections still show their data (viewing needs no key)", await p.getByText(staff.support.email).first().isVisible().catch(() => false));
     const cdp = await ctx.newCDPSession(p);
     await cdp.send("WebAuthn.enable");
     await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "usb", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
     await open("Settings");
     await p.getByLabel("Enrolment code").fill(staff.super1.enrolmentCode); // issued with the account, out of band (audit SEC-07)
     await p.getByLabel("Name for a new key").fill("E2E virtual key");
-    await p.getByRole("button", { name: "Add security key" }).click();
+    await p.getByRole("button", { name: "Add passkey" }).click();
     await p.getByText("E2E virtual key").first().waitFor({ timeout: 20000 });
-    check("security", "a Super Admin registers a security key in Settings", true);
+    check("security", "a Super Admin registers a passkey in Settings", true);
     check("security", "Settings shows two-factor sign-in as on, with a way to turn it off", await p.getByRole("region", { name: "Two-factor sign-in" }).getByText("On", { exact: true }).isVisible().catch(() => false) && await p.getByRole("button", { name: "Turn off" }).isVisible().catch(() => false));
     await p.getByRole("button", { name: "Confirm key" }).click();
     await p.getByText(/Key confirmed/).first().waitFor({ timeout: 20000 }).catch(() => {});

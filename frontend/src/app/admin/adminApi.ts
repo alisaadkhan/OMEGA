@@ -29,7 +29,7 @@ export async function refreshAdminSession(): Promise<z.output<typeof staffSessio
 }
 
 /**
- * Asks for the security key (set by the console's StepUpProvider). Any staff button whose change the server refuses with
+ * Asks for the passkey (set by the console's StepUpProvider). Any staff button whose change the server refuses with
  * "hardware_key_required" asks for the key once and is retried, so no button simply fails after the 5-minute
  * confirmation runs out (button sweep, 29 Nov). Calls made at the same moment share one prompt.
  */

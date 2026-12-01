@@ -39,8 +39,8 @@ function KeyBadge() {
   if (!s.required) return null;
   if (s.confirmed) return <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 font-mono text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200 md:inline-flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Key confirmed</span>;
   return (
-    <button type="button" disabled={s.busy || !s.hasKey} onClick={() => void s.confirm()} title={s.hasKey ? "Confirm with your security key for admin actions" : "Add a security key in Settings first"} className="hidden items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200 disabled:opacity-60 md:inline-flex">
-      <KeyRound className="h-3.5 w-3.5" />{s.hasKey ? "Key locked · confirm" : "No security key"}
+    <button type="button" disabled={s.busy || !s.hasKey} onClick={() => void s.confirm()} title={s.hasKey ? "Confirm with your passkey for admin actions" : "Add a passkey in Settings first"} className="hidden items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200 disabled:opacity-60 md:inline-flex">
+      <KeyRound className="h-3.5 w-3.5" />{s.hasKey ? "Key locked · confirm" : "No passkey"}
     </button>
   );
 }
