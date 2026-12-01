@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createLogger, loadApiConfig } from "@mushin/core";
 import { createDatabase, createDbProviderCallSink, llmSpendSince, providerPaused, purgeExpiredRecords, recordAlertEvent, UNVERIFIED_TLS_WARNING, workerHeartbeatAgeSeconds } from "@mushin/db";
-import { createLlm, createObjectStorage, createPayments, createSearchIndex, MockEmailProvider, pausableLlm, ResendEmailProvider } from "@mushin/integrations";
+import { createLlm, createObjectStorage, createPayments, createSearchIndex, MockEmailProvider, notifyEmailProvider, pausableLlm, ResendEmailProvider } from "@mushin/integrations";
 import { buildApp } from "./app";
 import { createSupabaseEmailVerification, createSupabaseIdentityDeletion, createSupabaseTwoStepStatus } from "./auth/auth-admin";
 import { createCustomerGuard } from "./auth/customer-guard";
@@ -43,7 +43,7 @@ const db = createDatabase(config.databaseUrl, { max: 10, applicationName: "mushi
 // Customer notification emails (0100): sent by the API itself, as production runs no background worker.
 const notificationMailer = createNotificationMailer({
   db,
-  provider: config.notifyEmail.mode === "resend" ? new ResendEmailProvider({ apiKey: config.notifyEmail.apiKey }) : config.notifyEmail.mode === "test" ? new MockEmailProvider() : null,
+  provider: notifyEmailProvider(config.notifyEmail),
   from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from,
   appUrl: config.appUrl,
   logger,
@@ -53,12 +53,14 @@ const notificationMailer = createNotificationMailer({
 // alive) and by the daily cron as the retry.
 const staffMailer = createStaffMailer({
   db,
-  provider: config.notifyEmail.mode === "resend" ? new ResendEmailProvider({ apiKey: config.notifyEmail.apiKey }) : config.notifyEmail.mode === "test" ? new MockEmailProvider() : null,
+  provider: notifyEmailProvider(config.notifyEmail),
   from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from,
   appUrl: config.appUrl,
   logger,
 });
 let staffMailAt = 0;
+/** Writes that create a staff notification someone should hear about now. */
+const STAFF_MAIL_NOW = /(?:^|\/)v1\/(?:public\/trial-requests|support\/tickets(?:\/[^/]+\/messages)?)$/;
 const staffMailHook = async (req: { method: string }) => {
   if (req.method === "GET" || req.method === "OPTIONS" || Date.now() - staffMailAt < 20_000) return;
   staffMailAt = Date.now();
@@ -242,6 +244,12 @@ const app = await buildApp({
   ],
   readiness,
   onRequestHooks: [ipRateLimitHook(limiter), staffMailHook],
+  // Owner, 1 Dec: staff hear about a new trial form, ticket or customer message by email straight away (serverless:
+  // only work done before the reply is sure to finish), capped at 5 s so the person never waits long.
+  afterWrite: async (url) => {
+    if (!STAFF_MAIL_NOW.test(url.split("?")[0] ?? "")) return;
+    await Promise.race([staffMailer.drain(10), new Promise((r) => setTimeout(r, 5_000))]);
+  },
 });
 
 const shutdown = async (signal: string) => {

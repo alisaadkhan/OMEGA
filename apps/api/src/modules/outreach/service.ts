@@ -11,7 +11,7 @@ export type OutreachDeps = {
   db: Db;
   billing: Pick<BillingService, "getAccess" | "engine">;
   /** Null when outreach email is off on this server (OUTREACH_EMAIL_MODE=off). */
-  provider: EmailProvider | null;
+  provider: (EmailProvider & { readonly mode: "test" | "resend" }) | null;
   from: string;
   /** The sender's postal address for the email footer; required for real sends (configuration), optional in test mode. */
   postalAddress?: string | null;

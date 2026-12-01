@@ -17,6 +17,8 @@ export type AppDeps = {
   modules: AppModule[];
   readiness: ReadinessCheck[];
   onRequestHooks?: OnRequestHook[];
+  /** After a successful write is handled, before its reply leaves (e.g. email staff about a trial form just saved). */
+  afterWrite?: (url: string) => Promise<void>;
   /**
    * Public path the API is mounted under by the host (Vercel rewrites /api/* to this service and keeps the path):
    * requests arrive as /api/v1/… and are routed as /v1/…. Empty when the API is served at its root (local, behind the
@@ -67,6 +69,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerSecurity(app, deps.allowedOrigins);
   await app.register(cookie);
   for (const hook of deps.onRequestHooks ?? []) app.addHook("onRequest", hook);
+  const afterWrite = deps.afterWrite;
+  if (afterWrite) {
+    app.addHook("onSend", async (req, reply, payload) => {
+      if (req.method !== "GET" && req.method !== "OPTIONS" && reply.statusCode < 300) await afterWrite(req.url).catch((err: unknown) => req.log.warn({ err }, "after-write step failed"));
+      return payload;
+    });
+  }
 
   registerHealth(app, deps.readiness);
   for (const mod of deps.modules) mod.register(app, deps.guards);

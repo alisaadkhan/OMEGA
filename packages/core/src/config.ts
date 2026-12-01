@@ -4,6 +4,13 @@ import { apiSchema, checkGemini, LLM_KEYS, sharedObject, workerSchema, type Shar
 import { llmFrom, type LlmProviderConfig } from "./llm-config";
 import { SUPABASE_ROOT_2021_PEM } from "./supabase-ca";
 
+/** How customer and staff notification emails leave MUSHIN: not at all, nowhere (test), Resend, or a mailbox over SMTP. */
+export type NotifyEmailConfig =
+  | { mode: "off" }
+  | { mode: "test"; from: string }
+  | { mode: "resend"; from: string; apiKey: string }
+  | { mode: "smtp"; from: string; host: string; port: number; user: string; pass: string };
+
 export type { LlmValues } from "./config-schema";
 
 export type LogLevel = "fatal" | "error" | "warn" | "info" | "debug" | "trace" | "silent";
@@ -159,7 +166,7 @@ export type ApiConfig = {
   audienceSources: "youtube"[];
   outreachEmail: OutreachEmailConfig;
   /** Customer notification emails (0100); off = bell only. */
-  notifyEmail: { mode: "off" } | { mode: "test"; from: string } | { mode: "resend"; from: string; apiKey: string };
+  notifyEmail: NotifyEmailConfig;
   /** Incoming-webhook URL for alerts (audit OPS-03); null = logged only. */
   alertWebhookUrl: string | null;
   /** Proxies trusted for X-Forwarded-For (audit SEC-05); empty = none. */
@@ -218,6 +225,8 @@ export function loadApiConfig(env: Env): ApiConfig {
     notifyEmail:
       v.NOTIFY_EMAIL_MODE === "resend" && v.RESEND_API_KEY && v.NOTIFY_EMAIL_FROM
         ? { mode: "resend", from: v.NOTIFY_EMAIL_FROM, apiKey: v.RESEND_API_KEY }
+        : v.NOTIFY_EMAIL_MODE === "smtp" && v.SMTP_USER && v.SMTP_PASS && v.NOTIFY_EMAIL_FROM
+          ? { mode: "smtp", from: v.NOTIFY_EMAIL_FROM, host: v.SMTP_HOST, port: v.SMTP_PORT, user: v.SMTP_USER, pass: v.SMTP_PASS }
         : v.NOTIFY_EMAIL_MODE === "test"
           ? { mode: "test", from: v.NOTIFY_EMAIL_FROM ?? "MUSHIN test <notify@test.mushin.invalid>" }
           : { mode: "off" },
@@ -257,7 +266,7 @@ export type WorkerConfig = {
   storage: StorageConfig;
   dataEncryptionKey: Buffer;
   audienceSources: "youtube"[];
-  notifyEmail: { mode: "off" } | { mode: "test"; from: string } | { mode: "resend"; from: string; apiKey: string };
+  notifyEmail: NotifyEmailConfig;
 };
 
 export function loadWorkerConfig(env: Env): WorkerConfig {
@@ -314,6 +323,8 @@ export function loadWorkerConfig(env: Env): WorkerConfig {
     notifyEmail:
       v.NOTIFY_EMAIL_MODE === "resend" && v.RESEND_API_KEY && v.NOTIFY_EMAIL_FROM
         ? { mode: "resend", from: v.NOTIFY_EMAIL_FROM, apiKey: v.RESEND_API_KEY }
+        : v.NOTIFY_EMAIL_MODE === "smtp" && v.SMTP_USER && v.SMTP_PASS && v.NOTIFY_EMAIL_FROM
+          ? { mode: "smtp", from: v.NOTIFY_EMAIL_FROM, host: v.SMTP_HOST, port: v.SMTP_PORT, user: v.SMTP_USER, pass: v.SMTP_PASS }
         : v.NOTIFY_EMAIL_MODE === "test"
           ? { mode: "test", from: v.NOTIFY_EMAIL_FROM ?? "MUSHIN test <notify@test.mushin.invalid>" }
           : { mode: "off" },
