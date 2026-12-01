@@ -169,10 +169,18 @@ describe("support tickets and staff operations", () => {
     await ownerQuery(`insert into platform.provider_calls (provider, operation, model, latency_ms, status, cost_usd, job_id, workspace_id, key_slot) values
       ('groq', 'search_understanding', 'openai/gpt-oss-20b', 300, 'ok', 0, '${jobId}', '${ws?.workspace_id}', 2),
       ('groq', 'search_understanding', 'openai/gpt-oss-20b', 300, 'error', 0, '${jobId}', '${ws?.workspace_id}', 2),
-      ('groq', 'creator_assessment', 'openai/gpt-oss-20b', 300, 'ok', 0, null, null, null)`);
+      ('groq', 'creator_assessment', 'openai/gpt-oss-20b', 300, 'ok', 0, null, null, null),
+      ('groq', 'creator_assessment', 'openai/gpt-oss-120b', 300, 'error', 0, null, null, null)`);
+    await ownerQuery(`update platform.provider_calls set error_code = 'rate_limit_exceeded' where model = 'openai/gpt-oss-120b'`);
+    await ownerQuery(`insert into platform.provider_calls (provider, operation, model, latency_ms, status, cost_usd, units) values ('youtube', 'scrape_youtube', 'youtube-data-v3', 50, 'ok', 0, 3), ('youtube', 'search_youtube_channel', 'youtube-data-v3', 50, 'ok', 0, 100)`);
     const admin = await staffToken("admin");
-    const keys = (await app.inject({ method: "GET", url: "/admin/v1/ops/api-keys", headers: admin })).json() as { keys: { key: string; calls24h: number; errors24h: number; activeNow: number; metered: boolean }[] };
-    expect(keys.keys.find((k) => k.key === "groq-1")).toMatchObject({ calls24h: 1, errors24h: 0, metered: true }); // a single-key call counts as key 1
+    const keys = (await app.inject({ method: "GET", url: "/admin/v1/ops/api-keys", headers: admin })).json() as { keys: { key: string; calls24h: number; errors24h: number; activeNow: number; metered: boolean; lastLimitAt: string | null; reset: { at: string; limit: string } | null }[] };
+    expect(keys.keys.find((k) => k.key === "groq-1")).toMatchObject({ calls24h: 2, errors24h: 1, callsToday: 2, limitHitsToday: 1, metered: true, models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"] }); // a single-key call counts as key 1
+    expect(keys.keys.find((k) => k.key === "groq-1")?.lastLimitAt).toEqual(expect.any(String));
+    expect(keys.keys.find((k) => k.key === "groq-1")?.reset?.limit).toBe("MUSHIN's monthly AI budget");
+    const yt = keys.keys.find((k) => k.key === "youtube");
+    expect(yt).toMatchObject({ unitsToday: 103, limitHitsToday: 0, lastLimitAt: null });
+    expect(new Date(yt?.reset?.at ?? 0).getTime()).toBeGreaterThan(Date.now());
     expect(keys.keys.find((k) => k.key === "groq-2")).toMatchObject({ calls24h: 2, errors24h: 1, activeNow: 2 });
     expect(keys.keys.find((k) => k.key === "resend")).toMatchObject({ metered: false });
     const calls = (await app.inject({ method: "GET", url: "/admin/v1/ops/api-keys/groq-2/calls", headers: admin })).json() as { calls: { userEmail: string | null; job: { search: string | null } | null; account: { name: string } | null }[] };

@@ -48,7 +48,32 @@ export function meterOf(key: string): { provider: string; slot: number | null } 
   return ["gemini", "openrouter", "ollama", "youtube", "serper", "yepapi"].includes(key) ? { provider: key, slot: null } : null;
 }
 
-type Usage = { provider: string; slot: number; calls24h: string; errors24h: string; calls_month: string; cost_month: string; active_now: string; last_at: string | null; last_error: string | null };
+type Usage = {
+  provider: string; slot: number; calls24h: string; errors24h: string; calls_month: string; cost_month: string; active_now: string; last_at: string | null; last_error: string | null;
+  calls_today: string; errors_today: string; limit_today: string; last_limit_at: string | null; units_today: string | null; models: string[] | null;
+};
+
+/** Error codes that mean a rate limit, quota or prepaid credit ran out (as the integrations record them). */
+export const LIMIT_CODES = ["rate_limit_exceeded", "rate_limited", "http_429", "quota", "quota_exceeded", "http_402", "budget_exceeded"];
+const AI = new Set(["gemini", "groq", "openrouter", "ollama", "yepapi"]);
+
+/** The next midnight in a time zone (YouTube quotas reset at midnight Pacific time). Off by an hour on DST change days. */
+export function nextMidnightIn(timeZone: string, now: Date): Date {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(now).map((p) => [p.type, p.value]),
+  );
+  const elapsed = Number(parts.hour) * 3600 + Number(parts.minute) * 60 + Number(parts.second);
+  return new Date(now.getTime() - now.getUTCMilliseconds() + (86_400 - elapsed) * 1000);
+}
+const nextMonthUtc = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+
+/** Which limit applies to a provider and when it starts again; null where the provider does not say. */
+export function resetOf(provider: string, now: Date): { at: string; limit: string } | null {
+  if (provider === "youtube") return { at: nextMidnightIn("America/Los_Angeles", now).toISOString(), limit: "Google's daily YouTube quota (resets at midnight Pacific time)" };
+  if (provider === "serper") return { at: nextMonthUtc(now).toISOString(), limit: "MUSHIN's monthly Serper search limit" };
+  if (AI.has(provider)) return { at: nextMonthUtc(now).toISOString(), limit: "MUSHIN's monthly AI budget" };
+  return null;
+}
 
 export function registerIntegrationRoutes(app: FastifyInstance, o: { requireStaff: (action: StaffAction) => PreHandler; db?: Db; env?: Record<string, string | undefined> }) {
   const db = o.db;
@@ -62,13 +87,24 @@ export function registerIntegrationRoutes(app: FastifyInstance, o: { requireStaf
             count(*) calls_month, coalesce(sum(cost_usd), 0) cost_month,
             count(*) filter (where created_at >= now() - interval '10 minutes') active_now,
             max(created_at) last_at,
-            (array_agg(error_code order by created_at desc) filter (where status = 'error'))[1] last_error
+            (array_agg(error_code order by created_at desc) filter (where status = 'error'))[1] last_error,
+            count(*) filter (where created_at >= date_trunc('day', now())) calls_today,
+            count(*) filter (where created_at >= date_trunc('day', now()) and status = 'error') errors_today,
+            count(*) filter (where created_at >= date_trunc('day', now()) and error_code in ${LIMIT_CODES}) limit_today,
+            max(created_at) filter (where error_code in ${LIMIT_CODES}) last_limit_at,
+            sum(units) filter (where created_at >= date_trunc('day', now())) units_today,
+            array_remove(array_agg(distinct model), null) models
           from platform.provider_calls where created_at >= date_trunc('month', now()) group by 1, 2`),
       );
+      const env = o.env ?? process.env;
+      const budgetUsd = Number(env.LLM_MONTHLY_BUDGET_USD ?? "");
+      const aiSpent = usage.filter((u) => AI.has(u.provider)).reduce((a, u) => a + Number(u.cost_month), 0);
+      const budget = env.LLM_MONTHLY_BUDGET_USD && Number.isFinite(budgetUsd) ? { usedUsd: Math.round(aiSpent * 10_000) / 10_000, limitUsd: budgetUsd } : null;
+      const now = new Date();
       const quota = await db.withSystem((tx) =>
         tx.execute<{ provider: string; quota_used: string | null; quota_limit: string | null; quota_unit: string | null }>(sql`select provider, quota_used, quota_limit, quota_unit from platform.provider_status`),
       );
-      const keys: StaffApiKey[] = integrationsOf(o.env ?? process.env).integrations.map((i) => {
+      const keys: StaffApiKey[] = integrationsOf(env).integrations.map((i) => {
         const meter = meterOf(i.key);
         const rows = meter ? usage.filter((u) => u.provider === meter.provider && (meter.slot === null || u.slot === meter.slot)) : [];
         const sum = (f: keyof Usage) => rows.reduce((a, r) => a + Number(r[f] ?? 0), 0);
@@ -85,6 +121,14 @@ export function registerIntegrationRoutes(app: FastifyInstance, o: { requireStaf
           lastErrorCode: rows.find((r) => r.last_error)?.last_error ?? null,
           activeNow: sum("active_now"),
           quota: q && meter?.slot === null ? { used: Number(q.quota_used), limit: Number(q.quota_limit), unit: q.quota_unit ?? "" } : null,
+          callsToday: sum("calls_today"),
+          errorsToday: sum("errors_today"),
+          limitHitsToday: sum("limit_today"),
+          lastLimitAt: rows.map((r) => r.last_limit_at).filter((x): x is string => !!x).map((x) => new Date(x).toISOString()).sort().at(-1) ?? null,
+          unitsToday: meter?.provider === "youtube" ? sum("units_today") : null,
+          models: [...new Set(rows.flatMap((r) => r.models ?? []))].sort(),
+          reset: meter ? resetOf(meter.provider, now) : null,
+          budget: meter && AI.has(meter.provider) ? budget : null,
         };
       });
       return sendOk(reply, staffApiKeysSchema, { keys });

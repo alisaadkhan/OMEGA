@@ -53,6 +53,8 @@ async function apiToken(who) {
   return (await totp.json()).accessToken;
 }
 
+// A free-trial form as a visitor sends it from the website (Trials "Open form" and the bell use it).
+await fetch(`${API}/v1/public/trial-requests`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "owner@e2e-trial-brand.pk", businessName: "E2E Trial Brand", callbackWindow: "evening", useCase: "Find food creators in Lahore", consent: true }) }).catch(() => {});
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: false, args: ["--headless=new"] /* Chrome 132+ has no --headless=old, which playwright-core 1.48 asks for */ });
 const serverErrors = [];
 const pageErrors = [];
@@ -155,6 +157,25 @@ for (const who of ["super1", "support"]) {
     await inspector.getByRole("button", { name: "Done" }).click().catch(() => {});
     await open("Subscriptions");
     check("users", "Subscriptions shows the plan distribution from the database", await p.getByRole("region", { name: "Plan distribution" }).isVisible().catch(() => false));
+    // Owner, 1 Dec: "Mark all as read" really clears the console bell (it used to fail on the empty 204 reply).
+    const bell = p.getByRole("button", { name: /^Notifications/ });
+    await bell.click();
+    const markAll = p.getByRole("button", { name: "Mark all as read" });
+    const before = await bell.getAttribute("aria-label");
+    const hadNew = await markAll.isEnabled().catch(() => false);
+    await markAll.click().catch(() => {});
+    await p.waitForFunction(() => document.querySelector('button[aria-label^="Notifications"]')?.getAttribute("aria-label") === "Notifications", null, { timeout: 15000 }).catch(() => {});
+    const after = await bell.getAttribute("aria-label");
+    const errorToast = await p.getByText(/Unexpected response|Couldn't/).first().isVisible().catch(() => false);
+    check("bell", "Mark all as read clears the console bell's count", hadNew && after === "Notifications" && !errorToast, `before=${before} after=${after} enabled=${hadNew}`);
+    await p.keyboard.press("Escape");
+    // Owner, 1 Dec: the trial form a person filled in opens in full from Trials.
+    await open("Trials");
+    await p.getByRole("button", { name: "Open form" }).first().click().catch(() => {});
+    const form = p.getByRole("dialog", { name: /./ });
+    await form.getByText("Best time to call").waitFor({ timeout: 15000 }).catch(() => {});
+    check("trials", "Open form shows everything the person filled in on the trial form", await form.getByText("Best time to call").isVisible().catch(() => false) && await form.getByText("Business email").isVisible().catch(() => false));
+    await form.getByRole("button", { name: "Close" }).click().catch(() => {});
     // Trash and Ban (owner, 23 Nov): a Trash filter, and Move to Trash / Ban on the selected creator.
     await open("Creator Checks");
     await p.getByRole("button", { name: /^Trash/ }).first().waitFor({ timeout: 15000 }).catch(() => {});

@@ -45,7 +45,7 @@ async function needsKey(res: Response): Promise<boolean> {
 }
 
 /** Staff API call with the access token; a 401 triggers one refresh and one retry, a key refusal one key prompt and one retry. */
-export async function adminRequest<S extends z.ZodType>(path: string, schema: S, init: { method?: string; body?: unknown } = {}): Promise<z.output<S>> {
+export async function adminRequest<S extends z.ZodType>(path: string, schema: S | null, init: { method?: string; body?: unknown } = {}): Promise<z.output<S>> {
   let res = await send(path, init, accessToken);
   if (res.status === 401 && (await refreshAdminSession())) res = await send(path, init, accessToken);
   // Never for the security endpoints themselves (the key prompt uses them).

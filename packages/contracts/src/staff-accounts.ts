@@ -92,6 +92,19 @@ export const staffApiKeySchema = z.object({
   /** Calls in the last 10 minutes: the key is in use right now. */
   activeNow: count,
   quota: z.object({ used: z.number(), limit: z.number(), unit: z.string() }).nullable(),
+  /** Today (UTC): calls, failed calls, and calls refused because a rate limit, quota or credit ran out. */
+  callsToday: count,
+  errorsToday: count,
+  limitHitsToday: count,
+  lastLimitAt: z.string().nullable(),
+  /** Units used today where the provider counts units (YouTube quota units). */
+  unitsToday: z.number().nullable(),
+  /** Models called through this key this month. */
+  models: z.array(z.string()),
+  /** When the limit that applies to this key starts again, and which limit that is. */
+  reset: z.object({ at: z.string(), limit: z.string() }).nullable(),
+  /** MUSHIN's own monthly AI spend cap, shared by every AI key (LLM_MONTHLY_BUDGET_USD). */
+  budget: z.object({ usedUsd: z.number(), limitUsd: z.number() }).nullable(),
 });
 export const staffApiKeysSchema = z.object({ keys: z.array(staffApiKeySchema) });
 export type StaffApiKey = z.infer<typeof staffApiKeySchema>;

@@ -100,7 +100,7 @@ export function SubscriptionsPage({ canEditPricing }: { canEditPricing: boolean 
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[12px] font-semibold uppercase tracking-wide text-slate-700 shadow-sm"><Receipt className="h-4 w-4" />Received, 30 days: {money(received, currency)}</span>
-          {canEditPricing && <button type="button" onClick={() => setPricing((v) => !v)} aria-expanded={pricing} className="inline-flex items-center gap-2 rounded-xl bg-[#0A0F24] px-4 py-2.5 text-[13.5px] font-semibold text-white hover:bg-black">{pricing ? "Close plan editor" : "Edit plans & credit costs"}</button>}
+          {canEditPricing && <button type="button" onClick={() => setPricing((v) => !v)} aria-expanded={pricing} className="inline-flex items-center gap-2 rounded-xl bg-[#0A0F24] px-4 py-2.5 text-[13.5px] font-semibold text-white hover:bg-black">Edit plans &amp; credit costs</button>}
         </div>
       </div>
       {canEditPricing && pricing && <PricingCard canEdit />}

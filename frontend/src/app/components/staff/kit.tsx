@@ -155,13 +155,13 @@ export function Drawer({ eyebrow, title, sub, onClose, children }: { eyebrow: st
         onKeyDown={(e) => e.key === "Escape" && onClose()}
         className="flex h-full w-full max-w-[520px] flex-col overflow-hidden bg-white shadow-2xl"
       >
-        <div className="flex items-start justify-between gap-3 bg-[#0A0F24] p-5 text-white">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-200 bg-white p-5 text-[#0f172a]">
           <div className="min-w-0">
-            <div className="text-[10px] font-extrabold uppercase tracking-widest text-cyan-300">{eyebrow}</div>
+            <div className="text-[10px] font-extrabold uppercase tracking-widest text-[#00687a]">{eyebrow}</div>
             <h2 className="mt-1 truncate text-base font-bold">{title}</h2>
-            {sub && <p className="mt-0.5 text-[11.5px] text-slate-300">{sub}</p>}
+            {sub && <p className="mt-0.5 text-[11.5px] text-slate-500">{sub}</p>}
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg bg-white/10 p-1.5 hover:bg-white/20">
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900">
             <X className="h-4 w-4" />
           </button>
         </div>

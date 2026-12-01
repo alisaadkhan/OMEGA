@@ -8,7 +8,7 @@ import { useConfirm, useToast } from "../../lib/toast";
 import { csvCell } from "../../lib/csv";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { CheckCircle2, Clock, Download, FileText, MessageSquare, ShieldCheck, User } from "lucide-react";
-import { Empty, initials } from "../staff/kit";
+import { Drawer, Empty, initials } from "../staff/kit";
 import { AccountDrawer } from "../staff/AccountDrawer";
 import { withNote } from "./staff-ui";
 
@@ -28,6 +28,7 @@ export function TrialRequests({ role }: { role: AdminRole }) {
   const toast = useToast();
   const confirm = useConfirm();
   const [emails, setEmails] = useState<Record<string, string>>({});
+  const [form, setForm] = useState<TrialRequest | null>(null);
   // The account a request became (owner, 25 Nov: "assign them a plan and see their usage").
   const [account, setAccount] = useState<TrialRequest | null>(null);
   const list = useQuery({ queryKey: ["admin", "trials", status], queryFn: () => adminRequest(`/admin/v1/trial-requests?status=${status}`, trialRequestListSchema), enabled: tab === "requests" });
@@ -123,6 +124,7 @@ export function TrialRequests({ role }: { role: AdminRole }) {
                 <div className="mt-4 flex flex-col justify-between gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center">
                   <span className="flex items-center gap-1.5 text-[12px] text-slate-500"><Clock className="h-3.5 w-3.5" />Request received: {formatTrialDate(r.createdAt)} · Status: <span className="font-semibold text-slate-700">{STATUS_LABEL[r.status]}</span></span>
                   <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => setForm(r)} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[12.5px] font-semibold text-slate-800 hover:bg-slate-50"><FileText className="h-4 w-4" />Open form</button>
                     {r.workspaceId && <button type="button" onClick={() => setAccount(r)} className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[12.5px] font-semibold text-slate-800 hover:bg-slate-50">Open account</button>}
                     {(r.status === "new" || r.status === "contacted") && (
                       <>
@@ -138,6 +140,27 @@ export function TrialRequests({ role }: { role: AdminRole }) {
             ))}
           </div>
         </section>
+      )}
+
+      {form && (
+        <Drawer eyebrow="Free trial form" title={form.businessName} sub={`Sent ${formatTrialDate(form.createdAt)}`} onClose={() => setForm(null)}>
+          <dl className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+            {([
+              ["Your name", form.contactName || "Not given"],
+              ["Business name", form.businessName || "Not given"],
+              ["Business email", form.email ?? "Not given"],
+              ["Phone", form.phone ?? "Not given"],
+              ["Best time to call", WINDOW_LABEL[form.callbackWindow]],
+              ["What they would use MUSHIN for", form.useCase ?? "Not given"],
+              ["Agreed to be contacted", formatTrialDate(form.consentAt)],
+              ["Status", STATUS_LABEL[form.status]],
+              ...(form.contactedAt ? [["Called", formatTrialDate(form.contactedAt)]] : []),
+              ...(form.decidedAt ? [[`${STATUS_LABEL[form.status]} by`, `${form.decidedBy ?? "Staff"} on ${formatTrialDate(form.decidedAt)}${form.decisionNote ? ` (${form.decisionNote})` : ""}`]] : []),
+            ] as [string, string][]).map(([k, v]) => (
+              <div key={k} className="grid grid-cols-[150px_1fr] gap-3 px-4 py-3"><dt className="text-[11.5px] font-semibold text-slate-500">{k}</dt><dd className="whitespace-pre-wrap break-words text-[12.5px] text-slate-900">{v}</dd></div>
+            ))}
+          </dl>
+        </Drawer>
       )}
 
       {owner && tab === "feedback" && (

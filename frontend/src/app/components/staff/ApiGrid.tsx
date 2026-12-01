@@ -40,6 +40,29 @@ const quotaText = (k: StaffApiKey) => (k.quota ? `${fmtNum(Math.round(k.quota.us
 const footNote = (k: StaffApiKey) =>
   !k.configured ? "Not set on this server" : k.lastErrorCode && k.errors24h > 0 ? `Last error: ${k.lastErrorCode}` : k.calls24h > 0 ? `${fmtNum(k.calls24h)} calls · ${Math.round((k.errors24h / k.calls24h) * 100)}% errors (24 h)` : k.lastCallAt ? `Last used ${fmtAgo(k.lastCallAt)}` : k.metered ? "Not used this month" : "Set on this server";
 
+const OPERATION: Record<string, string> = {
+  creator_assessment: "Checking a creator", niche_classification: "Working out a creator's niche", account_review: "Reviewing an account", search_understanding: "Understanding a customer's search",
+  discovery_relevance: "Checking a new creator fits a search", scrape_instagram: "Reading an Instagram profile", scrape_tiktok: "Reading a TikTok profile", scrape_youtube: "Reading a YouTube channel",
+  search_youtube_channel: "Searching YouTube", channel_search: "Searching YouTube", channel_lookup: "Looking up a YouTube channel", channel_for_handle: "Looking up a YouTube handle",
+  channel_sections: "Reading a channel's linked channels", channels_stats: "Reading channel figures", web_search: "Searching Google for creators",
+};
+const ERROR: Record<string, string> = { rate_limit_exceeded: "Limit reached", rate_limited: "Limit reached", http_429: "Limit reached", quota: "Quota used up", quota_exceeded: "Quota used up", http_402: "Out of credit", budget_exceeded: "AI budget used up" };
+function until(iso: string): string {
+  const mins = Math.max(0, Math.round((new Date(iso).getTime() - Date.now()) / 60_000));
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60);
+  return h < 48 ? `${h} h ${mins % 60} min` : `${Math.round(h / 24)} days`;
+}
+function Fact({ label, value, hint, tone, wide }: { label: string; value: string; hint?: string; tone?: "bad"; wide?: boolean }) {
+  return (
+    <div className={wide ? "col-span-2 sm:col-span-3" : undefined}>
+      <dt className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">{label}</dt>
+      <dd className={`mt-0.5 text-[13px] font-bold tabular-nums ${tone === "bad" ? "text-rose-700" : "text-[#0f172a]"}`}>{value}</dd>
+      {hint && <dd className="text-[11px] text-slate-500">{hint}</dd>}
+    </div>
+  );
+}
+
 /** One API: what is left of its quota, this month's spend and the accounts whose work called it most recently. */
 function Inspector({ k, state, onClose }: { k: StaffApiKey; state: State; onClose: () => void }) {
   const calls = useQuery({ queryKey: ["admin", "api-keys", k.key, "calls"], queryFn: () => adminRequest(`/admin/v1/ops/api-keys/${encodeURIComponent(k.key)}/calls?limit=50`, staffApiCallsSchema), enabled: k.metered });
@@ -47,14 +70,14 @@ function Inspector({ k, state, onClose }: { k: StaffApiKey; state: State; onClos
   const pct = quotaPct(k);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose} role="presentation">
-      <div role="dialog" aria-modal="true" aria-label={`${k.name} details`} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === "Escape" && onClose()} className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-        <div className="flex items-center justify-between gap-3 bg-[#131b2e] px-6 py-4 text-white">
+      <div role="dialog" aria-modal="true" aria-label={`${k.name} details`} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === "Escape" && onClose()} className="w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-4 text-[#0f172a]">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${st.dot}`} />
             <h3 className="truncate text-[15px] font-bold">{k.name}</h3>
             <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${st.pill}`}>{st.label}</span>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-xl p-1.5 text-white/70 hover:bg-white/10 hover:text-white"><X className="h-4 w-4" /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-xl p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><X className="h-4 w-4" /></button>
         </div>
         <div className="max-h-[75vh] space-y-5 overflow-y-auto p-6 text-[12.5px]">
           <p className="text-slate-600">{k.purpose}</p>
@@ -74,17 +97,28 @@ function Inspector({ k, state, onClose }: { k: StaffApiKey; state: State; onClos
               <span className="text-[11px] text-slate-500">This month (USD)</span>
             </div>
           </div>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-2xl border border-slate-200 p-4 sm:grid-cols-3">
+            <Fact label="Calls today" value={`${fmtNum(k.callsToday)}${k.errorsToday ? ` · ${fmtNum(k.errorsToday)} failed` : ""}`} />
+            <Fact label="Calls this month" value={fmtNum(k.callsMonth)} />
+            {k.unitsToday !== null && <Fact label="Quota units today" value={fmtNum(Math.round(k.unitsToday))} />}
+            <Fact label="Limit reached today" value={k.limitHitsToday ? `${fmtNum(k.limitHitsToday)} times` : "No"} tone={k.limitHitsToday ? "bad" : undefined} />
+            <Fact label="Last limit hit" value={k.lastLimitAt ? fmtAgo(k.lastLimitAt) : "Not this month"} />
+            {k.reset && <Fact label="Resets" value={`in ${until(k.reset.at)}`} hint={k.reset.limit} />}
+            {k.budget && <Fact label="AI budget this month" value={`${usd(k.budget.usedUsd)} of ${usd(k.budget.limitUsd)}`} hint="Shared by every AI key" />}
+            <Fact label="Models" value={k.models.length ? k.models.join(", ") : "None recorded"} wide />
+          </dl>
           <div>
-            <div className="mb-2 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Accounts that used it</div>
+            <div className="mb-2 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">Who called it, and why</div>
             {!k.metered ? <p className="text-slate-500">Its use is not recorded per request.</p> : calls.isPending ? <LoadingBlock lines={3} /> : calls.isError ? <ErrorState body={errText(calls.error)} onRetry={() => void calls.refetch()} /> : calls.data.calls.length === 0 ? <p className="text-slate-500">No requests yet.</p> : (
               <div className="overflow-hidden rounded-2xl border border-slate-200">
                 <table className="w-full border-collapse text-left text-[12px] tabular-nums">
-                  <thead><tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500"><th className="px-4 py-2.5">Account</th><th className="px-4 py-2.5">Result</th><th className="px-4 py-2.5 text-right">When</th></tr></thead>
+                  <thead><tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500"><th className="px-4 py-2.5">Who</th><th className="px-4 py-2.5">Why</th><th className="px-4 py-2.5">Result</th><th className="px-4 py-2.5 text-right">When</th></tr></thead>
                   <tbody className="divide-y divide-slate-100">
                     {calls.data.calls.map((c, i) => (
                       <tr key={`${c.at}-${i}`}>
                         <td className="px-4 py-2.5 font-semibold text-slate-800">{c.account?.name ?? "MUSHIN (catalogue or system)"}{c.userEmail && <div className="truncate text-[11px] font-normal text-slate-500">{c.userEmail}</div>}</td>
-                        <td className={`px-4 py-2.5 ${c.status === "ok" ? "text-emerald-700" : "text-rose-700"}`}>{c.status === "ok" ? "OK" : c.errorCode ?? "Error"}</td>
+                        <td className="px-4 py-2.5 text-slate-700">{OPERATION[c.operation] ?? c.operation.replace(/_/g, " ")}{c.job?.search ? <div className="truncate text-[11px] text-slate-500">Search: “{c.job.search}”</div> : c.job?.target ? <div className="truncate text-[11px] text-slate-500">{c.job.target}</div> : null}{c.model && <div className="truncate font-mono text-[10.5px] text-slate-400">{c.model}</div>}</td>
+                        <td className={`px-4 py-2.5 ${c.status === "ok" ? "text-emerald-700" : "text-rose-700"}`}>{c.status === "ok" ? "OK" : ERROR[c.errorCode ?? ""] ?? c.errorCode ?? "Error"}</td>
                         <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono text-[11px] text-slate-500">{fmtWhen(c.at)}</td>
                       </tr>
                     ))}
@@ -113,7 +147,12 @@ export function ApiGrid({ canPause }: { canPause: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   const paused = new Set((controls.data?.providers ?? []).filter((p) => p.paused).map((p) => p.provider));
   const controllable = new Set((controls.data?.providers ?? []).filter((p) => p.controllable).map((p) => p.provider));
-  const all = (keys.data?.keys ?? []).map((k) => ({ k, state: stateOf(k, (family(k.key) && paused.has(family(k.key) as string)) || false) }));
+  const [showUnused, setShowUnused] = useState(false);
+  // Owner, 1 Dec: keys not set on this server, and backups nobody called this month, are hidden unless asked for.
+  const isUnused = (k: StaffApiKey) => !k.configured || (k.metered && k.role === "backup" && k.callsMonth === 0);
+  const every = (keys.data?.keys ?? []).map((k) => ({ k, state: stateOf(k, (family(k.key) && paused.has(family(k.key) as string)) || false) }));
+  const unused = every.filter(({ k }) => isUnused(k)).length;
+  const all = showUnused ? every : every.filter(({ k }) => !isUnused(k));
   const shown = all.filter(({ state }) => (filter === "all" ? true : filter === "online" ? state === "online" : filter === "warning" ? state === "warning" || state === "critical" : state === "paused"));
   const active = all.filter(({ state }) => state !== "paused" && state !== "not_set").length;
   const setPaused = async (fam: string, pause: boolean, reason: string) => {
@@ -121,7 +160,7 @@ export function ApiGrid({ canPause }: { canPause: boolean }) {
     void qc.invalidateQueries({ queryKey: ["admin"] });
     toast.success(`${FAMILY_NAME[fam] ?? fam} ${pause ? "paused" : "resumed"}`);
   };
-  const opened = all.find((x) => x.k.key === open);
+  const opened = every.find((x) => x.k.key === open);
 
   return (
     <section aria-label="Every API and key" className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
@@ -175,6 +214,11 @@ export function ApiGrid({ canPause }: { canPause: boolean }) {
             );
           })}
         </div>
+      )}
+      {unused > 0 && (
+        <button type="button" onClick={() => setShowUnused((v) => !v)} className="text-[12px] font-semibold text-slate-500 hover:text-[#00687a]">
+          {showUnused ? "Hide keys that are not set or not used" : `Show ${unused} key${unused === 1 ? "" : "s"} not set or not used this month`}
+        </button>
       )}
       {opened && <Inspector k={opened.k} state={opened.state} onClose={() => setOpen(null)} />}
     </section>
