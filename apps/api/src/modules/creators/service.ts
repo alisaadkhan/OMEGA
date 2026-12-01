@@ -152,6 +152,8 @@ export function createCreatorsService(deps: CreatorsDeps) {
       followersMin: req.filters.followersMin ?? understood.filters.followersMin,
       followersMax: req.filters.followersMax ?? understood.filters.followersMax,
       engagementMin: req.filters.engagementMin ?? understood.filters.engagementMin,
+      // Owner, 1 Dec: customers only see creators they can email (an address not shown to be invalid). Always on.
+      hasEmail: true,
     };
     const parsed = searchFiltersSchema.safeParse(merged);
     if (!parsed.success) throw new AppError("VALIDATION_FAILED", "The search asks for an impossible range (the minimum is above the maximum). Adjust it and search again.", { reason: "conflicting_range" });
@@ -173,9 +175,9 @@ export function createCreatorsService(deps: CreatorsDeps) {
       (s) => s.search({ text: q.text, boost: understood.optional, filters: q.filters, freshCurrentDays: settings.fresh.agingDays, now: t, limit: settings.candidatePool, relevance, ...(v2?.groups.length ? { plan: v2.groups } : {}) }, tenant(ctx)),
     );
     const scores = new Map(hits.map((h) => [h.id, h.rankingScore]));
+
     const rows = await deps.db.withTenant(tenant(ctx), (tx) => repo.cardRows(tx, hits.map((h) => h.id)));
-    // Every qualifying creator is shown; creators with a usable email come first (owner, 22 Nov, replacing the 18 Nov
-    // email-only rule, which emptied live search: the live catalogue holds no contacts yet).
+    // Only creators with a usable email reach this point (hasEmail above; owner, 1 Dec, now that live holds contacts).
     const cards = toCards(rows, q, settings, t, scores, policy, { byRelevance: relevance !== null, emailFirst: true });
     const start = decodeCursor(req, req.cursor, settings.pageSize);
     // Paid only once the search has answered with at least one eligible creator (owner decision 2026-10-28: a search

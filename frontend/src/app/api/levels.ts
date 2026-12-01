@@ -1,5 +1,5 @@
 /**
- * Colour levels for the MUSHIN IQ (match score) and the engagement rate (owner, 16 Nov: "different colour by level").
+ * Colour levels for the IQ score (match score) and the engagement rate (owner, 16 Nov: "different colour by level").
  * Each level also has a word, so the colour is never the only signal.
  * IQ bands are the ones the results table already used. Engagement (per follower, %) is calibrated per platform from the
  * catalogue's own distribution (owner, 25 Nov), so a normal 0.3% YouTube rate never reads as poor:

@@ -79,13 +79,10 @@ import {
 type Status = "idle" | "loading" | "streaming" | "results" | "empty" | "error";
 
 const SORT_LABELS: Record<SortKey, string> = {
-  relevance: "Relevance (MUSHIN IQ)",
+  relevance: "Relevance (IQ score)",
   followers: "Followers",
   engagement: "Engagement score",
-  freshness: "Data freshness",
 };
-
-const FRESH_RANK: Record<string, number> = { current: 0, aging: 1, stale: 1, unknown: 2, unavailable: 3 };
 
 // The filter shows niche groups (owner directive 2026-11-15 §4); each searches all of its catalogue niches.
 
@@ -107,7 +104,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
   const [contactOnly, setContactOnly] = useState(false);
   const [freshOnly, setFreshOnly] = useState(false);
   const [view, setView] = useState<ViewMode>((was?.view as ViewMode | undefined) ?? "grid");
-  const [sortKey, setSortKey] = useState<SortKey>((was?.sortKey as SortKey | undefined) ?? "relevance");
+  const [sortKey, setSortKey] = useState<SortKey>(was?.sortKey && was.sortKey in SORT_LABELS ? (was.sortKey as SortKey) : "relevance");
   const [sortOpen, setSortOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -195,7 +192,6 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
       const score = (c: Creator) => engagementScore(c.engagement, c.platform);
       return [...list].sort((a, b) => { const x = score(a), y = score(b); return x === null ? 1 : y === null ? -1 : y - x; });
     }
-    if (sortKey === "freshness") return [...list].sort((a, b) => FRESH_RANK[a.followersFreshness] - FRESH_RANK[b.followersFreshness]);
     return list; // relevance: the API's fit order
   }, [search.data, sortKey]);
   const visible = filtered;

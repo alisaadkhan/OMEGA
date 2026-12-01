@@ -94,7 +94,7 @@ export function StatsPage({ role }: { role: AdminRole }) {
                 {top.map((x, i) => (
                   <li key={x.creatorId}>
                     {/* Owner, 1 Dec: the same card customers see in search (photo first, platform over it, two headline figures). */}
-                    <button type="button" onClick={open(x.creatorId)} className="group flex h-full w-full flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white text-left shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg">
+                    <button type="button" onClick={open(x.creatorId)} className="group flex h-full w-full flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white text-left shadow-sm transition-all duration-300 ease-out hover:-translate-y-1.5 hover:border-[#06B6D4]/60 hover:shadow-[0_18px_40px_-12px_rgba(6,182,212,0.35)]">
                       <span className="relative block aspect-[4/4.4] w-full overflow-hidden bg-slate-100">
                         <span className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-slate-100 to-cyan-50"><CreatorPhoto src={null} name={x.name} /></span>
                         {x.avatarUrl && <img src={x.avatarUrl} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = "none"; }} className="relative h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105" />}

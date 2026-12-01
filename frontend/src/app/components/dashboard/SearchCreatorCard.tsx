@@ -1,22 +1,14 @@
 import { memo, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowRight, Ban, Bookmark, Check, Clock, Instagram, Mail, MapPin, MessageCircle, Music2, Phone, Star, Youtube } from "lucide-react";
+import { ArrowRight, Ban, Bookmark, Check, Clock, Mail, MapPin, MessageCircle, Phone, Star } from "lucide-react";
 import { CONTACT_AVAILABILITY_TEXT, initialsAvatar, formatEr } from "../../api/search-mapping";
 import { erLevel, iqLevel } from "../../api/levels";
-import { FreshnessBadge } from "./states";
 import type { Creator } from "./CreatorProfilePanel";
 import { ReviewCreatorButton } from "./ReviewCreatorButton";
 import { VerifiedBadge } from "./VerifiedBadge";
 import { EngagementScore } from "./EngagementScore";
-import { PlatformPill } from "./PlatformIcon";
-import { CreatorLinkIcons } from "./CreatorLinkIcons";
+import { PLATFORM_LABEL, PlatformIcon } from "./PlatformIcon";
 import { formatCount } from "../../api/search-mapping";
-
-const PLATFORM = {
-  instagram: { Icon: Instagram, label: "Instagram", color: "text-rose-300" },
-  tiktok: { Icon: Music2, label: "TikTok", color: "text-white" },
-  youtube: { Icon: Youtube, label: "YouTube", color: "text-red-400" },
-} as const;
 
 /**
  * Search result card: photo first (platform and fit score over it), then name, handle, place and niche, the two
@@ -45,7 +37,6 @@ function SearchCreatorCardView({
   const contact = creator.contactAvailability ?? (creator.hasContact ? "email_unverified" : "none");
   const contactText = CONTACT_AVAILABILITY_TEXT[contact];
   const ContactIcon = contact === "email_invalid" ? Ban : contact === "phone_unverified" ? Phone : contact === "collab_route" ? MessageCircle : contact === "none" ? Clock : Mail;
-  const plat = PLATFORM[creator.platform];
   // A stored photo that fails to load shows the initials avatar, like a creator with no photo (never an empty box).
   const [photoFailed, setPhotoFailed] = useState(false);
   const noPhoto = creator.avatar.startsWith("data:") || photoFailed;
@@ -55,7 +46,7 @@ function SearchCreatorCardView({
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: Math.min(index, 12) * 0.03, ease: "easeOut" }}>
       <div
-        className={`group relative flex h-full flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg ${
+        className={`group relative flex h-full flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition-all duration-300 ease-out hover:-translate-y-1.5 hover:border-[#06B6D4]/60 hover:shadow-[0_18px_40px_-12px_rgba(6,182,212,0.35)] ${
           selected ? "border-[#06B6D4] ring-2 ring-[#06B6D4]/25" : "border-slate-200/80"
         }`}
       >
@@ -66,9 +57,10 @@ function SearchCreatorCardView({
                 <img src={photoFailed ? initialsAvatar(creator.name) : creator.avatar} alt="" className="h-20 w-20 rounded-full ring-4 ring-white" />
               </div>
             ) : (
-              <img src={creator.avatar} alt="" loading="lazy" onError={() => setPhotoFailed(true)} className="h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105" />
+              <img src={creator.avatar} alt="" loading="lazy" onError={() => setPhotoFailed(true)} className="h-full w-full object-cover object-top saturate-[1.08] transition-transform duration-500 ease-out group-hover:scale-[1.07] group-hover:saturate-[1.2]" />
             )}
-            <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-black/20" />
+            <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/15 transition-opacity duration-300 group-hover:opacity-80" />
+            <span className="pointer-events-none absolute inset-x-0 bottom-0 h-1 origin-left scale-x-0 bg-gradient-to-r from-[#06B6D4] via-cyan-300 to-teal-400 transition-transform duration-500 ease-out group-hover:scale-x-100" />
           </button>
           <button
             type="button"
@@ -83,13 +75,16 @@ function SearchCreatorCardView({
             <Check aria-hidden className="h-4 w-4" strokeWidth={3} />
           </button>
           {creator.score > 0 && (
-            <span className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-full border border-white/20 bg-slate-900/80 px-2.5 py-1 text-xs font-semibold tracking-wide text-white shadow-sm" title="MUSHIN IQ: how well this creator matches your search (0-100). It is a match score, not an authenticity rating.">
+            <span className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-full border border-white/20 bg-slate-900/80 px-2.5 py-1 text-xs font-semibold tracking-wide text-white shadow-sm" title="IQ score: how well this creator fits your search and how well their content performs (0-100).">
               <Star aria-hidden className={`h-3 w-3 ${iqLevel(creator.score).dot}`} />
-              IQ {creator.score}
+              IQ score {creator.score}
               <span className="sr-only">({iqLevel(creator.score).word})</span>
             </span>
           )}
-          <PlatformPill platform={creator.platform} className="absolute bottom-3 right-3 z-10" />
+          <span className="absolute bottom-3 right-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-md ring-1 ring-black/5 transition-transform duration-300 group-hover:scale-110" title={PLATFORM_LABEL[creator.platform]}>
+            <PlatformIcon platform={creator.platform} className="h-4 w-4" />
+            <span className="sr-only">{PLATFORM_LABEL[creator.platform]}</span>
+          </span>
         </div>
 
         <div className="flex flex-1 flex-col justify-between p-5">
@@ -104,7 +99,6 @@ function SearchCreatorCardView({
               <span className="truncate">{place || "Place and niche not known yet"}</span>
             </span>
           </button>
-          {creator.bioLinks && creator.bioLinks.length > 0 && <CreatorLinkIcons links={creator.bioLinks} size="sm" className="mt-2" />}
 
           <div className="mt-4">
             <dl className={`mb-3 grid gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 ${showViews ? "grid-cols-3" : "grid-cols-2"}`}>
@@ -130,7 +124,6 @@ function SearchCreatorCardView({
               )}
             </dl>
             <div className="mb-3 flex flex-wrap items-center gap-1.5">
-              <FreshnessBadge value={creator.followersFreshness} />
               <span
                 className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${
                   contact === "email_invalid" ? "border-rose-100 bg-rose-50 text-rose-700" : contact === "none" ? "border-slate-200 bg-slate-50 text-slate-600" : "border-cyan-100 bg-cyan-50 text-cyan-800"
