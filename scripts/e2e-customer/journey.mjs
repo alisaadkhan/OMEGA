@@ -654,7 +654,7 @@ if (phase === "main") {
   // to the uploader, even one search hides (FX.hidden has no email); a line that is not a creator is refused and free.
   {
     await nav(p, "Search & Discovery");
-    const before = Number(sql(`select coalesce(sum(credits), 0) from wp.credit_ledger where workspace_id = '${ws}' and action = 'upload_creator' and kind = 'spend'`));
+    const before = Number(sql(`select coalesce(sum(amount), 0) from wp.credit_ledger where workspace_id = '${ws}' and action = 'upload_creator' and kind = 'spend'`));
     await p.getByRole("button", { name: "Upload creators" }).click();
     const dlg = p.getByRole("dialog", { name: "Upload creators" });
     await dlg.getByLabel("Usernames are on").selectOption("youtube");
@@ -669,7 +669,7 @@ this is not a creator!!`);
     await dlg.getByRole("button", { name: "Done" }).click().catch(() => {});
     const mine = p.getByRole("region", { name: "My uploads" });
     await mine.getByText(FX.hiddenName).first().waitFor({ timeout: 20000 }).catch(() => {});
-    const spent = Number(sql(`select coalesce(sum(credits), 0) from wp.credit_ledger where workspace_id = '${ws}' and action = 'upload_creator' and kind = 'spend'`)) - before;
+    const spent = Number(sql(`select coalesce(sum(amount), 0) from wp.credit_ledger where workspace_id = '${ws}' and action = 'upload_creator' and kind = 'spend'`)) - before;
     check("uploads", "Upload creators charges 200 credits for a creator MUSHIN has, refuses a bad line for free, and shows the creator under My uploads", /Upload for 200 credits/.test(label) && Math.abs(spent) === 200 && await mine.getByText(FX.hiddenName).first().isVisible().catch(() => false), `button "${label}" spent ${spent}`);
   }
 
