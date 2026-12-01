@@ -62,7 +62,7 @@ export function StaffShell({ admin, view, onView, onSignOut, children }: { admin
 
   return (
     <StepUpProvider>
-      <div className="flex min-h-screen bg-[#F8FAFC] text-slate-900 antialiased">
+      <div className="font-staff flex min-h-screen bg-[#F8FAFC] text-slate-900 antialiased">
         {menu && <div className="fixed inset-0 z-40 bg-slate-950/60 lg:hidden" onClick={() => setMenu(false)} role="presentation" />}
         <aside className={`fixed bottom-0 left-0 top-0 z-50 flex w-[260px] flex-col justify-between border-r border-slate-800/80 bg-[#0A0F24] text-slate-300 transition-transform duration-200 lg:translate-x-0 ${menu ? "translate-x-0" : "-translate-x-full"}`}>
           <div className="flex min-h-0 flex-1 flex-col">

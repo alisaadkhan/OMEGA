@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CreditCard, Layers, Receipt, TrendingUp } from "lucide-react";
+import { CreditCard, Download, Layers, Receipt, Star, TrendingUp } from "lucide-react";
 import { staffSubscriptionsSchema, type StaffSubscriptions } from "@mushin/contracts";
 import { adminRequest } from "../../admin/adminApi";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { PricingCard } from "./PricingCard";
-import { Badge, Card, CardTitle, DataTable, Drawer, Empty, Kpi, PageHeader, Pills, SearchInput, errText, fmtNum, fmtWhen, initials } from "./kit";
+import { Badge, Drawer, SearchInput, errText, fmtNum, fmtWhen, initials } from "./kit";
 
 const money = (minor: number, currency: string) => `${currency === "PKR" ? "Rs." : currency} ${fmtNum(Math.round(minor / 100))}`;
 const PAGE = 10;
@@ -88,84 +88,124 @@ export function SubscriptionsPage({ canEditPricing }: { canEditPricing: boolean 
     URL.revokeObjectURL(url);
   };
 
+  const active = paying + trials + comp;
   return (
-    <div className="space-y-6">
-      <PageHeader eyebrow="Revenue" title="Subscriptions" sub={`Plans, subscribed accounts and recorded payments. Read ${fmtWhen(d.at)}.`} actions={canEditPricing && <button type="button" onClick={() => setPricing((v) => !v)} aria-expanded={pricing} className="btn btn-primary">{pricing ? "Close plan editor" : "Edit plans & credit costs"}</button>} />
+    // Owner design (29 Nov) for this page is set in Geist, unlike the rest of the console.
+    <div className="space-y-7 font-sans">
+      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+        <div>
+          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#00687a]"><span className="h-1.5 w-1.5 rounded-full bg-[#06B6D4]" />Revenue engine // Billing</p>
+          <h1 className="mt-1 text-[34px] font-semibold leading-tight tracking-tight text-slate-900">Subscriptions</h1>
+          <p className="mt-1 text-[14px] text-slate-600">Active revenue tiers, plan distribution and billing records. Read {fmtWhen(d.at)}.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[12px] font-semibold uppercase tracking-wide text-slate-700 shadow-sm"><Receipt className="h-4 w-4" />Received, 30 days: {money(received, currency)}</span>
+          {canEditPricing && <button type="button" onClick={() => setPricing((v) => !v)} aria-expanded={pricing} className="inline-flex items-center gap-2 rounded-xl bg-[#0A0F24] px-4 py-2.5 text-[13.5px] font-semibold text-white hover:bg-black">{pricing ? "Close plan editor" : "Edit plans & credit costs"}</button>}
+        </div>
+      </div>
       {canEditPricing && pricing && <PricingCard canEdit />}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="Monthly recurring revenue" value={money(mrr, currency)} icon={<TrendingUp className="h-4 w-4" />} tone="emerald" hint="Paying accounts × their plan's list price" />
-        <Kpi label="Paying accounts" value={fmtNum(paying)} icon={<CreditCard className="h-4 w-4" />} tone="cyan" hint={`${fmtNum(trials)} on trial · ${fmtNum(comp)} given by MUSHIN · ${fmtNum(d.withoutPlan)} without a plan`} />
-        <Kpi label="Average per paying account" value={paying ? money(Math.round(mrr / paying), currency) : "—"} icon={<Layers className="h-4 w-4" />} tone="indigo" hint="Monthly, at list prices" />
-        <Kpi label="Received, last 30 days" value={money(received, currency)} icon={<Receipt className="h-4 w-4" />} tone="amber" hint={`${paid30.length} payment${paid30.length === 1 ? "" : "s"}, after refunds`} />
+
+      <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm md:grid-cols-3 md:divide-x md:divide-slate-200/80">
+        {[
+          { label: "Monthly recurring revenue", value: money(mrr, currency), note: "Paying accounts × their plan's list price", foot: `${fmtNum(paying)} paying account${paying === 1 ? "" : "s"}`, icon: <TrendingUp className="h-3.5 w-3.5" />, chip: "List prices" },
+          { label: "Active subscriptions", value: `${fmtNum(active)} account${active === 1 ? "" : "s"}`, note: `${fmtNum(paying)} paying · ${fmtNum(trials)} on trial · ${fmtNum(comp)} given by MUSHIN`, foot: `${fmtNum(d.withoutPlan)} without a plan`, icon: <CreditCard className="h-3.5 w-3.5" />, chip: `${fmtNum(d.accounts)} accounts in all` },
+          { label: "Average revenue per paying account", value: paying ? money(Math.round(mrr / paying), currency) : "—", note: "Monthly, at list prices", foot: `${paid30.length} payment${paid30.length === 1 ? "" : "s"} in the last 30 days`, icon: <Layers className="h-3.5 w-3.5" />, chip: "Per month" },
+        ].map((k) => (
+          <div key={k.label} className="flex flex-col justify-between gap-5 p-6">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-600">{k.label}</span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-cyan-50 px-2 py-0.5 text-[10.5px] font-semibold text-cyan-800">{k.icon}{k.chip}</span>
+            </div>
+            <div>
+              <div className="text-[34px] font-semibold leading-none tracking-tight text-slate-900">{k.value}</div>
+              <p className="mt-2 text-[13px] text-slate-600">{k.note}</p>
+            </div>
+            <p className="font-mono text-[11px] uppercase tracking-wider text-slate-500">{k.foot}</p>
+          </div>
+        ))}
       </div>
 
-      <Card label="Plan distribution">
-        <CardTitle title="Plan distribution" sub="Accounts on each plan right now, and what the paying ones bring in each month" right={<Badge tone="cyan">Billed monthly</Badge>} />
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+      <section aria-label="Plan distribution" className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-[16px] font-semibold text-slate-900"><Layers className="h-4 w-4 text-[#00687a]" />Plan distribution matrix</h2>
+          <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-600">All plans billed monthly · {currency}</span>
+        </div>
+        <div className="grid grid-cols-1 overflow-visible rounded-2xl border border-slate-200/80 bg-white shadow-sm lg:grid-cols-3">
           {d.plans.map((p, i) => {
             const top = p.id === popular;
             const tag = PLAN_TAG[Math.min(i, PLAN_TAG.length - 1)] ?? PLAN_TAG[0];
             const share = Math.round((p.accounts / planned) * 100);
             return (
-              <div key={p.id} className={`relative flex flex-col justify-between rounded-2xl bg-white p-5 ${top ? "border-2 border-cyan-400 shadow-md shadow-cyan-100" : "border border-slate-200"}`}>
-                {top && <span className="absolute -top-3 left-5 rounded-full bg-cyan-800 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">★ Most popular</span>}
+              <div key={p.id} className={`relative flex flex-col justify-between gap-5 p-6 ${top ? "z-10 -my-px rounded-2xl border-2 border-cyan-400 bg-white shadow-lg shadow-cyan-100" : i > 0 ? "lg:border-l lg:border-slate-200/80" : ""}`}>
+                {top && <span className="absolute -top-3 right-6 inline-flex items-center gap-1 rounded-full bg-cyan-800 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-white"><Star className="h-3 w-3 fill-white" />Most popular</span>}
                 <div>
-                  <div className="flex items-center justify-between gap-2 text-[10.5px] font-bold uppercase tracking-wider"><span className={`rounded-md px-2 py-0.5 ${tag?.tone}`}>{tag?.label}</span><span className={top ? "text-cyan-700" : "text-slate-500"}>{share}% share</span></div>
-                  <div className="mt-1 flex items-baseline justify-between gap-2">
-                    <h3 className="text-lg font-bold text-slate-900">{p.name}</h3>
-                    <div className="font-mono text-base font-extrabold text-slate-900">{money(p.displayMonthlyMinor, p.displayCurrency)}<span className="text-[11px] font-medium text-slate-500">/mo</span></div>
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider"><span className={`rounded-md px-2 py-0.5 ${tag?.tone}`}>{tag?.label}</span><span className={top ? "text-cyan-700" : "text-slate-600"}>{share}% share</span></div>
+                  <div className="mt-3 flex items-baseline justify-between gap-2">
+                    <h3 className="text-[20px] font-semibold text-slate-900">{p.name} tier</h3>
+                    <div className="text-[16px] font-semibold text-slate-900">{money(p.displayMonthlyMinor, p.displayCurrency)}<span className="text-[12px] font-normal text-slate-500">/mo</span></div>
                   </div>
-                  <div className="mt-4 space-y-2 rounded-xl border border-slate-200/70 bg-slate-50 p-3.5 text-[12px]">
-                    <div className="flex justify-between"><span className="text-slate-600">Paying</span><span className="font-mono font-extrabold">{fmtNum(p.paying)}</span></div>
-                    <div className="flex justify-between"><span className="text-slate-600">On trial · given by MUSHIN</span><span className="font-mono font-extrabold">{fmtNum(p.trialing)} · {fmtNum(p.complimentary)}</span></div>
-                    <div className="flex justify-between"><span className="text-slate-600">Monthly revenue</span><span className="font-mono font-extrabold text-emerald-700">{money(p.paying * p.displayMonthlyMinor, p.displayCurrency)}</span></div>
-                    <div className="flex justify-between"><span className="text-slate-600">Credits each month</span><Badge>{fmtNum(p.monthlyCredits)} credits</Badge></div>
-                  </div>
+                  <p className="mt-1 text-[13px] text-slate-600">{fmtNum(p.monthlyCredits)} credits every month for search, Find new creators and contacts.</p>
+                  <dl className={`mt-4 space-y-2.5 rounded-xl p-4 text-[13px] ${top ? "bg-cyan-50/60" : "bg-slate-50"}`}>
+                    <div className="flex justify-between"><dt className="text-slate-600">Active subscriptions</dt><dd className={`font-semibold ${top ? "text-cyan-800" : "text-slate-900"}`}>{fmtNum(p.paying)}{p.trialing + p.complimentary > 0 ? ` (+${fmtNum(p.trialing + p.complimentary)} trial/given)` : ""}</dd></div>
+                    <div className="flex justify-between"><dt className="text-slate-600">Monthly revenue</dt><dd className="font-semibold text-slate-900">{money(p.paying * p.displayMonthlyMinor, p.displayCurrency)}/mo</dd></div>
+                    <div className="flex items-center justify-between"><dt className="text-slate-600">Quota entitlement</dt><dd className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11.5px] font-semibold text-slate-800">{fmtNum(p.monthlyCredits)} credits</dd></div>
+                  </dl>
                 </div>
-                <div className="mt-4 border-t border-slate-100 pt-3">
-                  <div className="mb-1.5 flex justify-between font-mono text-[10.5px]"><span className="font-bold uppercase tracking-wider text-slate-500">Accounts</span><span className="font-bold text-slate-900">{fmtNum(p.accounts)} / {fmtNum(d.accounts)}</span></div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${top ? "bg-cyan-500" : "bg-indigo-400"}`} style={{ width: `${share}%` }} /></div>
+                <div>
+                  <div className="mb-1.5 flex justify-between font-mono text-[10.5px] uppercase tracking-wider"><span className={top ? "text-cyan-800" : "text-slate-600"}>Base penetration</span><span className="font-semibold text-slate-900">{fmtNum(p.accounts)} / {fmtNum(d.accounts)}</span></div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${top ? "bg-[#00687a]" : i === 2 ? "bg-[#0A0F24]" : "bg-slate-500"}`} style={{ width: `${share}%` }} /></div>
                 </div>
               </div>
             );
           })}
         </div>
-      </Card>
+      </section>
 
-
-      <Card label="Payments">
-        <CardTitle title="Recent billing & top-up ledger" sub="Recorded by the payment provider, newest first (the last 100). Open one for its receipt details." right={<div className="w-56"><SearchInput value={text} onChange={reset(setText)} placeholder="Filter by account…" label="Filter payments by account" /></div>} />
-        <div className="mb-3 flex flex-wrap items-center gap-3">
-          <Pills<Kind> value={kind} onChange={reset(setKind)} label="Payment kind" options={[{ id: "all", label: "Everything" }, { id: "subscription", label: "Subscriptions" }, { id: "topup", label: "Credit top-ups" }]} />
-          <Pills<Status> value={status} onChange={reset(setStatus)} label="Payment status" options={[{ id: "all", label: "Any status" }, { id: "paid", label: "Paid" }, { id: "other", label: "Pending or failed" }]} />
-          <button type="button" onClick={exportCsv} disabled={shown.length === 0} className="btn btn-soft btn-sm ml-auto">Export CSV</button>
+      <section aria-label="Payments" className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        <div className="flex flex-col justify-between gap-4 p-6 lg:flex-row lg:items-start">
+          <div>
+            <h2 className="flex items-center gap-2 text-[16px] font-semibold text-slate-900"><Receipt className="h-4 w-4" />Recent billing &amp; top-up ledger</h2>
+            <p className="mt-1 text-[13px] text-slate-600">Recorded by the payment provider, newest first (the last 100). Open one for its receipt.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="w-52"><SearchInput value={text} onChange={reset(setText)} placeholder="Filter by account…" label="Filter payments by account" /></div>
+            <select value={kind} onChange={(e) => reset(setKind)(e.target.value as Kind)} aria-label="Payment kind" className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-[13px] text-slate-800">
+              <option value="all">All kinds</option><option value="subscription">Subscriptions</option><option value="topup">Credit top-ups</option>
+            </select>
+            <select value={status} onChange={(e) => reset(setStatus)(e.target.value as Status)} aria-label="Payment status" className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-[13px] text-slate-800">
+              <option value="all">Any status</option><option value="paid">Paid</option><option value="other">Pending or failed</option>
+            </select>
+            <button type="button" onClick={exportCsv} disabled={shown.length === 0} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-[13px] font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"><Download className="h-4 w-4" />Export CSV</button>
+          </div>
         </div>
-        {d.payments.length === 0 ? <Empty title="No payments recorded yet" body="Payments appear here once the payment provider is live and a customer pays." /> : shown.length === 0 ? <Empty title="No payment matches" /> : (
-          <>
-            <DataTable head={["Account", "What", "Amount", "Refunded", "Status", "When", ""]}>
-              {shown.slice(at * PAGE, at * PAGE + PAGE).map((p) => (
-                <tr key={p.id} className="hover:bg-slate-50/90">
-                  <td className="px-4 py-3"><span className="flex items-center gap-2.5"><span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#131b2e] text-[11px] font-bold text-white">{initials(p.workspaceName)}</span><span className="font-bold text-slate-900">{p.workspaceName}</span></span></td>
-                  <td className="px-4 py-3">{p.kind === "topup" ? <Badge tone="indigo">Credit top-up</Badge> : <Badge tone="cyan">Subscription</Badge>}</td>
-                  <td className="px-4 py-3 font-mono font-extrabold">{money(p.amountMinor, p.currency)}</td>
-                  <td className="px-4 py-3 font-mono">{p.refundedMinor ? money(p.refundedMinor, p.currency) : "—"}</td>
-                  <td className="px-4 py-3"><Badge tone={isPaid(p) ? "emerald" : "amber"}>{p.status}</Badge></td>
-                  <td className="whitespace-nowrap px-4 py-3 font-mono text-[11.5px] text-slate-500">{fmtWhen(p.createdAt)}</td>
-                  <td className="px-4 py-3 text-right"><button type="button" onClick={() => setOpen(p)} className="btn btn-outline btn-sm">Receipt</button></td>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[820px] border-collapse text-left text-[13.5px]">
+            <thead><tr className="border-y border-slate-200/80 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600"><th className="px-6 py-3">Customer / brand</th><th className="px-4 py-3">Action / plan</th><th className="px-4 py-3">Amount</th><th className="px-4 py-3">Refunded</th><th className="px-4 py-3">Timestamp</th><th className="px-6 py-3 text-right">Status &amp; receipt</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {shown.length === 0 ? (
+                <tr><td colSpan={6} className="px-6 py-10 text-center text-[13px] text-slate-600">{d.payments.length === 0 ? "No payments recorded yet. They appear here once the payment provider is live and a customer pays." : "No payment matches the filters."}</td></tr>
+              ) : shown.slice(at * PAGE, at * PAGE + PAGE).map((p) => (
+                <tr key={p.id} className="hover:bg-slate-50/80">
+                  <td className="px-6 py-3.5"><span className="flex items-center gap-3"><span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#131b2e] text-[12px] font-bold text-white">{initials(p.workspaceName)}</span><span className="font-semibold text-slate-900">{p.workspaceName}</span></span></td>
+                  <td className="px-4 py-3.5"><span className="flex items-center gap-2"><span className={`h-1.5 w-1.5 rounded-full ${p.kind === "topup" ? "bg-cyan-500" : "bg-[#0A0F24]"}`} />{p.kind === "topup" ? "Credit top-up" : "Subscription payment"}</span></td>
+                  <td className="px-4 py-3.5 font-semibold text-slate-900">{money(p.amountMinor, p.currency)}</td>
+                  <td className="px-4 py-3.5 text-slate-600">{p.refundedMinor ? money(p.refundedMinor, p.currency) : "—"}</td>
+                  <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[11.5px] text-slate-600">{fmtWhen(p.createdAt)}</td>
+                  <td className="px-6 py-3.5 text-right"><span className="inline-flex items-center gap-2"><Badge tone={isPaid(p) ? "emerald" : "amber"}>{isPaid(p) ? "Paid" : p.status}</Badge><button type="button" onClick={() => setOpen(p)} className="text-[12px] font-semibold text-[#00687a] hover:underline">Receipt</button></span></td>
                 </tr>
               ))}
-            </DataTable>
-            <div className="mt-3 flex items-center justify-between text-xs text-slate-600">
-              <span>Showing {fmtNum(Math.min(shown.length, at * PAGE + 1))}–{fmtNum(Math.min(shown.length, at * PAGE + PAGE))} of {fmtNum(shown.length)}</span>
-              <div className="flex items-center gap-2">
-                <button type="button" disabled={at === 0} onClick={() => setPage(at - 1)} className="btn btn-outline btn-sm">Previous</button>
-                <span className="tabular-nums">{at + 1} of {pages}</span>
-                <button type="button" disabled={at >= pages - 1} onClick={() => setPage(at + 1)} className="btn btn-outline btn-sm">Next</button>
-              </div>
-            </div>
-          </>
-        )}
-      </Card>
+            </tbody>
+          </table>
+        </div>
+        <div className="flex items-center justify-between border-t border-slate-100 px-6 py-3.5 text-[11.5px] font-semibold uppercase tracking-wider text-slate-600">
+          <span>Showing {fmtNum(Math.min(shown.length, PAGE, Math.max(0, shown.length - at * PAGE)))} of {fmtNum(shown.length)} payment records</span>
+          <div className="flex items-center gap-2 normal-case tracking-normal">
+            <button type="button" disabled={at === 0} onClick={() => setPage(at - 1)} className="rounded-lg px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40">Previous</button>
+            <span className="tabular-nums">{at + 1} of {pages}</span>
+            <button type="button" disabled={at >= pages - 1} onClick={() => setPage(at + 1)} className="rounded-lg px-3 py-1.5 font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-40">Next</button>
+          </div>
+        </div>
+      </section>
       {open && <ReceiptDrawer p={open} onClose={() => setOpen(null)} />}
     </div>
   );
