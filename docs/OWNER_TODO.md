@@ -7,9 +7,13 @@ Last updated: 1 Dec 2026.
 
 - [ ] **Sign in to /_omega_ and check the new admin design** (pushed 1 Dec evening as 5e3518d, no database changes). After Vercel finishes, press Ctrl+Shift+R. Check: the new font, Subscriptions, Users, Trials, Tickets (no credits; resolved tickets are read-only; View customer profile), Creator Checks ("In search" + platform filter), Stats & Usage cards, the bell, Settings (password + security key together). System Health and the Ctrl K search are gone.
 - [ ] **Stored files are not in the backups** (support attachments, uploads). Logins are now included (1 Dec dump).
-- [ ] **Emails.** The bell notifications work on live; emails do not send yet.
-  - Today: make a new Gmail just for the app (e.g. `mushin.notifications@gmail.com`), turn on 2-Step Verification, create an app password named "MUSHIN", then tell Claude "go". Claude adds Gmail sending and gives you the exact Vercel settings.
-  - Later: buy your own domain (~$10–15/year), verify it in Resend, then set on Vercel: `NOTIFY_EMAIL_MODE=resend`, `RESEND_API_KEY`, `NOTIFY_EMAIL_FROM=MUSHIN <notifications@yourdomain>`, and redeploy. A domain can also replace the `omega-api-kappa.vercel.app` address.
+- [ ] **Emails (ready, needs your Gmail).** The code now sends through Gmail. Staff get an email for each new trial form and ticket; customers get one when a ticket is answered or resolved.
+  1. Make a Gmail just for the app (e.g. `mushin.notifications@gmail.com`), turn on 2-Step Verification, then create an app password named "MUSHIN".
+  2. On Vercel (API project) set: `NOTIFY_EMAIL_MODE=smtp`, `SMTP_USER=<that gmail>`, `SMTP_PASS=<the 16-letter app password>`, `NOTIFY_EMAIL_FROM=MUSHIN <that gmail>`, then redeploy.
+  3. In the console, Settings: keep "Email me" on for whoever should get the staff emails.
+  - Later, with your own domain: Resend (`NOTIFY_EMAIL_MODE=resend`) works too.
+- [ ] **Pricing decisions** (see `docs/PRICING_PLAN.md`): your real monthly fixed costs, new contact-unlock and search prices, and a monthly budget for growing the catalogue.
+- [ ] **Search is email-only since 1 Dec.** Only creators with an email show to customers (about 225 in the local copy). Growing the catalogue is now the main lever.
 - [ ] **Decide: creator data-removal requests.** Answering them is a legal duty, and the Data Removals page was removed. Options: a "Removal requests" tab in Creator Checks (recommended), a small separate page, or by email by hand.
 - [ ] **Empty the `_to_delete` folder** (`D:\New folder (2)\New folder (2)\_to_delete`): old zips and duplicate project copies, once you are happy nothing is missing.
 - [ ] **Error tracking.** Nothing records the errors customers hit in their browser. A free Sentry account (or similar) would. Your call.
