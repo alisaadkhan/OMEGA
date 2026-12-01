@@ -103,10 +103,11 @@ export function Pills<T extends string>({ value, options, onChange, label }: { v
   );
 }
 
-export function DataTable({ head, children, minWidth }: { head: ReactNode[]; children: ReactNode; minWidth?: number }) {
+export function DataTable({ head, children, minWidth, caption }: { head: ReactNode[]; children: ReactNode; minWidth?: number; caption?: ReactNode }) {
   return (
     // Focusable so keyboard users can scroll a wide table at phone width (axe scrollable-region-focusable).
     <div tabIndex={0} role="region" aria-label="Table" className="overflow-x-auto rounded-2xl border border-slate-200/90 bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/40">
+      {caption && <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-3.5">{caption}</div>}
       <table className="w-full border-collapse text-left text-[12.5px]" style={minWidth ? { minWidth } : undefined}>
         <thead>
           <tr className="border-b border-slate-200/80 bg-slate-50/90 text-[10px] font-bold uppercase tracking-wider text-slate-500">

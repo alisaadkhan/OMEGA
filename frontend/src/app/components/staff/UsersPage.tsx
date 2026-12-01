@@ -6,7 +6,7 @@ import type { AdminRole } from "../../admin/AdminAuthContext";
 import { adminRequest } from "../../admin/adminApi";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { AccountPanel, Avatar } from "./AccountDrawer";
-import { Badge, DataTable, Empty, Kpi, PageHeader, Pills, SearchInput, errText, fmtAgo, fmtNum, type Tone } from "./kit";
+import { Badge, DataTable, Empty, Kpi, Pills, SearchInput, errText, fmtAgo, fmtNum, type Tone } from "./kit";
 
 type Filter = "all" | "trialing" | "active" | "none";
 
@@ -33,7 +33,7 @@ export function UsersPage({ role }: { role: AdminRole }) {
   const shown = open === undefined ? (rows[0] ?? null) : open;
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Customers" title="Users" sub="Brand and agency accounts registered on MUSHIN. Searches and account views are recorded in the audit log." />
+      <h1 className="sr-only">Users</h1>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <Kpi label="Customer accounts" value={overview.data ? fmtNum(overview.data.workspaces) : "—"} icon={<Building2 className="h-4 w-4" />} tone="cyan" hint="Active brand and agency accounts" />
         <Kpi label="People signed up" value={overview.data ? fmtNum(overview.data.users) : "—"} icon={<UsersIcon className="h-4 w-4" />} hint="Active customer users" />
@@ -47,7 +47,7 @@ export function UsersPage({ role }: { role: AdminRole }) {
       <div className={`min-w-0 space-y-3 ${shown ? "xl:col-span-7" : ""}`}>
       {list.isPending ? <LoadingBlock lines={6} /> : list.isError ? <ErrorState body={errText(list.error)} onRetry={() => void list.refetch()} /> : rows.length === 0 ? <Empty title="No accounts match" body={query ? "Partial email searches are not allowed; use the exact owner email, the account name or its id." : undefined} /> : (
         <>
-          <DataTable head={shown ? ["Account", "Owner", "Subscription", "Created", ""] : ["Account", "Owner", "People", "Subscription", "Jobs (30 days)", "Open tickets", "Created", ""]} minWidth={shown ? 560 : 900}>
+          <DataTable head={shown ? ["Account", "Owner", "Subscription", "Created", ""] : ["Account", "Owner", "People", "Subscription", "Jobs (30 days)", "Open tickets", "Created", ""]} minWidth={shown ? 560 : 900} caption={<><span className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-600">Account directory <span className="text-slate-300">·</span><span className="flex items-center gap-1 text-[#00687a]"><span className="h-1.5 w-1.5 rounded-full bg-[#06B6D4]" />Live synced</span></span><span className="text-[11.5px] text-slate-500">Click Open to inspect</span></>}>
             {rows.map((w) => (
               <tr key={w.id} onClick={() => setOpen(w)} aria-selected={shown?.id === w.id} className={`cursor-pointer transition-colors ${shown?.id === w.id ? "bg-cyan-50/60" : "hover:bg-slate-50/90"}`}>
                 <td className="px-4 py-3.5">

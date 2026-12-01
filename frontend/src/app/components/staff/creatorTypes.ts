@@ -46,11 +46,12 @@ export type StaffCreator = z.infer<typeof staffCreatorSchema>;
 export const TRASH_DAYS = 45;
 export const trashDaysLeft = (trashedAt: string | null): number | null =>
   trashedAt === null ? null : Math.max(0, TRASH_DAYS - Math.floor((Date.now() - new Date(trashedAt).getTime()) / 86_400_000));
-export const FILTERS = ["qualified", "unreachable", "unqualified", "refresh", "country", "organisation", "assessment", "minor", "reported", "wrong_contact", "hidden", "trash", "all"] as const;
+export const FILTERS = ["in_search", "qualified", "unreachable", "unqualified", "refresh", "country", "organisation", "assessment", "minor", "reported", "wrong_contact", "hidden", "trash", "all"] as const;
 export type Filter = (typeof FILTERS)[number];
 export const staffCreatorListSchema = z.object({ items: z.array(staffCreatorSchema), total: z.number(), counts: z.record(z.enum(FILTERS), z.number()), problems: z.record(z.string(), z.number()).default({}) });
 
 export const FILTER_LABEL: Record<Filter, string> = {
+  in_search: "In search",
   qualified: "Qualifies",
   unreachable: "Not reachable",
   unqualified: "Doesn't qualify",
@@ -67,6 +68,7 @@ export const FILTER_LABEL: Record<Filter, string> = {
 };
 /** What each sub-page holds, shown under the page tabs. */
 export const FILTER_HELP: Record<Filter, string> = {
+  in_search: "Every creator customers can find in search right now, with or without an email or phone.",
   qualified: "Customers can find these creators, and they have an email or phone.",
   unreachable: "They qualify but have no email or phone yet, so customers cannot contact them.",
   unqualified: "They do not meet a rule yet: follower count unknown, Pakistan not proven, or a brand page. Review them here.",

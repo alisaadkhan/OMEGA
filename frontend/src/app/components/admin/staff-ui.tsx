@@ -52,29 +52,6 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
 }
 
 /** Header strip: whether privileged actions are available right now, and the one action that makes them so. */
-export function StepUpBar({ onSetUp }: { onSetUp: () => void }) {
-  const s = useStepUp();
-  if (!s.required) return null;
-  if (s.confirmed) {
-    return (
-      <div className="flex items-center gap-2 border-b border-emerald-100 bg-emerald-50 px-6 py-2 text-xs text-emerald-800" role="status">
-        <ShieldCheck className="h-3.5 w-3.5" /> Security key confirmed. Admin actions are available for 5 minutes after each confirmation.
-      </div>
-    );
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-amber-100 bg-amber-50 px-6 py-2 text-xs text-amber-900" role="status">
-      <KeyRound className="h-3.5 w-3.5" />
-      {s.hasKey ? "Admin actions need your security key." : "Admin actions need a security key. Register one first."}
-      {s.hasKey ? (
-        <button onClick={() => void s.confirm()} disabled={s.busy} className="btn btn-dark btn-sm ml-auto">{s.busy ? "Waiting for key…" : "Confirm with security key"}</button>
-      ) : (
-        <button onClick={onSetUp} className="btn btn-dark btn-sm ml-auto">Register a security key</button>
-      )}
-    </div>
-  );
-}
-
 /**
  * Owner, 30 Nov: buttons work without typing anything. A note is optional; when it is short or empty the action and
  * page are written as the reason, so the audit log always says what was done and where (the API wants 12+ characters).

@@ -1,8 +1,10 @@
+import { Avatar } from "./AccountDrawer";
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { BadgeCheck, ChevronLeft, ChevronRight, Flag, Search, ShieldCheck } from "lucide-react";
 import { adminRequest } from "../../admin/adminApi";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
+import { PlatformIcon } from "../dashboard/PlatformIcon";
 import { CreatorInspector } from "./CreatorInspector";
 import { Empty, errText, fmtNum } from "./kit";
 import { FILTER_HELP, FILTER_LABEL, FILTERS, problemLabel, REPORT_REASON, TRASH_DAYS, fmtFollowers, staffCreatorListSchema, trashDaysLeft, type Filter, type StaffCreator } from "./creatorTypes";
@@ -46,13 +48,15 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
   const [selected, setSelected] = useState<string | null>(null);
   // One creator opened from Reported Profiles (by id, so it is found on whatever page it is, owner 29 Nov).
   const [only, setOnly] = useState<string | null>(start.id);
+  // Owner, 1 Dec: narrow any list to one platform.
+  const [platform, setPlatform] = useState<"" | "instagram" | "tiktok" | "youtube">("");
   useEffect(() => {
     const t = window.setTimeout(() => { setQ(text.trim()); setOffset(0); }, 350);
     return () => window.clearTimeout(t);
   }, [text]);
   const list = useQuery({
-    queryKey: ["admin", "creators", filter, problem, q, offset, only],
-    queryFn: () => adminRequest(`/admin/v1/catalogue/all?filter=${filter}${problem ? `&problem=${problem}` : ""}&q=${encodeURIComponent(q)}&offset=${offset}${only ? `&id=${only}` : ""}`, staffCreatorListSchema),
+    queryKey: ["admin", "creators", filter, problem, q, offset, only, platform],
+    queryFn: () => adminRequest(`/admin/v1/catalogue/all?filter=${filter}${problem ? `&problem=${problem}` : ""}&q=${encodeURIComponent(q)}&offset=${offset}${only ? `&id=${only}` : ""}${platform ? `&platform=${platform}` : ""}`, staffCreatorListSchema),
     placeholderData: keepPreviousData,
   });
   const items = list.data?.items ?? [];
@@ -108,6 +112,17 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
             </button>
           ))}
         </div>
+        {!only && (
+          <div role="group" aria-label="Platform" className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11.5px] font-semibold text-slate-500">Platform</span>
+            {([["", "All platforms"], ["instagram", "Instagram"], ["tiktok", "TikTok"], ["youtube", "YouTube"]] as const).map(([id, label]) => (
+              <button key={id || "all"} type="button" aria-pressed={platform === id} onClick={() => { setPlatform(id); setOffset(0); setSelected(null); }}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${platform === id ? "bg-[#00687a] text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"}`}>
+                {id && <PlatformIcon platform={id} className="h-3.5 w-3.5" />}{label}
+              </button>
+            ))}
+          </div>
+        )}
         {filter === "unqualified" && problems.length > 0 && (
           <div role="group" aria-label="Problems" className="flex flex-wrap items-center gap-1.5 rounded-xl bg-amber-50/70 p-2 ring-1 ring-amber-200/70">
             <span className="mr-1 px-1 text-[10px] font-bold uppercase tracking-wider text-amber-800">Problem</span>
@@ -157,7 +172,7 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
                   <li key={c.id}>
                     <button type="button" onClick={() => setSelected(c.id)} aria-current={on ? "true" : undefined} className={`flex w-full items-start justify-between gap-2 border-l-[3.5px] p-4 text-left transition-colors ${on ? "border-l-[#4cd7f6] bg-[#f0fbfe]" : c.reports > 0 ? "border-l-rose-400 bg-rose-50/40 hover:bg-rose-50" : "border-l-transparent hover:bg-slate-50"}`}>
                       <span className="flex min-w-0 items-start gap-3">
-                        <img src={c.avatarUrl ?? ""} alt="" className="h-10 w-10 shrink-0 rounded-full bg-slate-100 object-cover" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
+                        <Avatar src={c.avatarUrl} name={c.displayName} size="h-10 w-10 text-[12px]" />
                         <span className="min-w-0">
                           <span className="flex items-center gap-1.5"><span className="truncate text-[13.5px] font-bold text-slate-900">{c.displayName}</span>{p?.verified && <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-sky-500" aria-label="Verified" />}</span>
                           <span className="mt-0.5 block truncate text-[11px] text-slate-600">{p ? `@${p.handle} · ${fmtFollowers(p.followers)} followers` : "No profile"}</span>

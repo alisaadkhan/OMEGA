@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { z } from "zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound } from "lucide-react";
+import { Fingerprint, KeyRound } from "lucide-react";
 import { adminRequest } from "../../admin/adminApi";
 import { keyErrorMessage, registerKey, securityState, webauthnSupported } from "../../admin/webauthn";
 import { useConfirm, useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
-import { Header } from "./OpsViews";
 import { errText, needsKey, useStepUp } from "./staff-ui";
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "never");
@@ -52,46 +51,49 @@ export function StaffSecurity() {
     }
   }
 
+  // Owner design (25 Nov): the key sits beside the password, as a "Hardware security key" panel.
   return (
-    <div>
-      <Header title="Security" sub="Hardware security keys for this staff account. Admin actions need one confirmed in the current session; codes from an authenticator app are a second factor at sign-in only." />
-      {!supported && <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">This browser does not support security keys. Use a current Chrome, Edge, Firefox or Safari.</p>}
-      {q.isPending ? <LoadingBlock lines={3} /> : q.isError ? <ErrorState body={errText(q.error)} onRetry={() => void q.refetch()} /> : (
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-4 text-sm">
-            <div style={{ fontWeight: 600 }}>This session</div>
-            <p className="mt-1 text-xs text-slate-600">
-              Signed in with password and authenticator code{q.data.factors.includes("hwk") ? "; security key confirmed." : "."}
-              {q.data.hardwareKeyRequired ? " Your role's admin actions need a confirmed security key." : " Your role does not need a security key."}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-slate-200/80 bg-white">
-            <div className="border-b border-slate-100 px-4 py-3 text-sm" style={{ fontWeight: 600 }}>Registered keys</div>
-            {q.data.keys.length === 0 ? <p className="px-4 py-3 text-xs text-slate-500">No security key registered yet.</p> : (
-              <ul className="divide-y divide-slate-100">
-                {q.data.keys.map((k) => (
-                  <li key={k.id} className="flex items-center gap-3 px-4 py-2.5 text-xs">
-                    <KeyRound className="h-4 w-4 text-slate-500" />
-                    <div className="flex-1"><div className="text-slate-900" style={{ fontWeight: 600 }}>{k.nickname}</div><div className="text-slate-500">Added {when(k.createdAt)} · last used {when(k.lastUsedAt)}</div></div>
-                    <button onClick={() => void remove(k.id, k.nickname)} disabled={!step.confirmed || q.data.keys.length === 1} title={q.data.keys.length === 1 ? "Add another key before removing your last one" : !step.confirmed ? "Confirm with a security key first" : undefined} className="btn btn-danger-outline btn-sm">Remove</button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {q.data.hardwareKeyRequired && (
-              <form className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-3" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-                {q.data.keys.length === 0 && (
-                  // Audit SEC-07: the first key needs the one-time code handed over with the account (never sent by the app).
-                  <label className="text-xs text-slate-600">Enrolment code <input value={enrolmentCode} onChange={(e) => setEnrolmentCode(e.target.value)} required autoComplete="off" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" maxLength={64} className="ml-1 w-56 rounded-md border border-slate-200 px-2 py-1 font-mono text-xs" /></label>
-                )}
-                <label className="text-xs text-slate-600">Name <input value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={60} className="ml-1 w-48 rounded-md border border-slate-200 px-2 py-1 text-xs" /></label>
-                <button type="submit" disabled={busy || !supported || (q.data.keys.length > 0 && !step.confirmed)} title={q.data.keys.length > 0 && !step.confirmed ? "Confirm with an existing key first" : undefined} className="btn btn-primary btn-sm" style={{ fontWeight: 600 }}>{busy ? "Touch your key…" : "Add security key"}</button>
-                {q.data.keys.length > 0 && !step.confirmed && <span className="text-[11px] text-slate-500">Adding another key needs one of your keys first.</span>}
-                {q.data.keys.length === 0 && <span className="w-full text-[11px] text-slate-500">Your first key needs the one-time enrolment code you were given with your account. A Super Admin can issue a new one if it expired.</span>}
-              </form>
-            )}
-          </div>
+    <div className="rounded-2xl border border-slate-200/90 bg-slate-50/50 p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-cyan-700"><Fingerprint className="h-5 w-5" /></span>
+          <div><h3 className="text-[14.5px] font-bold text-slate-900">Hardware security key</h3><p className="mt-0.5 text-[11.5px] text-slate-500">WebAuthn{q.data ? ` · ${q.data.keys.length} key${q.data.keys.length === 1 ? "" : "s"}` : ""}</p></div>
         </div>
+        {step.required && <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${step.confirmed ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-amber-200 bg-amber-50 text-amber-800"}`}><span className={`h-1.5 w-1.5 rounded-full ${step.confirmed ? "bg-emerald-500" : "bg-amber-500"}`} />{step.confirmed ? "Key confirmed" : "Not confirmed"}</span>}
+      </div>
+      {!supported && <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">This browser does not support security keys. Use a current Chrome, Edge, Firefox or Safari.</p>}
+      {q.isPending ? <div className="mt-4"><LoadingBlock lines={2} /></div> : q.isError ? <ErrorState body={errText(q.error)} onRetry={() => void q.refetch()} /> : (
+        <>
+          <p className="mt-3 text-[12.5px] text-slate-600">
+            {q.data.hardwareKeyRequired ? "Admin actions need your key confirmed in this session; it stays confirmed for 5 minutes." : "Your role does not need a security key."}
+          </p>
+          {q.data.keys.length > 0 && (
+            <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+              {q.data.keys.map((k) => (
+                <li key={k.id} className="flex items-center gap-3 px-3 py-2.5 text-xs">
+                  <KeyRound className="h-4 w-4 text-slate-500" />
+                  <div className="min-w-0 flex-1"><div className="truncate font-semibold text-slate-900">{k.nickname}</div><div className="text-slate-500">Added {when(k.createdAt)} · last used {when(k.lastUsedAt)}</div></div>
+                  <button type="button" onClick={() => void remove(k.id, k.nickname)} disabled={!step.confirmed || q.data.keys.length === 1} title={q.data.keys.length === 1 ? "Add another key before removing your last one" : !step.confirmed ? "Confirm with a security key first" : undefined} className="text-[11.5px] font-semibold text-rose-600 hover:underline disabled:text-slate-400 disabled:no-underline">Remove</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {q.data.hardwareKeyRequired && (
+            <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); void add(); }}>
+              {q.data.keys.length === 0 && (
+                // Audit SEC-07: the first key needs the one-time code handed over with the account (never sent by the app).
+                <label className="block space-y-1.5 text-xs font-bold text-slate-700">One-time enrolment code<input value={enrolmentCode} onChange={(e) => setEnrolmentCode(e.target.value)} required autoComplete="off" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" maxLength={64} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 font-mono text-[13px] font-medium text-slate-900" /></label>
+              )}
+              <label className="block space-y-1.5 text-xs font-bold text-slate-700">Name for a new key<input value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={60} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13px] font-medium text-slate-900" /></label>
+              <div className="flex flex-wrap items-center gap-2">
+                {q.data.keys.length > 0 && <button type="button" onClick={() => void step.confirm()} disabled={step.busy || step.confirmed} className="inline-flex items-center gap-1.5 rounded-xl bg-[#06B6D4] px-4 py-2 text-[12.5px] font-semibold text-[#0A0F24] hover:bg-cyan-400 disabled:opacity-60"><KeyRound className="h-4 w-4" />{step.busy ? "Touch your key…" : step.confirmed ? "Key confirmed" : "Confirm key"}</button>}
+                <button type="submit" disabled={busy || !supported || (q.data.keys.length > 0 && !step.confirmed)} title={q.data.keys.length > 0 && !step.confirmed ? "Confirm with an existing key first" : undefined} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-[12.5px] font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50">{busy ? "Touch your key…" : "Add security key"}</button>
+              </div>
+              {q.data.keys.length > 0 && !step.confirmed && <p className="text-[11px] text-slate-500">Adding another key needs one of your keys first.</p>}
+              {q.data.keys.length === 0 && <p className="text-[11px] text-slate-500">Your first key needs the one-time enrolment code you were given with your account. A Super Admin can issue a new one if it expired.</p>}
+            </form>
+          )}
+        </>
       )}
     </div>
   );

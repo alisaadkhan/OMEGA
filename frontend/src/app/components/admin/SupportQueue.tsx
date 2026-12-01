@@ -49,7 +49,8 @@ export function SupportQueue({ me, canAssignOthers, role }: { me: string; canAss
       <h1 className="sr-only">Tickets</h1>
       <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-white px-4 py-2.5 shadow-sm">
         <span className="inline-flex items-center gap-1.5 rounded-md border border-cyan-200 bg-cyan-50 px-2.5 py-1 text-xs font-bold text-cyan-900"><span className="h-2 w-2 rounded-full bg-[#06b6d4]" />Support Inbox</span>
-        <span className="text-xs font-semibold tabular-nums text-slate-700">{openCount} open ticket{openCount === 1 ? "" : "s"}</span>
+        <span className="mr-auto pl-3 text-[13px] font-medium tabular-nums text-slate-800">{openCount} open ticket{openCount === 1 ? "" : "s"}</span>
+        <span aria-hidden className="h-2 w-2 rounded-full bg-emerald-500" />
       </div>
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
         <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm lg:col-span-5">

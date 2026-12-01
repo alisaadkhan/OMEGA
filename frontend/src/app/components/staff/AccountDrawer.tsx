@@ -18,7 +18,7 @@ const PLANS = [
 const input = "w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[12.5px] text-slate-900 focus:border-cyan-600 focus:bg-white focus:outline-none";
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <div>
-    <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">{title}</div>
+    <div className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">{title}</div>
     {children}
   </div>
 );
@@ -58,13 +58,12 @@ function AssignPlan({ workspaceId, onDone }: { workspaceId: string; onDone: () =
     }
   };
   return (
-    <form onSubmit={(e) => void submit(e)} className="space-y-2 rounded-xl border border-slate-200 p-3">
+    <form onSubmit={(e) => void submit(e)} className="space-y-3">
       <div className="grid grid-cols-2 gap-2">
         <label className="text-[11px] font-semibold text-slate-600">Plan<select value={planId} onChange={(e) => setPlanId(e.target.value as typeof planId)} className={`mt-1 ${input}`}>{PLANS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
         <label className="text-[11px] font-semibold text-slate-600">Months (no payment)<input type="number" min={1} max={24} value={months} onChange={(e) => setMonths(Math.max(1, Math.min(24, Number(e.target.value) || 1)))} className={`mt-1 ${input} tabular-nums`} /></label>
       </div>
-      <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} placeholder="Note (optional)" aria-label="Reason for the plan" className={input} />
-      <button type="submit" disabled={busy} className="btn btn-primary w-full">{busy ? "Assigning…" : "Assign complimentary plan"}</button>
+      <button type="submit" disabled={busy} className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 text-[13px] font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-60">{busy ? "Assigning…" : "Assign complimentary plan"}</button>
       <p className="text-[11px] text-slate-500">Refused when the account already pays through the payment provider. Recorded in the audit log.</p>
     </form>
   );
@@ -97,13 +96,12 @@ export function AddCredits({ workspaceId, role, onDone }: { workspaceId: string;
     }
   };
   return (
-    <form onSubmit={(e) => void submit(e)} className="space-y-2 rounded-xl border border-slate-200 p-3">
+    <form onSubmit={(e) => void submit(e)} className="space-y-3">
       <div className="grid grid-cols-2 gap-2">
         <label className="text-[11px] font-semibold text-slate-600">Credits<input type="number" min={1} max={100000} value={amount} onChange={(e) => setAmount(Math.max(1, Math.min(100_000, Math.round(Number(e.target.value) || 1))))} className={`mt-1 ${input} tabular-nums`} /></label>
         <label className="text-[11px] font-semibold text-slate-600">Expire after (days)<input type="number" min={1} max={365} value={days} onChange={(e) => setDays(Math.max(1, Math.min(365, Math.round(Number(e.target.value) || 1))))} className={`mt-1 ${input} tabular-nums`} /></label>
       </div>
-      <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} placeholder="Note (optional)" aria-label="Reason for the credits" className={input} />
-      <button type="submit" disabled={busy} className="btn btn-primary w-full">{busy ? "Working…" : role === "super_admin" ? "Add credits" : "Request credits (needs a second person)"}</button>
+      <button type="submit" disabled={busy} className="w-full rounded-xl bg-[#0A0F24] py-2.5 text-[13px] font-semibold text-white hover:bg-black disabled:opacity-60">{busy ? "Working…" : role === "super_admin" ? "Add credits" : "Request credits (needs a second person)"}</button>
     </form>
   );
 }
@@ -128,18 +126,19 @@ function SuspendAccount({ workspaceId, suspended, onDone }: { workspaceId: strin
     }
   };
   return (
-    <form onSubmit={(e) => void submit(e)} className={`space-y-2 rounded-xl border p-3 ${suspended ? "border-amber-200 bg-amber-50/50" : "border-rose-200 bg-rose-50/40"}`}>
-      <p className="text-[11.5px] text-slate-700">{suspended ? "This account is suspended: its people cannot sign in or use MUSHIN." : "Suspending stops everyone in this account from signing in or using MUSHIN until it is restored. Nothing is deleted."}</p>
-      <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} placeholder="Note (optional)" aria-label={suspended ? "Reason to restore" : "Reason to suspend"} className={input} />
-      <button type="submit" disabled={busy} className={`btn w-full ${suspended ? "btn-success" : "btn-danger"}`}>{busy ? "Working…" : suspended ? "Restore account" : "Suspend account"}</button>
+    <form onSubmit={(e) => void submit(e)} className="space-y-3">
+      <p className="text-[12px] text-slate-600">{suspended ? "This account is suspended: its people cannot sign in or use MUSHIN." : "Suspending stops everyone in this account from signing in or using MUSHIN until it is restored. Nothing is deleted."}</p>
+      <button type="submit" disabled={busy} className={`w-full rounded-xl border py-2.5 text-[13px] font-semibold disabled:opacity-60 ${suspended ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" : "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"}`}>{busy ? "Working…" : suspended ? "Restore account" : "Suspend account"}</button>
     </form>
   );
 }
 
 /** A customer's photo, or their initials when they have none. */
 export function Avatar({ src, name, size = "h-8 w-8 text-[11px]", className = "" }: { src: string | null | undefined; name: string; size?: string; className?: string }) {
-  return src ? (
-    <img src={src} alt="" className={`${size} shrink-0 rounded-full object-cover ${className}`} />
+  // A photo that fails to load shows the initials too, never an empty gap.
+  const [failed, setFailed] = useState(false);
+  return src && !failed ? (
+    <img src={src} alt="" onError={() => setFailed(true)} className={`${size} shrink-0 rounded-full object-cover ${className}`} />
   ) : (
     <div aria-hidden className={`${size} flex shrink-0 items-center justify-center rounded-full bg-[#131b2e] font-bold text-[#4cd7f6] ${className}`}>{initials(name)}</div>
   );
@@ -178,7 +177,7 @@ export function AccountPanel({ workspace, role, onClose }: { workspace: StaffWor
           <div><dt className="text-[9.5px] font-semibold uppercase tracking-wider text-slate-300">Created</dt><dd className="mt-0.5 font-mono font-semibold">{fmtAgo(workspace.createdAt)}</dd></div>
         </dl>
       </div>
-      <div className="space-y-5 p-5 text-[12.5px]"><AccountDetails workspace={workspace} role={role} /></div>
+      <div className="divide-y divide-slate-100 px-5 text-[12.5px] [&>*]:py-5"><AccountDetails workspace={workspace} role={role} /></div>
     </aside>
   );
 }
@@ -203,37 +202,27 @@ function AccountDetails({ workspace, role }: { workspace: StaffWorkspace; role: 
         <p className="rounded-xl bg-slate-50 p-3 text-slate-600">Plan, credits and activity are open to Admins. Use Customer Access to view an account with the customer's consent.</p>
       ) : acct.isPending ? <LoadingBlock lines={6} /> : acct.isError ? <ErrorState body={errText(acct.error)} onRetry={() => void acct.refetch()} /> : a ? (
         <>
-          <Section title="Plan">
-            {plan ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-bold text-slate-900">{plan.name ?? "No plan"}</span>
-                <Badge tone={plan.status === "active" ? "emerald" : plan.status === "trialing" ? "cyan" : "amber"}>{plan.status}</Badge>
-                {plan.complimentary && <Badge tone="indigo">Complimentary</Badge>}
-                <span className="text-xs text-slate-500">{plan.status === "trialing" ? `Trial ends ${fmtWhen(plan.trialEndsAt)}` : plan.periodEnd ? `Until ${fmtWhen(plan.periodEnd)}` : ""}</span>
-              </div>
-            ) : <p className="text-slate-500">No subscription.</p>}
-          </Section>
-          <Section title="Credits">
-            <div className="flex items-center justify-between text-[11px] font-bold text-slate-800 tabular-nums"><span>{fmtNum(used)} used in 30 days</span><span>{fmtNum(a.credits.available)} available{a.credits.reserved ? ` · ${fmtNum(a.credits.reserved)} held` : ""}</span></div>
-            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#06b6d4]" style={{ width: `${pool ? Math.round((used / pool) * 100) : 0}%` }} /></div>
-            <p className="mt-1 text-[11px] text-slate-500">{fmtNum(a.credits.granted30d)} credits granted in the last 30 days.</p>
-          </Section>
+          <div>
+            <div className="mb-3 flex items-center justify-between"><span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Credits</span><span className="text-[12px] font-bold tabular-nums text-slate-900">{fmtNum(used)} used / {fmtNum(a.credits.available)} avail{a.credits.reserved ? ` · ${fmtNum(a.credits.reserved)} held` : ""}</span></div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#06b6d4]" style={{ width: `${pool ? Math.round((used / pool) * 100) : 0}%` }} /></div>
+            <div className="mt-2 flex items-center justify-between text-[11.5px] tabular-nums"><span className="font-semibold text-[#00687a]">{fmtNum(used)} used in 30 days</span><span className="text-slate-500">{fmtNum(a.credits.granted30d)} granted (30d)</span></div>
+          </div>
           <Section title="Credit history">
             {a.ledger.length === 0 ? <p className="text-slate-500">No credit movements yet.</p> : (
-              <ul className="rounded-xl border border-slate-200/70 bg-slate-50/70 px-3 py-1">
+              <ul className="space-y-2">
                 {a.ledger.map((l) => (
-                  <li key={l.id} className="flex items-center justify-between gap-2 border-b border-slate-100 py-1.5 last:border-b-0">
-                    <span className="min-w-0 truncate text-slate-700">{l.note ?? `${l.kind}${l.action ? ` · ${l.action.replace(/_/g, " ")}` : ""}`}{l.byStaff ? " (staff)" : ""}<span className="ml-2 text-[10.5px] text-slate-400">{fmtAgo(l.createdAt)}</span></span>
-                    <span className={`shrink-0 font-mono text-[11px] font-bold ${l.amount < 0 ? "text-rose-600" : "text-emerald-700"}`}>{l.amount > 0 ? "+" : ""}{fmtNum(l.amount)} cr</span>
+                  <li key={l.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-2.5">
+                    <span className="min-w-0 truncate text-slate-700">{l.note ?? `${l.kind}${l.action ? ` · ${l.action.replace(/_/g, " ")}` : ""}`}{l.byStaff ? " (staff)" : ""}</span>
+                    <span className="flex shrink-0 items-center gap-3"><span className="font-mono text-[10.5px] text-slate-400">{fmtAgo(l.createdAt)}</span><span className={`font-mono text-[11.5px] font-bold ${l.amount < 0 ? "text-rose-600" : "text-emerald-700"}`}>{l.amount > 0 ? "+" : ""}{fmtNum(l.amount)} cr</span></span>
                   </li>
                 ))}
               </ul>
             )}
           </Section>
           <Section title={`People (${a.members.length})`}>
-            <ul className="space-y-1.5">{a.members.map((m) => <li key={m.email} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50 p-2.5"><Avatar src={m.avatarUrl} name={m.name ?? m.email} size="h-7 w-7 text-[10px]" /><span className="min-w-0 flex-1 truncate"><span className="font-semibold text-slate-900">{m.name ?? m.email}</span> <span className="text-slate-500">{m.name ? m.email : ""}</span></span><Badge tone={m.role === "owner" ? "slate" : "cyan"}>{m.role}</Badge></li>)}</ul>
+            <ul className="space-y-1.5">{a.members.map((m) => <li key={m.email} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-2.5"><span className="min-w-0 flex-1 truncate"><span className="font-semibold text-slate-900">{m.name ?? m.email}</span> <span className="ml-1 font-mono text-[11px] text-slate-500">{m.name ? m.email : ""}</span></span><Badge tone={m.role === "owner" ? "slate" : "cyan"}>{m.role}</Badge></li>)}</ul>
           </Section>
-          <AccountHistory h={a.history} />
+          <AccountHistory h={a.history} aside={
           <Section title={allActivity ? "All activity (latest 100)" : "Recent activity"}>
             {feed.isPending ? <LoadingBlock lines={3} /> : feed.isError ? <ErrorState body={errText(feed.error)} /> : feed.data.events.length === 0 ? <p className="text-slate-500">No activity recorded.</p> : (
               <>
@@ -242,9 +231,10 @@ function AccountDetails({ workspace, role }: { workspace: StaffWorkspace; role: 
               </>
             )}
           </Section>
+          } />
           {role === "super_admin" && <Section title="Add credits"><AddCredits workspaceId={workspace.id} role={role} onDone={refresh} /></Section>}
-          {canChange && <Section title={a.history.suspended ? "Suspended" : "Suspend account"}><SuspendAccount workspaceId={workspace.id} suspended={a.history.suspended} onDone={refresh} /></Section>}
           {role === "super_admin" && <Section title="Assign plan"><AssignPlan workspaceId={workspace.id} onDone={refresh} /></Section>}
+          {canChange && <Section title={a.history.suspended ? "Suspended" : "Suspend account"}><SuspendAccount workspaceId={workspace.id} suspended={a.history.suspended} onDone={refresh} /></Section>}
         </>
       ) : null}
     </>
