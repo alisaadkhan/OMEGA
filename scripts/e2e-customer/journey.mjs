@@ -148,7 +148,9 @@ async function openProfile(p, handle) {
 const closeAll = async (p) => { for (let i = 0; i < 2; i++) { await p.keyboard.press("Escape"); await p.waitForTimeout(250); } };
 
 // Fixture creators from the synthetic catalogue (scripts/e2e-fixtures/catalogue.ts, audit OPS-02).
-const FX = { main: "fxhomecook", mainPartial: "fxhomecoo", mainName: "Fixture Home Cook", second: "fxfoodlahore", secondName: "Fixture Food Lahore", small: "fxsmallfood" };
+// Owner, 1 Dec: search shows only creators with an email, so the journey's main creator is one with an email and a phone;
+// Fixture Home Cook (no contact) is the creator search hides but its uploader still sees.
+const FX = { main: "fxkarachikitchen", mainPartial: "fxkarachikitc", mainName: "Fixture Karachi Kitchen", hidden: "fxhomecook", hiddenName: "Fixture Home Cook", second: "fxfoodlahore", secondName: "Fixture Food Lahore", small: "fxsmallfood" };
 
 if (phase === "main") {
   // ── Setup through the API: first sign-in provisions each workspace; teammates are added by fixture ──
@@ -649,14 +651,14 @@ if (phase === "main") {
   }
 
   // Owner, 1 Dec: "Upload creators" works. A creator MUSHIN already has is charged at once (200 credits) and always shown
-  // to the uploader, even one search hides (FX.main has no email); a line that is not a creator is refused and free.
+  // to the uploader, even one search hides (FX.hidden has no email); a line that is not a creator is refused and free.
   {
     await nav(p, "Search & Discovery");
     const before = Number(sql(`select coalesce(sum(credits), 0) from wp.credit_ledger where workspace_id = '${ws}' and action = 'upload_creator' and kind = 'spend'`));
     await p.getByRole("button", { name: "Upload creators" }).click();
     const dlg = p.getByRole("dialog", { name: "Upload creators" });
     await dlg.getByLabel("Usernames are on").selectOption("youtube");
-    await dlg.getByLabel("Creators").fill(`@${FX.main}
+    await dlg.getByLabel("Creators").fill(`@${FX.hidden}
 this is not a creator!!`);
     await dlg.getByRole("button", { name: "Check file" }).click();
     const charge = dlg.getByRole("button", { name: /^Upload for \d+ credits/ });
@@ -666,9 +668,9 @@ this is not a creator!!`);
     await dlg.getByRole("button", { name: "Done" }).waitFor({ timeout: 30000 }).catch(() => {});
     await dlg.getByRole("button", { name: "Done" }).click().catch(() => {});
     const mine = p.getByRole("region", { name: "My uploads" });
-    await mine.getByText(FX.mainName).first().waitFor({ timeout: 20000 }).catch(() => {});
+    await mine.getByText(FX.hiddenName).first().waitFor({ timeout: 20000 }).catch(() => {});
     const spent = Number(sql(`select coalesce(sum(credits), 0) from wp.credit_ledger where workspace_id = '${ws}' and action = 'upload_creator' and kind = 'spend'`)) - before;
-    check("uploads", "Upload creators charges 200 credits for a creator MUSHIN has, refuses a bad line for free, and shows the creator under My uploads", /Upload for 200 credits/.test(label) && Math.abs(spent) === 200 && await mine.getByText(FX.mainName).first().isVisible().catch(() => false), `button "${label}" spent ${spent}`);
+    check("uploads", "Upload creators charges 200 credits for a creator MUSHIN has, refuses a bad line for free, and shows the creator under My uploads", /Upload for 200 credits/.test(label) && Math.abs(spent) === 200 && await mine.getByText(FX.hiddenName).first().isVisible().catch(() => false), `button "${label}" spent ${spent}`);
   }
 
   // ── 9. Support ──
