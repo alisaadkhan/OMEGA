@@ -32,14 +32,14 @@ export function onePerKind(links: readonly BioLink[]): BioLink[] {
  * A creator's links as one row of logos (owner, 24 Nov; 29 Nov: just the logo, one per kind). Instagram, YouTube and
  * TikTok use their brand marks; each opens in a new tab, says what it is on hover and never triggers the card it sits on.
  */
-export function CreatorLinkIcons({ links, size = "md", className = "" }: { links: readonly BioLink[]; size?: "sm" | "md"; className?: string }) {
+export function CreatorLinkIcons({ links, size = "md", className = "" }: { links: readonly BioLink[]; size?: "sm" | "md" | "lg"; className?: string }) {
   const shown = onePerKind(links);
   if (shown.length === 0) return null;
-  const box = size === "sm" ? "h-6 w-6 rounded-md" : "h-7 w-7 rounded-md";
-  const icon = size === "sm" ? "h-4 w-4" : "h-[18px] w-[18px]";
+  const box = size === "sm" ? "h-6 w-6 rounded-md" : size === "lg" ? "h-10 w-10 rounded-xl border border-slate-200 bg-white shadow-sm hover:-translate-y-0.5 hover:border-[#06B6D4]/60 hover:shadow-md" : "h-7 w-7 rounded-md";
+  const icon = size === "sm" ? "h-4 w-4" : size === "lg" ? "h-5 w-5" : "h-[18px] w-[18px]";
   const stop = (e: MouseEvent) => e.stopPropagation();
   return (
-    <ul role="list" aria-label="Creator links" className={`flex flex-wrap items-center gap-1.5 ${className}`} onClick={stop}>
+    <ul role="list" aria-label="Creator links" className={`flex flex-wrap items-center ${size === "lg" ? "gap-2" : "gap-1.5"} ${className}`} onClick={stop}>
       {shown.map((l) => {
         const Glyph = ICON[l.kind] ?? Globe;
         const brand = l.kind === "instagram" || l.kind === "youtube" || l.kind === "tiktok" ? l.kind : null;
@@ -51,7 +51,7 @@ export function CreatorLinkIcons({ links, size = "md", className = "" }: { links
               onClick={(e) => { stop(e); window.open(l.url, "_blank", "noopener,noreferrer"); }}
               aria-label={`Open ${LINK_KIND_NAME[l.kind] ?? "link"}`}
               data-link-kind={l.kind}
-              className={`flex ${box} items-center justify-center text-[#0A0F24] transition-opacity hover:opacity-75 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]/50`}
+              className={`flex ${box} items-center justify-center text-[#0A0F24] transition-all duration-200 hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]/50`}
             >
               {brand ? <PlatformIcon platform={brand} className={icon} /> : <Glyph className={icon} strokeWidth={2} />}
             </button>

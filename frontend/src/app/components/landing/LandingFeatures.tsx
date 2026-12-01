@@ -4,7 +4,7 @@ import { z } from "zod";
 import { apiRequest } from "../../api/client";
 import { formatCount, formatEr, initialsAvatar } from "../../api/search-mapping";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, BadgeCheck, Check, ClipboardList, Database, LineChart, Megaphone, Radar, Search, SlidersHorizontal, Sparkles, Users, type LucideIcon } from "lucide-react";
+import { ArrowRight, BadgeCheck, Check, ClipboardList, Database, LineChart, LockOpen, Mail, Megaphone, Radar, Search, Send, SlidersHorizontal, Sparkles, ThumbsUp, Users, type LucideIcon } from "lucide-react";
 import { EASE, Reveal } from "../../ui/kit";
 import { cn } from "../ui/utils";
 import { scrollToId } from "./LandingTop";
@@ -84,11 +84,11 @@ function EvidenceSection() {
   const C = 2 * Math.PI * 50;
   return (
     <div className="mt-28 w-full border-t border-slate-200 pt-20">
-      <SectionHead eyebrow="Evidence First" title="Know exactly who you're paying." body="Every creator in your results gets a MUSHIN IQ: a score for how well they fit your search and how well their content performs." />
+      <SectionHead eyebrow="Evidence First" title="Know exactly who you're paying." body="Every creator in your results gets an IQ score: a score for how well they fit your search and how well their content performs." />
       <div className="mt-14 grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
         <Reveal className="lg:col-span-5">
           <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200/90 bg-white p-8 text-center shadow-[0_10px_30px_-5px_rgba(0,0,0,0.04)] sm:p-10">
-            <span className="mb-4 text-xs font-bold uppercase tracking-wider text-slate-400">MUSHIN IQ</span>
+            <span className="mb-4 text-xs font-bold uppercase tracking-wider text-slate-400">IQ score</span>
             <div className="relative flex h-52 w-52 items-center justify-center">
               <svg className="h-full w-full -rotate-90" viewBox="0 0 120 120" aria-hidden>
                 <circle cx="60" cy="60" r="50" fill="transparent" stroke="#E2E8F0" strokeWidth="10" />
@@ -124,11 +124,13 @@ function EvidenceSection() {
   );
 }
 
-type TabId = "search" | "lists" | "campaigns";
+type TabId = "search" | "lists" | "campaigns" | "outreach";
 const TABS: { id: TabId; label: string; icon: LucideIcon; tag: string; title: string; body: string }[] = [
   { id: "search", label: "Search", icon: Search, tag: "Discovery", title: "Find Pakistan-based creators across Instagram, TikTok & YouTube.", body: "Search in English or Roman Urdu, filter by platform, city, niche and followers, and see each creator's real followers and engagement rate." },
   { id: "lists", label: "Shortlists", icon: ClipboardList, tag: "Shortlists", title: "Save the creators you like into shortlists.", body: "Keep a shortlist per brief or brand, compare creators side by side and come back to them any time." },
   { id: "campaigns", label: "Campaigns", icon: Megaphone, tag: "Campaigns", title: "Move creators through your campaign in one place.", body: "Track each creator from shortlisted to confirmed, so the whole team sees where every collaboration stands." },
+  // Owner, 1 Dec: Outreach is back, showing what the app really does today (reveal, contact, confirm).
+  { id: "outreach", label: "Outreach", icon: Send, tag: "Outreach", title: "Reach creators directly.", body: "Every creator in search has an email you can use. Unlock their contact details, write to them from your own inbox, and tell us whether the contact was right so the data keeps improving." },
 ];
 
 /** Real creators from the catalogue (the landing showcase), shared by the workflow previews: no invented names or numbers. */
@@ -160,7 +162,7 @@ function WorkflowTabs() {
   return (
     <div id="capabilities" className="mt-28 w-full border-t border-slate-200 pt-20">
       <SectionHead eyebrow="Core Workflow" title="From search to signed, in one place." body="Find creators, shortlist them and run the campaign without leaving MUSHIN. The creators below are real profiles from the catalogue." />
-      <div role="tablist" className="no-scrollbar mx-auto mt-10 flex w-full max-w-md items-center gap-1.5 overflow-x-auto rounded-full border border-slate-300/60 bg-slate-200 p-1.5 shadow-inner sm:gap-2">
+      <div role="tablist" className="no-scrollbar mx-auto mt-10 flex w-full max-w-xl items-center gap-1.5 overflow-x-auto rounded-full border border-slate-300/60 bg-slate-200 p-1.5 shadow-inner sm:gap-2">
         {TABS.map((x) => (
           <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setTab(x.id)} className={cn("relative flex shrink-0 items-center justify-center gap-1.5 rounded-full px-3 py-2.5 sm:flex-1 text-xs font-semibold transition-colors sm:px-4 sm:text-sm", tab === x.id ? "text-white" : "text-slate-600 hover:text-slate-900")}>
             {tab === x.id && <motion.span layoutId="wf-tab" className="absolute inset-0 rounded-full bg-navy shadow-md" transition={{ type: "spring", stiffness: 400, damping: 34 }} />}
@@ -187,6 +189,8 @@ function WorkflowTabs() {
                 <SearchPreview creators={creators} />
               ) : tab === "lists" ? (
                 <ListPreview creators={creators} />
+              ) : tab === "outreach" ? (
+                <OutreachPreview creators={creators} />
               ) : (
                 <CampaignPreview creators={creators} />
               )}
@@ -289,6 +293,28 @@ function CampaignPreview({ creators }: { creators: Real[] }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** The three real steps of reaching a creator; the address stays hidden here, as it is in the app before unlocking. */
+function OutreachPreview({ creators }: { creators: Real[] }) {
+  const c = creators[0];
+  if (!c) return null;
+  const steps: [LucideIcon, string, string][] = [
+    [LockOpen, "Unlock the contact", "Their email (and phone, when they list one) appears on the profile."],
+    [Mail, "Write from your own inbox", "Copy their email from the profile, and track the creator in a campaign from shortlisted to confirmed."],
+    [ThumbsUp, "Was this contact right?", "Yes marks it checked for everyone; No sends it to the MUSHIN team to fix."],
+  ];
+  return (
+    <div className="flex flex-col gap-3">
+      <CreatorRow c={c} i={0} right={<span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-200 bg-cyan-50 px-2.5 py-1 text-[11px] font-bold text-teal"><Mail className="h-3 w-3" />Email available</span>} />
+      {steps.map(([Icon, title, body], i) => (
+        <motion.div key={title} {...rowIn(i + 1)} className="flex items-start gap-3 rounded-xl border border-slate-200/70 bg-white p-3">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-navy text-white"><Icon className="h-4 w-4" /></span>
+          <div><p className="text-xs font-bold text-slate-900">{i + 1}. {title}</p><p className="mt-0.5 text-[11.5px] text-slate-600">{body}</p></div>
+        </motion.div>
+      ))}
     </div>
   );
 }

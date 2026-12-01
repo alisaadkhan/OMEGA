@@ -648,6 +648,29 @@ if (phase === "main") {
     await p.keyboard.press("Escape");
   }
 
+  // Owner, 1 Dec: "Upload creators" works. A creator MUSHIN already has is charged at once (200 credits) and always shown
+  // to the uploader, even one search hides (FX.main has no email); a line that is not a creator is refused and free.
+  {
+    await nav(p, "Search & Discovery");
+    const before = Number(sql(`select coalesce(sum(credits), 0) from wp.credit_ledger where workspace_id = '${ws}' and action = 'upload_creator' and kind = 'spend'`));
+    await p.getByRole("button", { name: "Upload creators" }).click();
+    const dlg = p.getByRole("dialog", { name: "Upload creators" });
+    await dlg.getByLabel("Usernames are on").selectOption("youtube");
+    await dlg.getByLabel("Creators").fill(`@${FX.main}
+this is not a creator!!`);
+    await dlg.getByRole("button", { name: "Check file" }).click();
+    const charge = dlg.getByRole("button", { name: /^Upload for \d+ credits/ });
+    await charge.waitFor({ timeout: 20000 }).catch(() => {});
+    const label = (await charge.innerText().catch(() => "")).trim();
+    await charge.click().catch(() => {});
+    await dlg.getByRole("button", { name: "Done" }).waitFor({ timeout: 30000 }).catch(() => {});
+    await dlg.getByRole("button", { name: "Done" }).click().catch(() => {});
+    const mine = p.getByRole("region", { name: "My uploads" });
+    await mine.getByText(FX.mainName).first().waitFor({ timeout: 20000 }).catch(() => {});
+    const spent = Number(sql(`select coalesce(sum(credits), 0) from wp.credit_ledger where workspace_id = '${ws}' and action = 'upload_creator' and kind = 'spend'`)) - before;
+    check("uploads", "Upload creators charges 200 credits for a creator MUSHIN has, refuses a bad line for free, and shows the creator under My uploads", /Upload for 200 credits/.test(label) && Math.abs(spent) === 200 && await mine.getByText(FX.mainName).first().isVisible().catch(() => false), `button "${label}" spent ${spent}`);
+  }
+
   // ── 9. Support ──
   await menu(p, "Support");
   await p.getByRole("button", { name: "New Ticket" }).click(); // redesign 2026-11-16

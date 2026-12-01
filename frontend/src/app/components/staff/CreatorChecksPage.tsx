@@ -170,9 +170,9 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
                 const p = c.profiles[0];
                 return (
                   <li key={c.id}>
-                    <button type="button" onClick={() => setSelected(c.id)} aria-current={on ? "true" : undefined} className={`flex w-full items-start justify-between gap-2 border-l-[3.5px] p-4 text-left transition-colors ${on ? "border-l-[#4cd7f6] bg-[#f0fbfe]" : c.reports > 0 ? "border-l-rose-400 bg-rose-50/40 hover:bg-rose-50" : "border-l-transparent hover:bg-slate-50"}`}>
+                    <button type="button" onClick={() => setSelected(c.id)} aria-current={on ? "true" : undefined} className={`group flex w-full items-start justify-between gap-2 border-l-[3.5px] p-4 text-left transition-all duration-200 hover:translate-x-0.5 ${on ? "border-l-[#4cd7f6] bg-[#f0fbfe]" : c.reports > 0 ? "border-l-rose-400 bg-rose-50/40 hover:bg-rose-50" : "border-l-transparent hover:bg-slate-50"}`}>
                       <span className="flex min-w-0 items-start gap-3">
-                        <Avatar src={c.avatarUrl} name={c.displayName} size="h-10 w-10 text-[12px]" />
+                        <Avatar src={c.avatarUrl} name={c.displayName} size="h-10 w-10 text-[12px]" className="ring-2 ring-white transition-transform duration-200 group-hover:scale-110 group-hover:ring-cyan-200" />
                         <span className="min-w-0">
                           <span className="flex items-center gap-1.5"><span className="truncate text-[13.5px] font-bold text-slate-900">{c.displayName}</span>{p?.verified && <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-sky-500" aria-label="Verified" />}</span>
                           <span className="mt-0.5 block truncate text-[11px] text-slate-600">{p ? `@${p.handle} · ${fmtFollowers(p.followers)} followers` : "No profile"}</span>

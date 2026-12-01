@@ -59,15 +59,13 @@ describe("contact availability on cards and profiles", () => {
     await setStatus(badEmail, "invalid");
     await indexer.sync([withEmail, phoneOnly, badEmail, nothing]);
 
-    // Every qualifying creator is shown; a creator with a usable email comes first (owner, 22 Nov).
-    const search = await creators.search(c, { text: "", filters: searchFiltersSchema.parse({}), confirmedCost: 50 });
-    expect(search.results[0]?.displayName).toBe("Has Email");
-    expect(search.total).toBe(4);
-    const byName = new Map(search.results.map((r) => [r.displayName, r]));
-    expect(byName.get("Has Email")).toMatchObject({ contactAvailability: "email_unverified", hasContact: true });
-    expect(byName.get("Phone Only")).toMatchObject({ contactAvailability: "phone_unverified", hasContact: true });
-    expect(byName.get("Bad Email")).toMatchObject({ contactAvailability: "email_invalid", hasContact: false });
-    expect(byName.get("No Contact")).toMatchObject({ contactAvailability: "none", hasContact: false });
+    // Owner, 1 Dec: search shows only creators the customer can email; phone-only, bad-email and no-contact creators
+    // stay out even when the request does not ask for it. Their profiles still say what is known.
+    const search = await creators.search(c, { text: "", filters: searchFiltersSchema.parse({ hasEmail: false }), confirmedCost: 50 });
+    expect(search.results.map((r) => r.displayName)).toEqual(["Has Email"]);
+    expect(search.total).toBe(1);
+    expect(search.results[0]).toMatchObject({ contactAvailability: "email_unverified", hasContact: true });
+    expect((await creators.profile(c, badEmail)).contactAvailability).toBe("email_invalid");
     expect(JSON.stringify(search)).not.toContain("collabs@sana.pk");
 
     const p = await creators.profile(c, withEmail);

@@ -50,7 +50,7 @@ export type Creator = {
   /** null until MUSHIN has assessed the creator (never shown without evidence, SRS §5.5). */
   authenticity: number | null;
   fake: number | null;
-  /** MUSHIN IQ for the current search (0 when opened outside a search). */
+  /** IQ score for the current search (0 when opened outside a search). */
   score: number;
   fitLabel: string;
   verified: boolean;
@@ -238,7 +238,7 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
                         <h2 id="modal-creator-name" className="truncate text-base font-bold tracking-tight text-slate-900">{p?.displayName ?? creator.name}</h2>
                         {verified && <VerifiedBadge platform={primary?.platform ?? creator.platform} />}
                         <a href={primary?.url ?? PLATFORM_URL[creator.platform](creator.handle)}target="_blank" rel="noreferrer" className="text-xs font-medium text-slate-500 hover:text-cyan-700">@{primary?.handle ?? creator.handle}</a>
-                        {p && p.bioLinks.length > 0 && <CreatorLinkIcons links={p.bioLinks} size="sm" className="mt-1 basis-full" />}
+                        {p && p.bioLinks.length > 0 && <CreatorLinkIcons links={p.bioLinks} size="lg" className="mt-2 basis-full" />}
                       </div>
                       <div className="flex items-center gap-1 text-xs text-slate-500">
                         <MapPin aria-hidden className="h-3 w-3 shrink-0" />
@@ -248,7 +248,7 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-0.5">
                     {creator.score > 0 && (
-                      <div className="flex items-center gap-1 rounded-full bg-cyan-50 px-2.5 py-1 text-[#006172]" title="MUSHIN IQ: how well this creator matches your search.">
+                      <div className="flex items-center gap-1 rounded-full bg-cyan-50 px-2.5 py-1 text-[#006172]" title="IQ score: how well this creator matches your search.">
                         <Star aria-hidden className="h-3.5 w-3.5 fill-[#06B6D4] text-[#06B6D4]" />
                         <span className="text-sm font-bold tracking-tight">{creator.score} IQ</span>
                       </div>

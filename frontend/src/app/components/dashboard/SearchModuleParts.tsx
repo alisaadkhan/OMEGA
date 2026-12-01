@@ -22,7 +22,7 @@ import { PlatformIcon as BrandIcon } from "./PlatformIcon";
 
 export type Platform = "all" | "instagram" | "tiktok" | "youtube";
 export type ViewMode = "grid" | "table";
-export type SortKey = "relevance" | "followers" | "engagement" | "freshness";
+export type SortKey = "relevance" | "followers" | "engagement";
 
 /** Brand-coloured platform mark (owner, 25 Nov): see PlatformIcon.tsx. */
 export function PlatformIcon({ platform }: { platform: Creator["platform"] }) {
