@@ -78,11 +78,13 @@ describe("hardware-key (WebAuthn) step-up for privileged staff actions", () => {
     const admin = await signIn("admin");
     const key = softwareKey();
     expect((await enrol(admin.auth, key)).statusCode).toBe(201);
-    const options = async (email: string) => ((await app.inject({ method: "POST", url: "/admin/v1/auth/passkey/options", payload: { email } })).json() as { options: { challenge: string; allowCredentials?: unknown[] } }).options;
+    type Opts = { options: { challenge: string; allowCredentials?: { id: string }[] }; challengeToken: string };
+    const options = async (email: string) => (await app.inject({ method: "POST", url: "/admin/v1/auth/passkey/options", payload: { email } })).json() as Opts;
+    const passkeyIn = (o: Opts, over: Parameters<typeof key.assert>[1] = {}) => app.inject({ method: "POST", url: "/admin/v1/auth/passkey", payload: { challengeToken: o.challengeToken, response: key.assert(o.options, over) } });
 
     const o = await options(admin.email);
-    expect(o.allowCredentials).toHaveLength(1);
-    const res = await app.inject({ method: "POST", url: "/admin/v1/auth/passkey", payload: { email: admin.email, response: key.assert(o) } });
+    expect(o.options.allowCredentials).toHaveLength(1);
+    const res = await passkeyIn(o);
     expect(res.statusCode).toBe(200);
     expect(String(res.headers["set-cookie"])).toContain("mushin_staff_rt=");
     const session = bearer(res);
@@ -91,15 +93,22 @@ describe("hardware-key (WebAuthn) step-up for privileged staff actions", () => {
     expect((await call("GET", "/admin/v1/key-probe", session)).statusCode).toBe(200);
     expect(await auditActions(admin.id)).toEqual(expect.arrayContaining(["staff.login.succeeded", "staff.webauthn.step_up"]));
 
-    // An unknown email gets options too (no keys listed), and its sign-in is refused like any other.
-    expect((await options("nobody@mushin.pk")).allowCredentials ?? []).toEqual([]);
-    const unknown = await app.inject({ method: "POST", url: "/admin/v1/auth/passkey", payload: { email: "nobody@mushin.pk", response: key.assert(await options(admin.email)) } });
-    expect(unknown.statusCode).toBe(401);
+    // The same answer once more is refused (a challenge works once) and counts as a failed attempt.
+    expect((await passkeyIn(o)).statusCode).toBe(401);
+    // An unknown email gets the same shape (one made-up key, stable per email), and nothing is stored for it.
+    const nobody = await options("nobody@mushin.pk");
+    expect(nobody.options.allowCredentials).toHaveLength(1);
+    expect(nobody.options.allowCredentials?.[0]?.id).toBe((await options("nobody@mushin.pk")).options.allowCredentials?.[0]?.id);
+    expect((await passkeyIn(nobody)).statusCode).toBe(401);
+    // Asking for sign-in options for someone does not disturb their pending key confirmation.
+    const { options: stepOpts } = (await call("POST", "/admin/v1/security/step-up/options", admin.auth)).json() as { options: { challenge: string } };
+    await options(admin.email);
+    expect((await call("POST", "/admin/v1/security/step-up", admin.auth, { response: key.assert(stepOpts) })).statusCode).toBe(200);
     // The right email with a forged answer is refused, audited and counted towards the lockout.
-    const bad = await app.inject({ method: "POST", url: "/admin/v1/auth/passkey", payload: { email: admin.email, response: key.assert(await options(admin.email), { key: generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey }) } });
+    const bad = await passkeyIn(await options(admin.email), { key: generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey });
     expect(bad.statusCode).toBe(401);
     const [row] = await ownerQuery<{ n: number }>(`select failed_login_count n from staff.staff_users where id = '${admin.id}'`);
-    expect(Number(row?.n)).toBe(1);
+    expect(Number(row?.n)).toBe(2); // the replay and the forged answer
   });
 
   it("refuses replayed, wrong-origin, unverified-user and wrongly signed assertions, and audits each failure", async () => {

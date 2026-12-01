@@ -16,7 +16,7 @@ const AUDIENCE = "mushin-admin";
 export const ACCESS_TTL_SECONDS = 15 * 60;
 export const CHALLENGE_TTL_SECONDS = 5 * 60;
 
-type TokenType = "access" | "totp_challenge";
+type TokenType = "access" | "totp_challenge" | "passkey_challenge";
 
 export function createStaffTokens(secret: string, now: () => Date = () => new Date()) {
   const key = new TextEncoder().encode(secret);
@@ -58,6 +58,13 @@ export function createStaffTokens(secret: string, now: () => Date = () => new Da
       const factors = amr.filter((f): f is StaffFactor => f === "otp");
       const stp = p["stp"];
       return { staffId: p.sub, role: role as StaffRole, factors, ...(typeof stp === "string" && /^[0-9a-f-]{36}$/i.test(stp) ? { stepUpId: stp } : {}) };
+    },
+    /** Passkey sign-in (owner, 1 Dec): the challenge travels signed to the browser and back; nothing is stored for an unauthenticated caller. */
+    signPasskeyChallenge: (email: string, challenge: string) => sign({ typ: "passkey_challenge", chl: challenge }, email, CHALLENGE_TTL_SECONDS),
+    async verifyPasskeyChallenge(token: string): Promise<{ email: string; challenge: string }> {
+      const p = await verify(token, "passkey_challenge");
+      if (typeof p["chl"] !== "string") throw new AppError("UNAUTHENTICATED", "Invalid or expired staff token");
+      return { email: p.sub, challenge: p["chl"] };
     },
     async verifyChallenge(token: string): Promise<string> {
       return (await verify(token, "totp_challenge")).sub;

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { staffSecuritySchema, staffSessionResponseSchema, webauthnOptionsResponseSchema } from "@mushin/contracts";
+import { staffPasskeyOptionsResponseSchema, staffSecuritySchema, staffSessionResponseSchema, webauthnOptionsResponseSchema } from "@mushin/contracts";
 import { adminRequest, setAdminToken } from "./adminApi";
 
 /**
@@ -80,9 +80,9 @@ async function assertion(o: Record<string, unknown>) {
 
 /** Passkey sign-in (owner, 1 Dec): the email's options, then the passkey; returns the new session. */
 export async function passkeySignIn(email: string) {
-  const { options } = await adminRequest("/admin/v1/auth/passkey/options", webauthnOptionsResponseSchema, { method: "POST", body: { email } });
+  const { options, challengeToken } = await adminRequest("/admin/v1/auth/passkey/options", staffPasskeyOptionsResponseSchema, { method: "POST", body: { email } });
   const response = await assertion(options);
-  const session = await adminRequest("/admin/v1/auth/passkey", staffSessionResponseSchema, { method: "POST", body: { email, response } });
+  const session = await adminRequest("/admin/v1/auth/passkey", staffSessionResponseSchema, { method: "POST", body: { challengeToken, response } });
   setAdminToken(session.accessToken);
   return session;
 }

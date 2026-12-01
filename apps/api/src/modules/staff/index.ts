@@ -20,7 +20,7 @@ export function createStaffModule(o: { db: Db; tokens: StaffTokens; encryptionKe
     name: "staff",
     register: (app) => {
       registerStaffRoutes(app, service, requireStaff);
-      registerSecurityRoutes(app, { webauthn, tokens: o.tokens, service, requireStaff });
+      registerSecurityRoutes(app, { webauthn, tokens: o.tokens, service, requireStaff, fakeKeySecret: o.encryptionKey });
     },
   };
   return { module, requireStaff, createStaffAccount: service.createStaffAccount, bootstrapSuperAdmin: service.bootstrapSuperAdmin.bind(service), issueEnrolmentCode: service.issueEnrolmentCode };
