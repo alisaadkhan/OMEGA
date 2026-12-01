@@ -149,8 +149,8 @@ const closeAll = async (p) => { for (let i = 0; i < 2; i++) { await p.keyboard.p
 
 // Fixture creators from the synthetic catalogue (scripts/e2e-fixtures/catalogue.ts, audit OPS-02).
 // Owner, 1 Dec: search shows only creators with an email, so the journey's main creator is one with an email and a phone;
-// Fixture Home Cook (no contact) is the creator search hides but its uploader still sees.
-const FX = { main: "fxkarachikitchen", mainPartial: "fxkarachikitc", mainName: "Fixture Karachi Kitchen", hidden: "fxhomecook", hiddenName: "Fixture Home Cook", second: "fxfoodlahore", secondName: "Fixture Food Lahore", small: "fxsmallfood" };
+// Fixture Desi Bites (no contact) is the creator search hides but its uploader still sees (breakit uploads Fixture Home Cook).
+const FX = { main: "fxkarachikitchen", mainPartial: "fxkarachikitc", mainName: "Fixture Karachi Kitchen", hidden: "fxdesibites", hiddenName: "Fixture Desi Bites", second: "fxfoodlahore", secondName: "Fixture Food Lahore", small: "fxsmallfood" };
 
 if (phase === "main") {
   // ── Setup through the API: first sign-in provisions each workspace; teammates are added by fixture ──
