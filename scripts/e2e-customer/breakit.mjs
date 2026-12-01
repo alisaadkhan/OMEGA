@@ -249,11 +249,12 @@ not a creator!`);
   await d.getByRole("button", { name: new RegExp(`Upload for ${price} credits`) }).click();
   await d.getByText("Added").first().waitFor({ timeout: 20000 });
   const after = (await api("owner", "GET", "/v1/billing/summary")).json.balance.available;
-  check("UPL-2", "a creator MUSHIN already has is charged the upload price once and added", before - after === price && sql(`select count(*) from wp.creator_uploads where workspace_id = '${ws}' and creator_id is not null`) === "1", `${before}→${after}`);
+  check("UPL-2", "a creator MUSHIN already has is charged the upload price once and added", before - after === price && sql(`select count(*) from wp.creator_uploads u join gcp.creators c on c.id = u.creator_id where u.workspace_id = '${ws}' and c.display_name = '${FX.mainName}'`) === "1", `${before}→${after}`);
   await d.getByRole("button", { name: "Done" }).click();
   const mine = p.getByRole("region", { name: "My uploads" });
   await mine.waitFor({ timeout: 15000 });
-  check("UPL-3", "My uploads shows the uploaded creator", (await mine.getByRole("button").count()) === 1);
+  // The journey uploads its own creator from the same account first (owner, 1 Dec), so look for this one by name.
+  check("UPL-3", "My uploads shows the uploaded creator", (await mine.getByRole("button", { name: new RegExp(FX.mainName) }).count()) === 1);
   await shot(p, "upl-ui");
   await p.context().close();
 }
