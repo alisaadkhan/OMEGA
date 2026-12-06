@@ -167,6 +167,21 @@ const identity = createIdentityModule({
   onWorkspaceErased: (id) => accessCache.invalidate(id),
 });
 const staff = createStaffModule({ db, tokens: createStaffTokens(config.staffJwtSecret), encryptionKey: config.dataEncryptionKey, webauthn: config.webauthn, logger, mail: { provider: notifyEmailProvider(config.notifyEmail), from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from, appUrl: config.appUrl } });
+/**
+ * The YouTube refresher for the daily cron and staff "Refresh now" (owner, 6 Dec): YouTube Data API only, never Apify;
+ * only with YOUTUBE_API_CALLS=on and a key (the worker's settings, read when it runs).
+ */
+const youtubeRefresher = process.env["YOUTUBE_API_CALLS"] === "on" && process.env["YOUTUBE_API_KEY"]
+  ? async () => {
+      // DIRECT_URL is only for the worker's queue; this job does not use it, so the pooled URL stands in when it is unset.
+      const wc = loadWorkerConfig({ ...process.env, DIRECT_URL: process.env["DIRECT_URL"] ?? process.env["DATABASE_URL"] });
+      const enrichment = await db.withSystem((tx) => getEnrichmentSettings(tx));
+      const noApify = { begin: () => Promise.reject(new Error("YouTube refreshes never use Apify")) };
+      const scraper = createProfileScraper({ apify: null, youtubeApiKey: wc.scraping.youtubeApiKey, tiktokVideos: enrichment.tiktokRecentVideos, youtubeVideos: enrichment.recentPosts, spendGuard: noApify, sink: createDbProviderCallSink(db), logger });
+      const pipeline = createEnrichmentPipeline({ db, scraper, storage: createObjectStorage(wc.storage, logger), llm, encryptionKey: wc.dataEncryptionKey, logger, attributePolicy: wc.enrichment.attributePolicy, youtube: { contentEvidence: wc.enrichment.youtubeContentEvidence, descriptionContacts: wc.enrichment.youtubeDescriptionContacts, derivedMetrics: wc.sourcePolicy.youtubeDerivedMetrics }, semanticNiche: wc.enrichment.semanticNiche });
+      return pipeline.refreshKnown;
+    }
+  : null;
 const removals = createRemovalService({ db, encryptionKey: config.dataEncryptionKey, audit: recordStaffAudit, mail: { provider: notifyEmailProvider(config.notifyEmail), from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from, appUrl: config.appUrl, onError: (err) => logger.warn({ err }, "removal confirmation email not sent") } });
 // Staff creator changes reach search at once, and a staff removal is erased at once (no worker runs in production).
 // Best effort: the change is already saved and its outbox event carries it if this fails (a search index outage must not
@@ -246,16 +261,8 @@ const app = await buildApp({
       // Owner, 6 Dec: the daily YouTube refresh runs on live too (no worker there). YouTube API only, never Apify; only with
       // YOUTUBE_API_CALLS=on and a key (the worker's settings, read when the job runs). Stops starting channels after 200 s
       // so the request ends in time; what is left is due again tomorrow (ten tries before day 30).
-      ...(process.env["YOUTUBE_API_CALLS"] === "on" && process.env["YOUTUBE_API_KEY"] ? {
-        refreshYoutube: async () => {
-          // DIRECT_URL is only for the worker's queue; this job does not use it, so the pooled URL stands in when it is unset.
-          const wc = loadWorkerConfig({ ...process.env, DIRECT_URL: process.env["DIRECT_URL"] ?? process.env["DATABASE_URL"] });
-          const enrichment = await db.withSystem((tx) => getEnrichmentSettings(tx));
-          const noApify = { begin: () => Promise.reject(new Error("The daily YouTube refresh never uses Apify")) };
-          const scraper = createProfileScraper({ apify: null, youtubeApiKey: wc.scraping.youtubeApiKey, tiktokVideos: enrichment.tiktokRecentVideos, youtubeVideos: enrichment.recentPosts, spendGuard: noApify, sink: createDbProviderCallSink(db), logger });
-          const pipeline = createEnrichmentPipeline({ db, scraper, storage: createObjectStorage(wc.storage, logger), llm, encryptionKey: wc.dataEncryptionKey, logger, attributePolicy: wc.enrichment.attributePolicy, youtube: { contentEvidence: wc.enrichment.youtubeContentEvidence, descriptionContacts: wc.enrichment.youtubeDescriptionContacts, derivedMetrics: wc.sourcePolicy.youtubeDerivedMetrics }, semanticNiche: wc.enrichment.semanticNiche });
-          return refreshDueYoutube({ db, refresh: pipeline.refreshKnown, batch: 80, stopAt: Date.now() + 200_000, onError: (err, url) => logger.warn({ err, url, entryPoint: "cron" }, "YouTube refresh failed; retried tomorrow") });
-        },
+      ...(youtubeRefresher ? {
+        refreshYoutube: async () => refreshDueYoutube({ db, refresh: await youtubeRefresher(), batch: 80, stopAt: Date.now() + 200_000, onError: (err, url) => logger.warn({ err, url, entryPoint: "cron" }, "YouTube refresh failed; retried tomorrow") }),
       } : {}),
       expireYoutube: async () => {
         const storage = createObjectStorage(config.storage, logger);
@@ -281,7 +288,7 @@ const app = await buildApp({
     })] : []),
     createInsightsModule({ db, requireStaff: staff.requireStaff }),
     createFeaturedModule({ db }),
-    createStaffOpsModule({ db, billing, creators: staffCreators, attachments: supportAttachments, requireStaff: staff.requireStaff, createStaffAccount: staff.createStaffAccount, alerts: { notifier: alertNotifier, channel: config.alertWebhookUrl ? "webhook" : "log" }, staffMailer, emailCreator: (id, subject, message) => approach.service.staffSend(id, subject, message) }),
+    createStaffOpsModule({ db, billing, creators: staffCreators, youtubeRefresher, attachments: supportAttachments, requireStaff: staff.requireStaff, createStaffAccount: staff.createStaffAccount, alerts: { notifier: alertNotifier, channel: config.alertWebhookUrl ? "webhook" : "log" }, staffMailer, emailCreator: (id, subject, message) => approach.service.staffSend(id, subject, message) }),
     createAudienceModule({ service: createAudienceService({ db, billing, sources: config.audienceSources }), limiter }),
   ],
   readiness,

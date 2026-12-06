@@ -50,6 +50,8 @@ export const STAFF_PERMISSIONS = {
   "ops.providers.read": ADMIN,
   // YouTube Creators (6 Dec): Admin-only like its menu entry; it names the customer who asked for each refresh.
   "ops.youtube.read": ADMIN,
+  // Staff "Refresh now" (6 Dec): YouTube API only, a per-staff daily cap, audited as youtube.channel.refreshed.
+  "ops.youtube.refresh": ADMIN,
   "ops.alerts.test": ADMIN,
   "ops.providers.control": ADMIN,
   "ops.jobs.retry": ADMIN,

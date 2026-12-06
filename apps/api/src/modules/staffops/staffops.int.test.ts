@@ -32,6 +32,9 @@ afterAll(() => db.close());
 
 type H = Record<string, string>;
 let testAlerts = 0;
+/** Fake YouTube refresher for staff "Refresh now": records the channel and, unless told to fail, marks it read now. */
+const ytRefreshes: string[] = [];
+let ytRefreshFails = false;
 async function setup() {
   testAlerts = 0;
   const payments = new MockPayments({ webhookSecret: "h".repeat(40), publicApiUrl: "http://api.test", deliver: async () => {} });
@@ -51,7 +54,13 @@ async function setup() {
       staff.module,
       createSupportModule({ service: createSupportService({ db }) }),
       createOpsModule({ db, requireStaff: staff.requireStaff }),
-      createStaffOpsModule({ db, billing, requireStaff: staff.requireStaff, createStaffAccount: staff.createStaffAccount, now, alerts: { notifier: { sendTest: async () => void testAlerts++ }, channel: "webhook" } }),
+      createStaffOpsModule({ db, billing, requireStaff: staff.requireStaff, createStaffAccount: staff.createStaffAccount, now, alerts: { notifier: { sendTest: async () => void testAlerts++ }, channel: "webhook" },
+        youtubeRefresher: async () => async (t) => {
+          ytRefreshes.push(t.canonicalUrl);
+          if (ytRefreshFails) throw new Error("YouTube quota used up for today");
+          const [row] = await ownerQuery<{ creator_id: string }>(`update gcp.creator_profiles set last_scraped_at = now() where canonical_url = '${t.canonicalUrl}' returning creator_id`);
+          return { kind: "saved", creatorId: row?.creator_id ?? "" } as never;
+        } }),
     ],
   });
   const call = (method: "GET" | "POST" | "PUT" | "PATCH", url: string, headers: H, payload?: object) => app.inject(payload === undefined ? { method, url, headers } : { method, url, headers, payload });
@@ -359,6 +368,34 @@ describe("operations controls", () => {
     expect((await call("GET", "/admin/v1/youtube/channels?state=due", support.h)).json().channels.map((c: { handle: string }) => c.handle)).toEqual(["yt_due"]);
     const hist = (await call("GET", `/admin/v1/youtube/channels/${failing}/history`, support.h)).json();
     expect(hist.events[0]).toMatchObject({ kind: "refresh", status: "failed", by: "yt@brand.pk", reason: "YouTube quota used up for today" });
+    expect(res.canRefresh).toBe(true);
+    // In / not in customer search (owner's design): none of these test channels is projected into search.
+    expect((await call("GET", "/admin/v1/youtube/channels?inSearch=yes", support.h)).json().total).toBe(0);
+    expect((await call("GET", "/admin/v1/youtube/channels?inSearch=no", support.h)).json().total).toBe(4);
+  });
+
+  it("lets an Admin refresh a YouTube channel now (YouTube API only), audited, shown as a staff refresh; Support cannot (owner, 6 Dec)", async () => {
+    const { call, signIn } = await setup();
+    ytRefreshes.length = 0;
+    ytRefreshFails = false;
+    const id = await addCreator(db, { displayName: "yt_now", primaryPlatform: "youtube", profiles: [{ platform: "youtube", handle: "yt_now", followers: 40_000 }] });
+    await ownerQuery(`update gcp.creator_profiles set last_scraped_at = now() - interval '25 days' where creator_id = '${id}'`);
+    const admin = await signIn("admin");
+    expect((await call("POST", `/admin/v1/youtube/channels/${id}/refresh`, (await signIn("support")).h, {})).statusCode).toBe(403);
+    const res = await call("POST", `/admin/v1/youtube/channels/${id}/refresh`, admin.h, {});
+    expect(res.json()).toEqual({ refreshed: true, reason: null });
+    expect(ytRefreshes).toHaveLength(1);
+    expect(await audit("youtube.channel.refreshed")).toEqual([expect.objectContaining({ staff_id: admin.id, metadata: { ok: true, reason: null } })]);
+    const list = (await call("GET", "/admin/v1/youtube/channels?q=yt_now", admin.h)).json();
+    expect(list.channels[0]).toMatchObject({ state: "fresh", day: 0, lastRefresh: { status: "completed", staff: true } });
+    expect(list.refreshedToday.staff).toBe(1);
+    const hist = (await call("GET", `/admin/v1/youtube/channels/${id}/history`, admin.h)).json();
+    expect(hist.events[0]).toMatchObject({ kind: "staff_refresh", status: "completed" });
+    // A failed refresh is recorded with its reason and moves nothing.
+    ytRefreshFails = true;
+    expect((await call("POST", `/admin/v1/youtube/channels/${id}/refresh`, admin.h, {})).json()).toEqual({ refreshed: false, reason: "YouTube quota used up for today" });
+    expect((await call("GET", `/admin/v1/youtube/channels/${id}/history`, admin.h)).json().events[0]).toMatchObject({ kind: "staff_refresh", status: "failed", reason: "YouTube quota used up for today" });
+    ytRefreshFails = false;
   });
 
   it("alerts report measured values and crossed thresholds, never a default 'healthy'", async () => {

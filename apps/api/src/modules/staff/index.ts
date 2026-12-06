@@ -31,12 +31,13 @@ export function createStaffModule(o: { db: Db; tokens: StaffTokens; encryptionKe
       registerStaffRoutes(app, service, requireStaff, {
         afterPasswordReset: (target, actorId) => {
           const mail = o.mail;
-          if (!mail?.provider) return;
+          const provider = mail?.provider;
+          if (!mail || !provider) return;
           void (async () => {
             const [actor] = await o.db.withSystem((tx) => tx.execute<{ name: string; role: string }>(sql`select name, role from staff.staff_users where id = ${actorId}`));
             const by = actor ? `${actor.name} (${actor.role === "super_admin" ? "CEO" : "Admin"})` : "An Admin";
             const m = staffPasswordChangedEmail({ appUrl: mail.appUrl, name: target.name, by });
-            const r = await mail.provider!.send({ sendId: `staff-password-changed:${actorId}:${Date.now()}`, from: mail.from, to: target.email, subject: "[MUSHIN staff] Your password was changed by an admin", text: m.text, html: m.html, unsubscribeUrl: m.unsubscribeUrl });
+            const r = await provider.send({ sendId: `staff-password-changed:${actorId}:${Date.now()}`, from: mail.from, to: target.email, subject: "[MUSHIN staff] Your password was changed by an admin", text: m.text, html: m.html, unsubscribeUrl: m.unsubscribeUrl });
             if (!r.ok) o.logger?.warn({ reason: r.reason }, "staff password changed email not sent");
           })().catch((err: unknown) => o.logger?.warn({ err }, "staff password changed email not sent"));
         },
