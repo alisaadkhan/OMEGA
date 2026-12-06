@@ -59,6 +59,8 @@ export const STAFF_PERMISSIONS = {
   // Suspending or restoring a customer account (owner, 22 Nov), with a reason and the hardware key.
   "ops.account.suspend": ADMIN,
   "staff.list": ADMIN,
+  // Owner, 6 Dec: resetting a staff password is a change, so it needs the hardware key like other Admin changes (security review).
+  "staff.password.reset": ADMIN,
   "approvals.read": ADMIN,
   "approvals.request": ADMIN,
   "approvals.decide": ADMIN,
