@@ -155,3 +155,4 @@ export function parseEmailEvent(payload: unknown): EmailEvent {
   if (!status || !messageId) return { ignored: type };
   return { messageId, status, type };
 }
+export * from "./inbox";

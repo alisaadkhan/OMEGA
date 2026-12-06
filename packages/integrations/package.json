@@ -1,1 +1,1 @@
-{"name":"@mushin/integrations","private":true,"type":"module","exports":{".":"./src/index.ts"},"dependencies":{"@mushin/core":"*","nodemailer":"10.5.0","zod":"^4.6.5"}}
+{"name":"@mushin/integrations","private":true,"type":"module","exports":{".":"./src/index.ts"},"dependencies":{"@mushin/core":"*","imapflow":"2.12.2","nodemailer":"10.5.0","zod":"^4.6.5"}}
