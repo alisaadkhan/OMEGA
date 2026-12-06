@@ -230,7 +230,7 @@ describe("eraser", () => {
 describe("remove revealed contacts (per workspace)", () => {
   const payments = new MockPayments({ webhookSecret: "s".repeat(40), publicApiUrl: "http://api.test", deliver: async () => {} });
   const billing = createBillingService({ db, payments, cache: new MemoryAccessCache(), logger });
-  const creators = createCreatorsService({ db, index: createSearchIndex(null, logger), llm: new MockLlm(() => ({})), billing, encryptionKey: TEST_KEY, logger });
+  const creators = createCreatorsService({ contactReveal: true, db, index: createSearchIndex(null, logger), llm: new MockLlm(() => ({})), billing, encryptionKey: TEST_KEY, logger });
 
   it("owners and admins remove only their workspace's reveal; members cannot", async () => {
     const id = await addCreator(db);

@@ -35,7 +35,7 @@ async function setup(o: { index?: SearchIndex; aiLimit?: number; lookupLimit?: n
   const big = { limit: 1000, windowSeconds: 60 };
   const limiter = new MemoryRateLimiter({ ip: big, user: big, auth: big, ai: { limit: o.aiLimit ?? 1000, windowSeconds: 60 }, lookup: { limit: o.lookupLimit ?? 1000, windowSeconds: 60 }, jobs: big, workspaceJobs: big, callback: big });
   const llm = new MockLlm(() => ({ niches: ["Bridal"], creatorCity: "Lahore" }));
-  const service = createCreatorsService({ db, index: o.index ?? index, llm, billing, encryptionKey: TEST_KEY, logger });
+  const service = createCreatorsService({ contactReveal: true, db, index: o.index ?? index, llm, billing, encryptionKey: TEST_KEY, logger });
   const iss = await createTestIssuer();
   const app = await buildTestApp({
     guards: {

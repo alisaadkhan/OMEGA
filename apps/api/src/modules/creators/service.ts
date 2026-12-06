@@ -1,4 +1,3 @@
-import { bioLinksFrom } from "@mushin/contracts";
 import { creatorTopics, displayNiches } from "./topics";
 import {
   searchFiltersSchema,
@@ -27,6 +26,7 @@ import { combineFollowUp, type Previous } from "./follow-up";
 import { toCards } from "./ranking";
 import { suppressedUrls } from "./suppressions";
 import { contactRoutes, hasCollabRoute } from "./contact-routes";
+import { bioLinksFrom } from "@mushin/contracts";
 import { locationOutcome, performanceAssessment } from "./profile-states";
 import { assertCanPayCatalogSearch, chargeCatalogSearch } from "./search-charge";
 import { decodeCursor, encodeCursor } from "./cursor";
@@ -38,6 +38,8 @@ import { countryLocked, creatorEligibility, ELIGIBILITY_VERSION, type Eligibilit
 import { DEFAULT_SOURCE_POLICY, restrictsDerived, type SourcePolicy } from "./source-policy";
 
 export type CreatorsDeps = {
+  /** Only tests that cover the old paid reveal set this; customers no longer get contact details (owner, 6 Dec). */
+  contactReveal?: boolean;
   db: Db;
   index: SearchIndex;
   nativeSearch?: CatalogSearch;
@@ -186,14 +188,10 @@ export function createCreatorsService(deps: CreatorsDeps) {
     // Why each creator on this page matched (CAT-005), from the text the projection indexed; ordering is unchanged.
     const page = cards.slice(start, start + settings.pageSize);
     const fields = q.text ? new Map((await deps.db.withTenant(tenant(ctx), (tx) => repo.matchFieldRows(tx, page.map((c) => c.id)))).map((f) => [f.id, f])) : new Map();
-    // Link icons for this page only (owner, 25 Nov), with the profile's rules: phone-bearing links after a reveal.
-    const urls = await deps.db.withTenant(tenant(ctx), async (tx) => {
-      const ids = page.map((c) => c.id);
-      return repo.bioLinkUrls(tx, ids, await repo.revealedCreatorIds(tx, ctx.workspaceId, ids));
-    });
+    // Owner, 6 Dec: customers see no profile or bio links, so none are read.
     const results = page.map((c) => {
       const f = fields.get(c.id);
-      return { ...c, bioLinks: bioLinksFrom(urls.get(c.id) ?? []), matchedOn: f ? matchReasons(q.text, f) : [] };
+      return { ...c, bioLinks: [], matchedOn: f ? matchReasons(q.text, f) : [] };
     });
     // A new search is its first page; paging, sorting and repeats are the same search.
     if (!req.cursor) {
@@ -348,11 +346,14 @@ export function createCreatorsService(deps: CreatorsDeps) {
       if (countryLocked(profileEligibilityView(c, profiles, t)) && !(await repo.workspaceHasCreator(tx, id))) throw new AppError("NOT_FOUND", "Creator not found");
       const snap = await repo.latestSnapshot(tx, id);
       const contacts = await repo.contactSummaries(tx, id);
-      const links = isMinorProtected(c) ? [] : await repo.linkedAccounts(tx, id);
       // Quotes come from the creator's own posts and bio: withheld under minor protection, like links.
       const attributeEvidence = isMinorProtected(c) ? [] : await repo.attributeEvidence(tx, id);
       const primary = profiles.find((p) => p.platform === c.primaryPlatform) ?? profiles[0];
-      const revealed = await repo.hasReveal(tx, ctx.workspaceId, id);
+      // Owner, 6 Dec: customers never see a creator's email, phone or profile links; they reach the creator through
+      // Approach. With the old paid reveal switched off (the default), every contact-bearing field below stays empty.
+      const legacy = deps.contactReveal === true;
+      const links = legacy && !isMinorProtected(c) ? await repo.linkedAccounts(tx, id) : [];
+      const revealed = legacy ? await repo.hasReveal(tx, ctx.workspaceId, id) : false;
       const values = new Map<string, string>();
       if (revealed) for (const v of await repo.revealedContacts(tx, id)) values.set(v.id, decryptSecret(v.value_encrypted, deps.encryptionKey));
       const summary = await summaryState(tx, ctx, c, sourceHash(repo.buildSummarySource(c, profiles, snap)), workerUp);
@@ -375,7 +376,7 @@ export function createCreatorsService(deps: CreatorsDeps) {
         profiles: profiles.map((p) => ({
           platform: p.platform,
           handle: p.handle,
-          url: p.canonicalUrl,
+          url: legacy ? p.canonicalUrl : "",
           avatarUrl: p.avatarUrl ?? null,
           verified: p.verified ?? false,
           followers: p.followers,
@@ -416,10 +417,12 @@ export function createCreatorsService(deps: CreatorsDeps) {
               : c.assessmentStatus === "insufficient_data"
                 ? { status: "insufficient_data" as const }
                 : { status: "not_assessed" as const },
-        contacts: contacts.map((k) => ({
-          id: k.id, kind: k.kind, masked: k.masked, trust: k.trust, value: values.get(k.id) ?? null, source: k.source,
-          firstSeenAt: k.firstSeenAt.toISOString(), lastSeenAt: k.lastSeenAt.toISOString(), status: k.status, checkedAt: iso(k.checkedAt), checkDetail: k.checkDetail,
-        })),
+        contacts: legacy
+          ? contacts.map((k) => ({
+              id: k.id, kind: k.kind, masked: k.masked, trust: k.trust, value: values.get(k.id) ?? null, source: k.source,
+              firstSeenAt: k.firstSeenAt.toISOString(), lastSeenAt: k.lastSeenAt.toISOString(), status: k.status, checkedAt: iso(k.checkedAt), checkDetail: k.checkDetail,
+            }))
+          : [],
         // A "DM for collab" line counts only where routes are shown at all (never for a possible minor).
         contactAvailability: contactAvailability(contacts, { collabRoute: !isMinorProtected(c) && hasCollabRoute(profiles.map((x) => maskBioContacts(x.bio ?? ""))) }),
         eligibility: profileEligibilityView(c, profiles, t),
@@ -429,9 +432,9 @@ export function createCreatorsService(deps: CreatorsDeps) {
         // Links can lead to a possible minor as directly as a contact can (SRS §5.5).
         // A WhatsApp link carries the phone number: listed only once the workspace has revealed the contacts.
         linkedAccounts: repo.withoutPhoneLinks(links, revealed),
-        bioLinks: bioLinksFrom((await repo.bioLinkUrls(tx, [id], revealed ? new Set([id]) : new Set())).get(id) ?? []),
+        bioLinks: legacy ? bioLinksFrom((await repo.bioLinkUrls(tx, [id], revealed ? new Set([id]) : new Set())).get(id) ?? []) : [],
         // Minor protection hides routes like links; bios are the creator's own public text.
-        contactRoutes: isMinorProtected(c) ? null : contactRoutes({ bios: profiles.map((x) => maskBioContacts(x.bio ?? "")), links: repo.withoutPhoneLinks(links, revealed), contactKinds: contacts.map((k) => k.kind), ownHandles: profiles.map((x) => x.handle) }),
+        contactRoutes: legacy && !isMinorProtected(c) ? contactRoutes({ bios: profiles.map((x) => maskBioContacts(x.bio ?? "")), links: repo.withoutPhoneLinks(links, revealed), contactKinds: contacts.map((k) => k.kind), ownHandles: profiles.map((x) => x.handle) }) : null,
         lastScrapedAt: iso(primary?.lastScrapedAt ?? null),
         minorProtected: isMinorProtected(c),
         // Something worth revealing: not only addresses shown not to work.
@@ -446,6 +449,8 @@ export function createCreatorsService(deps: CreatorsDeps) {
 
   // ── contact reveal (spec D4) ──────────────────────────────────────────────
   async function reveal(ctx: TenantContext, id: string, confirmedCost: number): Promise<RevealResponse> {
+    // Owner, 6 Dec: contact details are no longer sold or shown to customers; Approach reaches the creator instead.
+    if (deps.contactReveal !== true) throw new AppError("FORBIDDEN", "MUSHIN no longer shows creators' contact details. Use Approach to write to the creator through MUSHIN.", { reason: "reveal_retired", creatorId: id, confirmedCost });
     return deps.db.withTenant(tenant(ctx), async (tx) => {
       const c = await repo.getCreator(tx, id);
       if (!c || c.status !== "active") throw new AppError("NOT_FOUND", "Creator not found");

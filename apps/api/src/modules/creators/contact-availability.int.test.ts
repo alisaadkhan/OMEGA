@@ -18,7 +18,7 @@ const db = createTestDatabase();
 const logger = createLogger({ level: "silent" });
 const payments = new MockPayments({ webhookSecret: "s".repeat(40), publicApiUrl: "http://api.test", deliver: async () => {} });
 const billing = createBillingService({ db, payments, cache: new MemoryAccessCache(), logger });
-const creators = createCreatorsService({ db, index: new UnavailableSearchIndex(), nativeSearch: createPostgresCatalogSearch(db), llm: new MockLlm(() => ({})), billing, encryptionKey: TEST_KEY, logger });
+const creators = createCreatorsService({ contactReveal: true, db, index: new UnavailableSearchIndex(), nativeSearch: createPostgresCatalogSearch(db), llm: new MockLlm(() => ({})), billing, encryptionKey: TEST_KEY, logger });
 const campaigns = createCampaignsService({ db, planLimits: async () => ({ entitlements: { campaignLimit: null } }) });
 const indexer = createCreatorIndexer({ db, index: null, logger });
 beforeEach(resetTables);
@@ -48,6 +48,23 @@ const resolverWith = (answers: Record<string, "mx" | "nxdomain" | "timeout">): M
     hasAddress: async () => false,
   };
 };
+
+describe("customers see no contact details or profile links (owner, 6 Dec)", () => {
+  it("shows that an email exists but never the email, phone, profile links or bio addresses; the old paid reveal is refused", async () => {
+    const plain = createCreatorsService({ db, index: new UnavailableSearchIndex(), nativeSearch: createPostgresCatalogSearch(db), llm: new MockLlm(() => ({})), billing, encryptionKey: TEST_KEY, logger });
+    const c = await customer();
+    const id = await addCreator(db, { displayName: "Hidden Contacts", contacts: [email("hello@sana.pk"), phone], profiles: [{ bio: "Collabs: hello@sana.pk | WhatsApp +923001234567" }] });
+    const p = await plain.profile(c, id);
+    expect(p).toMatchObject({ contacts: [], linkedAccounts: [], bioLinks: [], contactRoutes: null, revealed: false, hasContacts: true, contactAvailability: "email_and_phone" });
+    expect(p.profiles.every((x) => x.url === "")).toBe(true);
+    const text = JSON.stringify(p);
+    expect(text).not.toContain("hello@sana.pk");
+    expect(text).not.toContain("3001234567");
+    const before = (await billing.summary(c)).balance.available;
+    await expect(plain.reveal(c, id, 5)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect((await billing.summary(c)).balance.available).toBe(before);
+  });
+});
 
 describe("contact availability on cards and profiles", () => {
   it("shows what is known without revealing anything: email unverified, phone only, invalid, none", async () => {
