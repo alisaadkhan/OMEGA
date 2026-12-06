@@ -57,6 +57,8 @@ describe("plan cards from the server catalogue", () => {
     expect(rule).toBe("A run that delivers at least one creator costs 50 credits plus 10 for each new creator, and at least 100 when TikTok is included, never more than the quote you confirm. If it delivers no creator, it costs nothing.");
     expect(row(planFromMigration("explorer"), "new")?.note).toContain(rule);
     expect(rule).not.toMatch(/only for new|already knows.*free/i);
+    // Owner, 6 Dec: a flat 500 per run (each new creator 0) is stated as one number.
+    expect(liveDiscoveryRule({ ...facts(), actionCosts: { ...actionCosts, find_new: 500, live_creator: 0 } })).toBe("A run that delivers at least one creator costs 500 credits. If it delivers no creator, it costs nothing.");
   });
 
   it("has no price, credit allowance or annual discount written into frontend code", () => {
