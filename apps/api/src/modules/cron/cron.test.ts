@@ -36,6 +36,16 @@ describe("daily maintenance route (audit 2026-11-17)", () => {
     expect(calls).toEqual(["youtube", "reindex:c1"]);
   });
 
+  it("refreshes due YouTube channels before the 30-day clearing, reindexes them, and a failure does not stop the run (owner, 6 Dec)", async () => {
+    const { app, calls } = await appWith({ refreshYoutube: async () => { calls.push("refresh"); return { due: 3, refreshed: 2, failed: 1, creatorIds: ["y1", "y2"] }; } });
+    const res = await app.inject({ method: "GET", url: "/v1/internal/cron/daily", headers: { authorization: `Bearer ${secret}` } });
+    expect(res.json()).toMatchObject({ youtubeRefresh: { due: 3, refreshed: 2, failed: 1 }, youtubeExpired: 1 });
+    expect(calls.slice(calls.indexOf("refresh"))).toEqual(["refresh", "reindex:y1,y2", "youtube", "reindex:c1"]);
+    const broken = await appWith({ refreshYoutube: async () => { throw new Error("quota"); } });
+    const out = await broken.app.inject({ method: "GET", url: "/v1/internal/cron/daily", headers: { authorization: `Bearer ${secret}` } });
+    expect(out.json()).toMatchObject({ youtubeRefresh: "failed", youtubeExpired: 1 });
+  });
+
   it("runs the alert check (Vercel has no per-minute alert loop) and reports a failure without failing the run", async () => {
     let checks = 0;
     const sent = await appWith({ checkAlerts: async () => { checks += 1; return { alerts: [] }; } });
