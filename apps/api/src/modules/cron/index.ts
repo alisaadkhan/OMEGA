@@ -12,6 +12,11 @@ export type CronDeps = {
   runBillingJob: (job: BillingJob) => Promise<{ processed: number }>;
   /** Clears YouTube API data older than 30 days (YouTube API rules) and returns the creators changed. */
   expireYoutube: () => Promise<string[]>;
+  /**
+   * The daily YouTube refresh (owner, 6 Dec: it must run on live, which has no worker): channels read 20+ days ago are
+   * read again through the YouTube API before the 30-day clearing. Returns the creators refreshed. Absent without API access.
+   */
+  refreshYoutube?: () => Promise<{ refreshed: number; failed: number; due: number; creatorIds: string[] }>;
   reindex: (creatorIds: string[]) => Promise<void>;
   /**
    * One alert check (staffops alert-notifier tick). On Vercel the per-minute alert loop never starts (no long-lived
@@ -58,6 +63,17 @@ export function createCronModule(d: CronDeps): AppModule {
           } catch (err) {
             billing[job] = "failed";
             d.logger.error({ err, job, entryPoint: "cron" }, "daily cron: billing job failed");
+          }
+        }
+        let youtubeRefresh: { refreshed: number; failed: number; due: number } | "failed" | "off" = "off";
+        if (d.refreshYoutube) {
+          try {
+            const r = await d.refreshYoutube();
+            await d.reindex(r.creatorIds);
+            youtubeRefresh = { refreshed: r.refreshed, failed: r.failed, due: r.due };
+          } catch (err) {
+            youtubeRefresh = "failed";
+            d.logger.error({ err, entryPoint: "cron" }, "daily cron: YouTube refresh failed");
           }
         }
         let youtubeExpired: number | "failed";
@@ -107,8 +123,8 @@ export function createCronModule(d: CronDeps): AppModule {
             d.logger.error({ err, purge: name, entryPoint: "cron" }, "daily cron: retention clean-up failed");
           }
         }
-        d.logger.info({ entryPoint: "cron", billing, youtubeExpired, trashErased, alerts, notifications, purged }, "daily cron finished");
-        return reply.send({ billing, youtubeExpired, trashErased, alerts, notifications, purged });
+        d.logger.info({ entryPoint: "cron", billing, youtubeRefresh, youtubeExpired, trashErased, alerts, notifications, purged }, "daily cron finished");
+        return reply.send({ billing, youtubeRefresh, youtubeExpired, trashErased, alerts, notifications, purged });
       });
     },
   };

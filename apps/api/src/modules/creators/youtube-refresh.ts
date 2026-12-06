@@ -20,9 +20,10 @@ export const RETENTION_DAYS = 30;
 export const DEADLINE_WARNING_DAYS = 3;
 
 export type RefreshKnown = (target: { platform: CreatorPlatform; handle: string; canonicalUrl: string }) => Promise<EnrichResult>;
-export type YoutubeRefreshReport = { due: number; attempted: number; refreshed: number; failed: number; unavailable: number; nearDeadline: number };
+export type YoutubeRefreshReport = { due: number; attempted: number; refreshed: number; failed: number; unavailable: number; nearDeadline: number; creatorIds: string[] };
 
-export async function refreshDueYoutube(o: { db: Db; refresh: RefreshKnown; batch?: number; now?: () => Date; onError?: (err: unknown, canonicalUrl: string) => void }): Promise<YoutubeRefreshReport> {
+/** `stopAt` (ms epoch): no new channel is started after it (the daily cron runs inside one serverless request). */
+export async function refreshDueYoutube(o: { db: Db; refresh: RefreshKnown; batch?: number; stopAt?: number; now?: () => Date; onError?: (err: unknown, canonicalUrl: string) => void }): Promise<YoutubeRefreshReport> {
   const now = (o.now ?? (() => new Date()))();
   const due = await o.db.withSystem((tx) =>
     tx.execute<{ canonical_url: string }>(sql`
@@ -34,13 +35,17 @@ export async function refreshDueYoutube(o: { db: Db; refresh: RefreshKnown; batc
       order by coalesce(p.last_scraped_at, p.created_at)
       limit ${o.batch ?? 500}`),
   );
-  const report: YoutubeRefreshReport = { due: due.length, attempted: 0, refreshed: 0, failed: 0, unavailable: 0, nearDeadline: 0 };
+  const report: YoutubeRefreshReport = { due: due.length, attempted: 0, refreshed: 0, failed: 0, unavailable: 0, nearDeadline: 0, creatorIds: [] };
   for (const r of due) {
+    if (o.stopAt !== undefined && Date.now() >= o.stopAt) break;
     report.attempted++;
     try {
       const handle = decodeURIComponent(new URL(r.canonical_url).pathname.split("/").filter(Boolean).at(-1) ?? "").replace(/^@/, "");
       const out = await o.refresh({ platform: "youtube", handle, canonicalUrl: r.canonical_url });
-      if (out.kind === "saved" || out.kind === "reused") report.refreshed++;
+      if (out.kind === "saved" || out.kind === "reused") {
+        report.refreshed++;
+        report.creatorIds.push(out.creatorId);
+      }
       else report.unavailable++;
     } catch (err) {
       report.failed++;

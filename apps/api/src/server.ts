@@ -1,8 +1,8 @@
 import { createHmac } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createLogger, loadApiConfig } from "@mushin/core";
+import { createLogger, loadApiConfig, loadWorkerConfig } from "@mushin/core";
 import { createDatabase, createDbProviderCallSink, llmSpendSince, providerPaused, purgeExpiredRecords, recordAlertEvent, UNVERIFIED_TLS_WARNING, workerHeartbeatAgeSeconds } from "@mushin/db";
-import { createLlm, createObjectStorage, createPayments, createSearchIndex, ImapReplyInbox, MockEmailProvider, notifyEmailProvider, pausableLlm, ResendEmailProvider } from "@mushin/integrations";
+import { createLlm, createObjectStorage, createProfileScraper, createPayments, createSearchIndex, ImapReplyInbox, MockEmailProvider, notifyEmailProvider, pausableLlm, ResendEmailProvider } from "@mushin/integrations";
 import { buildApp } from "./app";
 import { createSupabaseEmailVerification, createSupabaseIdentityDeletion, createSupabasePasswordSet, createSupabaseTwoStepStatus } from "./auth/auth-admin";
 import { createCustomerGuard } from "./auth/customer-guard";
@@ -11,7 +11,7 @@ import { searchReadiness } from "./http/health";
 import type { Guards, ReadinessCheck } from "./http/types";
 import { createAudienceModule, createAudienceService } from "./modules/audience";
 import { createBillingModule, createBillingService, noAccessCache } from "./modules/billing";
-import { createCreatorIndexer, createCreatorReviewsModule, createCreatorsModule, createCreatorsService, createEraser, createPostgresCatalogSearch, createRemovalService, expireYoutubeApiData } from "./modules/creators";
+import { createCreatorIndexer, createCreatorReviewsModule, createCreatorsModule, createCreatorsService, createEraser, createPostgresCatalogSearch, createRemovalService, expireYoutubeApiData, createEnrichmentPipeline, getEnrichmentSettings, refreshDueYoutube } from "./modules/creators";
 import { createAccountOpener, createDiscoveryModule, createDiscoveryService, createUploadService } from "./modules/discovery";
 import { createActivityModule, createActivityService } from "./modules/activity";
 import { createOpsModule } from "./modules/ops";
@@ -234,6 +234,19 @@ const app = await buildApp({
       secret: config.cronSecret,
       logger,
       runBillingJob: billing.runJob,
+      // Owner, 6 Dec: the daily YouTube refresh runs on live too (no worker there). YouTube API only, never Apify; only with
+      // YOUTUBE_API_CALLS=on and a key (the worker's settings, read when the job runs). Stops starting channels after 200 s
+      // so the request ends in time; what is left is due again tomorrow (ten tries before day 30).
+      ...(process.env["YOUTUBE_API_CALLS"] === "on" && process.env["YOUTUBE_API_KEY"] ? {
+        refreshYoutube: async () => {
+          const wc = loadWorkerConfig(process.env);
+          const enrichment = await db.withSystem((tx) => getEnrichmentSettings(tx));
+          const noApify = { begin: () => Promise.reject(new Error("The daily YouTube refresh never uses Apify")) };
+          const scraper = createProfileScraper({ apify: null, youtubeApiKey: wc.scraping.youtubeApiKey, tiktokVideos: enrichment.tiktokRecentVideos, youtubeVideos: enrichment.recentPosts, spendGuard: noApify, sink: createDbProviderCallSink(db), logger });
+          const pipeline = createEnrichmentPipeline({ db, scraper, storage: createObjectStorage(wc.storage, logger), llm, encryptionKey: wc.dataEncryptionKey, logger, attributePolicy: wc.enrichment.attributePolicy, youtube: { contentEvidence: wc.enrichment.youtubeContentEvidence, descriptionContacts: wc.enrichment.youtubeDescriptionContacts, derivedMetrics: wc.sourcePolicy.youtubeDerivedMetrics }, semanticNiche: wc.enrichment.semanticNiche });
+          return refreshDueYoutube({ db, refresh: pipeline.refreshKnown, batch: 80, stopAt: Date.now() + 200_000, onError: (err, url) => logger.warn({ err, url, entryPoint: "cron" }, "YouTube refresh failed; retried tomorrow") });
+        },
+      } : {}),
       expireYoutube: () => {
         const storage = createObjectStorage(config.storage, logger);
         return expireYoutubeApiData(db, storage ? { storage } : {});
