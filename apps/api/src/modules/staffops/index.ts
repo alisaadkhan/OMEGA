@@ -74,6 +74,8 @@ export function createStaffOpsModule(o: {
   alerts?: { notifier: Pick<AlertNotifier, "sendTest">; channel: "webhook" | "log" };
   /** Staff notification emails (0106), sent while the console is open and after every write request. */
   staffMailer?: StaffMailer;
+  /** Staff email a creator from Creator Checks (owner, 6 Dec), through the Approach mailbox. */
+  emailCreator?: (creatorId: string, subject: string, message: string) => Promise<{ sent: true }>;
   /**
    * Creator changes reach search at once (owner, 22 Nov: no worker runs in production): `reindex` re-projects the
    * creators into search, `remove` erases one through the removal process. Without them the outbox carries the change.
@@ -208,6 +210,15 @@ export function createStaffOpsModule(o: {
     app.get("/admin/v1/catalogue/creators", { preHandler: r("catalogue.review.read") }, async (req, reply) =>
       sendOk(reply, catalogueSearchSchema, await review.search(parseInput(catalogueSearchQuerySchema, req.query))),
     );
+    app.post("/admin/v1/catalogue/creators/:id/email", { preHandler: r("catalogue.review.decide") }, async (req, reply) => {
+      const { id } = parseInput(idParams, req.params);
+      const body = parseInput(z.object({ subject: z.string().trim().min(3).max(200), message: z.string().trim().min(10).max(5000) }), req.body);
+      if (!o.emailCreator) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
+      const out = await o.emailCreator(id, body.subject, body.message);
+      await o.db.withSystem((tx) => recordStaffAudit(tx, { staffId: staffOf(req).staffId, action: "catalogue.creator.emailed", targetType: "creator", targetId: id, metadata: { subject: body.subject }, ...meta(req) }));
+      return sendOk(reply, z.object({ sent: z.literal(true) }), out);
+    });
+
     app.post("/admin/v1/catalogue/creators/:id/country", { preHandler: r("catalogue.review.decide") }, async (req, reply) => {
       const { id } = parseInput(idParams, req.params);
       const out = await review.setCountry(staffOf(req), id, parseInput(setCountrySchema, req.body), meta(req));

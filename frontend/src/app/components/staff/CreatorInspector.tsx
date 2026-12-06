@@ -99,6 +99,7 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
       )}
 
       <CreatorContacts c={c} canEdit={canEdit} busy={busy} run={run} />
+      {canEdit && c.contacts.some((k) => k.kind === "email" && k.status !== "invalid") && <ApproachCreator id={c.id} name={c.displayName} />}
 
       <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
         <label className="block"><span className={label}>Creator name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={200} className={field} disabled={!canEdit} /></label>
@@ -203,6 +204,49 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
           </div>
         ))}
       </div>
+    </section>
+  );
+}
+
+/**
+ * Approach from Creator Checks (owner, 6 Dec): staff email the creator from the MUSHIN mailbox; replies arrive in that
+ * mailbox's inbox. The address itself is never shown here either.
+ */
+function ApproachCreator({ id, name }: { id: string; name: string }) {
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [subject, setSubject] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    setBusy(true);
+    try {
+      await adminRequest(`/admin/v1/catalogue/creators/${id}/email`, z.object({ sent: z.literal(true) }), { method: "POST", body: { subject: subject.trim(), message: message.trim() } });
+      toast.success(`Email sent to ${name}`, "Their reply arrives in the MUSHIN mailbox.");
+      setOpen(false); setSubject(""); setMessage("");
+    } catch (e) {
+      toast.error("Couldn't send", errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section aria-label="Approach" className="rounded-xl border border-slate-200 p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-[12px] font-bold uppercase tracking-wider text-slate-500">Approach</h3>
+        {!open && <button type="button" onClick={() => setOpen(true)} className="btn btn-outline btn-sm">Email {name}</button>}
+      </div>
+      {open && (
+        <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+          <input aria-label="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} placeholder="Subject" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-[13px]" />
+          <textarea aria-label="Message" value={message} onChange={(e) => setMessage(e.target.value)} rows={5} maxLength={5000} placeholder="Message" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-[13px]" />
+          <div className="flex items-center gap-2">
+            <button type="submit" disabled={busy || subject.trim().length < 3 || message.trim().length < 10} className="btn btn-primary btn-sm">{busy ? "Sending…" : "Send"}</button>
+            <button type="button" onClick={() => setOpen(false)} className="text-xs text-slate-500 hover:text-slate-900">Cancel</button>
+            <span className="text-[11px] text-slate-500">Sent from the MUSHIN address, with an unsubscribe link.</span>
+          </div>
+        </form>
+      )}
     </section>
   );
 }

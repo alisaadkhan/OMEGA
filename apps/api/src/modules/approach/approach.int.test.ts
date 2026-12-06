@@ -97,6 +97,15 @@ describe("Approach (owner, 6 Dec)", () => {
     await expect(service.start(c, { creatorId: gone, message: "Hello there, we would like to work with you.", confirmedCost: await price() })).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
+  it("staff email a creator from Creator Checks through the platform mailbox; replies go to the mailbox", async () => {
+    const { provider, service } = setup();
+    const creatorId = await addCreator(db, { displayName: "Team Pick", contacts: [{ kind: "email", value: "pick@team.pk", trust: "unverified", source: "bio" }] });
+    await service.staffSend(creatorId, "MUSHIN would like to verify your details", "Hello, could you confirm your city?");
+    expect(provider.sent[0]).toMatchObject({ to: "pick@team.pk", replyTo: "mushin.app@gmail.com", subject: "MUSHIN would like to verify your details" });
+    const none = await addCreator(db, { displayName: "No Mail Staff", contacts: [] });
+    await expect(service.staffSend(none, "Hello there", "Hello, a message for you.")).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
   it("hides email addresses and phone numbers in messages, but keeps ordinary numbers", () => {
     expect(hideContacts("mail me: a.b+c@x.co.pk, call +92 300-123 4567")).toBe("mail me: [email hidden], call [phone hidden]");
     expect(hideContacts("Budget 40000 PKR for 3 reels in 2026")).toBe("Budget 40000 PKR for 3 reels in 2026");

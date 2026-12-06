@@ -255,7 +255,7 @@ const app = await buildApp({
     })] : []),
     createInsightsModule({ db, requireStaff: staff.requireStaff }),
     createFeaturedModule({ db }),
-    createStaffOpsModule({ db, billing, creators: staffCreators, attachments: supportAttachments, requireStaff: staff.requireStaff, createStaffAccount: staff.createStaffAccount, alerts: { notifier: alertNotifier, channel: config.alertWebhookUrl ? "webhook" : "log" }, staffMailer }),
+    createStaffOpsModule({ db, billing, creators: staffCreators, attachments: supportAttachments, requireStaff: staff.requireStaff, createStaffAccount: staff.createStaffAccount, alerts: { notifier: alertNotifier, channel: config.alertWebhookUrl ? "webhook" : "log" }, staffMailer, emailCreator: (id, subject, message) => approach.service.staffSend(id, subject, message) }),
     createAudienceModule({ service: createAudienceService({ db, billing, sources: config.audienceSources }), limiter }),
   ],
   readiness,
