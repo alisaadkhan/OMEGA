@@ -179,7 +179,7 @@ export function StaffLogin({ onSuccess }: { onSuccess: () => void }) {
               </div>
               {/* No staff reset email exists (staff passwords and codes are issued by a Super Admin), so nothing is "sent". */}
               <p className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-700">
-                Staff passwords are not reset by email. Ask a Super Admin to reset your staff account; you then sign in here with the new temporary password.
+                Ask the CEO to reset your password: they do it under Staff Team and give you a temporary password. You then sign in here with it and your authenticator code, and change it in Settings.
               </p>
               <div className="mt-6 border-t border-slate-100 pt-5 text-center">
                 <button type="button" onClick={() => setView("signin")} className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900">

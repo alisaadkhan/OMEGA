@@ -7,6 +7,8 @@ import {
   staffTwoFactorStatusSchema,
   staffMeResponseSchema,
   staffPasswordChangeSchema,
+  staffPasswordResetResultSchema,
+  staffPasswordResetSchema,
   staffSessionListSchema,
   staffSessionResponseSchema,
   staffTotpRequestSchema,
@@ -160,6 +162,13 @@ export function registerStaffRoutes(app: FastifyInstance, service: StaffService,
 
   // Settings (owner design, 25 Nov): password and signed-in devices. They live under /admin/v1/auth so the browser sends
   // the refresh cookie, which tells which session is this one (it stays signed in; the others are signed out).
+  app.post("/admin/v1/staff/:id/password-reset", { preHandler: requireStaff("staff.manage") }, async (req, reply) => {
+    const { id } = parseInput(z.object({ id: z.uuid() }), req.params);
+    const { reason } = parseInput(staffPasswordResetSchema, req.body);
+    const out = await service.resetStaffPassword(self(req), id, reason, metaOf(req));
+    return sendOk(reply, staffPasswordResetResultSchema, { temporaryPassword: out.temporaryPassword });
+  });
+
   app.post("/admin/v1/auth/password", { preHandler: requireStaff("staff.me.read") }, async (req, reply) => {
     await service.changePassword(self(req), parseInput(staffPasswordChangeSchema, req.body), metaOf(req), keepHash(req));
     return reply.status(204).send();
