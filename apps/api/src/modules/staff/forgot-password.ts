@@ -14,8 +14,8 @@ const PER_HOUR = 3;
 /**
  * Staff "Forgot password" (owner, 6 Dec). Anyone can ask; the answer is the same whether or not the email belongs to a
  * staff member, so nothing is revealed. An active staff member gets a single-use link valid 30 minutes (stored only as a
- * hash, at most 3 an hour). Setting a new password with it also needs the current two-factor code when two-factor is on,
- * so a mailbox alone cannot take over a staff account. Every session of that person ends; older links stop working.
+ * hash, at most 3 an hour). Setting a new password with it always needs the current two-factor code; without two-factor
+ * the email carries no link (security review: a mailbox alone must not take over a staff account). Every session of that person ends; older links stop working.
  */
 export function createStaffPasswordReset(o: { db: Db; encryptionKey: Buffer; mail: { provider: EmailProvider | null; from: string; appUrl: string } | null; logger?: Logger; now?: () => Date }) {
   const now = o.now ?? (() => new Date());
@@ -35,8 +35,10 @@ export function createStaffPasswordReset(o: { db: Db; encryptionKey: Buffer; mai
           return null;
         }
         await tx.execute(sql`insert into staff.staff_password_resets (staff_id, token_hash, expires_at, ip) values (${staff.id}, ${sha256Hex(token)}, ${new Date(now().getTime() + VALID_MINUTES * 60_000).toISOString()}, ${meta.ip})`);
-        await repo.audit(tx, { staffId: staff.id, action: "staff.password.reset_requested", metadata: { sent: !!o.mail?.provider }, ip: meta.ip, requestId: meta.requestId });
-        return { email: staff.email, name: staff.name };
+        // Security review: a mailbox alone must never reset a staff password. Without two-factor the email carries no link
+        // (the row still counts towards the hourly limit, and complete() refuses it).
+        await repo.audit(tx, { staffId: staff.id, action: "staff.password.reset_requested", metadata: { sent: !!o.mail?.provider, ...(staff.totpEnabled ? {} : { reason: "no_two_factor" }) }, ip: meta.ip, requestId: meta.requestId });
+        return { email: staff.email, name: staff.name, link: staff.totpEnabled };
       });
       if (!target || !o.mail?.provider) {
         if (target) o.logger?.warn("staff password reset requested but email is off (NOTIFY_EMAIL_MODE)");
@@ -51,16 +53,25 @@ export function createStaffPasswordReset(o: { db: Db; encryptionKey: Buffer; mai
           to: target.email,
           subject: "[MUSHIN staff] Reset your password",
           unsubscribeUrl: `${o.mail.appUrl}/_omega_#settings`,
-          text: [
-            `Hello ${target.name},`,
-            "",
-            "Someone asked to reset the password of your MUSHIN staff account. To choose a new password, open this link within 30 minutes:",
-            "",
-            link,
-            "",
-            "If two-factor sign-in is on, you will also need the code from your authenticator app.",
-            "If you did not ask for this, ignore this email; your password stays the same.",
-          ].join("\n"),
+          text: (target.link
+            ? [
+                `Hello ${target.name},`,
+                "",
+                "Someone asked to reset the password of your MUSHIN staff account. To choose a new password, open this link within 30 minutes:",
+                "",
+                link,
+                "",
+                "You will also need the code from your authenticator app.",
+                "If you did not ask for this, ignore this email; your password stays the same.",
+              ]
+            : [
+                `Hello ${target.name},`,
+                "",
+                "Someone asked to reset the password of your MUSHIN staff account. Two-factor sign-in is off for your account, so it cannot be reset by email.",
+                "Ask an Admin or the CEO to reset it for you under Staff Team, then turn on two-factor sign-in in Settings.",
+                "If you did not ask for this, ignore this email; your password stays the same.",
+              ]
+          ).join("\n"),
         })
         .then((r) => { if (!r.ok) o.logger?.warn({ reason: r.reason }, "staff password reset email not sent"); })
         .catch((err: unknown) => o.logger?.warn({ err }, "staff password reset email not sent"));
@@ -72,7 +83,7 @@ export function createStaffPasswordReset(o: { db: Db; encryptionKey: Buffer; mai
         tx.execute<{ totp_enabled: boolean }>(sql`select u.totp_enabled from staff.staff_password_resets r join staff.staff_users u on u.id = r.staff_id
           where r.token_hash = ${sha256Hex(token)} and r.used_at is null and r.expires_at > ${now().toISOString()} and u.status = 'active'`),
       );
-      return rows[0] ? { valid: true, needsCode: rows[0].totp_enabled } : { valid: false, needsCode: false };
+      return rows[0]?.totp_enabled ? { valid: true, needsCode: true } : { valid: false, needsCode: false };
     },
 
     async complete(input: { token: string; newPassword: string; code?: string | undefined }, meta: Meta): Promise<void> {
@@ -85,7 +96,8 @@ export function createStaffPasswordReset(o: { db: Db; encryptionKey: Buffer; mai
         const staff = await repo.findStaffByIdForUpdate(tx, r.staff_id);
         if (!staff || staff.status !== "active") throw expired();
         if (staff.lockedUntil && staff.lockedUntil > now()) throw new AppError("UNAUTHENTICATED", "Too many attempts. Try again in 15 minutes.");
-        if (staff.totpEnabled) {
+        if (!staff.totpEnabled) throw expired();
+        {
           const step = await matchTotp(decryptSecret(staff.totpSecretEncrypted, o.encryptionKey), input.code ?? "", staff.lastTotpStep);
           if (step === null || !(await repo.claimTotpStep(tx, staff.id, step))) {
             // Counts towards the sign-in lock, committed with this transaction (the error is returned, not thrown).
