@@ -20,6 +20,7 @@ import type { DrawerCreator } from "./ShortlistDrawer";
 import { VerifiedBadge } from "./VerifiedBadge";
 import { contactFeedbackResultSchema, meResponseSchema, type BioLink } from "@mushin/contracts";
 import { ApproachDialog } from "./Approach";
+import { AccountSideCard, OtherAccountsRow, type OpenedAccount } from "./LinkedAccounts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest } from "../../api/client";
 
@@ -119,6 +120,9 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
   const refreshLocked = providerActionsLockedText(useBillingSummary().data);
   const [campaignFor, setCampaignFor] = useState<DrawerCreator[] | null>(null);
   const [approachOpen, setApproachOpen] = useState(false);
+  // Owner, 6 Dec: another account of this creator, opened beside this card.
+  const [side, setSide] = useState<OpenedAccount | null>(null);
+  useEffect(() => setSide(null), [id]);
   const me = useQuery({ queryKey: ["me"], queryFn: () => apiRequest("/v1/me", meResponseSchema) });
   const p = profile.data;
   const primary = p?.profiles.find((x) => x.platform === p.platform) ?? p?.profiles[0];
@@ -171,7 +175,7 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
     <>
       <AnimatePresence>
         {creator && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: "easeOut" }} onClick={(e) => e.target === e.currentTarget && onClose()} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: "easeOut" }} onClick={(e) => e.target === e.currentTarget && onClose()} className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 overflow-y-auto bg-slate-900/50 p-4 lg:flex-row lg:items-start lg:pt-[4vh]">
             <motion.div
               initial={{ opacity: 0, scale: 0.96, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -231,6 +235,8 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
                   </div>
                 ) : p ? (
                   <>
+                  {p.otherAccounts.length > 0 && <OtherAccountsRow creatorId={p.id} accounts={p.otherAccounts} onShow={setSide} />}
+                  <>
                     <div className="grid grid-cols-2 gap-2">
                       <Tile label={shownPlatform === "youtube" ? "Subscribers" : "Followers"} value={formatCount(primary?.followers ?? creator.followersNum)} note={primary?.freshness.followers === "aging" || primary?.freshness.followers === "stale" ? "Fetched 30+ days ago" : `On ${PLATFORM_NAME[shownPlatform]}`} />
                       <div className="flex flex-col justify-between rounded-xl bg-slate-50 px-3.5 py-2">
@@ -273,9 +279,11 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
                       </button>
                     </div>
                   </>
+                  </>
                 ) : null}
               </div>
             </motion.div>
+            {side && <AccountSideCard account={side} onClose={() => setSide(null)} />}
           </motion.div>
         )}
       </AnimatePresence>
