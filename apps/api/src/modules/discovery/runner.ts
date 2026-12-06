@@ -8,7 +8,7 @@ import { getEnrichmentSettings, isVisibleCreator, recordAvailability, type Enric
 import { failJob, notifyFinished, releaseHeld } from "./finish";
 import * as repo from "./repository";
 
-type Deps = { db: Db; billing: Pick<BillingService, "engine">; pipeline: Pick<EnrichmentPipeline, "enrich">; logger: Logger; maxAttempts?: number };
+type Deps = { db: Db; billing: Pick<BillingService, "engine">; pipeline: Pick<EnrichmentPipeline, "enrich">; logger: Logger; maxAttempts?: number; sleep?: (ms: number) => Promise<void>; waitForOthersMs?: number };
 
 const MESSAGES: Record<ProviderError["reason"], string> = {
   spend_cap: "Fetching new data is paused right now. Please try again later.",
@@ -24,6 +24,23 @@ export function createDiscoveryRunner(deps: Deps) {
   const maxAttempts = deps.maxAttempts ?? 3;
   const engine = deps.billing.engine;
 
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  /** Waits (up to `waitForOthersMs`, 3 minutes) while an earlier, still-running job reads the same profile. */
+  async function waitForEarlierJob(jobId: string, canonicalUrl: string): Promise<void> {
+    const until = Date.now() + (deps.waitForOthersMs ?? 180_000);
+    while (Date.now() < until) {
+      const [busy] = await deps.db.withSystem((tx) =>
+        tx.execute<{ id: string }>(sql`
+          select o.id from wp.discovery_jobs o, wp.discovery_jobs me
+          where me.id = ${jobId} and o.id <> me.id and o.canonical_url = ${canonicalUrl} and o.status = 'running'
+            and o.started_at > now() - interval '10 minutes' and o.started_at < me.started_at
+          limit 1`),
+      );
+      if (!busy) return;
+      await sleep(3_000);
+    }
+  }
+
   async function run(jobId: string, workspaceId: string): Promise<void> {
     const job = await deps.db.withWorkspace(workspaceId, (tx) => repo.startAttempt(tx, workspaceId, jobId));
     if (!job) return;
@@ -31,6 +48,9 @@ export function createDiscoveryRunner(deps: Deps) {
     const { platform, handle, canonicalUrl } = job;
     if (!platform || !handle || !canonicalUrl) throw new Error(`discovery job ${jobId} is not a profile job`);
     const actor = { userId: job.requestedBy, requestId: job.requestId };
+    // Owner, 6 Dec: a creator is read once even when several accounts ask at the same time. While an earlier job for the
+    // same profile (any account) is still running, this one waits for it, then reuses its fresh data below.
+    await waitForEarlierJob(job.id, canonicalUrl);
     try {
       const result = await deps.pipeline.enrich(
         { jobId: job.id, workspaceId, platform, handle, canonicalUrl, requestId: job.requestId },
@@ -71,8 +91,19 @@ export function createDiscoveryRunner(deps: Deps) {
       );
       if (result.kind === "reused") {
         await deps.db.withWorkspace(workspaceId, async (tx) => {
-          if (!(await repo.finishJob(tx, workspaceId, job.id, { status: "completed", outcome: "reused", creatorId: result.creatorId }))) return;
-          await releaseHeld(engine, tx, job, "Fresh data was already available");
+          // Owner, 6 Dec: a refresh that is answered with another account's fresh reading is still a refresh the customer
+          // asked for and receives, so it is charged; a link that finds a creator MUSHIN already had stays free.
+          let charged = 0;
+          if (job.kind === "refresh" && job.reservationId) {
+            try {
+              await engine.commit(tx, workspaceId, job.reservationId, actor);
+              charged = job.cost;
+            } catch (err) {
+              if (!(err instanceof AppError && err.code === "CONFLICT")) throw err;
+            }
+          }
+          if (!(await repo.finishJob(tx, workspaceId, job.id, { status: "completed", outcome: "reused", creatorId: result.creatorId, creditsCharged: charged }))) return;
+          if (charged === 0) await releaseHeld(engine, tx, job, "Fresh data was already available");
           await notifyFinished(tx, job, "completed");
         });
       } else if (result.kind === "unavailable") {

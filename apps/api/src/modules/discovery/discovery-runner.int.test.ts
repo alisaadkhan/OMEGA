@@ -90,6 +90,27 @@ describe("job runner", () => {
     expect(scraper.calls).toHaveLength(1);
   });
 
+  it("two accounts refreshing the same creator: it is read once and both are charged (owner, 6 Dec)", async () => {
+    const { runner, scraper } = runnerWith();
+    const creatorId = await addCreator(db, { profiles: [{ platform: "instagram", handle: "coke_studio" }], primaryPlatform: "instagram" });
+    await ownerQuery(`update gcp.creator_profiles set last_scraped_at = now() - interval '2 days' where creator_id = '${creatorId}'`);
+    const a = await customer();
+    const b = await customer();
+    const refresh = async (c: TenantContext) => {
+      const out = await discovery.start(c, { kind: "refresh", creatorId, confirmedCost: 50 });
+      if (out.body.status !== "started") throw new Error("expected started");
+      return out.body.job.id;
+    };
+    const ja = await refresh(a);
+    const jb = await refresh(b);
+    await runner.run(ja, a.workspaceId);
+    await runner.run(jb, b.workspaceId);
+    expect(await discovery.get(b, jb)).toMatchObject({ status: "completed", outcome: "reused" });
+    expect(await balance(a)).toMatchObject({ available: 150, reserved: 0 });
+    expect(await balance(b)).toMatchObject({ available: 150, reserved: 0 });
+    expect(scraper.calls).toHaveLength(1); // one read for both accounts
+  });
+
   it("an add-by-link that turns out to be a creator MUSHIN already had (stale data, refreshed) costs nothing", async () => {
     const { runner } = runnerWith();
     const c = await customer();
