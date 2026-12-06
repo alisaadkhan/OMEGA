@@ -160,7 +160,7 @@ export async function buildApi(o: { fixtures?: Partial<Fixtures>; buckets?: Rate
   const platform = createPlatformModule({ db, ttlHours: 24 });
   const limiter = new MemoryRateLimiter(o.buckets ?? generousBuckets);
   const llm = o.fixtures?.llm ?? fixtureLlm();
-  const creators = createCreatorsService({ db, index: new UnavailableSearchIndex(), nativeSearch: createPostgresCatalogSearch(db), llm, billing, encryptionKey: KEY, logger, ...(o.now ? { now: o.now } : {}), ...(o.searchProfile ? { searchProfile: o.searchProfile } : {}) });
+  const creators = createCreatorsService({ contactReveal: true, db, index: new UnavailableSearchIndex(), nativeSearch: createPostgresCatalogSearch(db), llm, billing, encryptionKey: KEY, logger, ...(o.now ? { now: o.now } : {}), ...(o.searchProfile ? { searchProfile: o.searchProfile } : {}) });
   const discovery = createDiscoveryService({ db, billing, ...(o.now ? { now: o.now } : {}) });
   const web = o.fixtures?.web ?? webFor(() => []);
   const scraper = o.fixtures?.scraper ?? scraperFor(() => "Food vlogger based in Lahore, Pakistan");

@@ -22,8 +22,8 @@ const payments = new MockPayments({ webhookSecret: "s".repeat(40), publicApiUrl:
 const billing = createBillingService({ db, payments, cache: new MemoryAccessCache(), logger });
 let llmReply: unknown = {};
 const llm = new MockLlm(() => llmReply);
-const creators = createCreatorsService({ db, index, llm, billing, encryptionKey: TEST_KEY, logger });
-const postgresCreators = createCreatorsService({ db, index, nativeSearch: createPostgresCatalogSearch(db), llm, billing, encryptionKey: TEST_KEY, logger });
+const creators = createCreatorsService({ contactReveal: true, db, index, llm, billing, encryptionKey: TEST_KEY, logger });
+const postgresCreators = createCreatorsService({ contactReveal: true, db, index, nativeSearch: createPostgresCatalogSearch(db), llm, billing, encryptionKey: TEST_KEY, logger });
 
 // These tests check what search finds, not what it costs (search-charge.int.test.ts covers the price): searching is
 // free for this file and the owner price is put back afterwards. The price is captured before anything else can fail, so a
@@ -104,16 +104,15 @@ describe("search", () => {
     await expect(noFallback.search(c, req("Sana"))).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
   });
 
-  it("cards carry typical views and link icons; a WhatsApp link (a phone) waits for a reveal (owner, 25 Nov)", async () => {
+  it("cards carry typical views and no links (owner: extra links left cards on 1 Dec, every link hidden on 6 Dec)", async () => {
     const id = await addCreator(db, { primaryPlatform: "tiktok", profiles: [{ platform: "tiktok", handle: "tt_views" }] });
     await indexAll([id]);
     await ownerQuery(`update gcp.creator_profiles set median_views = 41234.6 where creator_id = '${id}';
       insert into gcp.creator_links (creator_id, platform, url, source) values ('${id}', 'website', 'https://tt-views.pk', 'bio'), ('${id}', 'website', 'https://wa.me/923001234567', 'bio');`);
     const [card] = (await creators.search(await customer(), req(""))).results;
     expect(card?.typicalViews).toBe(41235);
-    const urls = card?.bioLinks.map((l) => l.url) ?? [];
-    expect(urls.some((u) => u.includes("tt-views.pk"))).toBe(true);
-    expect(urls.some((u) => u.includes("wa.me"))).toBe(false);
+    expect(card?.bioLinks).toEqual([]);
+    expect(JSON.stringify(card)).not.toMatch(/tt-views\.pk|wa\.me/);
   });
 
   it("drops creators the index still lists but Postgres hides (possible minors, erased)", async () => {

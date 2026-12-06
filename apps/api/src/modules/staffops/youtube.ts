@@ -51,7 +51,7 @@ export function clockState(o: { day: number; cleared: boolean; lastFailedAfterRe
 }
 
 export function registerYoutubeRoutes(app: FastifyInstance, o: { db: Db; r: (a: StaffAction) => PreHandler }) {
-  app.get("/admin/v1/youtube/channels", { preHandler: o.r("catalogue.review.read") }, async (req, reply) => {
+  app.get("/admin/v1/youtube/channels", { preHandler: o.r("ops.youtube.read") }, async (req, reply) => {
     const q = parseInput(z.object({ state: z.enum(STATES).optional(), q: z.string().trim().max(80).default(""), sort: z.enum(["limit", "subscribers", "recent"]).default("limit"), offset: z.coerce.number().int().min(0).default(0) }), req.query);
     type Job = { at: string; status: string; error_message: string | null; account: string | null; email: string | null };
     const [base, lastJobs] = await o.db.withSystem(async (tx) => [
@@ -105,7 +105,7 @@ export function registerYoutubeRoutes(app: FastifyInstance, o: { db: Db; r: (a: 
     });
   });
 
-  app.get("/admin/v1/youtube/channels/:id/history", { preHandler: o.r("catalogue.review.read") }, async (req, reply) => {
+  app.get("/admin/v1/youtube/channels/:id/history", { preHandler: o.r("ops.youtube.read") }, async (req, reply) => {
     const { id } = parseInput(z.object({ id: z.uuid() }), req.params);
     const out = await o.db.withSystem(async (tx) => {
       const [jr] = await tx.execute<{ v: { at: string; status: string; error_message: string | null; account: string | null; email: string | null; credits: number | null }[] }>(sql`select platform.staff_youtube_refreshes(${id}) v`);
