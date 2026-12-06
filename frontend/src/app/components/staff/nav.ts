@@ -25,7 +25,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
       { id: "users", label: "Users", icon: Users, roles: ALL },
       { id: "subscriptions", label: "Subscriptions", icon: CreditCard, roles: ADMINS },
       { id: "tickets", label: "Tickets", icon: LifeBuoy, roles: ALL, badge: "tickets" },
-      { id: "scans", label: "Live Scans", icon: Radar, roles: ADMINS, badge: "scans" },
+      { id: "scans", label: "YouTube Creators", icon: Radar, roles: ADMINS, badge: "scans" },
     ],
   },
   {

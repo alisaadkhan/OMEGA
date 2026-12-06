@@ -60,7 +60,7 @@ const serverErrors = [];
 const pageErrors = [];
 const coverageCards = {};
 // Owner, 30 Nov: Support sees Overview, Users, Tickets, Creator Checks, Reported Profiles, Trials, Stats and Settings.
-const ADMIN_ONLY = ["Subscriptions", "Live Scans", "Staff Team", "Activity Log"];
+const ADMIN_ONLY = ["Subscriptions", "YouTube Creators", "Staff Team", "Activity Log"];
 const EVERYONE = ["Overview", "Users", "Tickets", "Creator Checks", "Reported Profiles", "Trials", "Stats & Usage", "Settings"];
 const nav = (p) => p.getByRole("navigation", { name: "Staff portal" });
 

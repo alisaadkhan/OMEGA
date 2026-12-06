@@ -19,7 +19,7 @@ const { chromium } = harness("playwright-core");
 
 // Never clicked: they end the session or remove the sign-in factors the sweep itself needs.
 const SKIP = /sign out|log out|turn off|remove key|delete key|revoke|disable two|open menu|close|cancel|dismiss|^esc$/i;
-const SECTIONS = ["Overview", "Users", "Subscriptions", "Tickets", "Live Scans", "Creator Checks", "Reported Profiles", "Trials", "Staff Team", "Stats & Usage", "Activity Log", "Settings"];
+const SECTIONS = ["Overview", "Users", "Subscriptions", "Tickets", "YouTube Creators", "Creator Checks", "Reported Profiles", "Trials", "Staff Team", "Stats & Usage", "Activity Log", "Settings"];
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: false, args: ["--headless=new"] });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 950 } });
