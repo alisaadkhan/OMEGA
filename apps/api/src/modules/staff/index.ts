@@ -3,6 +3,8 @@ import type { Db } from "@mushin/db";
 import type { EmailProvider } from "@mushin/integrations";
 import { z } from "zod";
 import { parseInput, sendOk } from "../../http/validate";
+import { sql } from "drizzle-orm";
+import { staffPasswordChangedEmail } from "./emails";
 import { createStaffPasswordReset } from "./forgot-password";
 import type { AppModule } from "../../http/types";
 import type { StaffAction } from "./permissions";
@@ -25,7 +27,20 @@ export function createStaffModule(o: { db: Db; tokens: StaffTokens; encryptionKe
   const module: AppModule = {
     name: "staff",
     register: (app) => {
-      registerStaffRoutes(app, service, requireStaff);
+      // Owner's staff email designs (6 Dec): the person whose password was reset hears about it (never the password itself).
+      registerStaffRoutes(app, service, requireStaff, {
+        afterPasswordReset: (target, actorId) => {
+          const mail = o.mail;
+          if (!mail?.provider) return;
+          void (async () => {
+            const [actor] = await o.db.withSystem((tx) => tx.execute<{ name: string; role: string }>(sql`select name, role from staff.staff_users where id = ${actorId}`));
+            const by = actor ? `${actor.name} (${actor.role === "super_admin" ? "CEO" : "Admin"})` : "An Admin";
+            const m = staffPasswordChangedEmail({ appUrl: mail.appUrl, name: target.name, by });
+            const r = await mail.provider!.send({ sendId: `staff-password-changed:${actorId}:${Date.now()}`, from: mail.from, to: target.email, subject: "[MUSHIN staff] Your password was changed by an admin", text: m.text, html: m.html, unsubscribeUrl: m.unsubscribeUrl });
+            if (!r.ok) o.logger?.warn({ reason: r.reason }, "staff password changed email not sent");
+          })().catch((err: unknown) => o.logger?.warn({ err }, "staff password changed email not sent"));
+        },
+      });
       registerSecurityRoutes(app, { webauthn, tokens: o.tokens, service, requireStaff, fakeKeySecret: o.encryptionKey });
       // Forgot password (owner, 6 Dec). Under /admin/v1/auth/, so the strict sign-in rate limit applies.
       const token = z.string().regex(/^[A-Za-z0-9_-]{20,100}$/, "This reset link is not valid.");

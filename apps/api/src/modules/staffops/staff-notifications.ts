@@ -4,7 +4,7 @@ import type { PreHandler } from "../../http/types";
 import { staffNotificationEmailSchema, staffNotificationListSchema, staffNotificationPrefsSchema, staffNotificationReadSchema, type StaffNotification } from "@mushin/contracts";
 import type { Logger } from "@mushin/core";
 import type { Db } from "@mushin/db";
-import type { EmailProvider } from "@mushin/integrations";
+import { renderEmailHtml, type EmailBadge, type EmailProvider } from "@mushin/integrations";
 import { parseInput, sendOk } from "../../http/validate";
 import type { StaffAction, StaffPrincipal } from "../staff/index";
 
@@ -13,6 +13,36 @@ import type { StaffAction, StaffPrincipal } from "../staff/index";
  * trial form, ticket, profile report, creator auto-hidden); this shows them in the console bell and emails each staff
  * member who keeps email on. Support sees tickets only.
  */
+/** Button and badge per staff alert kind (owner's staff email designs, 6 Dec). */
+const STAFF_LOOK: Record<string, { button: string; badge?: EmailBadge; quote?: string }> = {
+  new_user: { button: "Open in Users" },
+  subscription: { button: "View the account" },
+  trial_request: { button: "Review the trial request" },
+  ticket: { button: "Reply in Support", quote: "Customer message" },
+  profile_report: { button: "Review in Creator Checks", badge: { text: "Reported profile", tone: "danger" } },
+  creator_review: { button: "Inspect the creator", badge: { text: "Auto-hidden · needs review", tone: "danger" } },
+  payment_failed: { button: "Open the subscriptions", badge: { text: "Payment failed", tone: "danger" } },
+  youtube_clearing: { button: "Open YouTube Creators", badge: { text: "Day 27 of 30", tone: "warning" } },
+};
+
+/** Plain text and designed HTML for one staff alert email. */
+export function staffAlertEmail(r: { name: string | null; title: string; body: string; link: string | null; kind: string | null }, appUrl: string) {
+  const open = `${appUrl}/_omega_${r.link ?? ""}`;
+  const settings = `${appUrl}/_omega_#settings`;
+  const look = STAFF_LOOK[r.kind ?? ""] ?? { button: "Open the staff console" };
+  const text = [`Hello${r.name ? ` ${r.name}` : ""},`, "", r.title, ...(r.body ? ["", r.body] : []), "", `${look.button}: ${open}`, "", "Turn these emails off in the console under Settings."].join("\n");
+  const html = renderEmailHtml({
+    appUrl,
+    preheader: r.body || r.title,
+    badges: [{ text: "Staff alert" }, ...(look.badge ? [look.badge] : [])],
+    heading: r.title,
+    ...(r.body ? (look.quote ? { quote: { label: look.quote, text: r.body } } : { note: r.body }) : {}),
+    button: { label: look.button, url: open },
+    footer: { settingsUrl: settings },
+  });
+  return { text, html, unsubscribeUrl: settings };
+}
+
 export type StaffMailer = { drain: (limit?: number) => Promise<{ sent: number; failed: number }> };
 
 export function createStaffMailer(d: { db: Db; provider: EmailProvider | null; from: string; appUrl: string; logger: Logger }): StaffMailer {
@@ -20,22 +50,23 @@ export function createStaffMailer(d: { db: Db; provider: EmailProvider | null; f
   const run = async (limit: number) => {
     if (!d.provider) return { sent: 0, failed: 0 };
     const rows = await d.db.withSystem((tx) =>
-      tx.execute<{ notification_id: string; staff_id: string; email: string; name: string | null; title: string; body: string; link: string | null }>(
-        sql`select * from platform.staff_notification_emails_claim(${limit})`,
+      tx.execute<{ notification_id: string; staff_id: string; email: string; name: string | null; title: string; body: string; link: string | null; kind: string | null }>(
+        sql`select e.*, n.kind from platform.staff_notification_emails_claim(${limit}) e left join staff.notifications n on n.id = e.notification_id`,
       ),
     );
     let sent = 0;
     let failed = 0;
     for (const r of rows) {
-      const open = `${d.appUrl}/_omega_${r.link ?? ""}`;
+      const mail = staffAlertEmail(r, d.appUrl);
       const result = await d.provider
         .send({
           sendId: `staff-notification:${r.notification_id}:${r.staff_id}`,
           from: d.from,
           to: r.email,
           subject: `[MUSHIN staff] ${r.title}`,
-          unsubscribeUrl: `${d.appUrl}/_omega_#settings`,
-          text: [`Hello${r.name ? ` ${r.name}` : ""},`, "", r.title, ...(r.body ? ["", r.body] : []), "", `Open the staff console: ${open}`, "", "Turn these emails off in the console under Settings."].join("\n"),
+          unsubscribeUrl: mail.unsubscribeUrl,
+          text: mail.text,
+          html: mail.html,
         })
         .catch((err: unknown) => ({ ok: false as const, reason: err instanceof Error ? err.message : "send failed", retryable: true }));
       if (result.ok) sent++;

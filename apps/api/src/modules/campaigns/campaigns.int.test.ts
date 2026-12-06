@@ -107,7 +107,7 @@ describe("campaigns", () => {
     expect((await campaigns.detail(c, k.id)).creatorCount).toBe(1);
   });
 
-  it("lists each member's profile and bio links as icons, withholding a possible minor's bio links (owner, 25 Nov)", async () => {
+  it("lists only each member's Instagram, TikTok and YouTube accounts as icons, never other links (owner, 6 Dec)", async () => {
     const c = await customer();
     const k = await campaigns.create(c, { ...base, name: "Links" });
     const a = await addCreator(db, { displayName: "Ali Eats" });
@@ -118,11 +118,10 @@ describe("campaigns", () => {
     await ownerQuery(`update gcp.creators set is_minor = true where id = '${minor}'`);
     const d = await campaigns.detail(c, k.id);
     const kinds = (id: string) => d.creators.find((x) => x.creator.id === id)?.bioLinks.map((l) => l.kind) ?? [];
-    expect(kinds(a)).toContain("linktree");
-    expect(kinds(a)).not.toContain("whatsapp"); // carries the phone number: only after a paid reveal
+    expect(kinds(a).length).toBeGreaterThanOrEqual(1); // the creator's own profile
+    for (const k of [...kinds(a), ...kinds(minor)]) expect(["instagram", "tiktok", "youtube"]).toContain(k);
     expect(JSON.stringify(d)).not.toContain("923001234567");
-    expect(kinds(a).length).toBeGreaterThanOrEqual(2); // the creator's own profile comes first
-    expect(kinds(minor)).not.toContain("website");
+    expect(JSON.stringify(d)).not.toContain("linktr.ee");
   });
 
   it("logs manual outreach (append-only), names who logged it and refuses future dates", async () => {

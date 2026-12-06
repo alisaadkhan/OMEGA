@@ -244,6 +244,37 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
+# MUSHIN email design (owner, 6 Dec). Built by scripts/email-templates.ts; paste the same files into the hosted projects.
+[auth.email.template.confirmation]
+subject = "Confirm your MUSHIN email"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Reset your MUSHIN password"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.magic_link]
+subject = "Your MUSHIN sign-in link"
+content_path = "./supabase/templates/magic_link.html"
+
+[auth.email.template.email_change]
+subject = "Confirm your new MUSHIN email"
+content_path = "./supabase/templates/email_change.html"
+
+[auth.email.template.reauthentication]
+subject = "Your MUSHIN verification code"
+content_path = "./supabase/templates/reauthentication.html"
+
+[auth.email.notification.email_changed]
+enabled = true
+subject = "Your MUSHIN email address was changed"
+content_path = "./supabase/templates/email_changed_notification.html"
+
+[auth.email.notification.password_changed]
+enabled = true
+subject = "Your MUSHIN password was changed"
+content_path = "./supabase/templates/password_changed_notification.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"

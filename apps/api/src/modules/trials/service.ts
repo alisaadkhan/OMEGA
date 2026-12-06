@@ -73,11 +73,12 @@ export function createTrialService(deps: {
 
   return {
     /** Public. Returns nothing about the request (or whether it was a duplicate) to the visitor. */
-    async submit(input: z.output<typeof trialRequestCreateSchema>): Promise<void> {
-      if (input.website) return; // honeypot filled: a bot; accepted silently, nothing stored
+    /** True when a new request was stored (not a bot, not a repeat within the window). */
+    async submit(input: z.output<typeof trialRequestCreateSchema>): Promise<boolean> {
+      if (input.website) return false; // honeypot filled: a bot; accepted silently, nothing stored
       const email = input.email?.toLowerCase() ?? null;
       const phone = input.phone ?? null;
-      await deps.db.withSystem(async (tx) => {
+      return deps.db.withSystem(async (tx) => {
         // Serialise submissions for the same contact so two quick clicks cannot both pass the duplicate check.
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`trial-request:${email ?? ""}:${phone ?? ""}`}))`);
         const since = new Date(now().getTime() - DUPLICATE_WINDOW_MS);
@@ -87,7 +88,7 @@ export function createTrialService(deps: {
           .from(trialRequests)
           .where(and(or(...same), inArray(trialRequests.status, ["new", "contacted"]), sql`${trialRequests.createdAt} > ${since.toISOString()}::timestamptz`))
           .limit(1);
-        if (dup) return;
+        if (dup) return false;
         await tx.insert(trialRequests).values({
           contactName: input.contactName,
           businessName: input.businessName,
@@ -98,6 +99,7 @@ export function createTrialService(deps: {
           consentText: TRIAL_CONSENT_TEXT,
           consentAt: now(),
         });
+        return true;
       });
     },
 

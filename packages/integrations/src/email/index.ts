@@ -17,6 +17,8 @@ export type OutboundEmail = {
   to: string;
   subject: string;
   text: string;
+  /** The designed version (renderEmailHtml); mail apps show it, and fall back to `text`. */
+  html?: string;
   /** One-click unsubscribe (RFC 8058 List-Unsubscribe headers). */
   unsubscribeUrl: string;
 };
@@ -65,6 +67,7 @@ export class ResendEmailProvider implements EmailProvider {
           ...(email.replyTo ? { reply_to: [email.replyTo] } : {}),
           subject: email.subject,
           text: email.text,
+          ...(email.html ? { html: email.html } : {}),
           headers: { "List-Unsubscribe": `<${email.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
         }),
         signal: AbortSignal.timeout(this.o.timeoutMs ?? 15_000),
@@ -98,6 +101,7 @@ export class SmtpEmailProvider implements EmailProvider {
         ...(email.replyTo ? { replyTo: email.replyTo } : {}),
         subject: email.subject,
         text: email.text,
+        ...(email.html ? { html: email.html } : {}),
         // A stable id per send, so a mail client can tell a retry from a new message.
         messageId: `<${email.sendId.replace(/[^A-Za-z0-9._-]/g, "-")}@mushin.notify>`,
         headers: { "List-Unsubscribe": `<${email.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
@@ -156,3 +160,4 @@ export function parseEmailEvent(payload: unknown): EmailEvent {
   return { messageId, status, type };
 }
 export * from "./inbox";
+export * from "./html";

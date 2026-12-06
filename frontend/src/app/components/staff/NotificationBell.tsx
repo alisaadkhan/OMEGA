@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { AlertTriangle, Bell, CheckCheck, ClipboardList, CreditCard, Flag, LifeBuoy, MailCheck, RefreshCw, ShieldAlert, UserPlus } from "lucide-react";
+import { AlertTriangle, Bell, CheckCheck, ClipboardList, Clock, CreditCard, Flag, LifeBuoy, MailCheck, RefreshCw, ShieldAlert, UserPlus, XCircle } from "lucide-react";
 import { staffAlertsSchema, staffNotificationListSchema, type StaffNotification } from "@mushin/contracts";
 import { adminRequest } from "../../admin/adminApi";
 import { fmtAgo } from "./kit";
@@ -13,6 +13,8 @@ const ICON: Record<StaffNotification["kind"], { icon: typeof Bell; tone: string 
   ticket: { icon: LifeBuoy, tone: "bg-indigo-100 text-indigo-800" },
   profile_report: { icon: Flag, tone: "bg-rose-100 text-rose-800" },
   creator_review: { icon: ShieldAlert, tone: "bg-amber-100 text-amber-900" },
+  payment_failed: { icon: XCircle, tone: "bg-rose-100 text-rose-800" },
+  youtube_clearing: { icon: Clock, tone: "bg-amber-100 text-amber-900" },
 };
 
 /**

@@ -454,7 +454,8 @@ export function createCreatorsService(deps: CreatorsDeps) {
         // Links can lead to a possible minor as directly as a contact can (SRS §5.5).
         // A WhatsApp link carries the phone number: listed only once the workspace has revealed the contacts.
         linkedAccounts: repo.withoutPhoneLinks(links, revealed),
-        bioLinks: legacy ? bioLinksFrom((await repo.bioLinkUrls(tx, [id], revealed ? new Set([id]) : new Set())).get(id) ?? []) : [],
+        // Owner, 6 Dec: only Instagram, TikTok and YouTube accounts are ever shown to customers.
+        bioLinks: legacy ? bioLinksFrom((await repo.bioLinkUrls(tx, [id], revealed ? new Set([id]) : new Set())).get(id) ?? []).filter((l) => l.kind === "instagram" || l.kind === "tiktok" || l.kind === "youtube") : [],
         // Minor protection hides routes like links; bios are the creator's own public text.
         contactRoutes: legacy && !isMinorProtected(c) ? contactRoutes({ bios: profiles.map((x) => maskBioContacts(x.bio ?? "")), links: repo.withoutPhoneLinks(links, revealed), contactKinds: contacts.map((k) => k.kind), ownHandles: profiles.map((x) => x.handle) }) : null,
         lastScrapedAt: iso(primary?.lastScrapedAt ?? null),

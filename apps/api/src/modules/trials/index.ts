@@ -37,13 +37,15 @@ const staffOf = (req: FastifyRequest): StaffPrincipal => {
  * since Support calls people back), and approving, rejecting, the account lookup and the feedback export (Super Admin,
  * with the hardware-key step-up that every non-Support action needs).
  */
-export function createTrialsModule(o: { service: TrialService; limiter: RateLimiter; requireStaff: (action: StaffAction) => PreHandler }): AppModule {
+export function createTrialsModule(o: { service: TrialService; limiter: RateLimiter; requireStaff: (action: StaffAction) => PreHandler; onReceived?: (r: { email: string; name: string }) => void }): AppModule {
   function register(app: FastifyInstance, guards: { customer: PreHandler }) {
     const r = o.requireStaff;
     app.post("/v1/public/trial-requests", { bodyLimit: 8_192 }, async (req, reply) => {
       const limited = await o.limiter.limit("callback", req.ip);
       if (!limited.allowed) throw rateLimitError(limited.retryAfterSeconds);
-      await o.service.submit(parseInput(trialRequestCreateSchema, req.body));
+      const input = parseInput(trialRequestCreateSchema, req.body);
+      // "We got your request" email (owner's designs, 6 Dec): only for a newly stored request, once per contact window.
+      if ((await o.service.submit(input)) && o.onReceived) o.onReceived({ email: input.email.toLowerCase(), name: input.contactName });
       return sendOk(reply, trialReceivedSchema, { received: true }, 202);
     });
 

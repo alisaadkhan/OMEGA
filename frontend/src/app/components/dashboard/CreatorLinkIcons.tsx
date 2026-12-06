@@ -32,8 +32,11 @@ export function onePerKind(links: readonly BioLink[]): BioLink[] {
  * A creator's links as one row of logos (owner, 24 Nov; 29 Nov: just the logo, one per kind). Instagram, YouTube and
  * TikTok use their brand marks; each opens in a new tab, says what it is on hover and never triggers the card it sits on.
  */
+/** Owner, 6 Dec: customers see only a creator's Instagram, TikTok and YouTube accounts; no other link or detail. */
+const SOCIAL: ReadonlySet<string> = new Set(["instagram", "tiktok", "youtube"]);
+
 export function CreatorLinkIcons({ links, size = "md", className = "" }: { links: readonly BioLink[]; size?: "sm" | "md" | "lg"; className?: string }) {
-  const shown = onePerKind(links);
+  const shown = onePerKind(links.filter((l) => SOCIAL.has(l.kind)));
   if (shown.length === 0) return null;
   const box = size === "sm" ? "h-6 w-6 rounded-md" : size === "lg" ? "h-10 w-10 rounded-xl border border-slate-200 bg-white shadow-sm hover:-translate-y-0.5 hover:border-[#06B6D4]/60 hover:shadow-md" : "h-7 w-7 rounded-md";
   const icon = size === "sm" ? "h-4 w-4" : size === "lg" ? "h-5 w-5" : "h-[18px] w-[18px]";
