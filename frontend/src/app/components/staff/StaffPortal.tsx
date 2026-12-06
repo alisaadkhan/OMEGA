@@ -4,7 +4,7 @@ import { staffJobListSchema, staffOverviewSchema, staffAlertsSchema, staffTicket
 import { adminRequest } from "../../admin/adminApi";
 import { useAdminAuth } from "../../admin/AdminAuthContext";
 import { ActivityLogPage } from "./ActivityLogPage";
-import { LiveScansPage } from "./LiveScansPage";
+import { YouTubeCreatorsPage } from "./YouTubeCreatorsPage";
 import { CreatorFlags } from "../admin/CreatorFlags";
 import { StaffTeamPage } from "./StaffTeamPage";
 import { StaffSecurity } from "../admin/StaffSecurity";
@@ -70,7 +70,7 @@ export function StaffPortal() {
       {current === "users" && <UsersPage role={role} />}
       {current === "subscriptions" && <SubscriptionsPage canEditPricing={role === "super_admin"} />}
       {current === "tickets" && <SupportQueue me={admin.id} canAssignOthers={isAdmin} role={role} />}
-      {current === "scans" && <LiveScansPage canAct={isAdmin} />}
+      {current === "scans" && <YouTubeCreatorsPage canAct={isAdmin} />}
       {current === "checks" && <CreatorChecksPage canEdit />}
       {current === "reports" && <CreatorFlags canDecide />}
       {current === "staff" && <StaffTeamPage me={admin.id} role={role} />}
