@@ -24,7 +24,7 @@ import type { CreatorDocument } from "@mushin/integrations";
 import type { MatchFields } from "./match-reasons";
 import { creatorEligibility, ELIGIBILITY_VERSION, type CreatorEligibility, type EligibilityProfile, countryLocked } from "./eligibility";
 import { isMinorProtected, maskContact, type FitWeights, type FreshnessThresholds, type LabelThresholds, type SummarySource } from "./rules";
-import { CREATOR_VISIBLE } from "./visibility";
+import { CREATOR_BASE_VISIBLE, CREATOR_VISIBLE } from "./visibility";
 
 type Tx = TenantTx | SystemTx;
 type Platform = "instagram" | "tiktok" | "youtube";
@@ -560,7 +560,8 @@ export async function isVisibleCreator(tx: Tx, id: string): Promise<boolean> {
 /** Of the given creators, those customers can currently see. */
 export async function visibleIds(tx: SystemTx, ids: string[]): Promise<string[]> {
   if (ids.length === 0) return [];
-  const rows = await tx.execute<{ id: string }>(sql`select c.id from gcp.creators c where c.id in ${ids} and ${VISIBLE}`);
+  // The shared search projection keeps reserved uploads (each search filters them per account).
+  const rows = await tx.execute<{ id: string }>(sql`select c.id from gcp.creators c where c.id in ${ids} and ${CREATOR_BASE_VISIBLE}`);
   return rows.map((r) => r.id);
 }
 
