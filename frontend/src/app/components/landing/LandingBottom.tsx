@@ -196,7 +196,7 @@ function LandingFooter() {
       <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-white/5 pt-6 text-xs text-slate-400 sm:flex-row">
         <p>© {new Date().getFullYear()} MUSHIN. All rights reserved.</p>
         <div className="flex items-center gap-4">
-          <a href="#/refunds" className="hover:text-white">Credits &amp; refunds</a>
+          <a href="#/refunds" className="hover:text-white">Refund Policy</a>
           <span>•</span>
           <a href="#/privacy" className="hover:text-white">Privacy</a>
         </div>
