@@ -69,7 +69,7 @@ type StaffRow = NonNullable<ReturnType<typeof staffDirectorySchema.parse>["staff
  * who they are, their role and status, everything they did in the console (newest first, with the page) and, for the
  * CEO, revoking or restoring their access.
  */
-function StaffProfile({ s, canChange, busy, onRevoke, onRestore, onClose }: { s: StaffRow; canChange: boolean; busy: boolean; onRevoke: () => void; onRestore: () => void; onClose: () => void }) {
+function StaffProfile({ s, canChange, canReset, busy, onRevoke, onRestore, onClose }: { s: StaffRow; canChange: boolean; canReset: boolean; busy: boolean; onRevoke: () => void; onRestore: () => void; onClose: () => void }) {
   const off = s.status !== "active";
   const log = useQuery({ queryKey: ["admin", "staff-activity", s.id], queryFn: () => adminRequest(`/admin/v1/audit/search?staffId=${s.id}&limit=200`, staffAuditListSchema) });
   const events = log.data?.events ?? [];
@@ -91,7 +91,7 @@ function StaffProfile({ s, canChange, busy, onRevoke, onRestore, onClose }: { s:
           )}
         </div>
       )}
-      {canChange && !off && <ResetPassword s={s} />}
+      {canReset && !off && <ResetPassword s={s} />}
       {Object.keys(pages).length > 0 && (
         <div>
           <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Where they worked</h3>
@@ -256,10 +256,13 @@ export function StaffTeamPage({ me, role }: { me: string; role: AdminRole }) {
         const s = staff.find((x) => x.id === openId);
         if (!s) return null;
         const canChange = ceo && s.id !== me && s.role !== "super_admin";
+        // Owner, 6 Dec: the CEO resets Admins and Support; an Admin resets Support.
+        const canReset = s.id !== me && s.role !== "super_admin" && (ceo || (role === "admin" && s.role === "support"));
         return (
           <StaffProfile
             s={s}
             canChange={canChange}
+            canReset={canReset}
             busy={busy === s.id}
             onRevoke={() => void apply(s.id, { action: "staff.suspend", payload: { staffId: s.id, suspended: true }, reason: "Access revoked from the staff profile" }, `${s.name}'s access is revoked`)}
             onRestore={() => void apply(s.id, { action: "staff.suspend", payload: { staffId: s.id, suspended: false }, reason: "Access restored from the staff profile" }, `${s.name} can sign in again`)}

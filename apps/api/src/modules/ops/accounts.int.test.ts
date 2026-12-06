@@ -36,6 +36,7 @@ afterAll(async () => {
 });
 
 async function setup() {
+  const passwords: { userId: string; password: string }[] = [];
   const payments = new MockPayments({ webhookSecret: "h".repeat(40), publicApiUrl: "http://api.test", deliver: async () => {} });
   const billing = createBillingService({ db, payments, cache: new MemoryAccessCache(), logger });
   const identity = createIdentityModule({ db, autoTrial: billing.startTrial });
@@ -47,14 +48,14 @@ async function setup() {
   const iss = await createTestIssuer();
   const app = await buildTestApp({
     guards: { customer: createCustomerGuard({ verify: createCustomerTokenVerifier(iss), resolveTenant: identity.resolveTenant, limiter }), idempotent: platform.requireIdempotencyKey },
-    modules: [platform.module, identity.module, staff.module, createOpsModule({ db, requireStaff: staff.requireStaff, billing })],
+    modules: [platform.module, identity.module, staff.module, createOpsModule({ db, requireStaff: staff.requireStaff, billing, setCustomerPassword: async (userId, password) => { passwords.push({ userId, password }); } })],
   });
   const customer = async (email: string) => ({ authorization: `Bearer ${await iss.sign({ sub: randomUUID(), email, fullName: "Ayesha Owner" })}` });
   const keyed = async (role: "admin" | "super_admin") => {
     const acct = await staff.createStaffAccount({ email: `${role}-${randomUUID().slice(0, 6)}@mushin.pk`, name: `${role} person`, role });
     return { authorization: `Bearer ${await steppedUpToken(db, tokens, acct.id, role)}` };
   };
-  return { app, customer, keyed };
+  return { app, customer, keyed, passwords };
 }
 
 describe("staff Users and Subscriptions pages (owner, 22 Nov)", () => {
@@ -70,6 +71,30 @@ describe("staff Users and Subscriptions pages (owner, 22 Nov)", () => {
     expect(list.workspaces).toEqual([expect.objectContaining({ id: ws, ownerAvatarUrl: image })]);
     const acct = (await app.inject({ method: "GET", url: `/admin/v1/ops/workspaces/${ws}/account`, headers: admin })).json();
     expect(acct.members).toEqual([expect.objectContaining({ email: "photo@brand.pk", avatarUrl: image })]);
+  });
+
+  it("an Admin gives a person on a customer account a temporary password (owner, 6 Dec): only that account's people, audited, never logged", async () => {
+    const { app, customer, keyed, passwords } = await setup();
+    const owner = await customer("reset@brand.pk");
+    const ws = (await app.inject({ method: "GET", url: "/v1/me", headers: owner })).json().workspace.id as string;
+    const other = await customer("someone@else.pk");
+    const otherWs = (await app.inject({ method: "GET", url: "/v1/me", headers: other })).json().workspace.id as string;
+    const admin = await keyed("admin");
+    const acct = (await app.inject({ method: "GET", url: `/admin/v1/ops/workspaces/${ws}/account`, headers: admin })).json();
+    const userId = acct.members[0].userId as string;
+    expect(userId).toMatch(/^[0-9a-f-]{36}$/);
+    const why = { reason: "Customer called and lost their password." };
+    // Someone else's account cannot be used to reach this person.
+    expect((await app.inject({ method: "POST", url: `/admin/v1/ops/workspaces/${otherWs}/members/${userId}/password-reset`, headers: admin, payload: why })).statusCode).toBe(404);
+    const res = await app.inject({ method: "POST", url: `/admin/v1/ops/workspaces/${ws}/members/${userId}/password-reset`, headers: admin, payload: why });
+    expect(res.statusCode).toBe(200);
+    const temp = res.json().temporaryPassword as string;
+    expect(passwords).toEqual([{ userId, password: temp }]);
+    // It meets the sign-in service's rules: upper, lower, digit, symbol.
+    expect(temp).toMatch(/[A-Z]/); expect(temp).toMatch(/[a-z]/); expect(temp).toMatch(/\d/); expect(temp).toMatch(/[!@#$%?]/);
+    const [ev] = await ownerQuery<{ metadata: unknown }>(`select metadata from staff.audit_log where action = 'ops.account.password_reset'`);
+    expect(ev?.metadata).toMatchObject({ workspaceId: ws, userId });
+    expect(JSON.stringify(ev)).not.toContain(temp);
   });
 
   it("shows an account's plan, credits, credit history and members to an admin, audited; a Super Admin assigns a complimentary plan", async () => {

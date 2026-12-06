@@ -90,3 +90,40 @@ export function createSupabaseTwoStepStatus(o: { url: string; serviceKey: string
     return factors.some((f) => f?.factor_type === "totp" && f?.status === "verified");
   };
 }
+
+/**
+ * Staff set a customer's password (owner, 6 Dec: "admin can change password for users in Users"). Resolves true when the
+ * Auth server accepted it; throws when it could not be reached or refused, so the console never claims a reset.
+ */
+export type SetPassword = (userId: string, password: string) => Promise<void>;
+
+export function createSupabasePasswordSet(o: { url: string; serviceKey: string; timeoutMs?: number; fetch?: typeof fetch }): SetPassword {
+  const base = o.url.replace(/\/+$/, "");
+  return async (userId, password) => {
+    if (!/^[0-9a-f-]{36}$/i.test(userId)) throw new EmailCheckUnavailable("Not a user id.");
+    let res: Response;
+    try {
+      res = await (o.fetch ?? fetch)(`${base}/auth/v1/admin/users/${userId}`, {
+        method: "PUT",
+        headers: { apikey: o.serviceKey, authorization: `Bearer ${o.serviceKey}`, "content-type": "application/json" },
+        body: JSON.stringify({ password }),
+        signal: AbortSignal.timeout(o.timeoutMs ?? 8_000),
+      });
+    } catch {
+      throw new EmailCheckUnavailable("The sign-in service could not be reached.");
+    }
+    if (!res.ok) throw new EmailCheckUnavailable(`The sign-in service refused the new password (${res.status}).`);
+  };
+}
+
+/** A temporary password that meets the customer password rules (upper, lower, digit, symbol, 14 characters). */
+export function temporaryCustomerPassword(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
+  const sets = ["ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnopqrstuvwxyz", "23456789", "!@#$%?"];
+  const all = sets.join("");
+  const bytes = random(14);
+  const chars = sets.map((s, i) => s[(bytes[i] ?? 0) % s.length] as string);
+  for (let i = 4; i < 14; i++) chars.push(all[(bytes[i] ?? 0) % all.length] as string);
+  // Shuffle so the four required kinds are not always first.
+  const order = random(14);
+  return chars.map((c, i) => ({ c, k: order[i] ?? i })).sort((a, b) => a.k - b.k).map((x) => x.c).join("");
+}

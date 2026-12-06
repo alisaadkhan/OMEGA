@@ -312,11 +312,15 @@ describe("operations controls", () => {
     expect(((await call("GET", `/admin/v1/audit/search?staffId=${support.id}`, admin.h)).json().events as unknown[]).length).toBeGreaterThan(0);
   });
 
-  it("a Super Admin resets another staff member's password (owner, 6 Dec): shown once, old sessions end, audited; nobody else may", async () => {
+  it("staff passwords are reset by the CEO (Admins, Support) or an Admin (Support): shown once, old sessions end, audited (owner, 6 Dec)", async () => {
     const { call, signIn } = await setup();
     const [sa, admin, support] = [await signIn("super_admin"), await signIn("admin"), await signIn("support")];
     const why = { reason: "Forgot their password; asked on the team call." };
-    expect((await call("POST", `/admin/v1/staff/${support.id}/password-reset`, admin.h, why)).statusCode).toBe(403);
+    expect((await call("POST", `/admin/v1/staff/${admin.id}/password-reset`, admin.h, why)).statusCode).toBe(400); // own: Settings
+    expect((await call("POST", `/admin/v1/staff/${sa.id}/password-reset`, admin.h, why)).statusCode).toBe(403);
+    const otherAdmin = await signIn("admin");
+    expect((await call("POST", `/admin/v1/staff/${otherAdmin.id}/password-reset`, admin.h, why)).statusCode).toBe(403); // CEO only
+    expect((await call("POST", `/admin/v1/staff/${admin.id}/password-reset`, support.h, why)).statusCode).toBe(403);
     expect((await call("POST", `/admin/v1/staff/${sa.id}/password-reset`, sa.h, why)).statusCode).toBe(400); // own password: Settings
     const out = (await call("POST", `/admin/v1/staff/${support.id}/password-reset`, sa.h, why)).json() as { temporaryPassword: string };
     expect(out.temporaryPassword.length).toBeGreaterThan(10);
@@ -330,6 +334,7 @@ describe("operations controls", () => {
     expect(JSON.stringify(ev)).not.toContain(out.temporaryPassword);
     const otherSa = await signIn("super_admin");
     expect((await call("POST", `/admin/v1/staff/${otherSa.id}/password-reset`, sa.h, why)).statusCode).toBe(403);
+    expect((await call("POST", `/admin/v1/staff/${support.id}/password-reset`, admin.h, why)).statusCode).toBe(200); // an Admin resets Support
   });
 
   it("alerts report measured values and crossed thresholds, never a default 'healthy'", async () => {

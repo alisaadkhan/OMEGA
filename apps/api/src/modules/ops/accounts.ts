@@ -3,12 +3,13 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { staffAccountSchema, staffPlanGrantResultSchema, staffPlanGrantSchema, staffSubscriptionsSchema, staffSuspendResultSchema, staffSuspendSchema } from "@mushin/contracts";
 import { AppError } from "@mushin/core";
-import { creditLedger, plans, subscriptions, workspaces, type Db } from "@mushin/db";
+import { creditLedger, plans, subscriptions, workspaceMembers, workspaces, type Db } from "@mushin/db";
 import type { PreHandler } from "../../http/types";
 import { parseInput, sendOk } from "../../http/validate";
 import type { BillingService } from "../billing/index";
 import { COMP_REF_PREFIX } from "../billing";
 import { recordStaffAudit, type StaffAction } from "../staff/index";
+import { temporaryCustomerPassword, type SetPassword } from "../../auth/auth-admin";
 
 const idParams = z.object({ id: z.uuid() });
 const DAY = 86_400_000;
@@ -20,7 +21,7 @@ const DAY = 86_400_000;
  */
 export function registerAccountRoutes(
   app: FastifyInstance,
-  o: { db: Db; requireStaff: (action: StaffAction) => PreHandler; billing: Pick<BillingService, "engine" | "grantComplimentaryPlan">; now: () => Date },
+  o: { db: Db; requireStaff: (action: StaffAction) => PreHandler; billing: Pick<BillingService, "engine" | "grantComplimentaryPlan">; now: () => Date; setPassword?: SetPassword | null },
 ) {
   const staffId = (req: FastifyRequest) => {
     if (!req.staff) throw new AppError("UNAUTHENTICATED", "Admin authentication required");
@@ -65,7 +66,7 @@ export function registerAccountRoutes(
           : null,
         credits: { available: balance.available, reserved: balance.reserved, spent30d: Math.max(0, Number(sums?.spent ?? 0)), granted30d: Math.max(0, Number(sums?.granted ?? 0)) },
         ledger: ledger.map((l) => ({ id: l.id, kind: l.kind, action: l.action, amount: l.amount, note: l.note, byStaff: l.staff !== null, createdAt: l.createdAt.toISOString() })),
-        members: [] as { name: string | null; email: string; role: string; joinedAt: string; avatarUrl: string | null }[],
+        members: [] as { userId?: string; name: string | null; email: string; role: string; joinedAt: string; avatarUrl: string | null }[],
         history,
       };
     });
@@ -85,6 +86,22 @@ export function registerAccountRoutes(
       return sendOk(reply, staffSuspendResultSchema, { suspended, people: r?.n ?? 0 });
     });
   }
+
+  // Owner, 6 Dec: staff set a temporary password for a person on a customer account (Admin and CEO, audited, never the
+  // password itself); the person signs in with it and changes it in Settings.
+  app.post("/admin/v1/ops/workspaces/:id/members/:userId/password-reset", { preHandler: o.requireStaff("ops.account.suspend") }, async (req, reply) => {
+    const { id, userId } = parseInput(z.object({ id: z.uuid(), userId: z.uuid() }), req.params);
+    const { reason } = parseInput(staffSuspendSchema, req.body);
+    if (!o.setPassword) throw new AppError("PROVIDER_UNAVAILABLE", "Password resets need the sign-in service's admin key on this server.");
+    const [member] = await o.db.withWorkspace(id, (tx) => tx.select({ userId: workspaceMembers.userId }).from(workspaceMembers).where(and(eq(workspaceMembers.workspaceId, id), eq(workspaceMembers.userId, userId))));
+    if (!member) throw new AppError("NOT_FOUND", "This person is not on this account.");
+    const temporaryPassword = temporaryCustomerPassword();
+    await o.setPassword(userId, temporaryPassword).catch((err: unknown) => {
+      throw new AppError("PROVIDER_UNAVAILABLE", err instanceof Error ? err.message : "The sign-in service refused the new password.");
+    });
+    await audit(req, "ops.account.password_reset", { workspaceId: id, userId, reason });
+    return sendOk(reply, z.object({ temporaryPassword: z.string() }), { temporaryPassword });
+  });
 
   app.post("/admin/v1/ops/workspaces/:id/plan", { preHandler: o.requireStaff("billing.plan.grant") }, async (req, reply) => {
     const { id } = parseInput(idParams, req.params);
