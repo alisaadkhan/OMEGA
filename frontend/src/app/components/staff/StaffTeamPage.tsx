@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Plus, ShieldCheck, Users as UsersIcon, X } from "lucide-react";
-import { approvalSchema, staffAuditListSchema, staffCreatedSchema, staffDirectorySchema, type ApprovalRequest } from "@mushin/contracts";
+import { approvalSchema, staffAuditListSchema, staffCreatedSchema, staffDirectorySchema, staffPasswordResetResultSchema, type ApprovalRequest } from "@mushin/contracts";
 import type { AdminRole } from "../../admin/AdminAuthContext";
 import { adminRequest } from "../../admin/adminApi";
 import { useToast } from "../../lib/toast";
@@ -91,6 +91,7 @@ function StaffProfile({ s, canChange, busy, onRevoke, onRestore, onClose }: { s:
           )}
         </div>
       )}
+      {canChange && !off && <ResetPassword s={s} />}
       {Object.keys(pages).length > 0 && (
         <div>
           <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Where they worked</h3>
@@ -111,6 +112,41 @@ function StaffProfile({ s, canChange, busy, onRevoke, onRestore, onClose }: { s:
         )}
       </div>
     </Drawer>
+  );
+}
+
+/** The CEO resets a staff member's password (owner, 6 Dec): a reason, then the new temporary password shown once. */
+function ResetPassword({ s }: { s: StaffRow }) {
+  const toast = useToast();
+  const [reason, setReason] = useState("");
+  const [temp, setTemp] = useState<string | null>(null);
+  const reset = useMutation({
+    mutationFn: () => adminRequest(`/admin/v1/staff/${s.id}/password-reset`, staffPasswordResetResultSchema, { method: "POST", body: { reason: reason.trim() } }),
+    onSuccess: (r) => { setTemp(r.temporaryPassword); setReason(""); toast.success(`${s.name}'s password was reset`, "They were signed out everywhere."); },
+    onError: (e) => toast.error("Couldn't reset the password", errText(e)),
+  });
+  const handover = temp ? `MUSHIN staff sign-in
+Email: ${s.email}
+Temporary password: ${temp}
+Change it in Settings after signing in.` : "";
+  return (
+    <div className="rounded-xl bg-slate-50 p-4 ring-1 ring-slate-200">
+      <h3 className="text-[13px] font-bold text-slate-900">Reset password</h3>
+      {temp ? (
+        <div className="mt-2 space-y-2">
+          <p className="text-[12.5px] text-slate-700">Give {s.name} this temporary password yourself (it is shown only now). They sign in with it and their usual authenticator code, then change it in Settings.</p>
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 ring-1 ring-slate-200"><span className="font-mono text-[13px] font-semibold text-slate-900">{temp}</span>
+            <button type="button" onClick={() => void navigator.clipboard?.writeText(handover).then(() => toast.success("Copied"))} className="btn btn-outline btn-sm">Copy</button></div>
+          <button type="button" onClick={() => setTemp(null)} className="text-[12px] font-semibold text-slate-500 hover:text-slate-900">Done</button>
+        </div>
+      ) : (
+        <form className="mt-2 space-y-2" onSubmit={(e) => { e.preventDefault(); reset.mutate(); }}>
+          <p className="text-[12.5px] text-slate-700">Makes a new temporary password and signs {s.name} out everywhere. Their authenticator and passkeys stay as they are.</p>
+          <input aria-label="Reason for the password reset" value={reason} onChange={(e) => setReason(e.target.value)} minLength={12} maxLength={1000} required placeholder="e.g. Forgot their password; asked on the team call" className={input} />
+          <button type="submit" disabled={reset.isPending || reason.trim().length < 12} className="btn btn-outline btn-sm">{reset.isPending ? "Resetting…" : "Reset password"}</button>
+        </form>
+      )}
+    </div>
   );
 }
 

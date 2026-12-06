@@ -53,3 +53,7 @@ export const staffLoginResponseSchema = z.union([z.object({ challengeToken: z.st
 export const staffTwoFactorStatusSchema = z.object({ enabled: z.boolean(), pending: z.boolean() });
 export const staffTwoFactorSetupSchema = z.object({ secret: z.string(), uri: z.string() });
 export const staffTwoFactorCodeSchema = z.object({ code: z.string().regex(/^\d{6}$/, "must be a 6-digit code") });
+
+/** A Super Admin resets another staff member's password (owner, 6 Dec); the temporary password is returned once. */
+export const staffPasswordResetSchema = z.object({ reason: z.string().trim().min(12).max(1000) });
+export const staffPasswordResetResultSchema = z.object({ temporaryPassword: z.string() });

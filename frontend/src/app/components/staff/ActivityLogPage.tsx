@@ -11,7 +11,7 @@ type Cat = "all" | "credits" | "staff" | "sessions" | "moderation" | "support";
 const CATS: { id: Cat; label: string; test: (a: string) => boolean }[] = [
   { id: "all", label: "All", test: () => true },
   { id: "credits", label: "Credits & plans", test: (a) => a.startsWith("billing.") || a.startsWith("credits.") || a.startsWith("ops.account") },
-  { id: "staff", label: "Staff team", test: (a) => a.startsWith("staff.created") || a.startsWith("staff.role") || a.startsWith("staff.suspend") || a.startsWith("approvals.") },
+  { id: "staff", label: "Staff team", test: (a) => a.startsWith("staff.created") || a.startsWith("staff.password.reset") || a.startsWith("staff.role") || a.startsWith("staff.suspend") || a.startsWith("approvals.") },
   { id: "sessions", label: "Sign-ins & security", test: (a) => a.startsWith("staff.login") || a.startsWith("staff.logout") || a.startsWith("staff.session") || a.startsWith("staff.two_factor") || a.startsWith("staff.webauthn") || a.startsWith("staff.super_admin") },
   { id: "moderation", label: "Creators & scans", test: (a) => a.startsWith("catalogue.") || a.startsWith("creators.") || a.startsWith("ops.job") },
   { id: "support", label: "Customers & tickets", test: (a) => a.startsWith("support.") || a.startsWith("trials.") || a.startsWith("ops.workspaces") || a.startsWith("feedback.") },
@@ -33,6 +33,7 @@ const TEXT: Record<string, string> = {
   "staff.webauthn.enrolment_code_issued": "Issued a passkey enrolment code",
   "staff.super_admin.bootstrapped": "CEO account created",
   "staff.created": "Added a staff member",
+  "staff.password.reset": "Reset a staff member's password",
   "approvals.requested": "Asked for a change",
   "approvals.approved": "Approved a change",
   "approvals.rejected": "Rejected a change",

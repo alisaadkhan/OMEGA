@@ -312,6 +312,26 @@ describe("operations controls", () => {
     expect(((await call("GET", `/admin/v1/audit/search?staffId=${support.id}`, admin.h)).json().events as unknown[]).length).toBeGreaterThan(0);
   });
 
+  it("a Super Admin resets another staff member's password (owner, 6 Dec): shown once, old sessions end, audited; nobody else may", async () => {
+    const { call, signIn } = await setup();
+    const [sa, admin, support] = [await signIn("super_admin"), await signIn("admin"), await signIn("support")];
+    const why = { reason: "Forgot their password; asked on the team call." };
+    expect((await call("POST", `/admin/v1/staff/${support.id}/password-reset`, admin.h, why)).statusCode).toBe(403);
+    expect((await call("POST", `/admin/v1/staff/${sa.id}/password-reset`, sa.h, why)).statusCode).toBe(400); // own password: Settings
+    const out = (await call("POST", `/admin/v1/staff/${support.id}/password-reset`, sa.h, why)).json() as { temporaryPassword: string };
+    expect(out.temporaryPassword.length).toBeGreaterThan(10);
+    expect((await call("GET", "/admin/v1/support/tickets", support.h)).statusCode).toBe(200); // access tokens live 15 min…
+    const [row] = await ownerQuery<{ email: string; open: number }>(`select u.email, (select count(*)::int from staff.staff_sessions s where s.staff_id = u.id and s.revoked_at is null) open from staff.staff_users u where u.id = '${support.id}'`);
+    expect(row?.open).toBe(0); // …but every session is ended, so nothing refreshes
+    const login = (await call("POST", "/admin/v1/auth/login", {}, { email: row?.email, password: out.temporaryPassword })).json();
+    expect(login.challengeToken).toEqual(expect.any(String));
+    const [ev] = await audit("staff.password.reset");
+    expect(ev).toMatchObject({ staff_id: sa.id });
+    expect(JSON.stringify(ev)).not.toContain(out.temporaryPassword);
+    const otherSa = await signIn("super_admin");
+    expect((await call("POST", `/admin/v1/staff/${otherSa.id}/password-reset`, sa.h, why)).statusCode).toBe(403);
+  });
+
   it("alerts report measured values and crossed thresholds, never a default 'healthy'", async () => {
     const { call, customer, signIn } = await setup();
     const { workspaceId } = await customer("alerts@brand.pk");

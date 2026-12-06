@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import { AppError, decryptSecret, encryptSecret, randomToken, sha256Hex } from "@mushin/core";
 import type { Db, SystemTx } from "@mushin/db";
 import { dummyHash, hashPassword, verifyPassword } from "./passwords";
@@ -266,6 +267,27 @@ export function createStaffService(o: { db: Db; tokens: StaffTokens; encryptionK
         return true;
       });
       if (!ok) throw new AppError("VALIDATION_FAILED", "Your current password is not right.");
+    },
+
+    /**
+     * A Super Admin resets another staff member's password (owner, 6 Dec): a new temporary password, returned once for an
+     * out-of-band hand-over; every session of that person ends and a sign-in lock is lifted. Super Admins are not reset
+     * this way (they change their own in Settings, or use the command-line recovery).
+     */
+    async resetStaffPassword(actorId: string, targetId: string, reason: string, meta: RequestMeta): Promise<{ temporaryPassword: string; name: string; email: string }> {
+      if (actorId === targetId) throw new AppError("VALIDATION_FAILED", "Change your own password in Settings.");
+      const temporaryPassword = randomToken(18);
+      const hash = await hashPassword(temporaryPassword);
+      return o.db.withSystem(async (tx) => {
+        const staff = await repo.findStaffByIdForUpdate(tx, targetId);
+        if (!staff) throw new AppError("NOT_FOUND", "Staff member not found");
+        if (staff.role === "super_admin") throw new AppError("FORBIDDEN", "A Super Admin's password cannot be reset by someone else.");
+        await repo.setPassword(tx, targetId, hash);
+        await tx.execute(sql`update staff.staff_users set failed_login_count = 0, locked_until = null where id = ${targetId}`);
+        await repo.revokeOtherSessions(tx, targetId, null);
+        await repo.audit(tx, { staffId: actorId, action: "staff.password.reset", targetType: "staff", targetId, metadata: { reason }, ip: meta.ip, requestId: meta.requestId });
+        return { temporaryPassword, name: staff.name, email: staff.email };
+      });
     },
 
     /** Settings → Active sessions: this person's signed-in devices, newest first, with the one making the request marked. */
