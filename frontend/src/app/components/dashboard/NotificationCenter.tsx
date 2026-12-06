@@ -12,7 +12,7 @@ import { Spinner } from "./states";
  * replies and resolved requests, low credits, trial and payment problems, finished live searches (0100). Each is also
  * emailed unless account emails are off. Read state lives on the server, so it follows the person across devices.
  */
-const VIEWS: readonly string[] = ["overview", "search", "lists", "campaigns", "billing", "settings", "support"];
+const VIEWS: readonly string[] = ["overview", "search", "lists", "campaigns", "messages", "billing", "settings", "support"];
 const GOOD = new Set(["live_search_done", "trial_started", "plan_assigned", "plan_purchased", "payment_received", "topup_paid", "credits_added"]);
 const BAD = new Set(["payment_failed", "credits_very_low", "live_search_failed", "trial_expired", "outreach_failed"]);
 const iconOf = (kind: string) =>
