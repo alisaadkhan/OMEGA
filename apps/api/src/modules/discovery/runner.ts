@@ -68,6 +68,8 @@ export function createDiscoveryRunner(deps: Deps) {
             // trashed creator found by the job is not shown to the uploader and is not charged as an upload.
             const visible = await isVisibleCreator(tx, saved.creatorId);
             const [upload] = visible ? await tx.execute<{ id: string }>(sql`update wp.creator_uploads set creator_id = ${saved.creatorId} where job_id = ${job.id} returning id`) : [];
+            // A linked account opened from another creator (owner, 6 Dec) now points at the creator it became.
+            if (visible) await tx.execute(sql`update wp.account_opens set target_creator_id = ${saved.creatorId} where job_id = ${job.id}`);
             const blockedUpload = !visible && (await tx.execute(sql`select 1 from wp.creator_uploads where job_id = ${job.id}`)).length > 0;
             // Owner rule 2026-10-14: add-by-link charges only a new creator import. A link that turned out to be a creator
             // MUSHIN already had (found while the job ran) is a duplicate: saved, but its credits come back.

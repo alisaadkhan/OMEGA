@@ -12,7 +12,7 @@ import type { Guards, ReadinessCheck } from "./http/types";
 import { createAudienceModule, createAudienceService } from "./modules/audience";
 import { createBillingModule, createBillingService, noAccessCache } from "./modules/billing";
 import { createCreatorIndexer, createCreatorReviewsModule, createCreatorsModule, createCreatorsService, createEraser, createPostgresCatalogSearch, createRemovalService, expireYoutubeApiData } from "./modules/creators";
-import { createDiscoveryModule, createDiscoveryService, createUploadService } from "./modules/discovery";
+import { createAccountOpener, createDiscoveryModule, createDiscoveryService, createUploadService } from "./modules/discovery";
 import { createActivityModule, createActivityService } from "./modules/activity";
 import { createOpsModule } from "./modules/ops";
 import { createFeaturedModule } from "./modules/featured";
@@ -217,7 +217,7 @@ const app = await buildApp({
     createBillingModule({ service: billing, payments, appUrl: config.appUrl, paymentsOpen: config.paymentsOpen }),
     createCreatorsModule({ service: creators, limiter, removals, requireStaff: staff.requireStaff }),
     createCreatorReviewsModule({ db, limiter, reindex: reindexCreators }),
-    createDiscoveryModule({ service: createDiscoveryService({ db, billing, sourcePolicy: config.sourcePolicy, workerAvailable }), limiter, uploads: createUploadService({ db, billing, workerAvailable }) }),
+    createDiscoveryModule({ service: createDiscoveryService({ db, billing, sourcePolicy: config.sourcePolicy, workerAvailable }), limiter, uploads: createUploadService({ db, billing, workerAvailable }), opener: createAccountOpener({ db, billing, workerAvailable }) }),
     createListsModule({ service: createListsService({ db, sourcePolicy: config.sourcePolicy }) }),
     createImportsModule({ service: createImportsService({ db, encryptionKey: config.dataEncryptionKey }) }),
     createCampaignsModule({ db, service: createCampaignsService({ db, planLimits: billing.getAccess, sourcePolicy: config.sourcePolicy }) }),
