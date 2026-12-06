@@ -63,8 +63,15 @@ describe("staff forgot password (owner, 6 Dec)", () => {
     await flush();
     expect(mail.sent).toHaveLength(3);
 
+    // Two-factor is off for this person: the emails carry no link (security review).
+    expect(linkToken()).toBe("");
+    expect(mail.sent.at(-1)?.text).toMatch(/cannot be reset by email/);
+    await ownerQuery(`update staff.staff_users set totp_enabled = true`);
+    await ownerQuery(`delete from staff.staff_password_resets`);
+    await a.inject({ method: "POST", url: "/admin/v1/auth/password/forgot", payload: { email: "s@mushin.pk" } });
+    await flush();
     const token = linkToken();
-    expect((await a.inject({ method: "POST", url: "/admin/v1/auth/password/reset/check", payload: { token } })).json()).toEqual({ valid: true, needsCode: false });
+    expect((await a.inject({ method: "POST", url: "/admin/v1/auth/password/reset/check", payload: { token } })).json()).toEqual({ valid: true, needsCode: true });
     await ownerQuery(`update staff.staff_password_resets set expires_at = now() - interval '1 minute'`);
     expect((await a.inject({ method: "POST", url: "/admin/v1/auth/password/reset", payload: { token, newPassword: "a brand new password" } })).statusCode).toBe(400);
   });
