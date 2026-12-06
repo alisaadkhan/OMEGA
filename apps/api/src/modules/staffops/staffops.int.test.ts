@@ -396,6 +396,13 @@ describe("operations controls", () => {
     expect((await call("POST", `/admin/v1/youtube/channels/${id}/refresh`, admin.h, {})).json()).toEqual({ refreshed: false, reason: "YouTube quota used up for today" });
     expect((await call("GET", `/admin/v1/youtube/channels/${id}/history`, admin.h)).json().events[0]).toMatchObject({ kind: "staff_refresh", status: "failed", reason: "YouTube quota used up for today" });
     ytRefreshFails = false;
+    // The daily cap holds under parallel requests: with one refresh left, three at once give exactly one refresh.
+    const [{ n } = { n: 0 }] = await ownerQuery<{ n: number }>(`select count(*)::int n from staff.audit_log where staff_id = '${admin.id}' and action = 'youtube.channel.refreshed' and created_at >= date_trunc('day', now())`);
+    await ownerQuery(`insert into staff.audit_log (staff_id, action, target_type, target_id, metadata) select '${admin.id}', 'youtube.channel.refreshed', 'creator', '${id}', '{"ok":true}'::jsonb from generate_series(1, ${49 - n})`);
+    ytRefreshes.length = 0;
+    const codes = (await Promise.all([1, 2, 3].map(() => call("POST", `/admin/v1/youtube/channels/${id}/refresh`, admin.h, {})))).map((r) => r.statusCode).sort();
+    expect(codes).toEqual([200, 429, 429]);
+    expect(ytRefreshes).toHaveLength(1);
   });
 
   it("alerts report measured values and crossed thresholds, never a default 'healthy'", async () => {
