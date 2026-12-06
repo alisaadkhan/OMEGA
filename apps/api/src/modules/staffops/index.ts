@@ -1,3 +1,4 @@
+import { registerYoutubeRoutes } from "./youtube";
 import { sql } from "drizzle-orm";
 import { registerStaffAvatarRoutes } from "./staff-avatar";
 import { registerStaffNotificationRoutes, type StaffMailer } from "./staff-notifications";
@@ -233,6 +234,7 @@ export function createStaffOpsModule(o: {
     });
     if (editor) registerCreatorEditorRoutes(app, { editor, r, staffOf, meta });
     registerStaffNotificationRoutes(app, { db: o.db, r, staffOf, mailer: o.staffMailer });
+    registerYoutubeRoutes(app, { db: o.db, r });
     registerStaffAvatarRoutes(app, { db: o.db, r, staffOf });
     // Customer flags on creator profiles (owner directive 2026-11-15 §3, 0090).
     app.get("/admin/v1/catalogue/flags", { preHandler: r("catalogue.review.read") }, async (req, reply) =>
