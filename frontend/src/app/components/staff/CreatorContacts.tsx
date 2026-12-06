@@ -38,7 +38,7 @@ export function CreatorContacts({ c, canEdit, busy, run }: { c: StaffCreator; ca
     });
 
   return (
-    <section aria-label="Contacts" className="mt-5 rounded-xl border border-slate-200/80 p-4">
+    <section aria-label="Contacts" className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5">
       <div className="mb-2 flex items-center gap-2">
         <h3 className="text-[13px] font-bold text-slate-900">Contacts</h3>
         {c.contactReportedWrong && <Badge tone="rose" dot>A customer said this is wrong</Badge>}

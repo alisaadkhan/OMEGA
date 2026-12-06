@@ -84,6 +84,7 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
               <div className="text-[13.5px] font-bold text-slate-900">{fmtNum(counts.country + counts.organisation + counts.minor + counts.assessment)} creators waiting for a check</div>
               <div className="mt-0.5 text-[11.5px] text-slate-600">{fmtNum(counts.reported)} reported by customers · {fmtNum(counts.all)} creators in all</div>
             </div>
+            <span className="ml-2 rounded-full bg-slate-100 px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-600">{canEdit ? "Admin access" : "Read only"}</span>
           </div>
         )}
       </div>
@@ -156,7 +157,7 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
         <p className="text-xs text-slate-500">{problem?.startsWith("gap_") ? `They qualify and customers can find them. Missing: ${(GAP_LABEL[problem] ?? problem).toLowerCase()}. Add it in the editor.` : problem ? `Only creators whose problem is: ${problemLabel(problem).toLowerCase()}. Fix the detail in the editor, or move them to Trash.` : FILTER_HELP[filter]}</p>
       </nav>
       <div className="flex flex-col items-start gap-5 lg:flex-row">
-        <section aria-label="Creators" className="flex w-full shrink-0 flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_8px_rgba(0,0,0,0.03)] lg:w-[380px]">
+        <section aria-label="Creators" className="flex w-full shrink-0 flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_8px_rgba(0,0,0,0.03)] lg:sticky lg:top-4 lg:w-[40%]">
           <div className="space-y-3 border-b border-slate-100 p-4">
             <div className="relative flex items-center">
               <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-500" />
@@ -187,11 +188,10 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
             </ul>
           )}
           <div className="flex items-center justify-between border-t border-slate-100 bg-[#f7f9fb] px-4 py-3 text-[11px] text-slate-600">
-            <span>{list.data ? `${fmtNum(list.data.total)} creator${list.data.total === 1 ? "" : "s"}` : ""}</span>
+            <span>{list.data && list.data.total > 0 ? `Showing ${fmtNum(offset + 1)}–${fmtNum(Math.min(offset + PAGE, list.data.total))} of ${fmtNum(list.data.total)} · Page ${page} of ${pages}` : "No creators"}</span>
             <div className="flex items-center gap-2">
-              <span className="font-semibold text-slate-900">Page {page} of {pages}</span>
-              <button type="button" aria-label="Previous page" disabled={offset === 0} onClick={() => { setOffset(Math.max(0, offset - PAGE)); setSelected(null); }} className="rounded border border-slate-200 bg-white p-1 text-slate-900 hover:bg-slate-100 disabled:opacity-40"><ChevronLeft className="h-4 w-4" /></button>
-              <button type="button" aria-label="Next page" disabled={page >= pages} onClick={() => { setOffset(offset + PAGE); setSelected(null); }} className="rounded border border-slate-200 bg-white p-1 text-slate-900 hover:bg-slate-100 disabled:opacity-40"><ChevronRight className="h-4 w-4" /></button>
+              <button type="button" disabled={offset === 0} onClick={() => { setOffset(Math.max(0, offset - PAGE)); setSelected(null); }} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-40"><ChevronLeft className="h-3.5 w-3.5" />Previous</button>
+              <button type="button" disabled={page >= pages} onClick={() => { setOffset(offset + PAGE); setSelected(null); }} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-40">Next<ChevronRight className="h-3.5 w-3.5" /></button>
             </div>
           </div>
         </section>

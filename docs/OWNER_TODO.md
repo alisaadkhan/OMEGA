@@ -5,7 +5,15 @@ Last updated: 6 Dec 2026.
 
 ## Do soon
 
-- [ ] **6 Dec work is ready locally, not pushed.** Tell Claude to push. Then, through your other session, apply database updates **0112 to 0120** on live (in order). They cover: staff password resets, Approach (MUSHIN emails creators for brands), linked accounts, uploads kept private for 90 days, YouTube Creators, staff "Forgot password", and erasing the new data when an account is deleted.
+- [ ] **6 Dec work is ready locally, not pushed.** Tell Claude to push. Then, through your other session, apply database updates **0112 to 0122** on live (in order). They cover: staff password resets, Approach (MUSHIN emails creators for brands), linked accounts, uploads kept private for 90 days, YouTube Creators, staff "Forgot password", and erasing the new data when an account is deleted.
+- [ ] **Paste the new sign-up and password emails into Supabase** (6 Dec). In the Supabase dashboard for the live project: Authentication → Emails → Templates. For each one, paste the file from `supabase/templates/` and set the subject:
+  - Confirm signup → `confirmation.html`, "Confirm your MUSHIN email"
+  - Reset password → `recovery.html`, "Reset your MUSHIN password"
+  - Magic link → `magic_link.html`, "Your MUSHIN sign-in link"
+  - Change email address → `email_change.html`, "Confirm your new MUSHIN email"
+  - Reauthentication → `reauthentication.html`, "Your MUSHIN verification code"
+  - Security notifications (email changed, password changed) → `email_changed_notification.html` and `password_changed_notification.html`, and switch both on.
+- [ ] **Check the legal pages' claims** (Terms, Refund Policy, Privacy). They now use your text. Two promises need to be true before paid launch: account data removed within 30 days of deletion, and Paddle as the live payment provider.
 - [ ] **Email must be on for three new things:** Approach (emailing creators and showing their replies), staff "Forgot password" and staff notifications. Use the Gmail steps below. Approach also reads replies from that Gmail by IMAP, so turn on IMAP in Gmail settings.
 - [ ] **Daily YouTube refresh on live** runs in the daily job only when Vercel has `YOUTUBE_API_CALLS=on` and `YOUTUBE_API_KEY`. If automatic refreshes fail, the reason is in the Vercel log of the daily job, and the channels move to "Approaching the limit" on the YouTube Creators page. It refreshes for about 200 seconds a day, so the Vercel function limit must be at least 300 seconds (the default on current Vercel plans).
 - [ ] **Staff "Forgot password" works only for staff who have two-factor sign-in on.** Others get an email telling them to ask an Admin or you. A mailbox alone can't reset a staff password.

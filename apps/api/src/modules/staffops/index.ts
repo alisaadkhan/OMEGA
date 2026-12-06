@@ -1,4 +1,5 @@
 import { registerYoutubeRoutes } from "./youtube";
+import type { RefreshKnown } from "../creators/youtube-refresh";
 import { sql } from "drizzle-orm";
 import { registerStaffAvatarRoutes } from "./staff-avatar";
 import { registerStaffNotificationRoutes, type StaffMailer } from "./staff-notifications";
@@ -82,6 +83,8 @@ export function createStaffOpsModule(o: {
    * creators into search, `remove` erases one through the removal process. Without them the outbox carries the change.
    */
   creators?: { encryptionKey?: Buffer; reindex: (ids: string[]) => Promise<unknown>; remove: (creatorId: string, staff: StaffPrincipal, reason: string, m: { ip: string | null; requestId: string | null }) => Promise<unknown> };
+  /** YouTube Creators "Refresh now" (owner, 6 Dec): the YouTube-API-only refresher, null when YouTube calls are off. */
+  youtubeRefresher?: (() => Promise<RefreshKnown>) | null;
   now?: () => Date;
 }): AppModule {
   const deps = { db: o.db, ...(o.now ? { now: o.now } : {}) };
@@ -234,7 +237,7 @@ export function createStaffOpsModule(o: {
     });
     if (editor) registerCreatorEditorRoutes(app, { editor, r, staffOf, meta });
     registerStaffNotificationRoutes(app, { db: o.db, r, staffOf, mailer: o.staffMailer });
-    registerYoutubeRoutes(app, { db: o.db, r });
+    registerYoutubeRoutes(app, { db: o.db, r, staffOf, refresher: o.youtubeRefresher ?? null, reindex });
     registerStaffAvatarRoutes(app, { db: o.db, r, staffOf });
     // Customer flags on creator profiles (owner directive 2026-11-15 §3, 0090).
     app.get("/admin/v1/catalogue/flags", { preHandler: r("catalogue.review.read") }, async (req, reply) =>

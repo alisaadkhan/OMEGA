@@ -79,10 +79,11 @@ export function renderEmailHtml(c: EmailContent): string {
   }
 
   if (c.details?.length) {
-    const rows = c.details
+    const details = c.details;
+    const rows = details
       .map((d, i) => {
         const color = d.tone === "danger" ? "#ba1a1a" : d.tone === "accent" ? TEAL : "#191c1e";
-        const border = i === c.details!.length - 1 ? "" : `border-bottom:1px solid ${LINE};`;
+        const border = i === details.length - 1 ? "" : `border-bottom:1px solid ${LINE};`;
         return `<tr>
           <td align="left" style="padding:10px 0;${border}font-family:${FONT};font-size:11px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:${TEXT};vertical-align:top;">${escapeHtml(d.label)}</td>
           <td align="right" style="padding:10px 0 10px 16px;${border}font-family:${FONT};font-size:14px;font-weight:600;color:${color};">${multiline(d.value)}</td>

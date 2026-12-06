@@ -118,16 +118,17 @@ describe("profile", () => {
     expect(events[0]?.n).toBe(0);
   });
 
-  it("shows the refresh price, linked accounts, last scrape and pending or insufficient assessments", async () => {
+  it("shows the refresh price, only Instagram/TikTok/YouTube links, last scrape and pending or insufficient assessments (owner, 6 Dec)", async () => {
     const id = await addCreator(db, { primaryPlatform: "tiktok", profiles: [{ platform: "tiktok", handle: "tt_one" }] });
     await ownerQuery(`insert into gcp.creator_links (creator_id, platform, url, source) values ('${id}', 'website', 'https://tt.one', 'bio'), ('${id}', 'website', 'https://linktr.ee/tt_one', 'bio'), ('${id}', 'website', 'https://wa.me/923001234567', 'bio');
       update gcp.creators set assessment_status = 'pending' where id = '${id}';`);
     const p = await creators.profile(await trialCustomer(), id);
-    // Links saved together are listed by address (a fixed order). The WhatsApp link carries the phone number, a paid reveal: not listed before the workspace reveals the contacts.
-    expect(p).toMatchObject({ refreshCost: 50, linkedAccounts: [{ platform: "website", url: "https://linktr.ee/tt_one" }, { platform: "website", url: "https://tt.one" }], authenticity: { status: "pending" } });
+    // Owner, 6 Dec: websites, Linktree and WhatsApp links are never shown to customers; only IG/TT/YT accounts.
+    expect(p).toMatchObject({ refreshCost: 50, linkedAccounts: [], authenticity: { status: "pending" } });
     expect(p.lastScrapedAt).not.toBeNull();
-    // Bio links as icons (owner, 24 Nov): own profile first, then every bio link, classified, never raw text alone.
-    expect(p.bioLinks.map((l) => [l.kind, l.label])).toEqual([["tiktok", "TikTok · @tt_one"], ["linktree", "Linktree · @tt_one"], ["website", "tt.one"]]);
+    // Bio links as icons: only the creator's own Instagram, TikTok and YouTube accounts (owner, 6 Dec).
+    expect(p.bioLinks.map((l) => [l.kind, l.label])).toEqual([["tiktok", "TikTok · @tt_one"]]);
+    expect(JSON.stringify([p.bioLinks, p.linkedAccounts])).not.toContain("linktr.ee");
     expect(JSON.stringify(p)).not.toContain("923001234567");
     await ownerQuery(`update gcp.creators set assessment_status = 'insufficient_data' where id = '${id}'`);
     expect((await creators.profile(await trialCustomer(), id)).authenticity).toEqual({ status: "insufficient_data" });
