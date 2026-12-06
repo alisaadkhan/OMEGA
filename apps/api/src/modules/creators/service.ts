@@ -12,6 +12,7 @@ import {
   type SearchResponse,
   type EligibilityCoverage,
 } from "@mushin/contracts";
+import { accountOpenAction } from "@mushin/contracts";
 import { AppError, decryptSecret, type Logger, type TenantContext } from "@mushin/core";
 import { and, eq, sql } from "drizzle-orm";
 import { contactReveals, writeOutbox, type Db, type TenantTx } from "@mushin/db";
@@ -66,7 +67,7 @@ export function createCreatorsService(deps: CreatorsDeps) {
   const now = deps.now ?? (() => new Date());
   const policy = deps.sourcePolicy ?? DEFAULT_SOURCE_POLICY;
   const tenant = (ctx: TenantContext) => ({ userId: ctx.userId, workspaceId: ctx.workspaceId });
-  let cached: { at: number; settings: repo.SearchSettings; niches: string[]; revealCost: number; refreshCost: Record<"refresh_data" | "refresh_tiktok", number> } | null = null;
+  let cached: { at: number; settings: repo.SearchSettings; niches: string[]; revealCost: number; refreshCost: Record<"refresh_data" | "refresh_tiktok", number>; openCost: Record<ReturnType<typeof accountOpenAction>, number> } | null = null;
 
   /** Search settings, the niche list and the reveal and refresh prices change rarely; reading them once a minute keeps search to one database query. */
   async function config(ctx: TenantContext) {
@@ -79,6 +80,11 @@ export function createCreatorsService(deps: CreatorsDeps) {
       refreshCost: {
         refresh_data: await deps.billing.actionCost(ctx, "refresh_data"),
         refresh_tiktok: await deps.billing.actionCost(ctx, "refresh_tiktok"),
+      },
+      openCost: {
+        open_account_small: await deps.billing.actionCost(ctx, "open_account_small"),
+        open_account_medium: await deps.billing.actionCost(ctx, "open_account_medium"),
+        open_account_large: await deps.billing.actionCost(ctx, "open_account_large"),
       },
     };
     return cached;
@@ -334,7 +340,7 @@ export function createCreatorsService(deps: CreatorsDeps) {
 
   async function profile(ctx: TenantContext, id: string): Promise<CreatorProfile> {
     const t = now();
-    const { settings, revealCost, refreshCost } = await config(ctx);
+    const { settings, revealCost, refreshCost, openCost } = await config(ctx);
     const workerUp = deps.workerAvailable ? await deps.workerAvailable() : true;
     const shown = await deps.db.withTenant(tenant(ctx), async (tx) => {
       const c = await repo.getCreator(tx, id);
@@ -352,6 +358,21 @@ export function createCreatorsService(deps: CreatorsDeps) {
       // Owner, 6 Dec: customers never see a creator's email, phone or profile links; they reach the creator through
       // Approach. With the old paid reveal switched off (the default), every contact-bearing field below stays empty.
       const legacy = deps.contactReveal === true;
+      // Owner, 6 Dec: the creator's other accounts open side by side for a price by size; until one is opened, its numbers
+      // are not part of this answer (only the main platform's are).
+      const opens = await tx.execute<{ platform: string; target_creator_id: string | null; job_id: string | null }>(sql`
+        select platform, target_creator_id, job_id from wp.account_opens where workspace_id = ${ctx.workspaceId} and creator_id = ${id}`);
+      const linkRows = isMinorProtected(c) ? [] : await tx.execute<{ platform: string }>(sql`
+        select distinct platform from gcp.creator_links where creator_id = ${id} and platform in ('instagram', 'tiktok', 'youtube')`);
+      const sizePrice = openCost[accountOpenAction(Math.max(0, ...profiles.map((x) => x.followers ?? 0)))];
+      const openedSet = new Map(opens.map((o) => [o.platform, o]));
+      const otherPlatforms = [...new Set([...profiles.map((x) => x.platform), ...linkRows.map((r) => r.platform)])].filter((pl) => pl !== c.primaryPlatform) as ("instagram" | "tiktok" | "youtube")[];
+      const otherAccounts = otherPlatforms.map((pl) => {
+        const o = openedSet.get(pl);
+        const read = profiles.some((x) => x.platform === pl);
+        return { platform: pl, status: o ? (o.target_creator_id || read ? ("opened" as const) : ("reading" as const)) : read ? ("ready" as const) : ("not_read" as const), price: sizePrice, creatorId: o?.target_creator_id ?? (read && o ? id : null) };
+      });
+      const shownProfiles = profiles.filter((x) => x.platform === c.primaryPlatform || (openedSet.has(x.platform) && !openedSet.get(x.platform)?.job_id));
       const links = legacy && !isMinorProtected(c) ? await repo.linkedAccounts(tx, id) : [];
       const revealed = legacy ? await repo.hasReveal(tx, ctx.workspaceId, id) : false;
       const values = new Map<string, string>();
@@ -373,7 +394,8 @@ export function createCreatorsService(deps: CreatorsDeps) {
         nicheClassification: c.nicheStatus ? { main: c.nicheMain, status: c.nicheStatus, confidence: c.nicheConfidence, source: c.nicheSource, postsAssessed: c.nichePostsAssessed } : null,
         tags: c.tags,
         verified: c.verified,
-        profiles: profiles.map((p) => ({
+        otherAccounts,
+        profiles: shownProfiles.map((p) => ({
           platform: p.platform,
           handle: p.handle,
           url: legacy ? p.canonicalUrl : "",

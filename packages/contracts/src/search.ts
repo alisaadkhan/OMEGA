@@ -228,7 +228,24 @@ export const savedSearchListSchema = z.object({ searches: z.array(savedSearchSch
 export const evidenceItemSchema = z.object({ signal: z.string(), detail: z.string(), weight: z.number() });
 export type EvidenceItem = z.output<typeof evidenceItemSchema>;
 const metricTimes = z.object({ followers: iso.nullable(), engagement: iso.nullable(), audience: iso.nullable() });
+/**
+ * A creator's other platform accounts (owner, 6 Dec): Instagram, TikTok and YouTube only, never an address. "ready": MUSHIN
+ * has read it; "not_read": known from the creator's links, read when opened; "opened": paid for, its numbers are in
+ * `profiles` (same creator) or in the creator `creatorId`; "reading": being read now.
+ */
+export const otherAccountSchema = z.object({
+  platform: z.enum(["instagram", "tiktok", "youtube"]),
+  status: z.enum(["ready", "not_read", "opened", "reading"]),
+  price: z.number().int().nonnegative(),
+  creatorId: z.uuid().nullable(),
+});
+export type OtherAccount = z.infer<typeof otherAccountSchema>;
+/** Which price opens another account, by the creator's size (owner, 6 Dec: 100 / 200 / 300 credits, editable). */
+export const accountOpenAction = (followers: number | null): "open_account_small" | "open_account_medium" | "open_account_large" =>
+  (followers ?? 0) >= 1_000_000 ? "open_account_large" : (followers ?? 0) >= 100_000 ? "open_account_medium" : "open_account_small";
+
 export const creatorProfileSchema = z.object({
+  otherAccounts: z.array(otherAccountSchema).default([]),
   id: z.uuid(),
   displayName: z.string(),
   handle: z.string(),

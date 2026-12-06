@@ -32,6 +32,9 @@ const ACTION_META: Record<CreditAction, { label: string; icon: typeof Search; to
   refresh_tiktok: { label: "Refresh TikTok creator", icon: RefreshCw, tone: "bg-amber-50 text-amber-800" },
   audience_estimate: { label: "Audience estimate", icon: BarChart3, tone: "bg-violet-50 text-violet-700" },
   upload_creator: { label: "Uploaded creator", icon: Upload, tone: "bg-cyan-50 text-cyan-700" },
+  open_account_small: { label: "Opened another account", icon: Upload, tone: "bg-cyan-50 text-cyan-700" },
+  open_account_medium: { label: "Opened another account", icon: Upload, tone: "bg-cyan-50 text-cyan-700" },
+  open_account_large: { label: "Opened another account", icon: Upload, tone: "bg-cyan-50 text-cyan-700" },
 };
 
 const KIND_LABEL = {

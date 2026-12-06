@@ -16,6 +16,9 @@ const ACTION_LABEL: Record<string, string> = {
   refresh_tiktok: "Refresh a TikTok creator",
   audience_estimate: "Audience estimate",
   upload_creator: "Uploaded creator (each one found)",
+  open_account_small: "Open another account (creator under 100K)",
+  open_account_medium: "Open another account (100K to 1M)",
+  open_account_large: "Open another account (over 1M)",
 };
 const cell = "w-28 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-right font-mono text-[12.5px] tabular-nums focus:border-cyan-600 focus:outline-none disabled:bg-slate-50";
 

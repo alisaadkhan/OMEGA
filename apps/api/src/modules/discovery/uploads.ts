@@ -22,6 +22,7 @@ import { rateLimitError, type RateLimiter } from "../../rate-limit/types";
 import type { BillingService } from "../billing/index";
 import { findProfileByUrl, isVisibleCreator, normalizeProfileUrl, suppressedUrls, type CreatorPlatform } from "../creators/index";
 import * as repo from "./repository";
+import type { AccountOpener } from "./accounts";
 
 type Platform = CreatorPlatform;
 const PROFILE: Record<Platform, (h: string) => string> = {
@@ -170,7 +171,7 @@ export function createUploadService(deps: UploadDeps) {
 }
 export type UploadService = ReturnType<typeof createUploadService>;
 
-export function registerUploadRoutes(app: FastifyInstance, guards: Guards, service: UploadService, limiter: RateLimiter) {
+export function registerUploadRoutes(app: FastifyInstance, guards: Guards, service: UploadService, limiter: RateLimiter, opener?: AccountOpener) {
   const paid = async (ctx: TenantContext) => {
     const r = await limiter.limit("jobs", ctx.userId);
     if (!r.allowed) throw rateLimitError(r.retryAfterSeconds);
@@ -183,6 +184,16 @@ export function registerUploadRoutes(app: FastifyInstance, guards: Guards, servi
     await paid(ctx);
     return sendOk(reply, creatorUploadResultSchema, await service.upload(ctx, parseInput(creatorUploadRequestSchema, req.body)), 201);
   });
+  // Owner, 6 Dec: a creator's other Instagram, TikTok or YouTube account, opened in its own card for a price by size.
+  if (opener) {
+    app.post("/v1/creators/:id/accounts/:platform/open", { preHandler: [guards.customer, guards.idempotent] }, async (req, reply) => {
+      const { id, platform } = parseInput(z.object({ id: z.uuid(), platform: z.enum(["instagram", "tiktok", "youtube"]) }), req.params);
+      const { confirmedCost } = parseInput(z.object({ confirmedCost: z.number().int().min(0) }), req.body);
+      const ctx = tenantOf(req);
+      await paid(ctx);
+      return sendOk(reply, z.object({ status: z.enum(["opened", "reading", "unavailable"]), creatorId: z.uuid().nullable(), charged: z.number().int() }), await opener.open(ctx, id, platform, confirmedCost));
+    });
+  }
   app.get("/v1/creators/uploads", { preHandler: guards.customer }, async (req, reply) => sendOk(reply, myUploadsSchema, await service.mine(tenantOf(req))));
   app.post("/v1/creators/:id/contact-feedback", { preHandler: guards.customer }, async (req, reply) => {
     const { id } = parseInput(z.object({ id: z.uuid() }), req.params);
