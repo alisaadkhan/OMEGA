@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, ArrowLeft, ArrowRight, Clock, Eye, EyeOff, Fingerprint, Info, KeyRound, Lock, Mail, ShieldCheck } from "lucide-react";
 import { useAdminAuth } from "../../admin/AdminAuthContext";
 import { keyErrorMessage, webauthnSupported } from "../../admin/webauthn";
 import { LogoMark } from "../landing/Logo";
+import { ForgotPasswordForm, ResetPasswordForm, resetTokenFromHash } from "./StaffPasswordReset";
 
 /**
  * Staff sign-in at /_omega_ (owner design, 22 Nov). One form: work email, password and the 6-digit authenticator code.
@@ -34,6 +35,12 @@ function Backdrop() {
 
 export function StaffLogin({ onSuccess }: { onSuccess: () => void }) {
   const { startLogin, completeLogin, passkeyLogin } = useAdminAuth();
+  const [resetToken, setResetToken] = useState<string | null>(() => resetTokenFromHash(window.location.hash));
+  useEffect(() => {
+    const onHash = () => setResetToken(resetTokenFromHash(window.location.hash));
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   const [view, setView] = useState<"signin" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -97,7 +104,9 @@ export function StaffLogin({ onSuccess }: { onSuccess: () => void }) {
             </div>
           )}
 
-          {view === "signin" ? (
+          {resetToken ? (
+            <ResetPasswordForm token={resetToken} onDone={() => { setResetToken(null); setView("signin"); }} />
+          ) : view === "signin" ? (
             <section>
               <div className="text-center">
                 <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0A0F24] shadow-md"><LogoMark size={40} /></div>
@@ -172,21 +181,7 @@ export function StaffLogin({ onSuccess }: { onSuccess: () => void }) {
               </form>
             </section>
           ) : (
-            <section>
-              <div className="text-center">
-                <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-100 bg-cyan-50 text-[#06B6D4]"><KeyRound className="h-5 w-5" /></div>
-                <h1 className="mt-4 text-[22px] font-extrabold tracking-tight text-slate-900">Reset Your Password</h1>
-              </div>
-              {/* No staff reset email exists (staff passwords and codes are issued by a Super Admin), so nothing is "sent". */}
-              <p className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-700">
-                Ask the CEO to reset your password: they do it under Staff Team and give you a temporary password. You then sign in here with it and your authenticator code, and change it in Settings.
-              </p>
-              <div className="mt-6 border-t border-slate-100 pt-5 text-center">
-                <button type="button" onClick={() => setView("signin")} className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900">
-                  <ArrowLeft className="h-3.5 w-3.5" /> Back to Sign In
-                </button>
-              </div>
-            </section>
+            <ForgotPasswordForm onBack={() => setView("signin")} />
           )}
         </div>
         <div className="mt-5 flex items-center justify-center gap-2 text-[11px] font-medium text-slate-400">

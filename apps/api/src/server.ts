@@ -164,7 +164,7 @@ const identity = createIdentityModule({
   },
   onWorkspaceErased: (id) => accessCache.invalidate(id),
 });
-const staff = createStaffModule({ db, tokens: createStaffTokens(config.staffJwtSecret), encryptionKey: config.dataEncryptionKey, webauthn: config.webauthn });
+const staff = createStaffModule({ db, tokens: createStaffTokens(config.staffJwtSecret), encryptionKey: config.dataEncryptionKey, webauthn: config.webauthn, logger, mail: { provider: notifyEmailProvider(config.notifyEmail), from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from, appUrl: config.appUrl } });
 const removals = createRemovalService({ db, encryptionKey: config.dataEncryptionKey, audit: recordStaffAudit });
 // Staff creator changes reach search at once, and a staff removal is erased at once (no worker runs in production).
 // Best effort: the change is already saved and its outbox event carries it if this fails (a search index outage must not
