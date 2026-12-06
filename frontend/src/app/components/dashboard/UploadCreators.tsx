@@ -104,10 +104,18 @@ export function UploadCreatorsDialog({ open, onClose }: { open: boolean; onClose
 export function MyUploads({ onOpen }: { onOpen: (id: string) => void }) {
   const q = useQuery({ queryKey: ["uploads"], queryFn: () => apiRequest("/v1/creators/uploads", myUploadsSchema), refetchInterval: (s) => ((s.state.data?.fetching.some((f) => f.status === "fetching") ?? false) ? 15_000 : false) });
   const d = q.data;
+  // Owner, 6 Dec: a small "Your creators" button opens everything this account uploaded, qualifying or not.
+  const [open, setOpen] = useState(false);
   if (!d || (d.creators.length === 0 && d.fetching.length === 0)) return null;
+  const count = d.creators.length + d.fetching.length;
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className="btn btn-outline btn-sm self-start">Your creators ({count})</button>;
   return (
-    <section aria-label="My uploads" className="rounded-2xl border border-slate-200/80 bg-white p-4">
-      <h2 className="mb-2 text-sm font-semibold text-slate-900">My uploads</h2>
+    <section aria-label="Your creators" className="rounded-2xl border border-slate-200/80 bg-white p-4">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-slate-900">Your creators</h2>
+        <button type="button" onClick={() => setOpen(false)} className="text-xs text-slate-500 hover:text-slate-900">Hide</button>
+      </div>
+      <p className="mb-2 text-xs text-slate-500">Creators you uploaded or opened. You always see them; creators new to MUSHIN stay yours alone for 90 days.</p>
       <ul className="flex flex-wrap gap-2">
         {d.creators.map((c) => (
           <li key={c.id}>

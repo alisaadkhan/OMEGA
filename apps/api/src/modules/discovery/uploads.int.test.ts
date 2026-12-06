@@ -8,6 +8,7 @@ import { createEnrichmentPipeline, lockedForWorkspace } from "../creators/index"
 import { addCreator, TEST_KEY } from "../creators/test-fixtures";
 import { createDiscoveryRunner } from "./runner";
 import { createDiscoveryService } from "./service";
+import { isVisibleCreator } from "../creators/index";
 import { createUploadService, readLine } from "./uploads";
 
 // Owner, 29 Nov: upload a small file of creators from Search; each creator found costs the upload price, joins the
@@ -88,6 +89,23 @@ describe("creator uploads", () => {
     expect(await balance(c)).toMatchObject({ reserved: 0 });
     const [charged] = await ownerQuery<{ n: number }>(`select credits_charged n from wp.discovery_jobs where id = '${job?.id}'`);
     expect(charged?.n).toBe(20);
+  });
+
+  it("a creator an upload brings into MUSHIN is the uploader's alone for 90 days (owner, 6 Dec)", async () => {
+    const a = await customer();
+    const svc = createUploadService({ db, billing });
+    await svc.upload(a, { lines: ["coke_studio"], platform: "instagram", confirmedCostEach: 20 });
+    const [job] = await ownerQuery<{ id: string }>(`select id from wp.discovery_jobs where canonical_url = 'https://instagram.com/coke_studio'`);
+    await runner().run(job?.id as string, a.workspaceId);
+    const [row] = await ownerQuery<{ id: string; exclusive_workspace_id: string }>(`select id, exclusive_workspace_id from gcp.creators where primary_handle = 'coke_studio'`);
+    expect(row?.exclusive_workspace_id).toBe(a.workspaceId);
+    const id = row?.id as string;
+    const b = await customer();
+    const seen = (c: typeof a) => db.withTenant(c, (tx) => isVisibleCreator(tx, id));
+    expect(await seen(a)).toBe(true);
+    expect(await seen(b)).toBe(false);
+    await ownerQuery(`update gcp.creators set exclusive_until = now() - interval '1 minute' where id = '${id}'`);
+    expect(await seen(b)).toBe(true);
   });
 
   it("never rides on a cheaper add-by-link job already fetching the same creator (security review)", async () => {
