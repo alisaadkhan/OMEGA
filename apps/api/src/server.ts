@@ -231,7 +231,7 @@ const app = await buildApp({
     createTrialsModule({ service: createTrialService({ db, startTrial: billing.startTrial, onTrialStarted: (id) => accessCache.invalidate(id) }), limiter, requireStaff: staff.requireStaff, onReceived: (r) => {
       const provider = notifyEmailProvider(config.notifyEmail);
       if (!provider || config.notifyEmail.mode === "off") return;
-      const mail = trialReceivedEmail({ appUrl: config.appUrl, name: r.name });
+      const mail = trialReceivedEmail({ appUrl: config.appUrl });
       void provider.send({ sendId: `trial-received:${r.email}:${new Date().toISOString().slice(0, 13)}`, from: config.notifyEmail.from, to: r.email, subject: "We got your MUSHIN trial request", text: mail.text, html: mail.html, unsubscribeUrl: config.appUrl })
         .then((x) => { if (!x.ok) logger.warn({ reason: x.reason }, "trial received email not sent"); })
         .catch((err: unknown) => logger.warn({ err }, "trial received email not sent"));
