@@ -58,6 +58,9 @@ export const creators = gcp.table("creators", {
   isMinor: boolean("is_minor").notNull().default(false),
   minorOverrideByStaffId: uuid("minor_override_by_staff_id"),
   minorOverrideReason: text("minor_override_reason"),
+  // 0117: a creator an upload brought in is that account's alone until exclusive_until (90 days).
+  exclusiveWorkspaceId: uuid("exclusive_workspace_id"),
+  exclusiveUntil: ts("exclusive_until"),
   // 0072: the platform category when it names an organisation (excluded from search unless staff override it).
   organisationCategory: text("organisation_category"),
   organisationOverrideByStaffId: uuid("organisation_override_by_staff_id"),

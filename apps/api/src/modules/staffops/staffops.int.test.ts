@@ -347,7 +347,9 @@ describe("operations controls", () => {
     const [m] = await ownerQuery<{ user_id: string }>(`select user_id from wp.workspace_members where workspace_id = '${workspaceId}'`);
     await ownerQuery(`insert into wp.discovery_jobs (id, workspace_id, kind, requested_by, platform, handle, canonical_url, creator_id, status, attempts, cost, credits_charged, error_code, error_message, finished_at)
       values ('${randomUUID()}', '${workspaceId}', 'refresh', '${m?.user_id}', 'youtube', 'yt_failing', 'https://youtube.com/@yt_failing', '${failing}', 'failed', 1, 50, 0, 'PROVIDER_UNAVAILABLE', 'YouTube quota used up for today', now())`);
-    const support = await signIn("support");
+    // Admin-only, like its menu entry (security review): Support is refused.
+    expect((await call("GET", "/admin/v1/youtube/channels", (await signIn("support")).h)).statusCode).toBe(403);
+    const support = await signIn("admin");
     const res = (await call("GET", "/admin/v1/youtube/channels", support.h)).json();
     const by = Object.fromEntries((res.channels as { handle: string; state: string; day: number; lastRefresh: { by: string; reason: string | null } | null }[]).map((c) => [c.handle, c]));
     expect([by["yt_fresh"]?.state, by["yt_due"]?.state, by["yt_near"]?.state, by["yt_failing"]?.state]).toEqual(["fresh", "due", "approaching", "failing"]);

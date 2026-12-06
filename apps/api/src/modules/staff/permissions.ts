@@ -48,6 +48,8 @@ export const STAFF_PERMISSIONS = {
   // Seeing the removal queue is viewing, so it needs no key (button sweep, 29 Nov); approving and rejecting still do.
   "creators.removal.read": ADMIN,
   "ops.providers.read": ADMIN,
+  // YouTube Creators (6 Dec): Admin-only like its menu entry; it names the customer who asked for each refresh.
+  "ops.youtube.read": ADMIN,
   "ops.alerts.test": ADMIN,
   "ops.providers.control": ADMIN,
   "ops.jobs.retry": ADMIN,
