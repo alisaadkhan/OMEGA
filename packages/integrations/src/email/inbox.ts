@@ -1,0 +1,117 @@
+import { ImapFlow } from "imapflow";
+
+/**
+ * Creator replies to Approach emails (owner, 6 Dec). Each conversation has its own reply address on MUSHIN's mailbox,
+ * `name+r_<token>@domain` (Gmail delivers plus-addresses to the same inbox). The inbox is read for unread mail to such
+ * an address; each reply is returned once with its token and its own text (the quoted earlier email removed), then
+ * marked read.
+ */
+export type InboundReply = { token: string; messageId: string; body: string };
+export interface ReplyInbox {
+  fetchReplies(): Promise<InboundReply[]>;
+}
+
+const TOKEN = /^[a-z0-9]{20,40}$/;
+
+/** The reply address of one conversation on the mailbox `user` (e.g. mushin.app@gmail.com). */
+export function replyAddress(user: string, token: string): string {
+  if (!TOKEN.test(token)) throw new Error("bad reply token");
+  const [local = "", domain = ""] = user.split("@");
+  return `${local}+r_${token}@${domain}`;
+}
+
+/** The conversation token in any of the addresses a message was sent to, or null. */
+export function tokenFrom(addresses: readonly string[], user: string): string | null {
+  const [local = "", domain = ""] = user.toLowerCase().split("@");
+  for (const a of addresses) {
+    const m = new RegExp(`^${escape(local)}\\+r_([a-z0-9]{20,40})@${escape(domain)}$`).exec(a.trim().toLowerCase());
+    if (m?.[1]) return m[1];
+  }
+  return null;
+}
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The reply's own words: everything above the first quote marker ("On … wrote:", an "Original Message" line, a "From:"
+ * header block) with trailing ">" lines removed. Plain text only; HTML is reduced to its text.
+ */
+export function replyText(raw: string, html = false): string {
+  let t = raw.replace(/\r\n/g, "\n");
+  if (html) {
+    t = t.replace(/<(script|style)[\s\S]*?<\/\1>/gi, "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|tr)>/gi, "\n").replace(/<[^>]+>/g, "")
+      .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  }
+  const lines = t.split("\n");
+  const cut = lines.findIndex((l) => /^\s*On .{3,200} wrote:\s*$/i.test(l) || /^\s*-{2,}\s*Original Message\s*-{2,}/i.test(l) || /^\s*From:\s.+/i.test(l) || /^\s*>/.test(l));
+  const kept = (cut === -1 ? lines : lines.slice(0, cut)).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return kept.slice(0, 20000);
+}
+
+type Part = { part?: string; type?: string; childNodes?: Part[] };
+function findPart(node: Part | undefined, type: string): string | null {
+  if (!node) return null;
+  if (node.type === type) return node.part ?? "1";
+  for (const c of node.childNodes ?? []) {
+    const p = findPart(c, type);
+    if (p) return p;
+  }
+  return null;
+}
+
+/** Gmail (or any IMAP mailbox) read over TLS with the same app password used to send. */
+export class ImapReplyInbox implements ReplyInbox {
+  constructor(private readonly o: { host: string; port: number; user: string; pass: string }) {}
+
+  async fetchReplies(): Promise<InboundReply[]> {
+    const client = new ImapFlow({ host: this.o.host, port: this.o.port, secure: true, auth: { user: this.o.user, pass: this.o.pass }, logger: false, socketTimeout: 20_000 });
+    const out: InboundReply[] = [];
+    await client.connect();
+    try {
+      const lock = await client.getMailboxLock("INBOX");
+      try {
+        const [local = ""] = this.o.user.split("@");
+        const uids = (await client.search({ seen: false, to: `${local}+r_` }, { uid: true })) || [];
+        for (const uid of uids.slice(0, 50)) {
+          const msg = await client.fetchOne(String(uid), { envelope: true, bodyStructure: true, headers: ["delivered-to", "x-original-to"] }, { uid: true });
+          if (!msg) continue;
+          const headerText = msg.headers ? msg.headers.toString("utf8") : "";
+          const headerAddrs = [...headerText.matchAll(/<?([^\s<>]+@[^\s<>]+)>?/g)].map((m) => m[1] ?? "");
+          const to = [...(msg.envelope?.to ?? []), ...(msg.envelope?.cc ?? [])].map((a) => a.address ?? "");
+          const token = tokenFrom([...to, ...headerAddrs], this.o.user);
+          const messageId = msg.envelope?.messageId ?? `uid-${uid}`;
+          if (token) {
+            const plain = findPart(msg.bodyStructure as Part, "text/plain");
+            const part = plain ?? findPart(msg.bodyStructure as Part, "text/html");
+            let text = "";
+            if (part) {
+              const dl = await client.download(String(uid), part, { uid: true });
+              const chunks: Buffer[] = [];
+              if (dl.content) for await (const c of dl.content) chunks.push(Buffer.from(c as Buffer));
+              text = Buffer.concat(chunks).toString("utf8");
+            }
+            out.push({ token, messageId, body: replyText(text, !plain) });
+          }
+          await client.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true });
+        }
+      } finally {
+        lock.release();
+      }
+    } finally {
+      await client.logout().catch(() => undefined);
+    }
+    return out;
+  }
+}
+
+/** Test inbox: hand it replies; each fetch returns them once. */
+export class MockReplyInbox implements ReplyInbox {
+  private queue: InboundReply[] = [];
+  push(r: InboundReply) {
+    this.queue.push(r);
+  }
+  async fetchReplies() {
+    const q = this.queue;
+    this.queue = [];
+    return q;
+  }
+}

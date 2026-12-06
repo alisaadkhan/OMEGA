@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createLogger, loadApiConfig } from "@mushin/core";
 import { createDatabase, createDbProviderCallSink, llmSpendSince, providerPaused, purgeExpiredRecords, recordAlertEvent, UNVERIFIED_TLS_WARNING, workerHeartbeatAgeSeconds } from "@mushin/db";
-import { createLlm, createObjectStorage, createPayments, createSearchIndex, MockEmailProvider, notifyEmailProvider, pausableLlm, ResendEmailProvider } from "@mushin/integrations";
+import { createLlm, createObjectStorage, createPayments, createSearchIndex, ImapReplyInbox, MockEmailProvider, notifyEmailProvider, pausableLlm, ResendEmailProvider } from "@mushin/integrations";
 import { buildApp } from "./app";
 import { createSupabaseEmailVerification, createSupabaseIdentityDeletion, createSupabasePasswordSet, createSupabaseTwoStepStatus } from "./auth/auth-admin";
 import { createCustomerGuard } from "./auth/customer-guard";
@@ -26,6 +26,7 @@ import { createIdentityModule } from "./modules/identity";
 import { createImportsModule, createImportsService } from "./modules/imports";
 import { createListsModule, createListsService } from "./modules/lists";
 import { createOutreachModule } from "./modules/outreach";
+import { createApproachModule } from "./modules/approach";
 import { createPlatformModule } from "./modules/platform";
 import { createStaffModule, createStaffTokens, recordStaffAudit } from "./modules/staff";
 import { createAlertNotifier, createLogSender, createStaffActions, createStaffOpsModule, createWebhookSender } from "./modules/staffops";
@@ -111,6 +112,20 @@ const outreach = createOutreachModule({
   unsubscribeKey: createHmac("sha256", config.dataEncryptionKey).update("mushin:outreach-unsubscribe").digest(),
   appUrl: config.appUrl,
   webhookSecret: config.outreachEmail.mode === "resend" ? config.outreachEmail.webhookSecret : null,
+  logger,
+});
+// Approach (owner, 6 Dec): sent from the notification mailbox; with Gmail (SMTP) its replies are read back over IMAP.
+const approach = createApproachModule({
+  db,
+  billing,
+  provider: notifyEmailProvider(config.notifyEmail),
+  mailbox: config.notifyEmail.mode === "smtp" ? config.notifyEmail.user : null,
+  from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from,
+  inbox: config.notifyEmail.mode === "smtp" ? new ImapReplyInbox({ host: config.notifyEmail.host.replace(/^smtp\./, "imap."), port: 993, user: config.notifyEmail.user, pass: config.notifyEmail.pass }) : null,
+  encryptionKey: config.dataEncryptionKey,
+  // Same key as outreach, so the one unsubscribe page covers both.
+  unsubscribeKey: createHmac("sha256", config.dataEncryptionKey).update("mushin:outreach-unsubscribe").digest(),
+  appUrl: config.appUrl,
   logger,
 });
 const searchIndex = createSearchIndex(config.search, logger);
@@ -207,6 +222,7 @@ const app = await buildApp({
     createImportsModule({ service: createImportsService({ db, encryptionKey: config.dataEncryptionKey }) }),
     createCampaignsModule({ db, service: createCampaignsService({ db, planLimits: billing.getAccess, sourcePolicy: config.sourcePolicy }) }),
     outreach.module,
+    approach.module,
     createAnalyticsModule({ service: createAnalyticsService({ db }) }),
     createActivityModule({ service: createActivityService({ db }) }),
     createSupportModule({ service: createSupportService({ db }), attachments: supportAttachments }),
