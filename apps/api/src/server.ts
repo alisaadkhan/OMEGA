@@ -239,7 +239,8 @@ const app = await buildApp({
       // so the request ends in time; what is left is due again tomorrow (ten tries before day 30).
       ...(process.env["YOUTUBE_API_CALLS"] === "on" && process.env["YOUTUBE_API_KEY"] ? {
         refreshYoutube: async () => {
-          const wc = loadWorkerConfig(process.env);
+          // DIRECT_URL is only for the worker's queue; this job does not use it, so the pooled URL stands in when it is unset.
+          const wc = loadWorkerConfig({ ...process.env, DIRECT_URL: process.env["DIRECT_URL"] ?? process.env["DATABASE_URL"] });
           const enrichment = await db.withSystem((tx) => getEnrichmentSettings(tx));
           const noApify = { begin: () => Promise.reject(new Error("The daily YouTube refresh never uses Apify")) };
           const scraper = createProfileScraper({ apify: null, youtubeApiKey: wc.scraping.youtubeApiKey, tiktokVideos: enrichment.tiktokRecentVideos, youtubeVideos: enrichment.recentPosts, spendGuard: noApify, sink: createDbProviderCallSink(db), logger });
