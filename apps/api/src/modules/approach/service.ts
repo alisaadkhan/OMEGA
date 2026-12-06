@@ -190,6 +190,33 @@ export function createApproachService(deps: ApproachDeps) {
       return this.thread(ctx, prepared.approachId);
     },
 
+    /**
+     * Staff write to a creator from Creator Checks (owner, 6 Dec: "approach them … I can send email to them"). Sent from
+     * the platform mailbox; replies come back to that mailbox (read in its inbox). Free, never through a customer account.
+     */
+    async staffSend(creatorId: string, subject: string, message: string): Promise<{ sent: true }> {
+      if (!deps.provider || !deps.mailbox) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
+      const to = await deps.db.withSystem(async (tx) => {
+        const [r] = await tx.execute<{ value_encrypted: string; value_hash: string }>(sql`select value_encrypted, value_hash from gcp.approach_recipient(${creatorId})`);
+        if (!r) return null;
+        const [sup] = await tx.execute<{ reason: string }>(sql`select reason from platform.email_suppressions where recipient_hash = ${r.value_hash}`);
+        if (sup) throw new AppError("CONFLICT", "This creator asked not to receive emails through MUSHIN.", { reason: "recipient_suppressed" });
+        return { value: decryptSecret(r.value_encrypted, deps.encryptionKey), hash: r.value_hash };
+      });
+      if (!to) throw new AppError("CONFLICT", "MUSHIN has no working email for this creator.", { reason: "no_email" });
+      const result = await deps.provider.send({
+        sendId: `staff-approach:${creatorId}:${randomBytes(8).toString("hex")}`,
+        from: deps.from,
+        replyTo: deps.mailbox,
+        to: to.value,
+        subject: subject.trim().slice(0, 200),
+        text: [message.trim(), "", "—", "Sent by the MUSHIN team.", `To stop receiving emails sent through MUSHIN: ${unsubscribeUrl(to.hash)}`].join("\n"),
+        unsubscribeUrl: unsubscribeUrl(to.hash),
+      });
+      if (!result.ok) throw new AppError("PROVIDER_UNAVAILABLE", "The email could not be sent. Try again.");
+      return { sent: true };
+    },
+
     /** A follow-up in an existing conversation (free). */
     async reply(ctx: TenantContext, id: string, message: string): Promise<ApproachThread> {
       const body = hideContacts(message);
