@@ -17,6 +17,10 @@ const PUBLIC = new Set([
   "POST /v1/public/trial-requests", // rate-limited per address, small body
   "POST /admin/v1/auth/login", // staff sign-in itself
   "POST /admin/v1/auth/totp",
+  // Staff forgot password (6 Dec): before sign-in by nature; strict auth rate limit, two-factor code required to finish.
+  "POST /admin/v1/auth/password/forgot",
+  "POST /admin/v1/auth/password/reset/check",
+  "POST /admin/v1/auth/password/reset",
   "POST /admin/v1/auth/passkey/options", // passkey sign-in (owner, 1 Dec): same answer for unknown emails; auth rate limit
   "POST /admin/v1/auth/passkey", // a failed passkey counts towards the account lockout
   "POST /admin/v1/auth/refresh", // httpOnly refresh cookie
