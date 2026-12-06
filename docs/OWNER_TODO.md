@@ -1,9 +1,16 @@
 # Owner to-do list
 
 Things only you (the owner / CEO) can do or decide. Claude reminds you of these and keeps this file up to date.
-Last updated: 1 Dec 2026.
+Last updated: 6 Dec 2026.
 
 ## Do soon
+
+- [ ] **6 Dec work is ready locally, not pushed.** Tell Claude to push. Then, through your other session, apply database updates **0112 to 0119** on live (in order). They cover: staff password resets, Approach (MUSHIN emails creators for brands), linked accounts, uploads kept private for 90 days, YouTube Creators, and staff "Forgot password".
+- [ ] **Email must be on for three new things:** Approach (emailing creators and showing their replies), staff "Forgot password" and staff notifications. Use the Gmail steps below. Approach also reads replies from that Gmail by IMAP, so turn on IMAP in Gmail settings.
+- [ ] **Daily YouTube refresh on live** runs in the daily job only when Vercel has `YOUTUBE_API_CALLS=on` and `YOUTUBE_API_KEY`. It also needs the worker settings that are already on Vercel (`DIRECT_URL`, `DATA_ENCRYPTION_KEY`). If one is missing, the YouTube Creators page shows refreshes as failed. It refreshes for about 200 seconds a day, so the Vercel function limit must be at least 300 seconds (the default on current Vercel plans).
+- [ ] **Staff "Forgot password" works only for staff who have two-factor sign-in on.** Others get an email telling them to ask an Admin or you. A mailbox alone can't reset a staff password.
+- [ ] **Decide: a staff button to cancel a customer's subscription?** Customers can already cancel themselves in Credits & Billing.
+- [ ] **In the console, set "Find new" to 500 credits and "Each new creator" to 0** (Settings, prices), as you decided for live search.
 
 - [ ] **Sign in to /_omega_ and check the new admin design** (pushed 1 Dec evening as 5e3518d, no database changes). After Vercel finishes, press Ctrl+Shift+R. Check: the new font, Subscriptions, Users, Trials, Tickets (no credits; resolved tickets are read-only; View customer profile), Creator Checks ("In search" + platform filter), Stats & Usage cards, the bell, Settings (password + security key together). System Health and the Ctrl K search are gone.
 - [ ] **Stored files are not in the backups** (support attachments, uploads). Logins are now included (1 Dec dump).
@@ -22,7 +29,7 @@ Last updated: 1 Dec 2026.
 
 ## Needs money or hosting
 
-- [ ] **Live worker.** Without it, live searches for new creators and fetching uploaded creators wait. Needs a server to run on and a monthly budget.
+- [ ] **Live worker (decision open).** Without it, live searches for new creators, customer refreshes, opening a creator's not-yet-read account and fetching uploaded creators that are new to MUSHIN are refused on live. Options: a small worker server (about $5–7 a month), or running these jobs inside Vercel requests (free but slower, with time limits).
 - [ ] **Growing the catalogue.** Finding new creators is stopped: Serper quota used up and Apify's monthly limit reached. Needs an approved budget.
 - [ ] **Contact emails behind Instagram's Contact button.** A $1–2 Apify test on 20 accounts was approved but is blocked by the free Apify plan.
 
