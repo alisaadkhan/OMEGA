@@ -57,11 +57,12 @@ export function createApproachService(deps: ApproachDeps) {
 
   /** Reads new creator replies, at most once a minute per process, and files each in its conversation. */
   async function syncInbox(): Promise<void> {
-    if (!deps.inbox || Date.now() - inboxAt < (deps.inboxEveryMs ?? INBOX_EVERY_MS)) return;
+    const inbox = deps.inbox;
+    if (!inbox || Date.now() - inboxAt < (deps.inboxEveryMs ?? INBOX_EVERY_MS)) return;
     inboxAt = Date.now();
     inboxRun ??= (async () => {
       try {
-        const replies = await deps.inbox!.fetchReplies();
+        const replies = await inbox.fetchReplies();
         for (const r of replies) {
           await deps.db.withSystem((tx) => tx.execute(sql`select platform.approach_receive(${r.token}, ${r.messageId}, ${hideContacts(r.body)})`));
         }
@@ -83,6 +84,8 @@ export function createApproachService(deps: ApproachDeps) {
   async function guardSend(tx: TenantTx, ctx: TenantContext, hash: string) {
     const [sup] = await tx.execute<{ reason: string }>(sql`select reason from platform.email_suppressions where recipient_hash = ${hash}`);
     if (sup) throw new AppError("CONFLICT", "This creator asked not to receive emails through MUSHIN.", { reason: "recipient_suppressed" });
+    // Simultaneous sends by one person wait here, so the hourly count cannot be passed by racing (security review).
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`approach-send:${ctx.userId}`}, 0))`);
     const [n] = await tx.execute<{ n: number }>(sql`select count(*)::int n from wp.approach_messages where sent_by = ${ctx.userId} and direction = 'out' and created_at > now() - interval '1 hour'`);
     if ((n?.n ?? 0) >= APPROACH_SENDS_PER_HOUR) throw new AppError("RATE_LIMITED", `You can send up to ${APPROACH_SENDS_PER_HOUR} messages an hour. Try again later.`);
   }

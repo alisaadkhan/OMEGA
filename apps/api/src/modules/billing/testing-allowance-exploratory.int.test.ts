@@ -26,7 +26,7 @@ const identity = createIdentityService(db, null, billing.startTestingAllowance, 
   const email = addresses.get(userId);
   return email ? { email, confirmed: true } : null;
 });
-const creators = createCreatorsService({ db, index: new UnavailableSearchIndex(), nativeSearch: createPostgresCatalogSearch(db), llm: new MockLlm(() => ({})), billing, encryptionKey: TEST_KEY, logger, now });
+const creators = createCreatorsService({ contactReveal: true, db, index: new UnavailableSearchIndex(), nativeSearch: createPostgresCatalogSearch(db), llm: new MockLlm(() => ({})), billing, encryptionKey: TEST_KEY, logger, now });
 const indexer = createCreatorIndexer({ db, index: null, logger });
 
 beforeEach(async () => {

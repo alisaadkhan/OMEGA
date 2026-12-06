@@ -13,7 +13,7 @@ const logger = createLogger({ level: "silent" });
 const cache = new MemoryAccessCache();
 const payments = new MockPayments({ webhookSecret: "s".repeat(40), publicApiUrl: "http://api.test", deliver: async () => {} });
 const billing = createBillingService({ db, payments, cache, logger });
-const creators = createCreatorsService({ db, index: new UnavailableSearchIndex(), llm: new MockLlm(() => ({})), billing, encryptionKey: TEST_KEY, logger });
+const creators = createCreatorsService({ contactReveal: true, db, index: new UnavailableSearchIndex(), llm: new MockLlm(() => ({})), billing, encryptionKey: TEST_KEY, logger });
 
 beforeEach(async () => {
   await resetTables();
@@ -90,7 +90,7 @@ describe("profile", () => {
   // Regression (search audit 2026-10-22): with no worker, a profile said "generating" forever and the page kept polling.
   it("says the summary is unavailable, requesting nothing, while the worker is not running; asks once it runs again", async () => {
     let up = false;
-    const gated = createCreatorsService({ db, index: new UnavailableSearchIndex(), llm: new MockLlm(() => ({})), billing, encryptionKey: TEST_KEY, logger, workerAvailable: async () => up });
+    const gated = createCreatorsService({ contactReveal: true, db, index: new UnavailableSearchIndex(), llm: new MockLlm(() => ({})), billing, encryptionKey: TEST_KEY, logger, workerAvailable: async () => up });
     const id = await addCreator(db, { displayName: "Sana" });
     const c = await trialCustomer();
     const requests = async () => (await ownerQuery<{ n: number }>(`select count(*)::int n from platform.outbox where event_type = 'creator.summary_requested'`))[0]?.n;
