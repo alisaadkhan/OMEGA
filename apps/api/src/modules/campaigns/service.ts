@@ -100,7 +100,8 @@ export function createCampaignsService(deps: CampaignsDeps) {
           addedAt: r.addedAt.toISOString(),
           updatedAt: r.updatedAt.toISOString(),
           lastOutreach: last ? toEvent(last) : null,
-          bioLinks: bioLinksFrom(urls.get(r.creatorId) ?? []),
+          // Owner, 6 Dec: only the creator's Instagram, TikTok and YouTube accounts; no other link.
+          bioLinks: bioLinksFrom(urls.get(r.creatorId) ?? []).filter((l) => l.kind === "instagram" || l.kind === "tiktok" || l.kind === "youtube"),
         }];
       });
       return { ...summary, creators };

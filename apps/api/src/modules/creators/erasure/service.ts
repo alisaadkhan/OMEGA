@@ -5,6 +5,7 @@ import type { StaffPrincipal } from "../../staff/index";
 import { cleanText } from "../enrichment/standardize";
 import { findIdByCanonicalUrl } from "../repository";
 import { maskContact, normalizeProfileUrl } from "../rules";
+import { renderEmailHtml, type EmailProvider } from "@mushin/integrations";
 import * as repo from "./repository";
 
 type Audit = (tx: SystemTx, e: { staffId: string | null; action: string; metadata?: Record<string, unknown>; ip: string | null; requestId: string | null }) => Promise<void>;
@@ -18,7 +19,26 @@ export type RemovalActor = Pick<StaffPrincipal, "staffId"> | { ownerCli: { opera
 const actorStaffId = (a: RemovalActor): string | null => ("staffId" in a ? a.staffId : null);
 const actorAudit = (a: RemovalActor): Record<string, unknown> => ("ownerCli" in a ? { channel: "owner-cli", operator: a.ownerCli.operator, reason: a.ownerCli.reason } : {});
 
-export function createRemovalService(deps: { db: Db; encryptionKey: Buffer; audit: Audit }) {
+/** Confirmation to the person who asked (owner's creator email designs, 6 Dec). Sent once the request is approved. */
+export function removalDoneEmail(appUrl: string) {
+  return {
+    text: ["Hello,", "", "Your data removal request was processed: your public creator profile was removed from MUSHIN's catalogue.", "It will no longer appear in brand searches, shortlists or exports.", "", "If you have questions, reply to this email.", "", "MUSHIN"].join("\n"),
+    html: renderEmailHtml({
+      appUrl,
+      badges: [{ text: "Data removal", tone: "info" }],
+      heading: "Your data removal request was processed",
+      paragraphs: [
+        "Your public creator profile was removed from MUSHIN's discovery catalogue.",
+        "It will no longer appear in brand searches, shortlists or exports.",
+      ],
+      button: { label: "Visit MUSHIN", url: appUrl },
+      after: ["Questions? Reply to this email."],
+      footer: { lines: ["You get this email because you asked MUSHIN to remove your profile."] },
+    }),
+  };
+}
+
+export function createRemovalService(deps: { db: Db; encryptionKey: Buffer; audit: Audit; mail?: { provider: EmailProvider | null; from: string; appUrl: string; onError?: (err: unknown) => void } }) {
   /** Spec §7 steps 1–2. Valid input always gets the same answer, so the form cannot reveal who is in MUSHIN. */
   async function submit(input: RemovalRequest): Promise<void> {
     if (input.website) return; // the bot trap: people never fill it
@@ -67,12 +87,21 @@ export function createRemovalService(deps: { db: Db; encryptionKey: Buffer; audi
 
   /** Approval erases the creator (worker, queue `erasure`). */
   async function approve(id: string, actor: RemovalActor, meta: Meta): Promise<void> {
-    await deps.db.withSystem(async (tx) => {
+    const requester = await deps.db.withSystem(async (tx) => {
       const r = await open(tx, id);
       await repo.finishRequest(tx, id, "processed", actorStaffId(actor), null);
       await writeOutbox(tx, { eventType: "erasure.creator_requested", aggregateType: "removal_request", aggregateId: id, workspaceId: null, payload: { removalRequestId: id }, requestId: meta.requestId });
       await deps.audit(tx, { staffId: actorStaffId(actor), action: "creators.removal.approved", metadata: { removalRequestId: id, creatorId: r.creatorId, ...actorAudit(actor) }, ip: meta.ip, requestId: meta.requestId });
+      return r.requesterEmailEncrypted ? decryptSecret(r.requesterEmailEncrypted, deps.encryptionKey) : null;
     });
+    const mail = deps.mail;
+    if (requester && mail?.provider && !requester.endsWith("@mushin.internal")) {
+      const m = removalDoneEmail(mail.appUrl);
+      void mail.provider
+        .send({ sendId: `removal-done:${id}`, from: mail.from, to: requester, subject: "Your data removal request was processed", text: m.text, html: m.html, unsubscribeUrl: mail.appUrl })
+        .then((x) => { if (!x.ok) mail.onError?.(new Error(x.reason)); })
+        .catch((err: unknown) => mail.onError?.(err));
+    }
   }
 
   /** Rejecting restores the creator unless another open request still names them (Review Focus 5). */

@@ -88,7 +88,7 @@ export function createRequireStaff(
     };
 }
 
-export function registerStaffRoutes(app: FastifyInstance, service: StaffService, requireStaff: ReturnType<typeof createRequireStaff>) {
+export function registerStaffRoutes(app: FastifyInstance, service: StaffService, requireStaff: ReturnType<typeof createRequireStaff>, hooks: { afterPasswordReset?: (target: { name: string; email: string }, actorId: string) => void } = {}) {
   app.decorateRequest("staff", null);
 
   app.post("/admin/v1/auth/login", async (req, reply) => {
@@ -166,6 +166,7 @@ export function registerStaffRoutes(app: FastifyInstance, service: StaffService,
     const { id } = parseInput(z.object({ id: z.uuid() }), req.params);
     const { reason } = parseInput(staffPasswordResetSchema, req.body);
     const out = await service.resetStaffPassword(self(req), req.staff?.role ?? "support", id, reason, metaOf(req));
+    hooks.afterPasswordReset?.({ name: out.name, email: out.email }, self(req));
     return sendOk(reply, staffPasswordResetResultSchema, { temporaryPassword: out.temporaryPassword });
   });
 

@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { AppError, decryptSecret, randomToken, sha256Hex, type Logger } from "@mushin/core";
 import type { Db } from "@mushin/db";
 import type { EmailProvider } from "@mushin/integrations";
+import { staffResetEmail } from "./emails";
 import { hashPassword } from "./passwords";
 import * as repo from "./repository";
 import { LOCK_MINUTES, MAX_FAILURES } from "./service";
@@ -44,7 +45,7 @@ export function createStaffPasswordReset(o: { db: Db; encryptionKey: Buffer; mai
         if (target) o.logger?.warn("staff password reset requested but email is off (NOTIFY_EMAIL_MODE)");
         return;
       }
-      const link = `${o.mail.appUrl}/_omega_#reset?token=${token}`;
+      const mail = staffResetEmail({ appUrl: o.mail.appUrl, name: target.name, link: target.link ? `${o.mail.appUrl}/_omega_#reset?token=${token}` : null });
       // Not awaited: the answer takes the same time whether or not an email is sent.
       void o.mail.provider
         .send({
@@ -52,26 +53,9 @@ export function createStaffPasswordReset(o: { db: Db; encryptionKey: Buffer; mai
           from: o.mail.from,
           to: target.email,
           subject: "[MUSHIN staff] Reset your password",
-          unsubscribeUrl: `${o.mail.appUrl}/_omega_#settings`,
-          text: (target.link
-            ? [
-                `Hello ${target.name},`,
-                "",
-                "Someone asked to reset the password of your MUSHIN staff account. To choose a new password, open this link within 30 minutes:",
-                "",
-                link,
-                "",
-                "You will also need the code from your authenticator app.",
-                "If you did not ask for this, ignore this email; your password stays the same.",
-              ]
-            : [
-                `Hello ${target.name},`,
-                "",
-                "Someone asked to reset the password of your MUSHIN staff account. Two-factor sign-in is off for your account, so it cannot be reset by email.",
-                "Ask an Admin or the CEO to reset it for you under Staff Team, then turn on two-factor sign-in in Settings.",
-                "If you did not ask for this, ignore this email; your password stays the same.",
-              ]
-          ).join("\n"),
+          unsubscribeUrl: mail.unsubscribeUrl,
+          text: mail.text,
+          html: mail.html,
         })
         .then((r) => { if (!r.ok) o.logger?.warn({ reason: r.reason }, "staff password reset email not sent"); })
         .catch((err: unknown) => o.logger?.warn({ err }, "staff password reset email not sent"));

@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import type { ApproachSummary, ApproachThread } from "@mushin/contracts";
 import { AppError, decryptSecret, type Logger, type TenantContext } from "@mushin/core";
 import type { Db, TenantTx } from "@mushin/db";
-import { replyAddress, type EmailProvider, type ReplyInbox } from "@mushin/integrations";
+import { renderEmailHtml, replyAddress, type EmailProvider, type ReplyInbox } from "@mushin/integrations";
 import type { BillingService } from "../billing/index";
 
 /**
@@ -90,10 +90,10 @@ export function createApproachService(deps: ApproachDeps) {
     if ((n?.n ?? 0) >= APPROACH_SENDS_PER_HOUR) throw new AppError("RATE_LIMITED", `You can send up to ${APPROACH_SENDS_PER_HOUR} messages an hour. Try again later.`);
   }
 
-  async function send(o: { messageId: string; to: string; hash: string; token: string; subject: string; text: string }) {
+  async function send(o: { messageId: string; to: string; hash: string; token: string; subject: string; text: string; html?: string }) {
     if (!deps.provider || !deps.mailbox) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
     const result = await deps.provider
-      .send({ sendId: `approach:${o.messageId}`, from: deps.from, replyTo: replyAddress(deps.mailbox, o.token), to: o.to, subject: o.subject, text: o.text, unsubscribeUrl: unsubscribeUrl(o.hash) })
+      .send({ sendId: `approach:${o.messageId}`, from: deps.from, replyTo: replyAddress(deps.mailbox, o.token), to: o.to, subject: o.subject, text: o.text, ...(o.html ? { html: o.html } : {}), unsubscribeUrl: unsubscribeUrl(o.hash) })
       .catch((err: unknown) => ({ ok: false as const, reason: err instanceof Error ? err.message : "send failed", retryable: true }));
     await deps.db.withSystem((tx) =>
       tx.execute(result.ok
@@ -102,6 +102,20 @@ export function createApproachService(deps: ApproachDeps) {
     );
     if (!result.ok) throw new AppError("PROVIDER_UNAVAILABLE", "The email could not be sent. Nothing was charged; try again.");
   }
+
+  /** The designed version of a brand's message (owner's creator email design, 6 Dec). No contact details either way. */
+  const brandHtml = (o: { brand: string; heading: string; body: string; hash: string; token: string; first: boolean }) =>
+    renderEmailHtml({
+      appUrl: deps.appUrl,
+      preheader: o.body.slice(0, 120),
+      badges: [{ text: `Sent through MUSHIN for ${o.brand}`, tone: "info" }],
+      heading: o.heading,
+      ...(o.first ? { paragraphs: [APPROACH_INTRO] } : {}),
+      quote: { label: `Message from ${o.brand}`, text: o.body },
+      note: `Reply to this email to answer ${o.brand}. MUSHIN passes your reply on; neither side sees the other's email address.`,
+      ...(deps.mailbox ? { button: { label: `Reply to ${o.brand}`, url: `mailto:${replyAddress(deps.mailbox, o.token)}`, tone: "accent" as const } } : {}),
+      footer: { lines: [`Sent through MUSHIN on behalf of ${o.brand}.`], unsubscribe: { label: "Stop receiving emails sent through MUSHIN", url: unsubscribeUrl(o.hash) } },
+    });
 
   const footer = (brand: string, hash: string) =>
     ["", "—", `Sent through MUSHIN on behalf of ${brand}. Reply to this email to answer them; MUSHIN passes your reply on.`, `To stop receiving emails sent through MUSHIN: ${unsubscribeUrl(hash)}`].join("\n");
@@ -178,7 +192,8 @@ export function createApproachService(deps: ApproachDeps) {
       });
       const text = [APPROACH_INTRO, "", `— Message from ${prepared.brand} —`, "", body, footer(prepared.brand, prepared.to.hash)].join("\n");
       try {
-        await send({ messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: prepared.subject, text });
+        const html = brandHtml({ brand: prepared.brand, heading: prepared.subject, body, hash: prepared.to.hash, token: prepared.token, first: true });
+        await send({ messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: prepared.subject, text, html });
       } catch (err) {
         await deps.db.withTenant(tenant(ctx), async (tx) => {
           await deps.billing.engine.release(tx, ctx.workspaceId, prepared.reservationId, "Approach email could not be sent", actor(ctx));
@@ -211,6 +226,15 @@ export function createApproachService(deps: ApproachDeps) {
         to: to.value,
         subject: subject.trim().slice(0, 200),
         text: [message.trim(), "", "—", "Sent by the MUSHIN team.", `To stop receiving emails sent through MUSHIN: ${unsubscribeUrl(to.hash)}`].join("\n"),
+        html: renderEmailHtml({
+          appUrl: deps.appUrl,
+          preheader: message.trim().slice(0, 120),
+          badges: [{ text: "From the MUSHIN team", tone: "info" }],
+          heading: subject.trim().slice(0, 200),
+          paragraphs: [message.trim()],
+          note: "Reply to this email to answer the MUSHIN team.",
+          footer: { lines: ["Sent by the MUSHIN team."], unsubscribe: { label: "Stop receiving emails sent through MUSHIN", url: unsubscribeUrl(to.hash) } },
+        }),
         unsubscribeUrl: unsubscribeUrl(to.hash),
       });
       if (!result.ok) throw new AppError("PROVIDER_UNAVAILABLE", "The email could not be sent. Try again.");
@@ -233,7 +257,7 @@ export function createApproachService(deps: ApproachDeps) {
         await tx.execute(sql`update wp.approaches set last_message_at = now() where id = ${a.id}`);
         return { messageId: m?.id ?? "", to, token: a.reply_token, subject: a.subject, brand: (ws?.name ?? "").trim() || "A brand" };
       });
-      await send({ messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: `Re: ${prepared.subject}`.slice(0, 200), text: [body, footer(prepared.brand, prepared.to.hash)].join("\n") });
+      await send({ messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: `Re: ${prepared.subject}`.slice(0, 200), text: [body, footer(prepared.brand, prepared.to.hash)].join("\n"), html: brandHtml({ brand: prepared.brand, heading: `${prepared.brand} wrote again`, body, hash: prepared.to.hash, token: prepared.token, first: false }) });
       return this.thread(ctx, id);
     },
 

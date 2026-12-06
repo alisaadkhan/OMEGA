@@ -1,3 +1,5 @@
+import { sql } from "drizzle-orm";
+import { trialReceivedEmail } from "./modules/trials/emails";
 import { createHmac } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createLogger, loadApiConfig, loadWorkerConfig } from "@mushin/core";
@@ -165,7 +167,7 @@ const identity = createIdentityModule({
   onWorkspaceErased: (id) => accessCache.invalidate(id),
 });
 const staff = createStaffModule({ db, tokens: createStaffTokens(config.staffJwtSecret), encryptionKey: config.dataEncryptionKey, webauthn: config.webauthn, logger, mail: { provider: notifyEmailProvider(config.notifyEmail), from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from, appUrl: config.appUrl } });
-const removals = createRemovalService({ db, encryptionKey: config.dataEncryptionKey, audit: recordStaffAudit });
+const removals = createRemovalService({ db, encryptionKey: config.dataEncryptionKey, audit: recordStaffAudit, mail: { provider: notifyEmailProvider(config.notifyEmail), from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from, appUrl: config.appUrl, onError: (err) => logger.warn({ err }, "removal confirmation email not sent") } });
 // Staff creator changes reach search at once, and a staff removal is erased at once (no worker runs in production).
 // Best effort: the change is already saved and its outbox event carries it if this fails (a search index outage must not
 // turn a saved staff change into an error). Postgres search documents are written before Meilisearch.
@@ -226,7 +228,14 @@ const app = await buildApp({
     createAnalyticsModule({ service: createAnalyticsService({ db }) }),
     createActivityModule({ service: createActivityService({ db }) }),
     createSupportModule({ service: createSupportService({ db }), attachments: supportAttachments }),
-    createTrialsModule({ service: createTrialService({ db, startTrial: billing.startTrial, onTrialStarted: (id) => accessCache.invalidate(id) }), limiter, requireStaff: staff.requireStaff }),
+    createTrialsModule({ service: createTrialService({ db, startTrial: billing.startTrial, onTrialStarted: (id) => accessCache.invalidate(id) }), limiter, requireStaff: staff.requireStaff, onReceived: (r) => {
+      const provider = notifyEmailProvider(config.notifyEmail);
+      if (!provider || config.notifyEmail.mode === "off") return;
+      const mail = trialReceivedEmail({ appUrl: config.appUrl, name: r.name });
+      void provider.send({ sendId: `trial-received:${r.email}:${new Date().toISOString().slice(0, 13)}`, from: config.notifyEmail.from, to: r.email, subject: "We got your MUSHIN trial request", text: mail.text, html: mail.html, unsubscribeUrl: config.appUrl })
+        .then((x) => { if (!x.ok) logger.warn({ reason: x.reason }, "trial received email not sent"); })
+        .catch((err: unknown) => logger.warn({ err }, "trial received email not sent"));
+    } }),
     createOpsModule({ db, requireStaff: staff.requireStaff, billing, sendNotifications: () => notificationMailer.drain(), setCustomerPassword: config.authAdmin ? createSupabasePasswordSet(config.authAdmin) : null }),
     createNotificationsModule({ db }),
     // Daily maintenance through Vercel Cron while production has no worker host (audit 2026-11-17).
@@ -248,9 +257,12 @@ const app = await buildApp({
           return refreshDueYoutube({ db, refresh: pipeline.refreshKnown, batch: 80, stopAt: Date.now() + 200_000, onError: (err, url) => logger.warn({ err, url, entryPoint: "cron" }, "YouTube refresh failed; retried tomorrow") });
         },
       } : {}),
-      expireYoutube: () => {
+      expireYoutube: async () => {
         const storage = createObjectStorage(config.storage, logger);
-        return expireYoutubeApiData(db, storage ? { storage } : {});
+        const ids = await expireYoutubeApiData(db, storage ? { storage } : {});
+        // Staff alert (owner's staff email designs, 6 Dec): channels at day 27+ that will clear within 3 days.
+        await db.withSystem((tx) => tx.execute(sql`select platform.staff_notify_youtube_clearing()`)).catch((err: unknown) => logger.warn({ err, entryPoint: "cron" }, "YouTube clearing alert failed"));
+        return ids;
       },
       reindex: (ids) => createCreatorIndexer({ db, index: searchIndex, logger, sourcePolicy: config.sourcePolicy }).sync(ids),
       checkAlerts: () => alertNotifier.tick(),

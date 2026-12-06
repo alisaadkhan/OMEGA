@@ -128,6 +128,8 @@ const KINDS: { kind: z.infer<typeof staffNotificationPrefsSchema>["muted"][numbe
   { kind: "ticket", title: "Tickets", body: "A customer opens or replies to a ticket." },
   { kind: "profile_report", title: "Reported profiles", body: "A customer reports a creator as wrong." },
   { kind: "creator_review", title: "Creators to check", body: "A creator is hidden automatically or needs a check." },
+  { kind: "payment_failed", title: "Failed payments", body: "A customer's payment did not go through." },
+  { kind: "youtube_clearing", title: "YouTube channels clearing soon", body: "YouTube channels reach day 27 of the 30-day limit." },
 ];
 
 /** Settings → Alert preferences (owner design, 25 Nov): which kinds of alert reach this person's bell and email. */
