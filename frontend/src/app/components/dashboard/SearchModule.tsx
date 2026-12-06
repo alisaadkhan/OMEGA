@@ -406,7 +406,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
             disabled={findNewLocked !== null}
             aria-describedby={findNewLocked ? "find-new-locked" : undefined}
             className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-800 shadow-sm transition-all hover:-translate-y-px hover:bg-slate-50 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-cyan-400/40 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-none"
-            title={findNewLocked ?? (costs ? `Find New Creators · searches Google in real time · ${costs.find_new} credits when it delivers creators, plus ${costs.live_creator} per new creator, never more than the quote you confirm; nothing if it delivers none` : "Find New Creators · quoted before you confirm")}
+            title={findNewLocked ?? (costs ? `Find New Creators · searches Google in real time · ${costs.find_new} credits when it delivers creators${costs.live_creator ? `, plus ${costs.live_creator} per new creator, never more than the quote you confirm` : ""}; nothing if it delivers none` : "Find New Creators · quoted before you confirm")}
           >
             <span className="relative flex h-2 w-2" aria-hidden>
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400 opacity-75" />

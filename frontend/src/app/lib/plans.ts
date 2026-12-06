@@ -35,6 +35,8 @@ export type PricingFacts = Pick<BillingPlans, "availability" | "actionCosts" | "
  * delivered (already-known creators included), plus each new creator, a TikTok minimum, never above the quote.
  */
 export function liveDiscoveryRule(f: Pick<PricingFacts, "actionCosts" | "liveTiktokMinimum">): string {
+  // Owner, 6 Dec: a flat price per run (each new creator 0) reads as one number.
+  if (f.actionCosts.live_creator === 0) return `A run that delivers at least one creator costs ${fmt(Math.max(f.actionCosts.find_new, f.liveTiktokMinimum))} credits${f.liveTiktokMinimum > f.actionCosts.find_new ? " with TikTok included" : ""}. If it delivers no creator, it costs nothing.`;
   return `A run that delivers at least one creator costs ${fmt(f.actionCosts.find_new)} credits plus ${fmt(f.actionCosts.live_creator)} for each new creator, and at least ${fmt(f.liveTiktokMinimum)} when TikTok is included, never more than the quote you confirm. If it delivers no creator, it costs nothing.`;
 }
 
