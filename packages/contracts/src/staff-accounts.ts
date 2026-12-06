@@ -24,7 +24,7 @@ export const staffAccountSchema = z.object({
   credits: z.object({ available: z.number().int(), reserved: count, spent30d: count, granted30d: count }),
   /** Newest first, at most 25 rows of the workspace's credit ledger (holds and releases left out). */
   ledger: z.array(z.object({ id: z.uuid(), kind: z.string(), action: z.string().nullable(), amount: z.number().int(), note: z.string().nullable(), byStaff: z.boolean(), createdAt: iso })),
-  members: z.array(z.object({ name: z.string().nullable(), email: z.string(), role: z.string(), joinedAt: iso, avatarUrl: z.string().nullable().default(null) })),
+  members: z.array(z.object({ userId: z.uuid().optional(), name: z.string().nullable(), email: z.string(), role: z.string(), joinedAt: iso, avatarUrl: z.string().nullable().default(null) })),
   /** Everything the account did (owner, 22 Nov: "a user's entire history"). Search text is never stored, only counts. */
   history: z.object({
     lists: z.array(z.object({ id: z.uuid(), name: z.string(), creators: count, createdAt: iso })),

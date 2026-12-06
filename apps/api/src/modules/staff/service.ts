@@ -274,7 +274,7 @@ export function createStaffService(o: { db: Db; tokens: StaffTokens; encryptionK
      * out-of-band hand-over; every session of that person ends and a sign-in lock is lifted. Super Admins are not reset
      * this way (they change their own in Settings, or use the command-line recovery).
      */
-    async resetStaffPassword(actorId: string, targetId: string, reason: string, meta: RequestMeta): Promise<{ temporaryPassword: string; name: string; email: string }> {
+    async resetStaffPassword(actorId: string, actorRole: StaffRole, targetId: string, reason: string, meta: RequestMeta): Promise<{ temporaryPassword: string; name: string; email: string }> {
       if (actorId === targetId) throw new AppError("VALIDATION_FAILED", "Change your own password in Settings.");
       const temporaryPassword = randomToken(18);
       const hash = await hashPassword(temporaryPassword);
@@ -282,6 +282,9 @@ export function createStaffService(o: { db: Db; tokens: StaffTokens; encryptionK
         const staff = await repo.findStaffByIdForUpdate(tx, targetId);
         if (!staff) throw new AppError("NOT_FOUND", "Staff member not found");
         if (staff.role === "super_admin") throw new AppError("FORBIDDEN", "A Super Admin's password cannot be reset by someone else.");
+        // Admins reset Support passwords; the CEO resets Admins and Support (owner, 6 Dec).
+        if (actorRole === "admin" && staff.role !== "support") throw new AppError("FORBIDDEN", "Only the CEO can reset an Admin's password.");
+        if (actorRole === "support") throw new AppError("FORBIDDEN", "You do not have permission to do this");
         await repo.setPassword(tx, targetId, hash);
         await tx.execute(sql`update staff.staff_users set failed_login_count = 0, locked_until = null where id = ${targetId}`);
         await repo.revokeOtherSessions(tx, targetId, null);

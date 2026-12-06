@@ -162,10 +162,10 @@ export function registerStaffRoutes(app: FastifyInstance, service: StaffService,
 
   // Settings (owner design, 25 Nov): password and signed-in devices. They live under /admin/v1/auth so the browser sends
   // the refresh cookie, which tells which session is this one (it stays signed in; the others are signed out).
-  app.post("/admin/v1/staff/:id/password-reset", { preHandler: requireStaff("staff.manage") }, async (req, reply) => {
+  app.post("/admin/v1/staff/:id/password-reset", { preHandler: requireStaff("staff.list") }, async (req, reply) => {
     const { id } = parseInput(z.object({ id: z.uuid() }), req.params);
     const { reason } = parseInput(staffPasswordResetSchema, req.body);
-    const out = await service.resetStaffPassword(self(req), id, reason, metaOf(req));
+    const out = await service.resetStaffPassword(self(req), req.staff?.role ?? "support", id, reason, metaOf(req));
     return sendOk(reply, staffPasswordResetResultSchema, { temporaryPassword: out.temporaryPassword });
   });
 

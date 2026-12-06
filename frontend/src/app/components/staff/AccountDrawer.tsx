@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 import { activityFeedSchema, approvalSchema, staffAccountSchema, staffPlanGrantResultSchema, staffSuspendResultSchema, type StaffWorkspace } from "@mushin/contracts";
 import type { AdminRole } from "../../admin/AdminAuthContext";
 import { adminRequest } from "../../admin/adminApi";
@@ -182,6 +183,33 @@ export function AccountPanel({ workspace, role, onClose }: { workspace: StaffWor
   );
 }
 
+/** Owner, 6 Dec: staff give a person on this account a temporary password (with a reason, shown once, audited). */
+function MemberPasswordReset({ workspaceId, userId, name }: { workspaceId: string; userId: string; name: string }) {
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [temp, setTemp] = useState<string | null>(null);
+  const reset = useMutation({
+    mutationFn: () => adminRequest(`/admin/v1/ops/workspaces/${workspaceId}/members/${userId}/password-reset`, z.object({ temporaryPassword: z.string() }), { method: "POST", body: { reason: reason.trim() } }),
+    onSuccess: (r) => { setTemp(r.temporaryPassword); setReason(""); toast.success(`${name}'s password was reset`); },
+    onError: (e) => toast.error("Couldn't reset the password", errText(e)),
+  });
+  if (temp) return (
+    <div className="mt-2 rounded-lg bg-cyan-50 p-2.5 text-[12px] text-cyan-950 ring-1 ring-cyan-200">
+      <p>Give {name} this temporary password yourself (shown only now). They sign in with it and change it in Settings.</p>
+      <div className="mt-1.5 flex items-center justify-between gap-2"><span className="font-mono text-[13px] font-semibold">{temp}</span><button type="button" onClick={() => { void navigator.clipboard?.writeText(temp); setTemp(null); setOpen(false); }} className="btn btn-outline btn-sm">Copy and close</button></div>
+    </div>
+  );
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className="mt-1.5 text-[11.5px] font-semibold text-slate-500 hover:text-[#00687a]">Reset password</button>;
+  return (
+    <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); reset.mutate(); }}>
+      <input aria-label={`Reason for resetting ${name}'s password`} value={reason} onChange={(e) => setReason(e.target.value)} minLength={12} maxLength={1000} required placeholder="Reason, e.g. customer asked by phone" className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[12px]" />
+      <button type="submit" disabled={reset.isPending || reason.trim().length < 12} className="btn btn-outline btn-sm">{reset.isPending ? "Resetting…" : "Reset"}</button>
+      <button type="button" onClick={() => setOpen(false)} className="text-[11.5px] text-slate-500 hover:text-slate-900">Cancel</button>
+    </form>
+  );
+}
+
 function AccountDetails({ workspace, role }: { workspace: StaffWorkspace; role: AdminRole }) {
   const qc = useQueryClient();
   // Owner, 30 Nov: Support sees the whole account too; only Admins and the CEO change it.
@@ -220,7 +248,7 @@ function AccountDetails({ workspace, role }: { workspace: StaffWorkspace; role: 
             )}
           </Section>
           <Section title={`People (${a.members.length})`}>
-            <ul className="space-y-1.5">{a.members.map((m) => <li key={m.email} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-2.5"><span className="min-w-0 flex-1 truncate"><span className="font-semibold text-slate-900">{m.name ?? m.email}</span> <span className="ml-1 font-mono text-[11px] text-slate-500">{m.name ? m.email : ""}</span></span><Badge tone={m.role === "owner" ? "slate" : "cyan"}>{m.role}</Badge></li>)}</ul>
+            <ul className="space-y-1.5">{a.members.map((m) => <li key={m.email} className="rounded-xl border border-slate-200/80 bg-white px-3 py-2.5"><div className="flex items-center justify-between gap-2"><span className="min-w-0 flex-1 truncate"><span className="font-semibold text-slate-900">{m.name ?? m.email}</span> <span className="ml-1 font-mono text-[11px] text-slate-500">{m.name ? m.email : ""}</span></span><Badge tone={m.role === "owner" ? "slate" : "cyan"}>{m.role}</Badge></div>{canChange && m.userId && <MemberPasswordReset workspaceId={workspace.id} userId={m.userId} name={m.name ?? m.email} />}</li>)}</ul>
           </Section>
           <AccountHistory h={a.history} aside={
           <Section title={allActivity ? "All activity (latest 100)" : "Recent activity"}>

@@ -4,7 +4,7 @@ import { createLogger, loadApiConfig } from "@mushin/core";
 import { createDatabase, createDbProviderCallSink, llmSpendSince, providerPaused, purgeExpiredRecords, recordAlertEvent, UNVERIFIED_TLS_WARNING, workerHeartbeatAgeSeconds } from "@mushin/db";
 import { createLlm, createObjectStorage, createPayments, createSearchIndex, MockEmailProvider, notifyEmailProvider, pausableLlm, ResendEmailProvider } from "@mushin/integrations";
 import { buildApp } from "./app";
-import { createSupabaseEmailVerification, createSupabaseIdentityDeletion, createSupabaseTwoStepStatus } from "./auth/auth-admin";
+import { createSupabaseEmailVerification, createSupabaseIdentityDeletion, createSupabasePasswordSet, createSupabaseTwoStepStatus } from "./auth/auth-admin";
 import { createCustomerGuard } from "./auth/customer-guard";
 import { createCustomerTokenVerifier, remoteJwks } from "./auth/customer-token";
 import { searchReadiness } from "./http/health";
@@ -211,7 +211,7 @@ const app = await buildApp({
     createActivityModule({ service: createActivityService({ db }) }),
     createSupportModule({ service: createSupportService({ db }), attachments: supportAttachments }),
     createTrialsModule({ service: createTrialService({ db, startTrial: billing.startTrial, onTrialStarted: (id) => accessCache.invalidate(id) }), limiter, requireStaff: staff.requireStaff }),
-    createOpsModule({ db, requireStaff: staff.requireStaff, billing, sendNotifications: () => notificationMailer.drain() }),
+    createOpsModule({ db, requireStaff: staff.requireStaff, billing, sendNotifications: () => notificationMailer.drain(), setCustomerPassword: config.authAdmin ? createSupabasePasswordSet(config.authAdmin) : null }),
     createNotificationsModule({ db }),
     // Daily maintenance through Vercel Cron while production has no worker host (audit 2026-11-17).
     ...(config.cronSecret ? [createCronModule({
