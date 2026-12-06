@@ -177,20 +177,27 @@ export function registerYoutubeRoutes(app: FastifyInstance, o: {
       select p.canonical_url, p.handle from gcp.creator_profiles p join gcp.creators c on c.id = p.creator_id
       where p.creator_id = ${id} and p.platform = 'youtube' and c.status = 'active' limit 1`));
     if (!profile) throw new AppError("NOT_FOUND", "This YouTube channel is not in the catalogue");
-    const [used] = await o.db.withSystem((tx) => tx.execute<{ n: number }>(sql`
-      select count(*)::int n from staff.audit_log where staff_id = ${staff.staffId} and action = 'youtube.channel.refreshed' and created_at >= date_trunc('day', now())`));
-    if ((used?.n ?? 0) >= STAFF_REFRESH_DAILY_LIMIT) throw new AppError("RATE_LIMITED", `You have refreshed ${STAFF_REFRESH_DAILY_LIMIT} channels today, the daily limit. The automatic refresh still runs.`);
-    const refresh = await o.refresher();
-    let ok = false;
-    let reason: string | null = null;
-    try {
-      const out = await refresh({ platform: "youtube", handle: profile.handle.replace(/^@/, ""), canonicalUrl: profile.canonical_url });
-      ok = out.kind === "saved" || out.kind === "reused";
-      if (!ok) reason = "YouTube did not return this channel (it may be private, renamed or deleted).";
-    } catch (err) {
-      reason = (err instanceof Error ? err.message : "Refresh failed").slice(0, 300);
-    }
-    await o.db.withSystem((tx) => recordStaffAudit(tx, { staffId: staff.staffId, action: "youtube.channel.refreshed", targetType: "creator", targetId: id, metadata: { ok, reason }, ip: req.ip ?? null, requestId: req.id }));
+    const refresher = o.refresher;
+    // One staff member's refreshes run one at a time (a per-staff transaction lock held over the count, the YouTube call
+    // and the audit row), so parallel requests cannot all pass the daily cap before any is recorded.
+    const { ok, reason } = await o.db.withSystem(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`youtube-staff-refresh:${staff.staffId}`}))`);
+      const [used] = await tx.execute<{ n: number }>(sql`
+        select count(*)::int n from staff.audit_log where staff_id = ${staff.staffId} and action = 'youtube.channel.refreshed' and created_at >= date_trunc('day', now())`);
+      if ((used?.n ?? 0) >= STAFF_REFRESH_DAILY_LIMIT) throw new AppError("RATE_LIMITED", `You have refreshed ${STAFF_REFRESH_DAILY_LIMIT} channels today, the daily limit. The automatic refresh still runs.`);
+      const refresh = await refresher();
+      let done = false;
+      let why: string | null = null;
+      try {
+        const out = await refresh({ platform: "youtube", handle: profile.handle.replace(/^@/, ""), canonicalUrl: profile.canonical_url });
+        done = out.kind === "saved" || out.kind === "reused";
+        if (!done) why = "YouTube did not return this channel (it may be private, renamed or deleted).";
+      } catch (err) {
+        why = (err instanceof Error ? err.message : "Refresh failed").slice(0, 300);
+      }
+      await recordStaffAudit(tx, { staffId: staff.staffId, action: "youtube.channel.refreshed", targetType: "creator", targetId: id, metadata: { ok: done, reason: why }, ip: req.ip ?? null, requestId: req.id });
+      return { ok: done, reason: why };
+    });
     if (ok && o.reindex) await o.reindex([id]);
     return sendOk(reply, z.object({ refreshed: z.boolean(), reason: z.string().nullable() }), { refreshed: ok, reason });
   });
