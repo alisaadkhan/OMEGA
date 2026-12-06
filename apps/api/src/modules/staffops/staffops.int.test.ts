@@ -337,6 +337,28 @@ describe("operations controls", () => {
     expect((await call("POST", `/admin/v1/staff/${support.id}/password-reset`, admin.h, why)).statusCode).toBe(200); // an Admin resets Support
   });
 
+  it("YouTube Creators shows each channel on the 30-day clock, who refreshed it and why it failed (owner, 6 Dec)", async () => {
+    const { call, customer, signIn } = await setup();
+    const yt = (handle: string) => addCreator(db, { displayName: handle, primaryPlatform: "youtube", profiles: [{ platform: "youtube", handle, followers: 50_000 }] });
+    const [fresh, due, near, failing] = [await yt("yt_fresh"), await yt("yt_due"), await yt("yt_near"), await yt("yt_failing")];
+    const age = (id: string, days: number) => ownerQuery(`update gcp.creator_profiles set last_scraped_at = now() - interval '${days} days' where creator_id = '${id}'`);
+    await age(fresh, 2); await age(due, 21); await age(near, 28); await age(failing, 10);
+    const { workspaceId } = await customer("yt@brand.pk");
+    const [m] = await ownerQuery<{ user_id: string }>(`select user_id from wp.workspace_members where workspace_id = '${workspaceId}'`);
+    await ownerQuery(`insert into wp.discovery_jobs (id, workspace_id, kind, requested_by, platform, handle, canonical_url, creator_id, status, attempts, cost, credits_charged, error_code, error_message, finished_at)
+      values ('${randomUUID()}', '${workspaceId}', 'refresh', '${m?.user_id}', 'youtube', 'yt_failing', 'https://youtube.com/@yt_failing', '${failing}', 'failed', 1, 50, 0, 'PROVIDER_UNAVAILABLE', 'YouTube quota used up for today', now())`);
+    const support = await signIn("support");
+    const res = (await call("GET", "/admin/v1/youtube/channels", support.h)).json();
+    const by = Object.fromEntries((res.channels as { handle: string; state: string; day: number; lastRefresh: { by: string; reason: string | null } | null }[]).map((c) => [c.handle, c]));
+    expect([by["yt_fresh"]?.state, by["yt_due"]?.state, by["yt_near"]?.state, by["yt_failing"]?.state]).toEqual(["fresh", "due", "approaching", "failing"]);
+    expect(by["yt_near"]?.day).toBe(28);
+    expect(by["yt_failing"]?.lastRefresh).toMatchObject({ by: "yt@brand.pk", reason: "YouTube quota used up for today" });
+    expect(res.counts).toMatchObject({ fresh: 1, due: 1, approaching: 1, failing: 1 });
+    expect((await call("GET", "/admin/v1/youtube/channels?state=due", support.h)).json().channels.map((c: { handle: string }) => c.handle)).toEqual(["yt_due"]);
+    const hist = (await call("GET", `/admin/v1/youtube/channels/${failing}/history`, support.h)).json();
+    expect(hist.events[0]).toMatchObject({ kind: "refresh", status: "failed", by: "yt@brand.pk", reason: "YouTube quota used up for today" });
+  });
+
   it("alerts report measured values and crossed thresholds, never a default 'healthy'", async () => {
     const { call, customer, signIn } = await setup();
     const { workspaceId } = await customer("alerts@brand.pk");
