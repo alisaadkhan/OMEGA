@@ -61,4 +61,15 @@ describe("a creator's other accounts open side by side (owner, 6 Dec)", () => {
     const [open] = await ownerQuery<{ target_creator_id: string }>(`select target_creator_id from wp.account_opens where workspace_id = '${c.workspaceId}'`);
     expect(open?.target_creator_id).toBe(p.otherAccounts[0]?.creatorId);
   });
+
+  it("never opens a linked account that is hidden from customers or under a removal request (security review)", async () => {
+    const c = await customer();
+    const id = await addCreator(db, { primaryPlatform: "instagram", profiles: [{ platform: "instagram", handle: "kid_ig", followers: 50_000 }] });
+    const minor = await addCreator(db, { isMinor: true, primaryPlatform: "tiktok", profiles: [{ platform: "tiktok", handle: "kid_tt", followers: 50_000 }] });
+    await ownerQuery(`insert into gcp.creator_links (creator_id, platform, url, source) values ('${id}', 'tiktok', 'https://www.tiktok.com/@kid_tt', 'bio')`);
+    const before = await available(c);
+    await expect(opener.open(c, id, "tiktok", 100)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(await available(c)).toBe(before);
+    expect(minor).toBeTruthy();
+  });
 });

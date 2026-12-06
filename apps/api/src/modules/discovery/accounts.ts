@@ -4,7 +4,7 @@ import { accountOpenAction } from "@mushin/contracts";
 import { AppError, type TenantContext } from "@mushin/core";
 import { writeOutbox, type Db } from "@mushin/db";
 import type { BillingService } from "../billing/index";
-import { findProfileByUrl, isVisibleCreator, normalizeProfileUrl } from "../creators/index";
+import { findProfileByUrl, isVisibleCreator, lockedForWorkspace, normalizeProfileUrl, suppressedUrls } from "../creators/index";
 import * as repo from "./repository";
 
 type Platform = "instagram" | "tiktok" | "youtube";
@@ -21,7 +21,9 @@ export function createAccountOpener(deps: { db: Db; billing: Pick<BillingService
     async open(ctx: TenantContext, creatorId: string, platform: Platform, confirmedCost: number): Promise<OpenAccountResult> {
       const workerUp = deps.workerAvailable ? await deps.workerAvailable() : true;
       return deps.db.withTenant({ userId: ctx.userId, workspaceId: ctx.workspaceId }, async (tx) => {
-        if (!(await isVisibleCreator(tx, creatorId))) throw new AppError("NOT_FOUND", "Creator not found");
+        // The same gate as opening the profile (security review): hidden creators, and creators locked by the Pakistan-only
+        // rule for a workspace that does not hold them, answer like an unknown id.
+        if (!(await isVisibleCreator(tx, creatorId)) || (await lockedForWorkspace(tx, creatorId, new Date()))) throw new AppError("NOT_FOUND", "Creator not found");
         const [c] = await tx.execute<{ primary_platform: string; is_minor: boolean; minor_override_by_staff_id: string | null }>(sql`select primary_platform, is_minor, minor_override_by_staff_id from gcp.creators where id = ${creatorId}`);
         if (!c || c.primary_platform === platform) throw new AppError("VALIDATION_FAILED", "This is the account you are viewing.");
         const [done] = await tx.execute<{ target_creator_id: string | null; job_id: string | null }>(sql`select target_creator_id, job_id from wp.account_opens where workspace_id = ${ctx.workspaceId} and creator_id = ${creatorId} and platform = ${platform}`);
@@ -42,8 +44,11 @@ export function createAccountOpener(deps: { db: Db; billing: Pick<BillingService
         const [link] = await tx.execute<{ url: string }>(sql`select url from gcp.creator_links where creator_id = ${creatorId} and platform = ${platform} order by first_seen_at limit 1`);
         const n = link ? normalizeProfileUrl(link.url) : null;
         if (!n || n.platform !== platform) throw new AppError("NOT_FOUND", "MUSHIN does not know this creator's account on that platform.");
+        // As an upload (security review): a link under a removal request, or a creator kept from customers, is never opened.
+        if ((await suppressedUrls(tx, [n.canonicalUrl])).size > 0) throw new AppError("NOT_FOUND", "This account can't be opened.");
         // Already in MUSHIN as its own creator: opened at once and shown to this account like an upload.
         const known = await findProfileByUrl(tx, n.canonicalUrl);
+        if (known && (!(await isVisibleCreator(tx, known.creatorId)) || (await lockedForWorkspace(tx, known.creatorId, new Date())))) throw new AppError("NOT_FOUND", "This account can't be opened.");
         if (known) {
           await deps.billing.engine.spendInstant(tx, ctx.workspaceId, { action, confirmedCost: price, refType: "account_open", refId: id }, actor);
           await tx.execute(sql`insert into wp.creator_uploads (workspace_id, created_by, input, platform, canonical_url, creator_id) values (${ctx.workspaceId}, ${ctx.userId}, ${"linked account"}, ${platform}, ${n.canonicalUrl}, ${known.creatorId}) on conflict do nothing`);
