@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { Bookmark, CreditCard, LayoutDashboard, LifeBuoy, LogOut, Megaphone, Search, Settings } from "lucide-react";
+import { Bookmark, CreditCard, LayoutDashboard, LifeBuoy, LogOut, Megaphone, MessageSquare, Search, Settings } from "lucide-react";
 import { useBillingSummary } from "../../api/billing";
 import { useAuth } from "../../auth/AuthContext";
 import { useNotifications } from "../../api/notifications";
@@ -9,9 +9,9 @@ import { useNotifications } from "../../api/notifications";
  * active pill, and the current plan at the foot. Every account action lives here too (owner, 17 Nov: "remove every button
  * from profile and move it to side bar"): Leave a review and Sign out (Back to website removed 18 Nov). View ids are unchanged; the Inbox page was removed (owner, 22 Nov).
  */
-export type DashView = "overview" | "search" | "lists" | "campaigns" | "billing" | "settings" | "support";
+export type DashView = "overview" | "search" | "lists" | "campaigns" | "messages" | "billing" | "settings" | "support";
 
-export const DASH_VIEWS: readonly DashView[] = ["overview", "search", "lists", "campaigns", "billing", "settings", "support"];
+export const DASH_VIEWS: readonly DashView[] = ["overview", "search", "lists", "campaigns", "messages", "billing", "settings", "support"];
 
 const GROUPS: { title: string; items: { id: DashView; label: string; icon: typeof Search; tour?: string }[] }[] = [
   {
@@ -21,6 +21,8 @@ const GROUPS: { title: string; items: { id: DashView; label: string; icon: typeo
       { id: "search", label: "Search", icon: Search },
       { id: "lists", label: "Shortlists", icon: Bookmark, tour: "shortlists" },
       { id: "campaigns", label: "Campaigns", icon: Megaphone, tour: "campaigns" },
+      // Owner, 6 Dec: conversations with creators through Approach.
+      { id: "messages", label: "Messages", icon: MessageSquare },
     ],
   },
   { title: "Account", items: [{ id: "billing", label: "Credits & Billing", icon: CreditCard }, { id: "settings", label: "Settings", icon: Settings }] },

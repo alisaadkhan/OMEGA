@@ -3,11 +3,10 @@ import { AnimatePresence, motion } from "motion/react";
 import { Check, Eye, Lock, Mail, MapPin, Plus, ShieldCheck, Star, TrendingUp } from "lucide-react";
 import { useBillingSummary } from "../../api/billing";
 import { useAddToCampaign, useCampaigns, useCreateCampaign } from "../../api/campaigns";
-import { requestReachOut } from "../../lib/reach-out";
 import { useActiveJobs, useStartJob } from "../../api/discovery";
 import { isOpenJob, jobStatusText } from "../../api/discovery-mapping";
 import { countryWithSource } from "../../api/evidence-mapping";
-import { useCreatorProfile, useRevealContact } from "../../api/search";
+import { useCreatorProfile } from "../../api/search";
 import { avatarFallback, formatCount, formatEr } from "../../api/search-mapping";
 import { perViewLevel } from "../../api/levels";
 import { EngagementScore } from "./EngagementScore";
@@ -19,8 +18,9 @@ import { CampaignDrawer } from "./CampaignDrawer";
 import { CreatorLinkIcons } from "./CreatorLinkIcons";
 import type { DrawerCreator } from "./ShortlistDrawer";
 import { VerifiedBadge } from "./VerifiedBadge";
-import { contactFeedbackResultSchema, type BioLink } from "@mushin/contracts";
-import { useMutation } from "@tanstack/react-query";
+import { contactFeedbackResultSchema, meResponseSchema, type BioLink } from "@mushin/contracts";
+import { ApproachDialog } from "./Approach";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest } from "../../api/client";
 
 export type Creator = {
@@ -112,40 +112,14 @@ export function nextUntitled(names: string[]): string {
 export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { creator: Creator | null; onClose: () => void; onCompare?: (c: Creator) => void; onGoToCampaigns?: () => void; sourceMode?: "db_search" | "live_discovery" }) {
   const id = creator?.id ?? null;
   const profile = useCreatorProfile(id);
-  const reveal = useRevealContact(id);
   const start = useStartJob();
   const jobs = useActiveJobs();
   const confirm = useConfirm();
   const toast = useToast();
   const refreshLocked = providerActionsLockedText(useBillingSummary().data);
   const [campaignFor, setCampaignFor] = useState<DrawerCreator[] | null>(null);
-  // Reach out opens the campaign's Outreach page for this creator; a creator in no campaign is added to one first.
-  const inCampaigns = useCampaigns(id, id !== null);
-  const createCampaign = useCreateCampaign();
-  const addToCampaign = useAddToCampaign();
-  const [startingOutreach, setStartingOutreach] = useState(false);
-  /**
-   * Reach out (owner, 24 Nov): a creator already in a campaign opens that campaign's Outreach page; otherwise a new
-   * campaign is made at once, named "Untitled 1", "Untitled 2" and so on, and the creator is added to it.
-   */
-  const reachOut = async () => {
-    if (!creator || startingOutreach) return;
-    const all = inCampaigns.data?.campaigns ?? [];
-    const joined = all.filter((c) => c.containsCreator && c.archivedAt === null);
-    if (joined[0]) return requestReachOut({ campaignId: joined[0].id, creatorId: creator.id });
-    setStartingOutreach(true);
-    try {
-      const next = nextUntitled(all.map((c) => c.name));
-      const made = await createCampaign.mutateAsync({ name: next });
-      await addToCampaign.mutateAsync({ id: made.id, creatorIds: [creator.id] });
-      toast.success(`Started ${next}`, "Rename it any time from Campaigns.");
-      requestReachOut({ campaignId: made.id, creatorId: creator.id });
-    } catch (err) {
-      toast.error("Couldn't start the outreach", err instanceof Error ? err.message : undefined);
-    } finally {
-      setStartingOutreach(false);
-    }
-  };
+  const [approachOpen, setApproachOpen] = useState(false);
+  const me = useQuery({ queryKey: ["me"], queryFn: () => apiRequest("/v1/me", meResponseSchema) });
   const p = profile.data;
   const primary = p?.profiles.find((x) => x.platform === p.platform) ?? p?.profiles[0];
   const shownPlatform = primary?.platform ?? creator?.platform ?? "instagram";
@@ -161,21 +135,6 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [creator, onClose, drawerOpen]);
-
-  async function onReveal() {
-    if (!p) return;
-    const ok = await confirm({
-      title: `Reveal contact info for ${p.revealCost} credits?`,
-      body: "You pay once: everyone on your account can see these contact details afterwards. Contact quality varies, so check before you reach out.",
-      confirmLabel: `Reveal for ${p.revealCost} credits`,
-      cancelLabel: "Not now",
-    });
-    if (!ok) return;
-    reveal.mutate(p.revealCost, {
-      onSuccess: (r) => toast.success(r.charged ? `Contact details revealed · ${p.revealCost} credits used` : "Already revealed. No credits used."),
-      onError: (err) => toast.error("Couldn't reveal contact details", err instanceof Error ? err.message : undefined),
-    });
-  }
 
   async function onRefresh() {
     if (!p || !id) return;
@@ -204,9 +163,8 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
       ? { value: `${auth.score}%`, note: "" }
       : { value: "—", note: auth.status === "restricted" ? "Not assessed for YouTube" : auth.status === "pending" ? "Assessment in progress" : auth.status === "insufficient_data" ? "Not enough posts to assess" : "Not assessed yet" };
   const steady = consistency(auth?.status === "assessed" ? auth.evidence : [], primary);
-  const email = p?.contacts.find((c) => c.kind === "email");
-  const phone = p?.contacts.find((c) => c.kind === "phone");
-  const contactLine = [email ? (email.value ?? email.masked) : null, phone ? (phone.value ?? phone.masked) : null].filter(Boolean);
+  // Owner, 6 Dec: Approach when MUSHIN holds a working email for the creator (never shown to the customer).
+  const canApproach = !!p && !p.minorProtected && ["email_and_phone", "email_unverified", "email_verified"].includes(p.contactAvailability);
   const refreshTitle = refreshLocked ?? `Fetch this creator's latest public data for ${p?.refreshCost ?? 0} credits`;
 
   return (
@@ -293,32 +251,21 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
 
                     {/* Owner, 30 Nov: no location-evidence line ("Location: Pakistan · stated in the creator's bio") for customers. */}
 
+                    {/* Owner, 6 Dec: no email, phone or link is shown; MUSHIN writes to the creator for the customer (Approach). */}
                     {!p.minorProtected && (
-                      <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50/70 p-2.5">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100"><Lock aria-hidden className="h-3.5 w-3.5 text-slate-500" /></div>
-                          <div className="flex min-w-0 flex-col">
-                            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Direct contact</span>
-                            <div className="flex items-center gap-2 truncate font-mono text-xs text-slate-900">
-                              {contactLine.length ? contactLine.map((c, i) => <span key={c}>{i > 0 && <span className="mr-2">•</span>}{c}</span>) : <span className="font-sans text-slate-500">No email or mobile listed</span>}
-                            </div>
-                          </div>
+                      <div className="flex items-center gap-2.5 rounded-xl bg-slate-50/70 p-2.5">
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100"><Lock aria-hidden className="h-3.5 w-3.5 text-slate-500" /></div>
+                        <div className="flex min-w-0 flex-col">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Contact</span>
+                          <span className="text-xs text-slate-800">{canApproach ? "MUSHIN can email this creator for you. Their details stay private." : "MUSHIN has no working email for this creator yet."}</span>
                         </div>
-                        {p.hasContacts && (
-                          <button onClick={() => void onReveal()} disabled={reveal.isPending || p.revealed} aria-label={p.revealed ? "Contacts unlocked" : `Unlock contact for ${p.revealCost} credits`} className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs shadow-sm transition-colors ${p.revealed ? "bg-slate-200 text-slate-900" : "bg-[#0F172A] text-white hover:bg-[#0B112B]"}`}>
-                            {p.revealed ? <Check aria-hidden className="h-3.5 w-3.5 text-[#06B6D4]" /> : <Eye aria-hidden className="h-3.5 w-3.5 text-[#57dffe]" />}
-                            <span>{p.revealed ? "Unlocked" : reveal.isPending ? "Unlocking…" : "Unlock Contact"}</span>
-                          </button>
-                        )}
                       </div>
                     )}
-                    {p.revealed && contactLine.length > 0 && <ContactCheck creatorId={p.id} />}
 
                     <div className="flex items-center gap-2 pt-0.5">
-                      {/* Reach out (owner, 22 Nov): only for creators MUSHIN holds an email for; sends through a campaign. */}
-                      {(email || ["email_and_phone", "email_unverified", "email_verified"].includes(creator.contactAvailability ?? (creator.hasContact ? "email_unverified" : "none"))) && (
-                        <button onClick={() => void reachOut()} disabled={blocked !== null || startingOutreach} title={blocked ?? undefined} className="flex items-center justify-center gap-1.5 rounded-xl border border-cyan-200 bg-cyan-50 px-3.5 py-2 text-xs font-semibold text-cyan-800 shadow-sm transition-colors hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-50">
-                          <Mail aria-hidden className="h-3.5 w-3.5" /> <span>Reach out</span>
+                      {canApproach && (
+                        <button onClick={() => setApproachOpen(true)} disabled={blocked !== null} title={blocked ?? undefined} className="flex items-center justify-center gap-1.5 rounded-xl border border-cyan-200 bg-cyan-50 px-3.5 py-2 text-xs font-semibold text-cyan-800 shadow-sm transition-colors hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-50">
+                          <Mail aria-hidden className="h-3.5 w-3.5" /> <span>Approach</span>
                         </button>
                       )}
                       <button onClick={() => setCampaignFor([asDrawer(creator)])} disabled={blocked !== null} title={blocked ?? undefined} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0B112B] px-4 py-2 text-xs text-white shadow-md shadow-indigo-950/20 transition-all hover:bg-[#0F172A] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50">
@@ -332,6 +279,7 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
           </motion.div>
         )}
       </AnimatePresence>
+      {approachOpen && p && <ApproachDialog creator={{ id: p.id, name: p.displayName }} brand={me.data?.workspace.name ?? ""} cost={p.revealCost} onClose={() => setApproachOpen(false)} onSent={() => setApproachOpen(false)} />}
       <CampaignDrawer open={campaignFor !== null} creators={campaignFor ?? []} onClose={() => setCampaignFor(null)} onGoToCampaigns={onGoToCampaigns} />
     </>
   );

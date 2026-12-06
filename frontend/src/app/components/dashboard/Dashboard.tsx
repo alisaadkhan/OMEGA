@@ -24,6 +24,7 @@ import { useLists } from "../../api/lists";
 import { useCampaigns } from "../../api/campaigns";
 import { CreatorProfilePanel, type Creator } from "./CreatorProfilePanel";
 import { REACH_OUT_EVENT, type ReachOut } from "../../lib/reach-out";
+import { MessagesPage } from "./Approach";
 import { useMarkNotificationsRead, useNotifications } from "../../api/notifications";
 
 /** The page named in a "#/dashboard/<page>" link (notification emails and the bell). */
@@ -154,6 +155,7 @@ export function Dashboard({ onExit }: { onExit: () => void }) {
               {view === "settings" && <Settings key={settingsTab} initialTab={settingsTab} onOpenSupport={() => setView("support")} onOpenBilling={() => setView("billing")} />}
               {view === "billing" && <Billing checkoutResult={checkoutResult} />}
               {view === "support" && <Support />}
+              {view === "messages" && <MessagesPage />}
             </motion.div>
           </AnimatePresence>
         </main>
