@@ -53,7 +53,7 @@ export function registerHealthRoutes(app: FastifyInstance, o: { db: Db; requireS
     } else checks.push({ key: "meilisearch", name: "Meilisearch", state: "not_set", detail: "Not used: search runs in the database" });
     checks.push({ key: "alert-channel", name: "Alert channel", state: env["ALERT_WEBHOOK_URL"] ? "ok" : "not_set", detail: env["ALERT_WEBHOOK_URL"] ? "Alerts go to the team chat" : "Alerts only go to the server log" });
     checks.push({ key: "email", name: "Email sending", state: env["RESEND_API_KEY"] ? "ok" : "not_set", detail: env["RESEND_API_KEY"] ? "Email provider set" : "No email provider: outreach email is off" });
-    checks.push({ key: "payments", name: "Payments", state: env["PADDLE_API_KEY"] ? "ok" : "not_set", detail: env["PADDLE_API_KEY"] ? "Payment provider set" : "No payment provider: plans are given by staff" });
+    checks.push({ key: "payments", name: "Payments", state: env["PADDLE_API_KEY"] || env["PADDLE_SANDBOX_API_KEY"] ? "ok" : "not_set", detail: env["PADDLE_API_KEY"] || env["PADDLE_SANDBOX_API_KEY"] ? "Payment provider set" : "No payment provider: plans are given by staff" });
     return sendOk(reply, systemHealthSchema, { checks, version: env["VERCEL_GIT_COMMIT_SHA"]?.slice(0, 7) ?? null, environment: env["VERCEL_ENV"] ?? env["NODE_ENV"] ?? null, at: new Date().toISOString() });
   });
 }

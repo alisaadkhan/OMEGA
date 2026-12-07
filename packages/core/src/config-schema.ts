@@ -21,6 +21,10 @@ export const sharedObject = z.object({
   PADDLE_API_KEY: z.string().min(1).optional(),
   PADDLE_CLIENT_TOKEN: z.string().min(1).optional(),
   PADDLE_WEBHOOK_SECRET: z.string().min(1).optional(),
+  // The sandbox set may sit beside the live one (owner, 7 Dec): PADDLE_ENVIRONMENT=sandbox uses it, production never does.
+  PADDLE_SANDBOX_API_KEY: z.string().min(1).optional(),
+  PADDLE_SANDBOX_CLIENT_TOKEN: z.string().min(1).optional(),
+  PADDLE_SANDBOX_WEBHOOK_SECRET: z.string().min(1).optional(),
   PADDLE_ENVIRONMENT: z.enum(["sandbox", "production"]).default("sandbox"),
   MOCK_PADDLE_WEBHOOK_SECRET: z.string().min(32, "must be at least 32 characters").optional(),
   CATALOG_SEARCH_BACKEND: z.enum(["postgres", "meilisearch"]).default("postgres"),
@@ -115,7 +119,17 @@ export const sharedObject = z.object({
 });
 export type SharedValues = z.output<typeof sharedObject>;
 
-export const PADDLE_KEYS = ["PADDLE_API_KEY", "PADDLE_CLIENT_TOKEN", "PADDLE_WEBHOOK_SECRET"] as const;
+/**
+ * The Paddle set in use (owner, 7 Dec). PADDLE_ENVIRONMENT picks it: "sandbox" takes the PADDLE_SANDBOX_* set when its
+ * key is there (else the plain names, as before), "production" only the plain names, so going live is one word. The
+ * set is taken whole, never mixed. The client token is optional: checkout is created on the server.
+ */
+export function paddleValues(v: SharedValues) {
+  const sandboxSet = v.PADDLE_ENVIRONMENT === "sandbox" && v.PADDLE_SANDBOX_API_KEY !== undefined;
+  return sandboxSet
+    ? { apiKey: v.PADDLE_SANDBOX_API_KEY, clientToken: v.PADDLE_SANDBOX_CLIENT_TOKEN, webhookSecret: v.PADDLE_SANDBOX_WEBHOOK_SECRET, keyName: "PADDLE_SANDBOX_API_KEY", secretName: "PADDLE_SANDBOX_WEBHOOK_SECRET" }
+    : { apiKey: v.PADDLE_API_KEY, clientToken: v.PADDLE_CLIENT_TOKEN, webhookSecret: v.PADDLE_WEBHOOK_SECRET, keyName: "PADDLE_API_KEY", secretName: "PADDLE_WEBHOOK_SECRET" };
+}
 
 export const LLM_KEYS = {
   GEMINI_API_KEY: true, GEMINI_MODEL: true, GEMINI_BASE_URL: true, GEMINI_PRICE_IN_PER_MTOK: true, GEMINI_PRICE_OUT_PER_MTOK: true, GEMINI_BILLING: true, GEMINI_RPM: true,
@@ -146,13 +160,17 @@ function checkShared(v: SharedValues, ctx: z.RefinementCtx) {
   if (v.NODE_ENV === "production" && !v.DATABASE_SSL_CA_FILE) {
     ctx.addIssue({ code: "custom", path: ["DATABASE_SSL_CA_FILE"], message: "is required in production so database TLS certificates are verified" });
   }
-  const missingPaddle = PADDLE_KEYS.filter((key) => !v[key]);
-  if (missingPaddle.length > 0 && missingPaddle.length < PADDLE_KEYS.length) {
-    for (const key of missingPaddle) {
-      ctx.addIssue({ code: "custom", path: [key], message: "set all three Paddle values (PADDLE_API_KEY, PADDLE_CLIENT_TOKEN, PADDLE_WEBHOOK_SECRET) or none" });
-    }
+  const p = paddleValues(v);
+  if (Boolean(p.apiKey) !== Boolean(p.webhookSecret)) {
+    const missing = p.apiKey ? p.secretName : p.keyName;
+    ctx.addIssue({ code: "custom", path: [missing], message: `is required: set ${p.keyName} and ${p.secretName} together, or neither (PADDLE_ENVIRONMENT=${v.PADDLE_ENVIRONMENT})` });
   }
-  if (missingPaddle.length === PADDLE_KEYS.length) {
+  // A key of the other environment is refused here rather than failing at checkout. Older keys without a prefix pass.
+  const wrongKind = v.PADDLE_ENVIRONMENT === "sandbox" ? "pdl_live_" : "pdl_sdbx_";
+  if (p.apiKey?.startsWith(wrongKind)) {
+    ctx.addIssue({ code: "custom", path: [p.keyName], message: `is a ${wrongKind === "pdl_live_" ? "live" : "sandbox"} key but PADDLE_ENVIRONMENT is ${v.PADDLE_ENVIRONMENT}` });
+  }
+  if (!p.apiKey && !p.webhookSecret) {
     // Production without Paddle (owner, 17 Nov: no payment provider yet) runs with payments closed: checkout, plan
     // changes and the mock checkout pages are off (config.paymentsOpen), so nothing can be bought without paying.
     if (!v.MOCK_PADDLE_WEBHOOK_SECRET) {
