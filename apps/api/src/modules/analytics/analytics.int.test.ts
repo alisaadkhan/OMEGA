@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { TenantContext } from "@mushin/core";
-import { createTestDatabase, createTestWorkspace, resetTables } from "@mushin/db/testing";
+import { createTestDatabase, createTestWorkspace, givePlan, resetTables } from "@mushin/db/testing";
 import { createCampaignsService } from "../campaigns/index";
 import { addIndexedCreator as addCreator } from "../creators/test-fixtures";
 import { createListsService } from "../lists/index";
@@ -9,6 +9,13 @@ import { createActivityService } from "../activity/index";
 import { createAnalyticsService } from "./index";
 
 const db = createTestDatabase();
+
+/** Lists need a plan (0123); these tests are about something else, so the workspace is on Agency. */
+async function planned() {
+  const ws = await createTestWorkspace();
+  await givePlan(ws.workspaceId);
+  return ws;
+}
 const analytics = createAnalyticsService({ db });
 const activity = createActivityService({ db });
 const campaigns = createCampaignsService({ db, planLimits: async () => ({ entitlements: { campaignLimit: null } }) });
@@ -16,7 +23,7 @@ const lists = createListsService({ db });
 beforeEach(resetTables);
 afterAll(() => db.close());
 
-const customer = async (): Promise<TenantContext> => ({ ...(await createTestWorkspace()), requestId: `req-${randomUUID().slice(0, 8)}`, role: "owner" });
+const customer = async (): Promise<TenantContext> => ({ ...(await planned()), requestId: `req-${randomUUID().slice(0, 8)}`, role: "owner" });
 const base = { status: "active", platform: null, client: "", objective: "", notes: "", budgetMinor: 10_000_000, startDate: null, endDate: null } as const;
 
 describe("activity feed", () => {

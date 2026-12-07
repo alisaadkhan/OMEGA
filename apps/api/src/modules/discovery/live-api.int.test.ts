@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { generate } from "otplib";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createLogger } from "@mushin/core";
-import { createTestDatabase, resetTables } from "@mushin/db/testing";
+import { createTestDatabase, resetTables, pinLegacyLiveRuns } from "@mushin/db/testing";
 import { createSearchIndex, MockLlm, MockPayments } from "@mushin/integrations";
 import { createCustomerGuard } from "../../auth/customer-guard";
 import { createCustomerTokenVerifier } from "../../auth/customer-token";
@@ -17,6 +17,11 @@ import { createPlatformModule } from "../platform/index";
 import { createStaffModule, createStaffTokens, recordStaffAudit } from "../staff/index";
 import { steppedUpToken, TEST_WEBAUTHN } from "../staff/test-fixtures";
 import { createDiscoveryModule, createDiscoveryService } from "./index";
+
+// Live-search mechanics written against the 0027 price (50 a run); the shipped price (0123) is tested in billing.
+let restoreLiveRuns: (() => Promise<void>) | undefined;
+beforeAll(async () => { restoreLiveRuns = await pinLegacyLiveRuns(); });
+afterAll(async () => { await restoreLiveRuns?.(); });
 
 const db = createTestDatabase();
 const logger = createLogger({ level: "silent" });

@@ -2,6 +2,7 @@ import { AlertTriangle, Sparkles } from "lucide-react";
 import type { LostAccessItem } from "@mushin/contracts";
 import { useBillingSummary } from "../../api/billing";
 import { formatTrialDate } from "../../api/trial";
+import { useTrialTerms } from "../../api/public-plans";
 
 const LOST_LABEL: Record<LostAccessItem, string> = {
   search_existing: "searching existing creators",
@@ -16,6 +17,7 @@ const LOST_LABEL: Record<LostAccessItem, string> = {
 
 /** SRS REQ-08.04 / §4.8.2: a clear upgrade prompt, and exactly what was lost when no plan is active. */
 export function BillingStatusBanner({ onChoosePlan }: { onChoosePlan: () => void }) {
+  const { days, credits } = useTrialTerms();
   const { data } = useBillingSummary();
   if (!data) return null;
 
@@ -25,7 +27,7 @@ export function BillingStatusBanner({ onChoosePlan }: { onChoosePlan: () => void
         <span className="inline-flex items-start gap-2">
           <Sparkles className="mt-0.5 h-4 w-4 flex-shrink-0 text-indigo-500" strokeWidth={2} />
           <span>
-            <span style={{ fontWeight: 600 }}>Your free trial isn't active yet.</span> After a short call our team activates 14 days with 2,500 credits on this
+            <span style={{ fontWeight: 600 }}>Your free trial isn't active yet.</span> After a short call our team activates {days ? `a ${days} trial` : "a trial"} with {credits} on this
             account. Nothing is charged when it ends.
           </span>
         </span>

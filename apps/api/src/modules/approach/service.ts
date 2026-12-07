@@ -5,6 +5,7 @@ import { AppError, decryptSecret, type Logger, type TenantContext } from "@mushi
 import type { Db, TenantTx } from "@mushin/db";
 import { renderEmailHtml, replyAddress, type EmailProvider, type ReplyInbox } from "@mushin/integrations";
 import type { BillingService } from "../billing/index";
+import { takeAllowance } from "../billing/limits";
 import { isVisibleCreator, lockedForWorkspace } from "../creators/repository";
 
 /**
@@ -89,6 +90,8 @@ export function createApproachService(deps: ApproachDeps) {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`approach-send:${ctx.userId}`}, 0))`);
     const [n] = await tx.execute<{ n: number }>(sql`select count(*)::int n from wp.approach_messages where sent_by = ${ctx.userId} and direction = 'out' and created_at > now() - interval '1 hour'`);
     if ((n?.n ?? 0) >= APPROACH_SENDS_PER_HOUR) throw new AppError("RATE_LIMITED", `You can send up to ${APPROACH_SENDS_PER_HOUR} messages an hour. Try again later.`);
+    // Every email the brand sends counts towards the plan's Approach emails (owner's plan table, 7 Dec).
+    await takeAllowance(tx, ctx.workspaceId, "outreachEmailsPerMonth", now());
   }
 
   async function send(o: { messageId: string; to: string; hash: string; token: string; subject: string; text: string; html?: string }) {

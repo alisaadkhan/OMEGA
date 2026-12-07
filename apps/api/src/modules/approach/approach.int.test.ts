@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createLogger, type TenantContext } from "@mushin/core";
-import { createTestDatabase, createTestWorkspace, ownerQuery, resetTables } from "@mushin/db/testing";
+import { createTestDatabase, createTestWorkspace, givePlan, ownerQuery, resetTables } from "@mushin/db/testing";
 import { MockEmailProvider, MockPayments, MockReplyInbox } from "@mushin/integrations";
 import { createBillingService, MemoryAccessCache } from "../billing/index";
 import { addCreator, TEST_KEY } from "../creators/test-fixtures";
@@ -25,6 +25,8 @@ async function customer(name = "Shan Foods"): Promise<TenantContext> {
   const ws = await createTestWorkspace();
   await ownerQuery(`update wp.workspaces set name = '${name}' where id = '${ws.workspaceId}'`);
   await db.withTenant(ws, (tx) => billing.startTrial(tx, ws.workspaceId));
+  // The trial has no Approach emails (owner, 7 Dec): these tests send from a paid plan, keeping the trial credits.
+  await givePlan(ws.workspaceId);
   return { ...ws, requestId: `req-${randomUUID().slice(0, 8)}`, role: "owner" };
 }
 const balance = async (c: TenantContext) => (await billing.summary(c)).balance.available;

@@ -1,5 +1,5 @@
 import { TIKTOK_LIVE_MINIMUM_CREDITS } from "@mushin/contracts";
-import type { BillingInterval, BillingPlans, BillingSummary, Capabilities, CheckoutRequest, CreditAction, Entitlements, InvoicesResponse, LedgerPage, PlanChangeRequest, PlanChangeResponse } from "@mushin/contracts";
+import type { BillingInterval, BillingPlans, BillingSummary, Capabilities, CheckoutRequest, CreditAction, InvoicesResponse, LedgerPage, PlanChangeRequest, PlanChangeResponse } from "@mushin/contracts";
 import { AppError, type TenantContext } from "@mushin/core";
 import { writeOutbox, type TenantTx } from "@mushin/db";
 import { isMockPayments, type PriceRef, type SubscriptionRef } from "@mushin/integrations";
@@ -9,6 +9,7 @@ import { createBillingJobs } from "./jobs";
 import { createBillingWebhooks } from "./webhooks";
 import { COMP_REF_PREFIX, downgradeDue, isComp, isPaying } from "./subscription-status";
 import * as repo from "./repository";
+import { NO_ENTITLEMENTS, resolveLimits, toEntitlements } from "./limits";
 import { classifyChange, daysLeft, decodeCursor, effectiveStatus, encodeCursor, karachiMonth, lostAccessFor, spendScope, TESTING_ACTIONS } from "./rules";
 
 /** `capabilities`: the server-wide switches (see capabilitiesSchema); omitted means everything gated stays off. */
@@ -21,7 +22,6 @@ export type Customer = TenantContext & { email: string };
 export { COMP_REF_PREFIX };
 
 const BILLING_ROLES = new Set<TenantContext["role"]>(["owner", "admin"]);
-const NO_ENTITLEMENTS: Entitlements = { audienceViewsPerMonth: 0, outreachEmailsPerMonth: 0, campaignLimit: 0, export: false };
 
 function refuseUnapprovedAnnual(settings: repo.SettingsRow, interval: BillingInterval) {
   if (interval === "year" && !settings.annualBillingEnabled) {
@@ -109,6 +109,7 @@ export function createBillingService(deps: BillingDeps) {
     const planRows = await repo.listPlans(tx);
     const packRows = await repo.listPacks(tx);
     const costs = new Map((await repo.listActionCosts(tx)).map((c) => [c.action, c.credits]));
+    const settings = await repo.getSettings(tx);
     const cost = (a: CreditAction) => {
       const value = costs.get(a);
       if (value === undefined) throw new Error(`no credit cost configured for ${a}`);
@@ -127,7 +128,7 @@ export function createBillingService(deps: BillingDeps) {
           monthly: { amountMinor: p.chargeMonthlyMinor, currency: p.chargeCurrency },
           yearly: { amountMinor: p.chargeYearlyMinor, currency: p.chargeCurrency },
         },
-        entitlements: p.entitlements,
+        entitlements: toEntitlements(p.entitlements),
       })),
       topupPacks: packRows.map((k) => ({
         id: k.id,
@@ -149,7 +150,8 @@ export function createBillingService(deps: BillingDeps) {
         open_account_medium: cost("open_account_medium"),
         open_account_large: cost("open_account_large"),
       },
-      annualBilling: (await repo.getSettings(tx)).annualBillingEnabled,
+      annualBilling: settings.annualBillingEnabled,
+      trial: { days: settings.trialDays, credits: settings.trialCredits, entitlements: settings.trialEntitlements ? toEntitlements(settings.trialEntitlements) : NO_ENTITLEMENTS },
       liveTiktokMinimum: TIKTOK_LIVE_MINIMUM_CREDITS,
       availability: deps.capabilities ?? CAPABILITIES_OFF,
     };
@@ -201,14 +203,13 @@ export function createBillingService(deps: BillingDeps) {
     if (cached) return cached;
     const access = await deps.db.withTenant(tenant(ctx), async (tx): Promise<Access> => {
       const sub = await repo.getSubscription(tx, ctx.workspaceId);
-      const settings = await repo.getSettings(tx);
       const status = effectiveStatus(sub?.status ?? null, sub?.trialEndsAt ?? null, now());
-      const planId = status === "trialing" ? settings.trialPlanId : isPaying(sub) ? (sub?.planId ?? null) : null;
-      const plan = planId ? await repo.getPlan(tx, planId) : null;
+      const planId = status === "trialing" ? null : isPaying(sub) ? (sub?.planId ?? null) : null;
       return {
         status,
-        planId: status === "trialing" ? null : (plan?.id ?? null),
-        entitlements: plan?.entitlements ?? NO_ENTITLEMENTS,
+        planId,
+        // The trial's own limits while trialing (0123), else the paid plan's.
+        entitlements: (await resolveLimits(tx, ctx.workspaceId, now())).entitlements,
         spend: spendScope(status),
       };
     });
@@ -266,7 +267,7 @@ export function createBillingService(deps: BillingDeps) {
 
     let hosted: { providerCheckoutId: string; url: string };
     try {
-      hosted = await deps.payments.createCheckout({ checkoutId: created.checkout.id, workspaceId: c.workspaceId, customerEmail: c.email, price: created.price });
+      hosted = await deps.payments.createCheckout({ checkoutId: created.checkout.id, workspaceId: c.workspaceId, userId: c.userId, customerEmail: c.email, price: created.price });
     } catch (err) {
       await deps.db.withTenant(tenant(c), (tx) => repo.setCheckoutStatus(tx, c.workspaceId, created.checkout.id, "failed"));
       throw err instanceof AppError

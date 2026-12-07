@@ -20,6 +20,7 @@ import type { Guards } from "../../http/types";
 import { parseInput, sendOk } from "../../http/validate";
 import { rateLimitError, type RateLimiter } from "../../rate-limit/types";
 import type { BillingService } from "../billing/index";
+import { takeAllowance } from "../billing/limits";
 import { findProfileByUrl, isVisibleCreator, normalizeProfileUrl, suppressedUrls, type CreatorPlatform } from "../creators/index";
 import * as repo from "./repository";
 import type { AccountOpener } from "./accounts";
@@ -98,6 +99,7 @@ export function createUploadService(deps: UploadDeps) {
         // Uploaded before: shown already (or still being fetched), never charged twice.
         if (had) { r.status = had.creator_id ? "added" : "fetching"; r.creatorId = had.creator_id; continue; }
         if (r.known) {
+          await takeAllowance(tx, ctx.workspaceId, "uploadLimit", new Date());
           const id = randomUUID();
           await deps.billing.engine.spendInstant(tx, ctx.workspaceId, { action: "upload_creator", confirmedCost: price, refType: "creator_upload", refId: id }, actor);
           await tx.execute(sql`insert into wp.creator_uploads (id, workspace_id, created_by, input, platform, canonical_url, creator_id)
@@ -113,6 +115,8 @@ export function createUploadService(deps: UploadDeps) {
         if (await repo.openJobFor(tx, ctx.workspaceId, r.canonicalUrl)) { r.status = "unavailable"; continue; }
         const jobId = randomUUID();
         {
+          // The trial allows two private uploads (owner's plan table, 7 Dec); paid plans are unlimited.
+          await takeAllowance(tx, ctx.workspaceId, "uploadLimit", new Date());
           const hold = await deps.billing.engine.reserve(tx, ctx.workspaceId, { action: "upload_creator", confirmedCost: price, refType: "discovery_job", refId: jobId }, actor);
           await repo.insertJob(tx, {
             id: jobId,

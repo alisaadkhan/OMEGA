@@ -58,7 +58,8 @@ export type PaymentEvent =
     }
   | { kind: "ignored"; eventId: string; occurredAt: Date; eventType: string };
 
-export type CheckoutInput = { checkoutId: string; workspaceId: string; customerEmail: string; price: PriceRef };
+/** `userId`: who started the checkout, sent to Paddle with the workspace (custom_data) for support and audits. */
+export type CheckoutInput = { checkoutId: string; workspaceId: string; userId?: string; customerEmail: string; price: PriceRef };
 /** "now": change and bill the prorated difference immediately. "next_period": change now, bill the new price from the next renewal. */
 export type PlanChangeTiming = "now" | "next_period";
 export type PlanChangeInput = { subscription: SubscriptionRef; target: PriceRef; when: PlanChangeTiming };

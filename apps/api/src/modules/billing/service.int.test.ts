@@ -52,7 +52,7 @@ describe("summary and plans", () => {
     expect(await billing.summary(c)).toMatchObject({
       plan: null,
       status: "trialing",
-      trialDaysLeft: 14,
+      trialDaysLeft: 7,
       balance: { available: 200, reserved: 0, base: 200, meter: "normal" },
       canPurchase: true,
       lostAccess: [],
@@ -69,18 +69,18 @@ describe("summary and plans", () => {
     expect((await billing.getAccess(c)).spend).toBe("topup_only");
   });
 
-  it("lists plans with PKR display and USD charge prices, packs and action costs", async () => {
+  it("lists plans with USD prices, packs and action costs (owner's plan table, 7 Dec)", async () => {
     const c = await trialCustomer();
     const p = await billing.plans(c);
     expect(p.plans.map((x) => x.id)).toEqual(["explorer", "growth", "scale"]);
     expect(p.plans[1]).toMatchObject({
-      monthlyCredits: 12_000,
-      display: { monthly: { amountMinor: 1_290_000, currency: "PKR" } },
-      charge: { monthly: { amountMinor: 4_600, currency: "USD" }, yearly: { amountMinor: 46_800 } },
+      monthlyCredits: 15_000,
+      display: { monthly: { amountMinor: 9_900, currency: "USD" }, yearlyPerMonth: { amountMinor: 7_900, currency: "USD" } },
+      charge: { monthly: { amountMinor: 9_900, currency: "USD" }, yearly: { amountMinor: 94_800 } },
     });
-    expect(p.topupPacks.map((x) => x.credits)).toEqual([1000, 5000, 15000]);
-    // Owner pricing 2026-10-14 (migration 0027); audience estimates have no approved price and stay disabled.
-    expect(p.actionCosts).toEqual({ search_existing: 50, find_new: 50, live_creator: 10, reveal_contact: 5, refresh_data: 50, refresh_tiktok: 50, audience_estimate: 5, upload_creator: 200, open_account_small: 100, open_account_medium: 200, open_account_large: 300 });
+    expect(p.topupPacks.map((x) => x.credits)).toEqual([2500, 8000, 20000]);
+    // Owner pricing (migrations 0027, 0123: live search 500 a run); audience estimates have no approved price and stay disabled.
+    expect(p.actionCosts).toEqual({ search_existing: 50, find_new: 500, live_creator: 10, reveal_contact: 5, refresh_data: 50, refresh_tiktok: 50, audience_estimate: 5, upload_creator: 200, open_account_small: 100, open_account_medium: 200, open_account_large: 300 });
   });
 });
 
@@ -89,7 +89,7 @@ describe("checkout (Review Focus 3)", () => {
     const member = await trialCustomer("member");
     await expect(billing.startCheckout(member, { kind: "subscription", planId: "growth", interval: "month" })).rejects.toMatchObject({ code: "FORBIDDEN" });
     const owner = await trialCustomer();
-    await expect(billing.startCheckout(owner, { kind: "topup", packId: "credits_1000" })).rejects.toMatchObject({
+    await expect(billing.startCheckout(owner, { kind: "topup", packId: "boost" })).rejects.toMatchObject({
       code: "ENTITLEMENT_REQUIRED",
       details: { reason: "trial_topup_blocked" },
     });
@@ -102,11 +102,11 @@ describe("checkout (Review Focus 3)", () => {
     await billing.completeMockCheckout(c.workspaceId, checkoutId, "paid");
     await flush();
     const s = await billing.summary(c);
-    expect(s).toMatchObject({ plan: { id: "growth" }, interval: "month", status: "active", balance: { available: 12_200, base: 12_000 } });
+    expect(s).toMatchObject({ plan: { id: "growth" }, interval: "month", status: "active", balance: { available: 15_200, base: 15_000 } });
     expect(s.currentPeriodEnd).toBe("2026-11-07T10:00:00.000Z");
     const checkout = await ownerQuery<{ status: string }>(`select status from wp.checkouts where id = '${checkoutId}'`);
     expect(checkout[0]?.status).toBe("paid");
-    expect((await billing.invoices(c)).invoices).toEqual([expect.objectContaining({ kind: "subscription", amount: { amountMinor: 4600, currency: "USD" } })]);
+    expect((await billing.invoices(c)).invoices).toEqual([expect.objectContaining({ kind: "subscription", amount: { amountMinor: 9900, currency: "USD" } })]);
     await expect(billing.startCheckout(c, { kind: "subscription", planId: "scale", interval: "month" })).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
@@ -117,7 +117,7 @@ describe("checkout (Review Focus 3)", () => {
     await billing.completeMockCheckout(c.workspaceId, checkoutId, "paid");
     await flush();
     expect((await billing.summary(c)).plan?.id).toBe("growth");
-    expect((await billing.invoices(c)).invoices[0]?.amount).toEqual({ amountMinor: 4600, currency: "USD" });
+    expect((await billing.invoices(c)).invoices[0]?.amount).toEqual({ amountMinor: 9900, currency: "USD" });
   });
 
   it("marks a failed payment and notifies, granting nothing", async () => {
@@ -190,8 +190,8 @@ describe("plan changes", () => {
     await flush();
     const lots = await ownerQuery<{ amount: number; remaining: number }>(`select amount, remaining from wp.credit_lots where source = 'monthly' order by amount`);
     expect(lots).toEqual([
-      { amount: 12_000, remaining: 0 },
-      { amount: 35_000, remaining: 35_000 },
+      { amount: 15_000, remaining: 0 },
+      { amount: 45_000, remaining: 45_000 },
     ]);
     expect((await billing.summary(c)).interval).toBe("year");
   });
@@ -204,11 +204,11 @@ describe("plan changes", () => {
     await flush();
     const lots = await ownerQuery<{ amount: number; remaining: number }>(`select amount, remaining from wp.credit_lots where source = 'monthly' order by amount`);
     expect(lots).toEqual([
-      { amount: 11_870, remaining: 11_870 }, // 23,000 more per month × 16/31 of the month left
-      { amount: 12_000, remaining: 12_000 },
+      { amount: 15_000, remaining: 15_000 },
+      { amount: 15_483, remaining: 15_483 }, // 30,000 more per month × 16/31 of the month left
     ]);
-    expect((await billing.summary(c)).balance.available).toBe(23_870); // the trial lot ended on day 14
-    expect((await billing.invoices(c)).invoices.map((i) => i.amount.amountMinor)).toEqual([2219, 4600]);
+    expect((await billing.summary(c)).balance.available).toBe(30_483); // the trial lot has ended
+    expect((await billing.invoices(c)).invoices.map((i) => i.amount.amountMinor)).toEqual([7742, 9900]); // 15,000 × 16/31, then the Growth price
   });
 
   it("gives almost nothing for an upgrade made just before the period ends (SRS §4.8: impossible to game)", async () => {
@@ -217,8 +217,8 @@ describe("plan changes", () => {
     clock = new Date("2026-11-07T09:00:00Z"); // one hour of the 744-hour period left
     await billing.requestPlanChange(c, { planId: "scale", interval: "month" });
     await flush();
-    const extra = await ownerQuery<{ amount: number }>(`select amount from wp.credit_lots where source = 'monthly' and amount <> 12000`);
-    expect(extra).toEqual([{ amount: 30 }]); // 23,000 × 1/744, rounded down
+    const extra = await ownerQuery<{ amount: number }>(`select amount from wp.credit_lots where source = 'monthly' and amount <> 15000`);
+    expect(extra).toEqual([{ amount: 40 }]); // 30,000 × 1/744, rounded down
   });
 
   it("gives a mid-year upgrade's extra credits until the end of the current credit month", async () => {
@@ -226,15 +226,15 @@ describe("plan changes", () => {
     const c = await trialCustomer();
     await subscribe(c, "explorer", "year");
     clock = new Date("2026-11-07T10:00:01Z");
-    await billing.runJob("monthly_grants"); // the second month's 2,500 credits, valid until Dec 7
+    await billing.runJob("monthly_grants"); // the second month's 5,000 credits, valid until Dec 7
     clock = new Date("2026-11-20T10:00:00Z");
     await billing.requestPlanChange(c, { planId: "growth", interval: "year" });
     await flush();
     const extra = await ownerQuery<{ amount: number; expires: string }>(`
       select amount, to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD') expires from wp.credit_lots
-      where source = 'monthly' and amount not in (2500)`);
-    expect(extra).toEqual([{ amount: 5383, expires: "2026-12-07" }]); // 9,500 × 17/30 of the credit month left
-    expect((await billing.summary(c)).balance.available).toBe(7_883);
+      where source = 'monthly' and amount not in (5000)`);
+    expect(extra).toEqual([{ amount: 5666, expires: "2026-12-07" }]); // 10,000 × 17/30 of the credit month left
+    expect((await billing.summary(c)).balance.available).toBe(10_666);
   });
 
   it("ignores a second subscription for a workspace that already has one", async () => {
@@ -263,12 +263,12 @@ describe("plan changes", () => {
     expect(sent.map((x) => (JSON.parse(x.raw) as { event_type: string }).event_type)).toEqual(["subscription.updated"]); // nothing billed now
     await flush();
     const before = await billing.summary(c);
-    expect(before).toMatchObject({ plan: { id: "explorer" }, scheduledChange: null, balance: { available: 35_000 } }); // this period's allowance stays
+    expect(before).toMatchObject({ plan: { id: "explorer" }, scheduledChange: null, balance: { available: 45_000 } }); // this period's allowance stays
     clock = new Date("2026-11-07T10:00:01Z");
     await billing.runJob("mock_renewals");
     await flush();
-    expect((await billing.invoices(c)).invoices[0]?.amount).toEqual({ amountMinor: 1800, currency: "USD" });
-    expect((await billing.summary(c)).balance.available).toBe(2_500);
+    expect((await billing.invoices(c)).invoices[0]?.amount).toEqual({ amountMinor: 4900, currency: "USD" });
+    expect((await billing.summary(c)).balance.available).toBe(5_000);
   });
 
   it("keeps a cancellation made while a downgrade is scheduled", async () => {
@@ -290,7 +290,7 @@ describe("plan changes", () => {
   it("cancels at period end; afterwards only paid top-ups remain spendable", async () => {
     const c = await trialCustomer();
     await subscribe(c, "growth");
-    const { checkoutId } = await billing.startCheckout(c, { kind: "topup", packId: "credits_1000" });
+    const { checkoutId } = await billing.startCheckout(c, { kind: "topup", packId: "boost" });
     await billing.completeMockCheckout(c.workspaceId, checkoutId, "paid");
     await flush();
     expect(await billing.requestCancel(c)).toEqual({ change: "cancel", effective: "period_end" });
@@ -300,9 +300,9 @@ describe("plan changes", () => {
     await billing.runJob("mock_renewals");
     await flush();
     const s = await billing.summary(c);
-    expect(s).toMatchObject({ status: "canceled", plan: null, balance: { available: 1000 } });
+    expect(s).toMatchObject({ status: "canceled", plan: null, balance: { available: 2500 } });
     expect(s.lostAccess).toEqual(["monthly_credits", "outreach", "audience_details"]);
-    await expect(billing.reserve(c, { action: "find_new", confirmedCost: 50, refType: "test", refId: "1" })).resolves.toMatchObject({ amount: 50 });
+    await expect(billing.reserve(c, { action: "find_new", confirmedCost: 500, refType: "test", refId: "1" })).resolves.toMatchObject({ amount: 500 });
   });
 });
 
@@ -310,14 +310,14 @@ describe("credit lots (owner decision 2026-10-14)", () => {
   it("top-up credits never expire, monthly credits end at renewal without rolling over, and monthly credits are spent first", async () => {
     const c = await trialCustomer();
     await subscribe(c, "growth");
-    const { checkoutId } = await billing.startCheckout(c, { kind: "topup", packId: "credits_1000" });
+    const { checkoutId } = await billing.startCheckout(c, { kind: "topup", packId: "boost" });
     await billing.completeMockCheckout(c.workspaceId, checkoutId, "paid");
     await flush();
     const lots = () => ownerQuery<{ source: string; remaining: number; expires_at: Date | null }>(`select source, remaining, expires_at from wp.credit_lots where workspace_id = '${c.workspaceId}' and remaining > 0 order by source`);
-    expect((await lots()).find((l) => l.source === "topup")).toMatchObject({ remaining: 1000, expires_at: null });
-    const held = await billing.reserve(c, { action: "find_new", confirmedCost: 50, refType: "test", refId: "lots" });
+    expect((await lots()).find((l) => l.source === "topup")).toMatchObject({ remaining: 2500, expires_at: null });
+    const held = await billing.reserve(c, { action: "find_new", confirmedCost: 500, refType: "test", refId: "lots" });
     await billing.commit(c, held.reservationId);
-    expect((await lots()).find((l) => l.source === "topup")).toMatchObject({ remaining: 1000 }); // monthly spent first
+    expect((await lots()).find((l) => l.source === "topup")).toMatchObject({ remaining: 2500 }); // monthly spent first
     const monthlyBefore = (await lots()).find((l) => l.source === "monthly")?.remaining ?? 0;
     clock = days(31);
     await billing.runJob("mock_renewals");
@@ -325,11 +325,11 @@ describe("credit lots (owner decision 2026-10-14)", () => {
     await billing.runJob("expire_lots");
     const after = await lots();
     expect(after.filter((l) => l.source === "monthly")).toHaveLength(1);
-    expect(after.find((l) => l.source === "monthly")?.remaining).toBeLessThanOrEqual(monthlyBefore + 50); // a fresh allowance, nothing carried over
-    expect(after.find((l) => l.source === "topup")).toMatchObject({ remaining: 1000, expires_at: null });
+    expect(after.find((l) => l.source === "monthly")?.remaining).toBeLessThanOrEqual(monthlyBefore + 500); // a fresh allowance, nothing carried over
+    expect(after.find((l) => l.source === "topup")).toMatchObject({ remaining: 2500, expires_at: null });
     clock = days(3650);
     await billing.runJob("expire_lots");
-    expect((await lots()).find((l) => l.source === "topup")).toMatchObject({ remaining: 1000, expires_at: null });
+    expect((await lots()).find((l) => l.source === "topup")).toMatchObject({ remaining: 2500, expires_at: null });
   });
 
   it("the database refuses a never-expiring lot for anything but a top-up", async () => {
@@ -375,13 +375,13 @@ describe("jobs", () => {
       select remaining, to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD') expires from wp.credit_lots where source = 'monthly' order by expires_at`);
     expect(lots).toEqual([
       { remaining: 0, expires: "2026-11-07" },
-      { remaining: 2500, expires: "2026-12-07" },
+      { remaining: 5000, expires: "2026-12-07" },
     ]);
   });
 
   it("releases abandoned reservations and expires lots", async () => {
     const c = await trialCustomer();
-    await billing.reserve(c, { action: "find_new", confirmedCost: 50, refType: "test", refId: "1" });
+    await billing.reserve(c, { action: "search_existing", confirmedCost: 50, refType: "test", refId: "1" });
     clock = new Date(clock.getTime() + 16 * 60_000);
     expect(await billing.runJob("release_abandoned")).toEqual({ processed: 1 });
     expect((await billing.summary(c)).balance.reserved).toBe(0);
@@ -394,7 +394,7 @@ describe("jobs", () => {
 describe("history", () => {
   it("pages through the ledger without skipping rows written in one transaction", async () => {
     const c = await trialCustomer();
-    await billing.spendInstant(c, { action: "find_new", confirmedCost: 50, refType: "test", refId: "1" }); // reserve + spend share a timestamp
+    await billing.spendInstant(c, { action: "search_existing", confirmedCost: 50, refType: "test", refId: "1" }); // reserve + spend share a timestamp
     const kinds: string[] = [];
     let cursor: string | undefined;
     do {
@@ -409,7 +409,7 @@ describe("history", () => {
 describe("access cache", () => {
   it("caches access and invalidates it when billing changes", async () => {
     const c = await trialCustomer();
-    expect(await billing.getAccess(c)).toMatchObject({ status: "trialing", spend: "all", entitlements: { campaignLimit: 3 } });
+    expect(await billing.getAccess(c)).toMatchObject({ status: "trialing", spend: "all", entitlements: { campaignLimit: 1 } }); // the trial's own limits
     expect(cache.entries.has(c.workspaceId)).toBe(true);
     await subscribe(c, "scale");
     expect(cache.entries.has(c.workspaceId)).toBe(false);
@@ -428,16 +428,16 @@ describe("complimentary plans (owner grant, scripts/grant-comp-plan.ts)", () => 
   it("gives the plan for the period: active, ends at period end, this month's credits now, the rest monthly", async () => {
     const c = await trialCustomer();
     const r = await billing.grantComplimentaryPlan({ workspaceId: c.workspaceId, planId: "scale", months: 12 });
-    expect(r).toMatchObject({ planId: "scale", monthlyCredits: 35_000 });
+    expect(r).toMatchObject({ planId: "scale", monthlyCredits: 45_000 });
     expect(r.ref).toMatch(/^comp:/);
     expect(await sub(c.workspaceId)).toMatchObject({ plan_id: "scale", status: "active", cancel_at_period_end: true });
     expect(new Date((await sub(c.workspaceId))?.current_period_end ?? "").toISOString().slice(0, 10)).toBe("2027-10-07");
-    expect((await monthlyLots(c.workspaceId)).map((l) => l.amount)).toEqual([35_000]);
+    expect((await monthlyLots(c.workspaceId)).map((l) => l.amount)).toEqual([45_000]);
     // A month later the ordinary monthly_grants job grants the next month and ends the last month's credits.
     clock = days(31);
     await billing.runJob("monthly_grants");
     const lots = await monthlyLots(c.workspaceId);
-    expect(lots.map((l) => l.amount)).toEqual([35_000, 35_000]);
+    expect(lots.map((l) => l.amount)).toEqual([45_000, 45_000]);
     expect(lots[0]?.remaining).toBe(0);
   });
 
@@ -472,11 +472,11 @@ describe("complimentary plans (owner grant, scripts/grant-comp-plan.ts)", () => 
     expect(s).toMatchObject({ plan: { id: "scale" }, interval: null, complimentary: true, status: "active" });
     // Credits come as a grant marked complimentary, never as a purchase.
     const kinds = await ownerQuery<{ kind: string; note: string | null }>(`select kind, note from wp.credit_ledger where workspace_id = '${c.workspaceId}' and source_ref like 'monthly:comp:%'`);
-    expect(kinds).toEqual([{ kind: "grant", note: "Scale monthly credits (complimentary)" }]);
+    expect(kinds).toEqual([{ kind: "grant", note: "Agency monthly credits (complimentary)" }]);
     const feed = await createActivityService({ db }).feed(c, { limit: 20 });
     const gift = feed.events.filter((e) => e.kind === "complimentary_plan");
     expect(gift).toHaveLength(1);
-    expect(gift[0]?.text).toBe(`Congratulations! You've received complimentary Scale access until ${new Date(r.periodEnd).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Karachi" })}. Enjoy your Scale benefits!`);
+    expect(gift[0]?.text).toBe(`Congratulations! You've received complimentary Agency access until ${new Date(r.periodEnd).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Karachi" })}. Enjoy your Agency benefits!`);
     expect(gift[0]?.actor).toBeNull();
   });
 

@@ -11,6 +11,13 @@ export type PlanEntitlements = {
   outreachEmailsPerMonth: number | null;
   campaignLimit: number | null;
   export: boolean;
+  /** Owner's plan table (7 Dec, 0123). Missing on older rows = unlimited. */
+  listLimit?: number | null;
+  listMemberLimit?: number | null;
+  liveRunLimit?: number | null;
+  uploadLimit?: number | null;
+  seatLimit?: number | null;
+  exportRowsPerMonth?: number | null;
 };
 
 export const plans = platform.table("plans", {
@@ -65,6 +72,8 @@ export const billingSettings = platform.table("billing_settings", {
   annualBillingEnabled: boolean("annual_billing_enabled").notNull().default(false),
   /** Monthly testing allowance per new account (0061); 0 = no new grants. */
   testingMonthlyCredits: integer("testing_monthly_credits").notNull().default(500),
+  /** The trial's own limits (0123); null = the trial plan's entitlements. */
+  trialEntitlements: jsonb("trial_entitlements").$type<PlanEntitlements>(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
 

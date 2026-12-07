@@ -99,6 +99,13 @@ export async function createTestWorkspace(): Promise<{ userId: string; workspace
   return { userId, workspaceId };
 }
 
+/** Gives a test workspace an active paid plan (default Agency: unlimited lists), for tests about something other than plan limits. */
+export async function givePlan(workspaceId: string, planId: "explorer" | "growth" | "scale" = "scale"): Promise<void> {
+  await ownerQuery(`insert into wp.subscriptions (workspace_id, plan_id, billing_interval, status, current_period_start, current_period_end)
+    values ('${workspaceId}', '${planId}', 'month', 'active', now(), now() + interval '30 days')
+    on conflict (workspace_id) do update set plan_id = excluded.plan_id, billing_interval = 'month', status = 'active', current_period_start = excluded.current_period_start, current_period_end = excluded.current_period_end`);
+}
+
 /**
  * Sets credit prices for a test file whose subject is ledger mechanics rather than the business price table, and
  * returns a function that restores the previous prices. Prices survive resetTables, so always restore in afterAll.
@@ -110,5 +117,20 @@ export async function pinActionCosts(prices: Record<string, number>): Promise<()
   await set(Object.entries(prices));
   return async () => {
     await set(before.map((r) => [r.action, r.credits]));
+  };
+}
+
+/**
+ * For test files about live-search mechanics written against the 0027 price (50 a run): pins that price and lifts the
+ * trial's one-run cap (0123) for the file, and returns a function that restores both. Always restore in afterAll.
+ */
+export async function pinLegacyLiveRuns(): Promise<() => Promise<void>> {
+  const restorePrices = await pinActionCosts({ find_new: 50, live_creator: 10 });
+  const [before] = await ownerQuery<{ e: unknown }>(`select trial_entitlements e from platform.billing_settings`);
+  await ownerQuery(`update platform.billing_settings set trial_entitlements = trial_entitlements || '{"liveRunLimit": null}'::jsonb where trial_entitlements is not null`);
+  return async () => {
+    await restorePrices();
+    const json = before?.e === null || before?.e === undefined ? "null" : `'${JSON.stringify(before.e).replace(/'/g, "''")}'::jsonb`;
+    await ownerQuery(`update platform.billing_settings set trial_entitlements = ${json}`);
   };
 }

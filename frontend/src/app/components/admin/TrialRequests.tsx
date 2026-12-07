@@ -11,6 +11,7 @@ import { CheckCircle2, Clock, Download, FileText, MessageSquare, ShieldCheck, Us
 import { Drawer, Empty, initials } from "../staff/kit";
 import { AccountDrawer } from "../staff/AccountDrawer";
 import { withNote } from "./staff-ui";
+import { useTrialTerms } from "../../api/public-plans";
 
 type Status = TrialRequest["status"];
 const STATUS_LABEL: Record<Status, string> = { new: "New", contacted: "Contacted", approved: "Approved", rejected: "Rejected" };
@@ -22,6 +23,7 @@ const WINDOW_LABEL: Record<TrialRequest["callbackWindow"], string> = { morning: 
  */
 export function TrialRequests({ role }: { role: AdminRole }) {
   const owner = role === "super_admin";
+  const { days, credits } = useTrialTerms();
   const [status, setStatus] = useState<Status>("new");
   const [tab, setTab] = useState<"requests" | "feedback">("requests");
   const qc = useQueryClient();
@@ -45,7 +47,7 @@ export function TrialRequests({ role }: { role: AdminRole }) {
   async function onApprove(r: TrialRequest) {
     const accountEmail = (emails[r.id] ?? r.email ?? "").trim();
     if (!accountEmail) return toast.error("Enter the email the person signed up with");
-    const ok = await confirm({ title: `Start a 14-day trial for ${accountEmail}?`, body: "Their own account gets 2,500 trial credits for 14 days. Nothing is charged when it ends. A person can have one free trial.", confirmLabel: "Approve trial", cancelLabel: "Cancel" });
+    const ok = await confirm({ title: `Start a ${days} trial for ${accountEmail}?`, body: `Their own account gets ${credits} for the ${days} trial. Nothing is charged when it ends. A person can have one free trial.`, confirmLabel: "Approve trial", cancelLabel: "Cancel" });
     if (!ok) return;
     approve.mutate(
       { id: r.id, accountEmail },
@@ -88,7 +90,7 @@ export function TrialRequests({ role }: { role: AdminRole }) {
         <section aria-label="Free trial requests" className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
           <div className="mb-5 flex flex-col justify-between gap-3 lg:flex-row lg:items-start">
             <div>
-              <h2 className="flex items-center gap-2 text-[17px] font-bold text-slate-900">Free trial requests (14-day full access){pendingCount !== null && <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11.5px] font-semibold text-slate-700">{pendingCount} {STATUS_LABEL[status].toLowerCase()}</span>}</h2>
+              <h2 className="flex items-center gap-2 text-[17px] font-bold text-slate-900">Free trial requests{pendingCount !== null && <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11.5px] font-semibold text-slate-700">{pendingCount} {STATUS_LABEL[status].toLowerCase()}</span>}</h2>
               <p className="mt-1 text-[13px] text-slate-500">Brands asking for a free trial. Call them back, then approve or decline.</p>
             </div>
             <div role="group" aria-label="Request status" className="flex flex-wrap gap-1.5">
@@ -131,7 +133,7 @@ export function TrialRequests({ role }: { role: AdminRole }) {
                         {!r.email && <input aria-label="Account email" placeholder="Email they signed up with" value={emails[r.id] ?? ""} onChange={(e) => setEmails((p) => ({ ...p, [r.id]: e.target.value }))} className="min-w-52 rounded-xl border border-slate-200 px-3 py-2 text-[12.5px] focus:border-cyan-600 focus:outline-none" />}
                         {r.status === "new" && <button type="button" onClick={() => contacted.mutate(r.id, { onError: (e) => toast.error("Couldn't update", e instanceof Error ? e.message : undefined) })} className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[12.5px] font-semibold text-slate-800 hover:bg-slate-50">Mark as called</button>}
                         <button type="button" disabled={reject.isPending} onClick={() => reject.mutate({ id: r.id, note: withNote("", "Declined the trial request") }, { onSuccess: () => toast.success("Request declined"), onError: (e) => toast.error("Couldn't decline", e instanceof Error ? e.message : undefined) })} className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-[12.5px] font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50">Decline</button>
-                        <button type="button" disabled={approve.isPending} onClick={() => void onApprove(r)} className="inline-flex items-center gap-1.5 rounded-xl bg-[#00687a] px-3.5 py-2 text-[12.5px] font-semibold text-white hover:bg-[#005566] disabled:opacity-50"><CheckCircle2 className="h-4 w-4" />Approve 14-day trial</button>
+                        <button type="button" disabled={approve.isPending} onClick={() => void onApprove(r)} className="inline-flex items-center gap-1.5 rounded-xl bg-[#00687a] px-3.5 py-2 text-[12.5px] font-semibold text-white hover:bg-[#005566] disabled:opacity-50"><CheckCircle2 className="h-4 w-4" />Approve {days} trial</button>
                       </>
                     )}
                   </div>

@@ -61,7 +61,7 @@ describe("exploratory: testing credits in real user paths (EX)", () => {
     const c = await account();
     expect(await creators.search(c, req("Search Me"))).toMatchObject({ charged: true, creditsCharged: 50 });
     await expect(
-      db.withTenant(c, (tx) => billing.engine.spendInstant(tx, c.workspaceId, { action: "find_new", confirmedCost: 50, refType: "t", refId: randomUUID() }, { userId: c.userId, requestId: "r" })),
+      db.withTenant(c, (tx) => billing.engine.spendInstant(tx, c.workspaceId, { action: "find_new", confirmedCost: 500, refType: "t", refId: randomUUID() }, { userId: c.userId, requestId: "r" })),
     ).rejects.toMatchObject({ code: "ENTITLEMENT_REQUIRED", message: expect.stringContaining("Testing credits pay for searches and contact reveals only") });
   });
 

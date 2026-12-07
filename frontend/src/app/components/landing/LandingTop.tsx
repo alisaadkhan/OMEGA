@@ -75,7 +75,7 @@ export function LandingNav({ signedIn, onPrimary, onLogin }: { signedIn: boolean
   );
 }
 
-/** "Apply for Early Access" opens the 14-day trial call-back form (owner, 23 Nov). */
+/** "Apply for Early Access" opens the free trial call-back form (owner, 23 Nov). */
 export function LandingHero({ onTrial }: { onTrial: () => void }) {
   const { scrollY } = useScroll();
   const mockY = useTransform(scrollY, [0, 600], [0, -40]);

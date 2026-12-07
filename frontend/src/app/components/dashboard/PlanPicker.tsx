@@ -1,11 +1,9 @@
 import { motion } from "motion/react";
 import { Check, CheckCircle2, Zap } from "lucide-react";
 import type { BillingInterval, BillingPlans, PlanId } from "@mushin/contracts";
-import { PLAN_COPY, planFeatures } from "../../lib/plans";
+import { money, PLAN_COPY, planFeatures } from "../../lib/plans";
 import { Button, EASE, Modal, Segmented } from "../../ui/kit";
 import { cn } from "../ui/utils";
-
-const money = (m: { amountMinor: number; currency: string }) => (m.currency === "PKR" ? `Rs. ${(m.amountMinor / 100).toLocaleString("en-PK")}` : `$${(m.amountMinor / 100).toFixed(2)}`);
 
 /** Choose or change a plan, or buy a top-up pack. Everything shown comes from the server catalogue. */
 export function PlanPicker(p: {
@@ -31,7 +29,7 @@ export function PlanPicker(p: {
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
             <div>
               <h2 className="text-2xl font-semibold tracking-tight text-on">{p.hasPlan ? "Change your plan" : "Choose a plan"}</h2>
-              <p className="mt-1 text-[13px] text-ink-soft">Upgrades start now. Downgrades start next billing period. Prices in PKR.</p>
+              <p className="mt-1 text-[13px] text-ink-soft">Upgrades start now. Downgrades start next billing period. Prices in US dollars.</p>
             </div>
             {p.annual && <Segmented value={p.interval} onChange={p.setInterval} options={[{ id: "month", label: "Monthly" }, { id: "year", label: "Yearly" }]} />}
           </div>
@@ -46,10 +44,10 @@ export function PlanPicker(p: {
                   <div>
                     <div className="text-xs font-bold uppercase tracking-wider text-teal">{plan.name}</div>
                     <div className="mt-2 text-2xl font-bold tabular-nums text-on">{money(price)} <span className="text-xs font-normal text-ink-soft">/ month{p.interval === "year" ? ", billed yearly" : ""}</span></div>
-                    <div className="mt-1 text-xs font-semibold text-teal">{plan.monthlyCredits.toLocaleString("en-PK")} credits / month</div>
+                    <div className="mt-1 text-xs font-semibold text-teal">{plan.monthlyCredits.toLocaleString("en-US")} credits / month</div>
                     <div className="text-[11px] text-ink-soft">Charged {money(p.interval === "month" ? plan.charge.monthly : plan.charge.yearly)}</div>
                     <ul className="mt-4 space-y-2 text-xs" aria-label={`What ${plan.name} includes`}>
-                      {planFeatures(plan, data).map((f) => (
+                      {planFeatures(plan.entitlements, data).map((f) => (
                         <li key={f.key} className={cn("flex items-start gap-2", f.included ? "text-on" : "text-faint line-through decoration-faint/40")}>
                           {f.included ? <CheckCircle2 className="h-4 w-4 shrink-0 text-teal" /> : <Check className="h-4 w-4 shrink-0 opacity-30" />}
                           <span>{f.label}{f.value !== "Included" && f.included ? <span className="text-ink-soft"> · {f.value}</span> : null}{f.status && <span className="ml-1 text-[10px] font-semibold uppercase text-faint">{f.status === "test_mode" ? "Test mode" : "Coming soon"}</span>}</span>
@@ -71,7 +69,7 @@ export function PlanPicker(p: {
               {data.topupPacks.map((k, i) => (
                 <motion.button key={k.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 + i * 0.05 }} disabled={p.busy || p.trialing} onClick={() => p.onTopup(k.id)} className="group flex items-center justify-between rounded-xl p-4 text-left ring-1 ring-surface-top transition-all hover:-translate-y-0.5 hover:shadow-md hover:ring-cyan disabled:pointer-events-none disabled:opacity-50">
                   <span>
-                    <span className="block text-[15px] font-semibold text-on">{k.credits.toLocaleString("en-PK")} credits</span>
+                    <span className="block text-[15px] font-semibold text-on">{k.credits.toLocaleString("en-US")} credits</span>
                     <span className="text-xs text-ink-soft">{money(k.display)} · charged {money(k.charge)}</span>
                   </span>
                   <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-pale/40 text-teal transition-transform group-hover:scale-110"><Zap className="h-4 w-4" /></span>

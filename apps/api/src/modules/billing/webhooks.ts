@@ -203,6 +203,14 @@ export function createBillingWebhooks(x: {
       const refunded = Math.min(payment.amountMinor, payment.refundedMinor + e.amountMinor);
       const status = e.action === "chargeback" ? "charged_back" : refunded >= payment.amountMinor ? "refunded" : "partially_refunded";
       await repo.recordAdjustment(tx, { workspaceId, paymentId, providerAdjustmentId: e.adjustmentId, action: e.action, amountMinor: e.amountMinor, creditsRemoved: removed, creditsShortfall: shortfall }, refunded, status);
+      // A fully returned subscription payment ends the paid plan now (owner, 7 Dec), not at the period end.
+      if ((e.full || refunded >= payment.amountMinor) && payment.kind === "subscription") {
+        const sub = await repo.getSubscription(tx, workspaceId, { forUpdate: true });
+        if (isPaying(sub)) {
+          await engine.endLots(tx, workspaceId, "monthly");
+          await repo.upsertSubscription(tx, workspaceId, { status: "canceled", cancelAtPeriodEnd: false, currentPeriodEnd: now(), nextCreditGrantAt: null, scheduledPlanId: null, scheduledInterval: null, providerEventAt: e.occurredAt });
+        }
+      }
       await notify(tx, workspaceId, e.action === "chargeback" ? "payment_charged_back" : "payment_refunded", { paymentId, creditsRemoved: removed });
       if (shortfall > 0) deps.logger.warn({ workspaceId, paymentId, shortfall }, "refunded credits had already been spent; recorded as a shortfall");
     });

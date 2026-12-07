@@ -72,6 +72,13 @@ export async function countMembers(tx: TenantTx, workspaceId: string, listId: st
   return r?.n ?? 0;
 }
 
+/** How many of the given creators are already on the list (re-adding them is free and never counts against a limit). */
+export async function membersAmong(tx: TenantTx, workspaceId: string, listId: string, creatorIds: string[]): Promise<number> {
+  if (creatorIds.length === 0) return 0;
+  const [r] = await tx.select({ n: sql<number>`count(*)::int` }).from(listMembers).where(and(eq(listMembers.workspaceId, workspaceId), eq(listMembers.listId, listId), inArray(listMembers.creatorId, creatorIds)));
+  return r?.n ?? 0;
+}
+
 /** Of the given ids, the creators customers can see (a hidden or unknown id cannot be saved). */
 export async function visibleCreatorIds(tx: TenantTx, ids: string[]): Promise<string[]> {
   if (ids.length === 0) return [];

@@ -5,9 +5,14 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { resetTables } from "@mushin/db/testing";
+import { resetTables, pinLegacyLiveRuns } from "@mushin/db/testing";
 import { buildApi, db, evidence, externalAttempts, owner, scraperFor, synthetic, webFor } from "./harness";
 import { CATALOGUE, R } from "./catalogue";
+
+// Live-search mechanics written against the 0027 price (50 a run); the shipped price (0123) is tested in billing.
+let restoreLiveRuns: (() => Promise<void>) | undefined;
+beforeAll(async () => { restoreLiveRuns = await pinLegacyLiveRuns(); });
+afterAll(async () => { await restoreLiveRuns?.(); });
 
 type Api = Awaited<ReturnType<typeof buildApi>>;
 let api: Api;

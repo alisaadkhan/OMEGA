@@ -50,22 +50,25 @@ const adjustment = (o: { id: string; transactionId: string; action?: "refund" | 
 });
 const reconciled = async (c: TenantContext) => db.withTenant(c, (tx) => billing.engine.reconcile(tx, c.workspaceId));
 
-describe("plan catalogue (owner pricing 2026-10-16)", () => {
-  it("serves exactly the owner's table from the database, with the server's capability switches and no annual billing", async () => {
+describe("plan catalogue (owner's plan table, 7 Dec)", () => {
+  it("serves exactly the owner's table from the database, with the server's capability switches", async () => {
     const c = await customer();
     const p = await billing.plans(c);
-    expect(p.plans.map((x) => ({ id: x.id, name: x.name, credits: x.monthlyCredits, pkr: x.display.monthly, e: x.entitlements }))).toEqual([
-      { id: "explorer", name: "Starter", credits: 2500, pkr: { amountMinor: 490_000, currency: "PKR" }, e: { audienceViewsPerMonth: 0, outreachEmailsPerMonth: 0, campaignLimit: 3, export: false } },
-      { id: "growth", name: "Growth", credits: 12000, pkr: { amountMinor: 1_290_000, currency: "PKR" }, e: { audienceViewsPerMonth: null, outreachEmailsPerMonth: 500, campaignLimit: null, export: false } },
-      { id: "scale", name: "Scale", credits: 35000, pkr: { amountMinor: 2_490_000, currency: "PKR" }, e: { audienceViewsPerMonth: null, outreachEmailsPerMonth: 2000, campaignLimit: null, export: true } },
+    const usd = (amountMinor: number) => ({ amountMinor, currency: "USD" });
+    expect(p.plans.map((x) => ({ id: x.id, name: x.name, credits: x.monthlyCredits, monthly: x.display.monthly, annual: x.display.yearlyPerMonth, e: x.entitlements }))).toEqual([
+      { id: "explorer", name: "Starter", credits: 5000, monthly: usd(4900), annual: usd(3900), e: { campaignLimit: 3, listLimit: 5, listMemberLimit: 50, outreachEmailsPerMonth: 40, liveRunLimit: null, uploadLimit: null, seatLimit: 1, exportRowsPerMonth: 0, audienceViewsPerMonth: 0, export: false } },
+      { id: "growth", name: "Growth", credits: 15000, monthly: usd(9900), annual: usd(7900), e: { campaignLimit: 15, listLimit: 25, listMemberLimit: 150, outreachEmailsPerMonth: 150, liveRunLimit: null, uploadLimit: null, seatLimit: 3, exportRowsPerMonth: 500, audienceViewsPerMonth: null, export: true } },
+      { id: "scale", name: "Agency", credits: 45000, monthly: usd(24900), annual: usd(19900), e: { campaignLimit: null, listLimit: null, listMemberLimit: 500, outreachEmailsPerMonth: 500, liveRunLimit: null, uploadLimit: null, seatLimit: 10, exportRowsPerMonth: null, audienceViewsPerMonth: null, export: true } },
     ]);
-    expect(p.annualBilling).toBe(false);
+    expect(p.topupPacks.map((x) => [x.id, x.credits, x.display.amountMinor])).toEqual([["boost", 2500, 1900], ["campaign", 8000, 4900], ["agency", 20000, 9900]]);
+    expect(p.trial).toEqual({ days: 7, credits: 200, entitlements: { campaignLimit: 1, listLimit: 2, listMemberLimit: 15, outreachEmailsPerMonth: 0, liveRunLimit: 1, uploadLimit: 2, seatLimit: 1, exportRowsPerMonth: 0, audienceViewsPerMonth: 0, export: false } }); // credits: the test fixture
     expect(p.availability).toEqual(capabilities);
     // The signed-out pricing page reads the same catalogue.
     expect(await billing.publicPlans()).toEqual(p);
   });
 
   it("refuses yearly checkouts and changes until annual billing is approved, and allows monthly", async () => {
+    await ownerQuery(`update platform.billing_settings set annual_billing_enabled = false`); // the switch, whatever 0123 shipped
     const c = await customer();
     await expect(billing.startCheckout(c, { kind: "subscription", planId: "growth", interval: "year" })).rejects.toMatchObject({ code: "VALIDATION_FAILED", details: { reason: "annual_billing_unavailable" } });
     await buy(c, { kind: "subscription", planId: "growth", interval: "month" });
@@ -85,19 +88,19 @@ describe("refunds and chargebacks (provisional policy, OD-009)", () => {
   it("a refunded top-up loses its unspent credits once; spent credits are a shortfall; the ledger still reconciles", async () => {
     const c = await customer();
     await buy(c, { kind: "subscription", planId: "explorer", interval: "month" });
-    await buy(c, { kind: "topup", packId: "credits_1000" });
+    await buy(c, { kind: "topup", packId: "boost" });
     // Spend all monthly credits and part of the top-up (monthly credits are spent first).
     await ownerQuery(`update wp.credit_lots set remaining = 0 where workspace_id = '${c.workspaceId}' and source <> 'topup'`);
     await ownerQuery(`insert into wp.credit_ledger (workspace_id, amount, kind, lot_id, note) select workspace_id, -amount, 'expire', id, 'test: spent' from wp.credit_lots where workspace_id = '${c.workspaceId}' and source <> 'topup'`);
     await ownerQuery(`update wp.credit_lots set remaining = 700 where workspace_id = '${c.workspaceId}' and source = 'topup'`);
-    await ownerQuery(`insert into wp.credit_ledger (workspace_id, amount, kind, lot_id, note) select workspace_id, -300, 'expire', id, 'test: spent' from wp.credit_lots where workspace_id = '${c.workspaceId}' and source = 'topup'`);
+    await ownerQuery(`insert into wp.credit_ledger (workspace_id, amount, kind, lot_id, note) select workspace_id, -1800, 'expire', id, 'test: spent' from wp.credit_lots where workspace_id = '${c.workspaceId}' and source = 'topup'`);
     const t = await txnOf(c.workspaceId, "topup");
-    await billing.applyEvent(adjustment({ id: "adj_1", transactionId: t, amountMinor: 900 }));
-    await billing.applyEvent(adjustment({ id: "adj_1", transactionId: t, amountMinor: 900 })); // duplicate delivery
-    expect((await lots(c.workspaceId)).find((l) => l.source === "topup")).toMatchObject({ amount: 1000, remaining: 0 });
+    await billing.applyEvent(adjustment({ id: "adj_1", transactionId: t, amountMinor: 1900 }));
+    await billing.applyEvent(adjustment({ id: "adj_1", transactionId: t, amountMinor: 1900 })); // duplicate delivery
+    expect((await lots(c.workspaceId)).find((l) => l.source === "topup")).toMatchObject({ amount: 2500, remaining: 0 });
     const [a] = await ownerQuery<{ credits_removed: number; credits_shortfall: number; action: string }>(`select credits_removed, credits_shortfall, action from wp.payment_adjustments where workspace_id = '${c.workspaceId}'`);
-    expect(a).toEqual({ credits_removed: 700, credits_shortfall: 300, action: "refund" });
-    expect((await ownerQuery<{ status: string; refunded_minor: string }>(`select status, refunded_minor from wp.payments where paddle_transaction_id = '${t}'`))[0]).toMatchObject({ status: "refunded", refunded_minor: "900" });
+    expect(a).toEqual({ credits_removed: 700, credits_shortfall: 1800, action: "refund" });
+    expect((await ownerQuery<{ status: string; refunded_minor: string }>(`select status, refunded_minor from wp.payments where paddle_transaction_id = '${t}'`))[0]).toMatchObject({ status: "refunded", refunded_minor: "1900" });
     expect(await reconciled(c)).toEqual([]);
     expect((await billing.summary(c)).balance.available).toBe(0);
   });
@@ -105,9 +108,9 @@ describe("refunds and chargebacks (provisional policy, OD-009)", () => {
   it("a partial refund removes the same share of the credits it bought", async () => {
     const c = await customer();
     await buy(c, { kind: "subscription", planId: "explorer", interval: "month" });
-    await buy(c, { kind: "topup", packId: "credits_1000" });
-    await billing.applyEvent(adjustment({ id: "adj_half", transactionId: await txnOf(c.workspaceId, "topup"), amountMinor: 450, full: false }));
-    expect((await lots(c.workspaceId)).find((l) => l.source === "topup")?.remaining).toBe(500);
+    await buy(c, { kind: "topup", packId: "boost" });
+    await billing.applyEvent(adjustment({ id: "adj_half", transactionId: await txnOf(c.workspaceId, "topup"), amountMinor: 950, full: false }));
+    expect((await lots(c.workspaceId)).find((l) => l.source === "topup")?.remaining).toBe(1250);
     expect((await ownerQuery<{ status: string }>(`select status from wp.payments where kind = 'topup' and workspace_id = '${c.workspaceId}'`))[0]?.status).toBe("partially_refunded");
     expect(await reconciled(c)).toEqual([]);
   });
@@ -115,8 +118,8 @@ describe("refunds and chargebacks (provisional policy, OD-009)", () => {
   it("a chargeback of a subscription payment removes this period's monthly credits but never credits held for running work", async () => {
     const c = await customer();
     await buy(c, { kind: "subscription", planId: "growth", interval: "month" });
-    const held = await billing.reserve(c, { action: "find_new", confirmedCost: 50, refType: "test", refId: "held" });
-    await billing.applyEvent(adjustment({ id: "adj_cb", transactionId: await txnOf(c.workspaceId, "subscription"), action: "chargeback", amountMinor: 4600 }));
+    const held = await billing.reserve(c, { action: "search_existing", confirmedCost: 50, refType: "test", refId: "held" });
+    await billing.applyEvent(adjustment({ id: "adj_cb", transactionId: await txnOf(c.workspaceId, "subscription"), action: "chargeback", amountMinor: 9900 }));
     const after = await lots(c.workspaceId);
     const [adj] = await ownerQuery<{ credits_removed: number }>(`select credits_removed from wp.payment_adjustments where workspace_id = '${c.workspaceId}'`);
     // This period's monthly credits are gone; the trial lot (not bought by this payment) is untouched and covers the hold.
