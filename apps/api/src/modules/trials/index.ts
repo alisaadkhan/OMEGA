@@ -48,7 +48,7 @@ export function createTrialsModule(o: { service: TrialService; limiter: RateLimi
     app.post("/v1/public/trial-requests", { bodyLimit: 8_192 }, async (req, reply) => {
       const limited = await o.limiter.limit("callback", req.ip);
       if (!limited.allowed) throw rateLimitError(limited.retryAfterSeconds);
-      const input = parseInput(trialRequestCreateSchema, o.humanCheck ? await o.humanCheck(req.body, req.ip ?? null) : req.body);
+      const input = parseInput(trialRequestCreateSchema, o.humanCheck ? await o.humanCheck(req.body, req.ip ?? null, "free_trial") : req.body);
       // "We got your request" email (owner's designs, 6 Dec): only for a newly stored request, once per contact window.
       // The answer comes at a fixed time on every path (new, repeat), so it never shows whether this contact asked
       // before; the email is awaited within that time so Vercel does not stop it (security review 7 Dec).

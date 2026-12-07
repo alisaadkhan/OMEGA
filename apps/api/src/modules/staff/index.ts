@@ -48,7 +48,7 @@ export function createStaffModule(o: { db: Db; tokens: StaffTokens; encryptionKe
       // Forgot password (owner, 6 Dec). Under /admin/v1/auth/, so the strict sign-in rate limit applies.
       const token = z.string().regex(/^[A-Za-z0-9_-]{20,100}$/, "This reset link is not valid.");
       app.post("/admin/v1/auth/password/forgot", async (req, reply) => {
-        const body = parseInput(z.object({ email: z.string().trim().toLowerCase().min(3).max(254) }), o.humanCheck ? await o.humanCheck(req.body, req.ip ?? null) : req.body);
+        const body = parseInput(z.object({ email: z.string().trim().toLowerCase().min(3).max(254) }), o.humanCheck ? await o.humanCheck(req.body, req.ip ?? null, "staff_password_reset") : req.body);
         await reset.request(body.email, metaOf(req));
         return sendOk(reply, z.object({ ok: z.literal(true) }), { ok: true }, 202);
       });

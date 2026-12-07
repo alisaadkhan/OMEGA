@@ -26,7 +26,7 @@ const METER_STYLES = {
   red: { box: "bg-red-50 ring-1 ring-red-300 hover:bg-red-100", icon: "text-red-600", value: "text-red-700", title: "Credits are very low" },
 } as const;
 
-export function Topbar({ credits, view, setView, onOpenCreator, onViewResults, onOpenNav }: Props) {
+export function Topbar({ credits, setView, onOpenCreator, onViewResults, onOpenNav }: Props) {
   const { user } = useAuth();
   // Never an invented person: the account's own name, else its email (finding: a placeholder name was shown).
   const name = accountLabel(user);

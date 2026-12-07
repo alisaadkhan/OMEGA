@@ -169,7 +169,9 @@ const identity = createIdentityModule({
 });
 // Cloudflare Turnstile (owner, 7 Dec) on the public trial and remove-my-data forms and the staff sign-in and forgot
 // password; without the key they work as before.
-const humanCheck = createHumanCheck(process.env["TURNSTILE_SECRET_KEY"]?.trim() || null);
+const humanCheck = createHumanCheck(process.env["TURNSTILE_SECRET_KEY"]?.trim() || null, fetch, {
+  hostnames: (process.env["TURNSTILE_HOSTNAMES"] ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
+});
 const staff = createStaffModule({ humanCheck, db, tokens: createStaffTokens(config.staffJwtSecret), encryptionKey: config.dataEncryptionKey, webauthn: config.webauthn, logger, mail: { provider: notifyEmailProvider(config.notifyEmail), from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from, appUrl: config.appUrl } });
 /**
  * The YouTube refresher for the daily cron and staff "Refresh now" (owner, 6 Dec): YouTube Data API only, never Apify;

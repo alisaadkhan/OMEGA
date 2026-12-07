@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { CheckCircle2, AlertTriangle, XCircle, Info, X } from "lucide-react";
+import { CheckCircle2, AlertTriangle, XCircle, Info, X, type LucideIcon } from "lucide-react";
 
 /**
  * Volumes 13 / 14 · Toast system.
@@ -80,7 +80,7 @@ export function useToast() {
 
 /* ─────────────────────── viewport ─────────────────────── */
 
-const config: Record<ToastLevel, { icon: any; iconColor: string; ring: string }> = {
+const config: Record<ToastLevel, { icon: LucideIcon; iconColor: string; ring: string }> = {
   success: { icon: CheckCircle2, iconColor: "text-[#06B6D4]", ring: "ring-cyan-400/20" },
   error: { icon: XCircle, iconColor: "text-rose-400", ring: "ring-rose-400/25" },
   warning: { icon: AlertTriangle, iconColor: "text-amber-300", ring: "ring-amber-300/20" },

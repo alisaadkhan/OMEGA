@@ -27,7 +27,7 @@ async function login(a: Awaited<ReturnType<typeof app>>, email: string, password
 describe("staff login + TOTP", () => {
   it("needs a passed Cloudflare check on sign-in and forgot password when Turnstile is on (owner, 7 Dec)", async () => {
     const answers: boolean[] = [];
-    const cloudflare = (async () => new Response(JSON.stringify({ success: answers.shift() ?? false }))) as unknown as typeof fetch;
+    const cloudflare = (async () => new Response(JSON.stringify({ success: answers.shift() ?? false, action: "staff_sign_in" }))) as unknown as typeof fetch;
     const guarded = createStaffModule({ db, tokens, encryptionKey: key, webauthn: TEST_WEBAUTHN, humanCheck: createHumanCheck("secret", cloudflare) });
     const acct = await guarded.createStaffAccount({ email: "guard@mushin.pk", name: "Guard", role: "admin" });
     const a = await buildTestApp({ modules: [guarded.module] });

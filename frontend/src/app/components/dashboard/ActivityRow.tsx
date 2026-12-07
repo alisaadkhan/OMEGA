@@ -1,4 +1,4 @@
-import { Activity, Bookmark, CalendarClock, Gift, Megaphone, MessageSquareText, Radio, ShieldCheck } from "lucide-react";
+import { type Activity, Bookmark, CalendarClock, Gift, Megaphone, MessageSquareText, Radio, ShieldCheck } from "lucide-react";
 import type { ActivityEvent } from "@mushin/contracts";
 
 /** One activity line (customer bell and dashboard, staff activity history). */

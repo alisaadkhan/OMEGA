@@ -2,14 +2,11 @@
 import { AnimatePresence, motion } from "motion/react";
 import {
   X,
-  Instagram,
-  Youtube,
-  Music2,
   MapPin,
   Users,
   Sparkles,
-  Star,
   Bookmark,
+  type LucideIcon,
   AlertTriangle,
   Info,
 } from "lucide-react";
@@ -219,7 +216,7 @@ export function TrayButton({
   disabled,
   title,
 }: {
-  icon: any;
+  icon: LucideIcon;
   label: string;
   onClick?: () => void;
   disabled?: boolean;
@@ -341,7 +338,7 @@ export function AdvancedFilterDrawer(props: {
   );
 }
 
-export function FilterGroup({ label, icon: Icon, children }: { label: string; icon: any; children: React.ReactNode }) {
+export function FilterGroup({ label, icon: Icon, children }: { label: string; icon: LucideIcon; children: React.ReactNode }) {
   return (
     <div>
       <div className="mb-2 inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-slate-500">

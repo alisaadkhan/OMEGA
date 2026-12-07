@@ -57,7 +57,6 @@ function useHashRoute(initial: Route): [Route, (r: Route) => void] {
     const onHash = () => setRoute(parse());
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const push = (r: Route) => {
     if (typeof window !== "undefined") {

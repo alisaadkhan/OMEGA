@@ -72,7 +72,6 @@ export function FindNewDialog({ open, onOpenChange, search, onStarted }: { open:
       if (quoteRequest.current === requestId) quoteRequest.current += 1;
     };
     // The serialized brief keeps this request stable while the parent re-renders.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, quoteKey]);
   const currentQuote = quote?.key === quoteKey ? quote.value : null;
   const max = currentQuote?.maxCredits ?? null;

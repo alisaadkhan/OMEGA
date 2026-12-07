@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { setKeyHandler } from "../../admin/adminApi";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, ShieldCheck } from "lucide-react";
 import { keyErrorMessage, securityState, stepUp, webauthnSupported } from "../../admin/webauthn";
 import { ApiError } from "../../api/http";
 import { useToast } from "../../lib/toast";

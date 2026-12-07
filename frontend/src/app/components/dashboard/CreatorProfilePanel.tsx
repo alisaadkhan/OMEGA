@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Bookmark, Mail, MapPin, Plus, ShieldCheck, Star, TrendingUp, X } from "lucide-react";
+import { Bookmark, Mail, MapPin, Plus, ShieldCheck, Star, type TrendingUp, X } from "lucide-react";
+import type { ContactAvailability, MatchReason } from "@mushin/contracts";
 import { useBillingSummary } from "../../api/billing";
-import { useAddToCampaign, useCampaigns, useCreateCampaign } from "../../api/campaigns";
 import { useActiveJobs, useStartJob } from "../../api/discovery";
 import { isOpenJob, jobStatusText } from "../../api/discovery-mapping";
 import { useCreatorProfile } from "../../api/search";
@@ -17,15 +17,15 @@ import { CampaignDrawer } from "./CampaignDrawer";
 import { ShortlistDrawer, type DrawerCreator } from "./ShortlistDrawer";
 import { PLATFORM_LABEL, PlatformIcon } from "./PlatformIcon";
 import { VerifiedBadge } from "./VerifiedBadge";
-import { contactFeedbackResultSchema, meResponseSchema, type BioLink } from "@mushin/contracts";
+import { meResponseSchema, type BioLink } from "@mushin/contracts";
 import { ApproachDialog } from "./Approach";
 import { OtherAccountsRow, type OpenedAccount } from "./LinkedAccounts";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "../../api/client";
 
 export type Creator = {
   /** Set on catalogue search cards: why the creator matched the query (CAT-005). */
-  matchedOn?: import("@mushin/contracts").MatchReason[];
+  matchedOn?: MatchReason[];
   /** Set on cards found by Find New Creators (sub-project 4B). */
   discovery?: { isNew: boolean; reason: string | null };
   id: string;
@@ -60,7 +60,7 @@ export type Creator = {
   followersFreshness: "current" | "aging" | "unknown" | "stale";
   hasContact: boolean;
   /** null when not known yet (a creator opened from a link before its profile loads). */
-  contactAvailability: import("@mushin/contracts").ContactAvailability | null;
+  contactAvailability: ContactAvailability | null;
 };
 
 const PLATFORM_NAME: Record<Creator["platform"], string> = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube" };
@@ -344,29 +344,6 @@ function Tile({ label, value, note, accent = false, valueIcon = false, icon: Ico
         {Icon && <Icon aria-hidden className="h-3.5 w-3.5" />}
         <span>{note}</span>
       </div>}
-    </div>
-  );
-}
-
-/**
- * "Was this contact right?" (owner, 29 Nov), asked once the contact is revealed: yes marks it verified, no sends the
- * creator to MUSHIN staff to fix. One answer per account; it can be changed.
- */
-function ContactCheck({ creatorId }: { creatorId: string }) {
-  const toast = useToast();
-  const [answer, setAnswer] = useState<boolean | null>(null);
-  const send = useMutation({
-    mutationFn: (correct: boolean) => apiRequest(`/v1/creators/${creatorId}/contact-feedback`, contactFeedbackResultSchema, { method: "POST", body: { correct } }),
-    onSuccess: (r) => { setAnswer(r.correct); toast.success(r.correct ? "Thanks: contact marked as verified" : "Thanks: we'll check this contact"); },
-    onError: (e) => toast.error("Couldn't save your answer", e instanceof Error ? e.message : undefined),
-  });
-  return (
-    <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 px-3 py-2 text-xs">
-      <span className="text-slate-700">{answer === null ? "Was this contact right?" : answer ? "Contact verified" : "Sent to MUSHIN to check"}</span>
-      <div className="flex gap-1.5">
-        <button type="button" disabled={send.isPending} aria-pressed={answer === true} onClick={() => send.mutate(true)} className={`btn btn-sm ${answer === true ? "btn-success" : "btn-outline"}`}>Yes</button>
-        <button type="button" disabled={send.isPending} aria-pressed={answer === false} onClick={() => send.mutate(false)} className={`btn btn-sm ${answer === false ? "btn-danger" : "btn-outline"}`}>No</button>
-      </div>
     </div>
   );
 }

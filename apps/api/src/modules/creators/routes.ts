@@ -113,7 +113,7 @@ export function registerCreatorRoutes(
     app.post("/v1/public/removal-requests", async (req, reply) => {
       const r = await limiter.limit("auth", `removal:${req.ip}`);
       if (!r.allowed) throw rateLimitError(r.retryAfterSeconds);
-      const body = extra.humanCheck ? await extra.humanCheck(req.body, req.ip ?? null) : req.body;
+      const body = extra.humanCheck ? await extra.humanCheck(req.body, req.ip ?? null, "remove_my_data") : req.body;
       await removals.submit(parseInput(removalRequestSchema, body));
       return sendOk(reply, removalReceivedSchema, { status: "received" }, 202);
     });

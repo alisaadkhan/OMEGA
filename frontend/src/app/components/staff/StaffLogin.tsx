@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { AlertCircle, ArrowLeft, ArrowRight, Clock, Eye, EyeOff, Fingerprint, Info, KeyRound, Lock, Mail, ShieldCheck } from "lucide-react";
+import { AlertCircle, ArrowRight, Clock, Eye, EyeOff, Fingerprint, Info, Lock, Mail, ShieldCheck } from "lucide-react";
 import { useAdminAuth } from "../../admin/AdminAuthContext";
 import { useHumanCheckSlot } from "../../lib/turnstile";
 import { keyErrorMessage, webauthnSupported } from "../../admin/webauthn";
