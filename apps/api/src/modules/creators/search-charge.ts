@@ -1,5 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import type { SearchRequest } from "@mushin/contracts";
+import { AppError } from "@mushin/core";
 import { sha256Hex, stableJson, type TenantContext } from "@mushin/core";
 import { sql } from "drizzle-orm";
 import type { Db } from "@mushin/db";
@@ -12,6 +13,26 @@ import type { BillingService } from "../billing/index";
 export const SEARCH_CHARGE_WINDOW_MS = 30 * 60_000;
 
 export type SearchCharge = { charged: boolean; creditsCharged: number };
+
+/** A search's price range (0127): from billing_settings.search_min_credits up to the listed search_existing price. */
+export async function searchPriceRange(db: Db, ctx: TenantContext): Promise<{ min: number; max: number }> {
+  const [r] = await db.withTenant({ userId: ctx.userId, workspaceId: ctx.workspaceId }, (tx) =>
+    tx.execute<{ min: number; max: number }>(sql`
+      select least(s.search_min_credits, c.credits)::int min, c.credits::int max
+      from platform.billing_settings s cross join platform.credit_action_costs c where c.action = 'search_existing'`),
+  );
+  return { min: Number(r?.min ?? 0), max: Number(r?.max ?? 0) };
+}
+
+/**
+ * Owner, 7 Dec: each database search costs a random whole number of credits in the range, drawn here on the server.
+ * The customer agreed to "up to" the listed price (confirmedCost must equal it); the exact amount is in their history.
+ */
+export async function drawSearchPrice(db: Db, ctx: TenantContext, confirmedCost: number): Promise<number> {
+  const { min, max } = await searchPriceRange(db, ctx);
+  if (confirmedCost !== max) throw new AppError("CONFLICT", "The cost of this action has changed. Please review it and confirm again.", { confirmedCost, currentCost: max });
+  return max <= 0 ? 0 : randomInt(min, max + 1);
+}
 
 /** Whitespace and case do not make a different search; the page does not either. */
 export function searchChargeHash(req: Pick<SearchRequest, "text" | "filters">): string {
@@ -27,6 +48,7 @@ export async function chargeCatalogSearch(
   deps: { db: Db; billing: Pick<BillingService, "engine">; now: () => Date },
   ctx: TenantContext,
   req: Pick<SearchRequest, "text" | "filters" | "confirmedCost">,
+  amount: number,
 ): Promise<SearchCharge> {
   const hash = searchChargeHash(req);
   return deps.db.withTenant({ userId: ctx.userId, workspaceId: ctx.workspaceId }, async (tx) => {
@@ -38,17 +60,14 @@ export async function chargeCatalogSearch(
       where workspace_id = ${ctx.workspaceId} and user_id = ${ctx.userId} and search_hash = ${hash} and charged_at > ${since}::timestamptz
       limit 1`);
     if (recent) return { charged: false, creditsCharged: 0 };
-    const { search_existing: price } = await deps.billing.engine.costs(tx, ["search_existing"]);
+    const price = amount;
     const id = randomUUID();
     let reservationId: string | null = null;
     if (price > 0) {
       // Refuses a stale confirmed price (CONFLICT) or an empty balance (INSUFFICIENT_CREDITS) before anything is written.
-      const held = await deps.billing.engine.spendInstant(
-        tx,
-        ctx.workspaceId,
-        { action: "search_existing", confirmedCost: req.confirmedCost, refType: "catalog_search", refId: id },
-        { userId: ctx.userId, requestId: ctx.requestId },
-      );
+      const actor = { userId: ctx.userId, requestId: ctx.requestId };
+      const held = await deps.billing.engine.reserveAmount(tx, ctx.workspaceId, { action: "search_existing", amount: price, confirmedCost: price, refType: "catalog_search", refId: id }, actor);
+      await deps.billing.engine.commit(tx, ctx.workspaceId, held.reservationId, actor);
       reservationId = held.reservationId;
     }
     await tx.execute(sql`
@@ -71,6 +90,7 @@ export async function assertCanPayCatalogSearch(
   deps: { db: Db; billing: Pick<BillingService, "engine">; now: () => Date },
   ctx: TenantContext,
   req: Pick<SearchRequest, "text" | "filters" | "confirmedCost">,
+  amount: number,
 ): Promise<void> {
   const hash = searchChargeHash(req);
   try {
@@ -81,14 +101,8 @@ export async function assertCanPayCatalogSearch(
         where workspace_id = ${ctx.workspaceId} and user_id = ${ctx.userId} and search_hash = ${hash} and charged_at > ${since}::timestamptz
         limit 1`);
       if (recent) throw new DryRun();
-      const { search_existing: price } = await deps.billing.engine.costs(tx, ["search_existing"]);
-      if (price > 0) {
-        await deps.billing.engine.spendInstant(
-          tx,
-          ctx.workspaceId,
-          { action: "search_existing", confirmedCost: req.confirmedCost, refType: "catalog_search", refId: randomUUID() },
-          { userId: ctx.userId, requestId: ctx.requestId },
-        );
+      if (amount > 0) {
+        await deps.billing.engine.reserveAmount(tx, ctx.workspaceId, { action: "search_existing", amount, confirmedCost: amount, refType: "catalog_search", refId: randomUUID() }, { userId: ctx.userId, requestId: ctx.requestId });
       }
       throw new DryRun();
     });

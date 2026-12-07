@@ -312,7 +312,6 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
       setRequest(requestFor(pendingQuery.current, uiFilters(), searchCost));
       pendingQuery.current = null;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchCost]);
 
   const toggleSelect = (id: string) => {
@@ -408,11 +407,10 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
             onClick={() => runSearch("fast")}
             disabled={searchCost === null}
             className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#0A0F24] px-4 text-xs font-semibold text-white shadow-sm transition-all hover:-translate-y-px hover:bg-slate-800 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-cyan-400/50 disabled:translate-y-0 disabled:opacity-50"
-            title={searchCost === null ? "Loading the search price…" : `Search creators already in MUSHIN · ${searchCost} credits per search · further pages and repeats within 30 minutes are free`}
+            title={searchCost === null ? "Loading…" : "Search creators already in MUSHIN · further pages and repeats within 30 minutes are free"}
           >
             <Zap className="h-4 w-4 text-[#06B6D4]" strokeWidth={2} />
             Search Existing Creators
-            {searchCost !== null && <span className="rounded bg-white/15 px-1.5 py-0.5 tabular-nums">{searchCost} cr</span>}
           </button>
           <button
             onClick={() => setCreditConfirmOpen(true)}
@@ -483,7 +481,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
                       style={{ fontWeight: 500 }}
                     >
                       {/* Changed filters are a new logical search: say it is billed, as the search button does. */}
-                      <Check className="h-3 w-3" strokeWidth={2.5} /> Apply &amp; search{searchCost !== null ? ` (${searchCost} credits)` : ""}
+                      <Check className="h-3 w-3" strokeWidth={2.5} /> Apply &amp; search
                     </button>
                     <button
                       onClick={() => setShowInterpret(false)}
@@ -580,7 +578,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
             className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs text-amber-800 hover:bg-amber-100"
             style={{ fontWeight: 500 }}
           >
-            Filters changed · search again to apply{searchCost !== null ? ` (${searchCost} credits)` : ""}
+            Filters changed · search again to apply
           </button>
         )}
 

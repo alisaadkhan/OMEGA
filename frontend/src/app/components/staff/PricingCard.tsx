@@ -8,7 +8,7 @@ import { needsKey, useStepUp, withNote } from "../admin/staff-ui";
 import { Card, CardTitle, errText, fmtNum } from "./kit";
 
 const ACTION_LABEL: Record<string, string> = {
-  search_existing: "Search the catalogue",
+  search_existing: "Search the catalogue (the most; each search draws from 50 up to this)",
   find_new: "Find new creators",
   live_creator: "Live search, per creator",
   reveal_contact: "Unlock a contact",
@@ -79,7 +79,7 @@ export function PricingCard({ canEdit }: { canEdit: boolean }) {
       {q.isPending ? <LoadingBlock lines={4} /> : q.isError ? <ErrorState body={errText(q.error)} onRetry={() => void q.refetch()} /> : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <table className="w-full text-[12.5px]">
-            <thead><tr className="text-left text-[10px] font-bold uppercase tracking-wider text-slate-500"><th className="py-2">Plan</th><th className="py-2 text-right">Credits / month</th><th className="py-2 text-right">Shown price (Rs. / month)</th></tr></thead>
+            <thead><tr className="text-left text-[10px] font-bold uppercase tracking-wider text-slate-500"><th className="py-2">Plan</th><th className="py-2 text-right">Credits / month</th><th className="py-2 text-right">Shown price ({q.data.plans[0]?.displayCurrency === "PKR" ? "Rs." : (q.data.plans[0]?.displayCurrency ?? "USD")} / month)</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {q.data.plans.map((p) => (
                 <tr key={p.id}>

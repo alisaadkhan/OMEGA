@@ -29,7 +29,7 @@ import { suppressedUrls } from "./suppressions";
 import { contactRoutes, hasCollabRoute } from "./contact-routes";
 import { bioLinksFrom } from "@mushin/contracts";
 import { locationOutcome, performanceAssessment } from "./profile-states";
-import { assertCanPayCatalogSearch, chargeCatalogSearch } from "./search-charge";
+import { assertCanPayCatalogSearch, chargeCatalogSearch, drawSearchPrice } from "./search-charge";
 import { decodeCursor, encodeCursor } from "./cursor";
 import { understandQuery } from "./understand";
 import { understandQueryV2 } from "./understand-v2";
@@ -169,7 +169,9 @@ export function createCreatorsService(deps: CreatorsDeps) {
     // What the text is about, read from the user's own topic words for both profiles (v2 rewrites "pubg" to "gaming").
     const relevance = relevancePlan(v2 ? understandQuery(req.text).text : understood.text);
     // A search the workspace cannot pay for is refused before it runs, whatever it would find (no zero-credit oracle).
-    await assertCanPayCatalogSearch({ db: deps.db, billing: deps.billing, now }, ctx, req);
+    // One price per search, drawn once (owner, 7 Dec: random in the range), so the check and the charge agree.
+    const amount = await drawSearchPrice(deps.db, ctx, req.confirmedCost);
+    await assertCanPayCatalogSearch({ db: deps.db, billing: deps.billing, now }, ctx, req, amount);
     // Without text, Meilisearch returns matches in storage order; sorting by the fit score's strongest signals keeps the
     // capped candidate pool on the best creators when more match than it holds (SRS REQ-02.03).
     const { hits, total: indexTotal, backend } = await fromIndex(
@@ -190,7 +192,7 @@ export function createCreatorsService(deps: CreatorsDeps) {
     const start = decodeCursor(req, req.cursor, settings.pageSize);
     // Paid only once the search has answered with at least one eligible creator (owner decision 2026-10-28: a search
     // that finds none costs nothing); refused (no results returned) when the price or balance does not allow it.
-    const charge = cards.length === 0 ? { charged: false, creditsCharged: 0 } : await chargeCatalogSearch({ db: deps.db, billing: deps.billing, now }, ctx, req);
+    const charge = cards.length === 0 ? { charged: false, creditsCharged: 0 } : await chargeCatalogSearch({ db: deps.db, billing: deps.billing, now }, ctx, req, amount);
     // Why each creator on this page matched (CAT-005), from the text the projection indexed; ordering is unchanged.
     const page = cards.slice(start, start + settings.pageSize);
     const fields = q.text ? new Map((await deps.db.withTenant(tenant(ctx), (tx) => repo.matchFieldRows(tx, page.map((c) => c.id)))).map((f) => [f.id, f])) : new Map();
