@@ -1,6 +1,7 @@
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { AlertTriangle, ArrowRight, CheckCircle2, Eye, EyeOff, Info, Lock, Mail, MailCheck, RefreshCw } from "lucide-react";
+import { useHumanCheckSlot } from "../../lib/turnstile";
 import { LogoMark } from "../landing/Logo";
 
 export function AuthShell({
@@ -186,7 +187,8 @@ export function AuthAlert({ kind, children }: { kind: "error" | "success" | "inf
  * "Check your email" success screen (sign-up confirmation and password recovery): the address it went to, a 45-second
  * cooldown before a resend, and the way back to sign-in.
  */
-export function CheckEmailState({ email, message, onResend, onBack }: { email: string; message: ReactNode; onResend: () => Promise<void>; onBack: () => void }) {
+/** `action`: the Cloudflare action the resend uses ("resend" after sign-up, "password_reset" after forgot password). */
+export function CheckEmailState({ email, message, onResend, onBack, action = "resend" }: { email: string; message: ReactNode; onResend: () => Promise<void>; onBack: () => void; action?: string }) {
   const [seconds, setSeconds] = useState(45);
   const [sending, setSending] = useState(false);
   const [note, setNote] = useState<{ kind: "success" | "error"; text: string } | null>(null);
@@ -195,6 +197,7 @@ export function CheckEmailState({ email, message, onResend, onBack }: { email: s
     const t = setTimeout(() => setSeconds((s) => s - 1), 1000);
     return () => clearTimeout(t);
   }, [seconds]);
+  const humanCheck = useHumanCheckSlot(action);
   const resend = async () => {
     setSending(true);
     setNote(null);
@@ -228,6 +231,7 @@ export function CheckEmailState({ email, message, onResend, onBack }: { email: s
       <button type="button" onClick={onBack} className="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#131b2e] text-sm font-medium text-white shadow-md transition-all hover:-translate-y-px hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-400/50">
         Back to sign in <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
       </button>
+      <div ref={humanCheck} className="mt-4 w-full empty:hidden" />
       <button type="button" onClick={() => void resend()} disabled={seconds > 0 || sending} className="mt-4 inline-flex items-center gap-1.5 rounded-full text-xs font-semibold text-slate-600 transition-colors hover:text-slate-900 focus:outline-none focus:ring-2 focus:ring-cyan-400/40 disabled:opacity-50">
         <RefreshCw aria-hidden className={`h-3.5 w-3.5 ${sending ? "animate-spin" : ""}`} /> {sending ? "Sending…" : "Resend email"}
       </button>

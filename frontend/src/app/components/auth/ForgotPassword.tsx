@@ -50,6 +50,7 @@ export function ForgotPassword({ goLogin }: Props) {
     >
       {sent ? (
         <CheckEmailState
+          action="password_reset"
           email={email}
           message={
             <>
