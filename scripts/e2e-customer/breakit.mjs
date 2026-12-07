@@ -347,6 +347,8 @@ not a creator!`);
     await p.getByLabel("Password").fill("A-long-passphrase-2026");
     await p.getByRole("checkbox").check();
     await p.getByRole("button", { name: /Create account|Start/i }).first().click();
+    // The sign-up goes out once the inline Turnstile box has its token (7 Dec), which takes a moment.
+    for (let i = 0; i < 60 && sent.length === 0; i++) await p.waitForTimeout(250);
     await p.waitForTimeout(1500);
     const text = (await p.locator("body").innerText()).replace(/\s+/g, " ");
     await p.context().close();
