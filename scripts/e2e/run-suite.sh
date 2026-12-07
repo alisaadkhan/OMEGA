@@ -26,6 +26,11 @@ for p in $STUB_PORT $VITE_PORT $API_PORT; do
   if busy "$p"; then echo "Port $p is already in use; stop that process first (this script never stops processes it did not start)."; exit 2; fi
 done
 
+# Cloudflare's published always-pass test keys (owner, 7 Dec): a real Turnstile key in .env would run the real check in
+# the headless browser on localhost and block sign-up, trial and reset forms. Set here, they take priority over .env for
+# both Vite and the API, and the forms still go through the inline Turnstile box.
+export VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA VITE_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+
 PIDS=()
 # On Windows, killing the bash job leaves its node child running and holding the port (found 24 Nov): stop the tree.
 cleanup() { for p in "${PIDS[@]}"; do
