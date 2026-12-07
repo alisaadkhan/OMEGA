@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { creatorCardSchema } from "./search";
 
 /**
  * Upload creators from Search (owner, 29 Nov): a small file of profile links or usernames. Each creator MUSHIN finds costs
@@ -34,6 +35,8 @@ export const creatorUploadResultSchema = z.object({ rows: z.array(uploadLineSche
 export const myUploadsSchema = z.object({
   creators: z.array(z.object({ id: z.string(), displayName: z.string(), handle: z.string(), platform: platform, avatarUrl: z.string().nullable(), addedAt: z.string() })),
   fetching: z.array(z.object({ input: z.string(), platform, status: z.enum(["fetching", "failed"]) })),
+  // Owner, 7 Dec: "Your creators" opens as a page with the same cards as Search.
+  cards: z.array(creatorCardSchema),
 });
 export type MyUploads = z.infer<typeof myUploadsSchema>;
 

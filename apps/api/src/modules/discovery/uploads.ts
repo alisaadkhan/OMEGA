@@ -9,6 +9,7 @@ import {
   creatorUploadRequestSchema,
   creatorUploadResultSchema,
   myUploadsSchema,
+  searchFiltersSchema,
   type MyUploads,
   type UploadLine,
 } from "@mushin/contracts";
@@ -20,12 +21,14 @@ import type { Guards } from "../../http/types";
 import { parseInput, sendOk } from "../../http/validate";
 import { rateLimitError, type RateLimiter } from "../../rate-limit/types";
 import type { BillingService } from "../billing/index";
-import { takeAllowance } from "../billing/limits";
-import { findProfileByUrl, isVisibleCreator, normalizeProfileUrl, suppressedUrls, type CreatorPlatform } from "../creators/index";
+import { takeAllowance } from "../billing/index";
+import { findProfileByUrl, isVisibleCreator, normalizeProfileUrl, rankCards, suppressedUrls, type CreatorPlatform } from "../creators/index";
 import * as repo from "./repository";
 import type { AccountOpener } from "./accounts";
 
 type Platform = CreatorPlatform;
+/** Rows written when a customer opens a creator's other account (accounts.ts): opened, not uploaded (owner, 7 Dec). */
+export const LINKED = "linked account";
 const PROFILE: Record<Platform, (h: string) => string> = {
   instagram: (h) => `https://instagram.com/${h}`,
   tiktok: (h) => `https://tiktok.com/@${h}`,
@@ -149,13 +152,17 @@ export function createUploadService(deps: UploadDeps) {
         select c.id, c.display_name "displayName", c.primary_handle handle, c.primary_platform platform, c.avatar_url "avatarUrl",
           to_char(u.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') "addedAt"
         from wp.creator_uploads u join gcp.creators c on c.id = u.creator_id
-        where c.status = 'active' and not (c.is_minor and c.minor_override_by_staff_id is null)
+        where c.status = 'active' and not (c.is_minor and c.minor_override_by_staff_id is null) and u.input <> ${LINKED}
         order by u.created_at desc limit 200`);
       const fetching = await tx.execute<{ input: string; platform: Platform; status: "fetching" | "failed" }>(sql`
         select u.input, u.platform, case when j.status in ('failed', 'completed') then 'failed' else 'fetching' end status
         from wp.creator_uploads u left join wp.discovery_jobs j on j.id = u.job_id
-        where u.creator_id is null and u.job_id is not null order by u.created_at desc limit 100`);
-      return { creators: [...creators], fetching: [...fetching] };
+        where u.creator_id is null and u.job_id is not null and u.input <> ${LINKED} order by u.created_at desc limit 100`);
+      // Same cards as Search, in upload order (a creator uploaded twice shows once).
+      const ids = [...new Set(creators.map((c) => c.id))];
+      const byId = new Map((await rankCards(tx, ids, searchFiltersSchema.parse({}), new Date())).map((c) => [c.id, c]));
+      const cards = ids.flatMap((id) => byId.get(id) ?? []);
+      return { creators: [...creators], fetching: [...fetching], cards };
     });
   }
 

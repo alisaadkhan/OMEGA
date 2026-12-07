@@ -61,6 +61,7 @@ const DOCS: Record<LegalDoc, Doc> = {
           </>
         ),
       },
+      { id: "uploads", title: "Creators You Upload", body: <p>When you upload a creator, MUSHIN checks the profile and adds it to its catalogue. You can always see the creators you uploaded under "Your creators". A creator who was new to MUSHIN when you uploaded them is shown only to you for 90 days; after that, other customers can find them too. Creators you open from another creator's profile are not uploads.</p> },
       { id: "ip", title: "Intellectual Property", body: <p>We retain all rights, title, and interest in MUSHIN, including its software, interface design, scoring models, and compiled datasets. You retain ownership of any lists, campaigns, or content you upload to your workspace.</p> },
       { id: "liability", title: "Disclaimers and Limitation of Liability", body: <p>MUSHIN is provided "as is" without warranties of uninterrupted uptime or specific campaign outcomes. To the maximum extent permitted by law, our total liability for any claim arising from your use of the Service is limited to the fees you paid for the Service during the 3 months preceding the claim.</p> },
       { id: "law", title: "Governing Law and Contact", body: <p>These Terms are governed by the laws of Pakistan. For questions about these Terms, contact us via the support email listed on our website.</p> },
@@ -118,6 +119,9 @@ const DOCS: Record<LegalDoc, Doc> = {
             <p>We do not sell or rent your personal data. We share data only with trusted infrastructure providers required to operate MUSHIN:</p>
             <Item label="Paddle.com">Acts as our Merchant of Record to process payments, manage subscriptions, issue refunds, and handle global sales taxes.</Item>
             <Item label="Supabase">Provides user authentication, session security, and encrypted database hosting.</Item>
+            <Item label="Cloudflare">Checks that sign-up, sign-in and form submissions come from a person (Turnstile). It sees your IP address and basic browser signals for that check.</Item>
+            <Item label="Vercel">Hosts the MUSHIN website and API and processes every request you make to them.</Item>
+            <Item label="Google (Gmail)">Carries the emails MUSHIN sends for you when you approach a creator, and the creators' replies.</Item>
             <Item label="Cloud and AI Infrastructure Providers">Process server requests and creator classification workloads under strict data protection obligations.</Item>
             <p>We may also disclose information if required by applicable law or valid legal process.</p>
           </>

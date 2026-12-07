@@ -3,8 +3,9 @@ import { approachListSchema, approachThreadSchema } from "@mushin/contracts";
 import { apiRequest } from "./client";
 
 /** Approach (owner, 6 Dec): the customer's conversations with creators, through MUSHIN. */
-export function useApproaches() {
-  return useQuery({ queryKey: ["approaches"], queryFn: () => apiRequest("/v1/approaches", approachListSchema), refetchInterval: 60_000 });
+/** One campaign's conversations, or "none" for older ones filed before conversations belonged to campaigns. */
+export function useApproaches(campaignId: string) {
+  return useQuery({ queryKey: ["approaches", "list", campaignId], queryFn: () => apiRequest(`/v1/approaches?campaignId=${campaignId}`, approachListSchema), refetchInterval: 60_000 });
 }
 
 export function useApproachThread(id: string | null) {
@@ -14,10 +15,11 @@ export function useApproachThread(id: string | null) {
 export function useStartApproach() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { creatorId: string; message: string; confirmedCost: number }) => apiRequest("/v1/approaches", approachThreadSchema, { method: "POST", body: input, idempotencyKey: crypto.randomUUID() }),
+    mutationFn: (input: { creatorId: string; campaignId: string; message: string; confirmedCost: number }) => apiRequest("/v1/approaches", approachThreadSchema, { method: "POST", body: input, idempotencyKey: crypto.randomUUID() }),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ["approaches"] });
       void qc.invalidateQueries({ queryKey: ["billing"] });
+      void qc.invalidateQueries({ queryKey: ["campaigns"] });
     },
   });
 }

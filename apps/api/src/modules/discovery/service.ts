@@ -3,7 +3,7 @@ import { searchFiltersSchema, validateLiveBrief, type CreateLiveEstimate, type D
 import { AppError, sha256Hex, stableJson, type TenantContext } from "@mushin/core";
 import { writeOutbox, type Db } from "@mushin/db";
 import type { BillingService } from "../billing/index";
-import { takeAllowance } from "../billing/limits";
+import { takeAllowance } from "../billing/index";
 import { findProfileByUrl, fitLabel, getEnrichmentSettings, getSearchSettings, isVisibleCreator, lockedForWorkspace, suppressedUrls, type SourcePolicy, normalizeProfileUrl, profileTarget, rankCards, refreshActionFor, type CreatorPlatform } from "../creators/index";
 import { platformsFor } from "./live/queries";
 import * as repo from "./repository";

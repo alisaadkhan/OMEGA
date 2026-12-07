@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { Bookmark, CreditCard, LayoutDashboard, LifeBuoy, LogOut, Megaphone, MessageSquare, Search, Settings } from "lucide-react";
+import { Bookmark, CreditCard, LayoutDashboard, LifeBuoy, LogOut, Megaphone, Search, Settings } from "lucide-react";
 import { useBillingSummary } from "../../api/billing";
 import { useAuth } from "../../auth/AuthContext";
 import { useNotifications } from "../../api/notifications";
@@ -22,7 +22,6 @@ const GROUPS: { title: string; items: { id: DashView; label: string; icon: typeo
       { id: "lists", label: "Shortlists", icon: Bookmark, tour: "shortlists" },
       { id: "campaigns", label: "Campaigns", icon: Megaphone, tour: "campaigns" },
       // Owner, 6 Dec: conversations with creators through Approach.
-      { id: "messages", label: "Messages", icon: MessageSquare },
     ],
   },
   { title: "Account", items: [{ id: "billing", label: "Credits & Billing", icon: CreditCard }, { id: "settings", label: "Settings", icon: Settings }] },

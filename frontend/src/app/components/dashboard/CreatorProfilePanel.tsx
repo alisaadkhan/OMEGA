@@ -111,7 +111,10 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
   const jobs = useActiveJobs();
   const confirm = useConfirm();
   const toast = useToast();
-  const refreshLocked = providerActionsLockedText(useBillingSummary().data);
+  const billing = useBillingSummary().data;
+  const refreshLocked = providerActionsLockedText(billing);
+  // The free trial has no Approach emails (owner's plan table, 7 Dec): the button says so instead of always refusing.
+  const approachLocked = billing?.status === "trialing" ? "Approach is part of the paid plans, not the free trial." : null;
   const [campaignFor, setCampaignFor] = useState<DrawerCreator[] | null>(null);
   const [approachOpen, setApproachOpen] = useState(false);
   const [shortlistFor, setShortlistFor] = useState<DrawerCreator[] | null>(null);
@@ -198,7 +201,7 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
                   {/* Owner, 6 Dec: no email, phone or link is shown; MUSHIN writes to the creator for the customer (Approach). */}
                   <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-2">
                     {canApproach && (
-                      <button onClick={() => setApproachOpen(true)} disabled={blocked !== null} title={blocked ?? undefined} className="flex items-center justify-center gap-2 rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm font-semibold text-cyan-800 shadow-sm transition-colors hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-50">
+                      <button onClick={() => setApproachOpen(true)} disabled={blocked !== null || approachLocked !== null} title={blocked ?? approachLocked ?? undefined} className="flex items-center justify-center gap-2 rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm font-semibold text-cyan-800 shadow-sm transition-colors hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-50">
                         <Mail aria-hidden className="h-4 w-4" /> <span>Approach</span>
                       </button>
                     )}
@@ -216,7 +219,7 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
           </motion.div>
         )}
       </AnimatePresence>
-      {approachOpen && p && <ApproachDialog creator={{ id: p.id, name: p.displayName }} brand={me.data?.workspace.name ?? ""} cost={p.revealCost} onClose={() => setApproachOpen(false)} onSent={() => setApproachOpen(false)} />}
+      {approachOpen && p && <ApproachDialog creator={{ id: p.id, name: p.displayName }} brand={me.data?.workspace.name ?? ""} cost={p.revealCost} onClose={() => setApproachOpen(false)} onSent={() => setApproachOpen(false)} onGoToCampaigns={onGoToCampaigns} />}
       <ShortlistDrawer open={shortlistFor !== null} creators={shortlistFor ?? []} onClose={() => setShortlistFor(null)} />
       <CampaignDrawer open={campaignFor !== null} creators={campaignFor ?? []} onClose={() => setCampaignFor(null)} onGoToCampaigns={onGoToCampaigns} />
     </>

@@ -72,6 +72,11 @@ describe("creator uploads", () => {
     // Uploading it again charges nothing; another account does not see it through this upload.
     expect(await svc.upload(c, { lines: ["instagram.com/dubai_chef"], platform: "instagram", confirmedCostEach: 20 })).toMatchObject({ creditsCharged: 0, rows: [{ status: "added" }] });
     expect((await svc.mine(await customer())).creators).toEqual([]);
+    // Owner, 7 Dec: "Your creators" shows the same cards as Search, once per creator, and leaves out accounts only opened.
+    expect((await svc.mine(c)).cards.map((x) => x.id)).toEqual([id]);
+    const opened = await addCreator(db, { displayName: "Opened Only", profiles: [{ platform: "youtube", handle: "opened_only" }] });
+    await ownerQuery(`insert into wp.creator_uploads (workspace_id, created_by, input, platform, canonical_url, creator_id) values ('${c.workspaceId}', '${c.userId}', 'linked account', 'youtube', 'https://youtube.com/@opened_only', '${opened}')`);
+    expect((await svc.mine(c)).cards.map((x) => x.id)).toEqual([id]);
   });
 
   it("holds the price for a new creator, fetches and checks it, then charges it and shows it; a changed price is refused", async () => {

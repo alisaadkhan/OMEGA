@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { trialReceivedEmail } from "./modules/trials/emails";
+import { trialReceivedEmail } from "./modules/trials/index";
 import { createHmac } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createLogger, loadApiConfig, loadWorkerConfig } from "@mushin/core";

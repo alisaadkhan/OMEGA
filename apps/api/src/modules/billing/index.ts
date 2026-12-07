@@ -10,7 +10,7 @@ export type { Actor, Balance, CreditEngine, GrantRequest, HoldRequest, SpendRequ
 export { createBillingService } from "./service";
 export type { BillingDeps, BillingService, Customer } from "./service";
 export { MemoryAccessCache, noAccessCache } from "./access-cache";
-export { assertWithinLimit, resolveLimits, takeAllowance } from "./limits";
+export { assertWithinLimit, giveBackAllowance, resolveLimits, takeAllowance, toEntitlements } from "./limits";
 export type { Access, AccessCache } from "./access-cache";
 export type { BillingJob } from "./repository";
 

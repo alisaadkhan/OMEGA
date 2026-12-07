@@ -11,13 +11,15 @@ import { CampaignModal, PLATFORM_NAME, STAGE_LABEL, STATUS_DOT, STATUS_LABEL, ST
 import { PipelineTab, RosterTab, TimelineTab } from "./CampaignRoster";
 import type { Creator } from "./CreatorProfilePanel";
 import { ErrorState } from "./states";
+import { CampaignMessages } from "./Approach";
 
-type Tab = "overview" | "creators" | "pipeline" | "timeline" | "analytics" | "settings";
+type Tab = "overview" | "creators" | "pipeline" | "timeline" | "messages" | "analytics" | "settings";
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "creators", label: "Creators" },
   { id: "pipeline", label: "Pipeline" },
   { id: "timeline", label: "Timeline" },
+  { id: "messages", label: "Messages" },
   { id: "analytics", label: "Analytics" },
   { id: "settings", label: "Settings" },
 ];
@@ -72,6 +74,7 @@ export function CampaignDetail({ id, onBack, onOpenCreator, onGoToSearch }: { id
           {tab === "creators" && <RosterTab c={c} onOpenCreator={onOpenCreator} onGoToSearch={onGoToSearch} />}
           {tab === "pipeline" && <PipelineTab c={c} onOpenCreator={onOpenCreator} onGoToSearch={onGoToSearch} />}
           {tab === "timeline" && <TimelineTab c={c} onOpenCreator={onOpenCreator} />}
+          {tab === "messages" && <CampaignMessages campaignId={c.id} embedded />}
           {tab === "analytics" && <AnalyticsTab c={c} />}
           {tab === "settings" && <SettingsTab c={c} onDeleted={onBack} />}
         </motion.div>

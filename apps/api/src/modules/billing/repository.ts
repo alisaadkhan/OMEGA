@@ -445,6 +445,10 @@ export async function earliestLotExpiry(tx: TenantTx, workspaceId: string): Prom
 }
 
 // ── plan limits ─────────────────────────────────────────────────────────────
+export async function decrementUsage(tx: TenantTx, workspaceId: string, key: "audience_views" | "outreach_emails" | "live_runs" | "uploads", periodStart: string): Promise<void> {
+  await tx.execute(sql`update wp.entitlement_usage set count = greatest(count - 1, 0) where workspace_id = ${workspaceId} and key = ${key} and period_start = ${periodStart}::date`);
+}
+
 export async function incrementUsage(
   tx: TenantTx,
   workspaceId: string,
