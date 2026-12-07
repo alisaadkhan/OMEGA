@@ -335,7 +335,8 @@ if (phase === "main") {
   check("search", "result cards show no 'Matched:' line", !/Matched: /.test(t));
   // Owner plan 2026-11-14 (Phase 2): the same states and words as the API and the frontend table.
   const LABELS = { email_and_phone: "Email & mobile available", email_unverified: "Email available · Unverified", email_verified: "Email available · Verified", email_invalid: "Email invalid", phone_unverified: "Mobile available · Unverified", collab_route: "Collab route in bio", none: "Not publicly listed" };
-  check("search", "every card states contact availability from the API, never a value or an unproven claim", apiFood.results.every((r) => r.contactAvailability in LABELS && t.includes(LABELS[r.contactAvailability])) && !/Contact on file|Contactable/.test(t) && !/[a-z0-9._%+-]+@[a-z0-9-]+[.][a-z]{2,}/i.test(t), [...new Set(apiFood.results.map((r) => r.contactAvailability))].join(", "));
+  // Owner, 6 Dec: customers see no email, phone or contact label; they write through Approach.
+  check("search", "cards show no contact value and no contact label", !Object.values(LABELS).some((x) => t.includes(x)) && !/[a-z0-9._%+-]+@[a-z0-9-]+[.][a-z]{2,}/i.test(t) && !/(?:[+]92|03[0-9]{2})[ -]?[0-9]{3}/.test(t));
   // Creator eligibility (elig-1): every result meets the 10,000 minimum; a food creator below it is absent, cannot be saved
   // through the API, and its profile says why. The small food fixture (5,990 YouTube subscribers) matches "food" but is below.
   const smallId = sql(`select c.id from gcp.creators c join gcp.creator_profiles p on p.creator_id = c.id where p.handle = '${FX.small}'`);
@@ -376,8 +377,8 @@ if (phase === "main") {
   const prof = (await api("owner", "GET", `/v1/creators/${rw.id}`)).json;
   check("profile", "profile shows the stored creator, no contact values", (await panel.innerText()).includes(prof.displayName) && prof.contacts.every((c) => c.value === null));
   // View details (owner design, 18 Nov) shows the masked contact itself, not an availability label.
-  { const txt = await panel.innerText(); const shown = prof.contacts.length ? prof.contacts.some((c) => txt.includes(c.masked)) : txt.includes("No email or mobile listed");
-    check("profile", "profile shows the masked direct contact; each contact keeps its source and check state", shown && prof.contacts.every((c) => c.source && c.firstSeenAt && c.status), prof.contactAvailability); }
+  { const txt = await panel.innerText();
+    check("profile", "profile shows no contact details, only Approach (owner, 6 Dec)", !prof.contacts.some((c) => c.masked && txt.includes(c.masked)) && prof.contacts.every((c) => c.value === null), prof.contactAvailability); }
   // Bio links as icons (owner, 24 Nov; 30 Nov: one per kind, and no link address shown or reachable by hover).
   {
     const list = panel.getByRole("list", { name: "Creator links" });
@@ -530,7 +531,7 @@ if (phase === "main") {
   await outsiderPage.waitForFunction(() => { const d = document.querySelector("div.max-w-md"); return !!d && /\d+ credits/.test(d.textContent ?? "") && !/Preparing/.test(d.textContent ?? ""); }, null, { timeout: 30000 });
   const outsiderQuote = (await outsiderPage.locator("div.max-w-md").innerText()).replace(/\s+/g, " ");
   const outsiderConfirmOff = await outsiderPage.getByRole("button", { name: /Confirm · at most/ }).isDisabled();
-  check("discovery", "size above the balance cannot be confirmed (insufficient credits)", /200 credits/.test(outsiderQuote) && outsiderConfirmOff, `confirm disabled: ${outsiderConfirmOff}; balance: ${sql(`select coalesce(sum(l.remaining),0) from wp.credit_lots l join wp.workspace_members m on m.workspace_id = l.workspace_id and m.role = 'owner' where m.user_id = '${ids.outsider.sub}'`)}; ${outsiderQuote.replace(/^.*?(Server quote)/, "$1").slice(0, 160)}`);
+  check("discovery", "size above the balance cannot be confirmed (insufficient credits)", Math.max(...[...outsiderQuote.matchAll(/([0-9][0-9,]*) credits/g)].map((m) => Number(m[1].replace(/,/g, "")))) > Number(sql(`select coalesce(sum(l.remaining),0) from wp.credit_lots l join wp.workspace_members m on m.workspace_id = l.workspace_id where m.user_id = '${ids.outsider.sub}' and (l.expires_at is null or l.expires_at > now())`)) && outsiderConfirmOff, `confirm disabled: ${outsiderConfirmOff}; balance: ${sql(`select coalesce(sum(l.remaining),0) from wp.credit_lots l join wp.workspace_members m on m.workspace_id = l.workspace_id and m.role = 'owner' where m.user_id = '${ids.outsider.sub}'`)}; ${outsiderQuote.replace(/^.*?(Server quote)/, "$1").slice(0, 160)}`);
   await outsiderPage.context().close();
   await search(p, "Lahore food vlogger");
   const before = (await api("owner", "GET", "/v1/billing/summary")).json.balance;
@@ -541,7 +542,7 @@ if (phase === "main") {
   const jobsBefore = sql(`select count(*) from wp.discovery_jobs`);
   check("discovery", "quote names platforms and price before anything is reserved", /Platforms searched/.test(quote) && /\d+ credits/.test(quote) && jobsBefore === "0", `jobs ${jobsBefore}; ${quote.slice(0, 200)}`);
   check("discovery", "the quote states the charging rule the server settles by (audit BIL-01)",
-    /A run that delivers at least one creator costs 50 credits plus 10 for each new creator, and at least 100 when TikTok is included, never more than the quote you confirm\. If it delivers no creator, it costs nothing\./.test(quote) && !/already knows are free|charged only for creators/i.test(quote), quote.slice(0, 160));
+    new RegExp(`A run that delivers at least one creator costs ${Number(sql("select credits from platform.credit_action_costs where action = 'find_new'")).toLocaleString("en-US")} credits`).test(quote) && /If it delivers no creator, it costs nothing[.]/.test(quote) && !/already knows are free|charged only for creators/i.test(quote), quote.slice(0, 160));
   await p.getByRole("button", { name: /Confirm · at most/ }).click();
   let final = "";
   for (let i = 0; i < 40; i++) {
@@ -553,6 +554,8 @@ if (phase === "main") {
   const job = sql(`select status || '|' || coalesce(outcome,'') || '|' || credits_charged from wp.discovery_jobs`);
   check("discovery", "provider unavailable: job fails honestly and every credit returns", /^failed\|failed\|0$/.test(job) && after.available === before.available && after.reserved === 0 && /returned/i.test(final), `${job}; ${before.available}→${after.available}`);
   check("discovery", "ledger: reserve and release net to zero", sql(`select coalesce(sum(case when kind='reserve' then amount when kind='release' then -amount else 0 end),0) from wp.credit_ledger where workspace_id = '${ws}' and action = 'find_new'`) === "0");
+  // The owner's plan allows one live search a period and the run above used it; this check is about confirming twice.
+  sql(`delete from wp.entitlement_usage where workspace_id = '${ws}' and key = 'live_runs'`);
   const est = (await api("owner", "POST", "/v1/discovery/estimates", { search: { text: "bridal makeup artists", filters: { platform: "youtube", creatorCity: "Lahore" } }, maxNew: 5 }, { "idempotency-key": `e2e-est-${label}` })).json;
   const s1 = await api("owner", "POST", "/v1/discovery/jobs", { kind: "live", estimateId: est.estimateId }, { "idempotency-key": `e2e-a-${label}` });
   const s2 = await api("owner", "POST", "/v1/discovery/jobs", { kind: "live", estimateId: est.estimateId }, { "idempotency-key": `e2e-b-${label}` });

@@ -130,7 +130,9 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
   const add = await api("owner", "POST", `/v1/lists/${list.json?.id}/members`, { creatorIds: [abroad] }, { "idempotency-key": `brk-${randomUUID()}` });
   check("CTY-4", "adding it to a list through the API is refused with the eligibility reason", add.status >= 400 && add.json?.error?.details?.reason === "creator_ineligible", `${add.status} ${add.json?.error?.details?.reason}`);
   const reveal = await api("owner", "POST", `/v1/creators/${abroad}/reveal`, { confirmedCost: 5 }, { "idempotency-key": `brk-${randomUUID()}` });
-  check("CTY-6", "revealing its contacts by id answers like an unknown id (BUG-32)", reveal.status === 404, reveal.status);
+  // Owner, 6 Dec: reveal is off for everyone, so it must answer the same for this creator as for an id that does not exist.
+  const revealUnknown = await api("owner", "POST", `/v1/creators/${randomUUID()}/reveal`, { confirmedCost: 5 }, { "idempotency-key": `brk-${randomUUID()}` });
+  check("CTY-6", "revealing its contacts by id answers like an unknown id (BUG-32)", reveal.status === revealUnknown.status && reveal.status >= 400, `${reveal.status}/${revealUnknown.status}`);
   const refresh = await api("owner", "POST", "/v1/discovery/jobs", { kind: "refresh", creatorId: abroad, confirmedCost: 50 }, { "idempotency-key": `brk-${randomUUID()}` });
   check("CTY-7", "Update info on it by id is refused like an unknown id (BUG-32)", refresh.status === 404, refresh.status);
   check("CTY-5", "the creator record still exists (locked, not deleted)", sql(`select count(*) from gcp.creators where id = '${abroad}'`) === "1");
