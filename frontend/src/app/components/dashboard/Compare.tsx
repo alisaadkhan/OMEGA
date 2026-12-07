@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { X, ArrowUpRight, Info } from "lucide-react";
 import type { Creator } from "./CreatorProfilePanel";
 import { FreshnessBadge } from "./states";
-import { CONTACT_AVAILABILITY_TEXT, formatEr } from "../../api/search-mapping";
+import { formatEr } from "../../api/search-mapping";
 
 /**
  * Compare creators — spec §9.
@@ -140,15 +140,7 @@ export function Compare({
                     ))}
                   </tr>
 
-                  {/* Contact trust row */}
-                  <tr className="border-b border-slate-50">
-                    <td className="px-6 py-2.5 text-xs text-slate-500" style={{ fontWeight: 500 }}>Contact</td>
-                    {list.map((c) => (
-                      <td key={c.id} className="border-l border-slate-100 px-4 py-2.5 text-xs text-slate-700">
-                        {c.contactAvailability ? CONTACT_AVAILABILITY_TEXT[c.contactAvailability].label : c.hasContact ? "On file" : "—"}
-                      </td>
-                    ))}
-                  </tr>
+{/* Owner, 7 Dec: no contact availability ("Email available · Unverified") anywhere customers look. */}
 
                   {/* Recommendation row */}
                   <tr>
