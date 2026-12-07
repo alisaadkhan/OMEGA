@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { approachListSchema, approachThreadSchema } from "@mushin/contracts";
+import { z } from "zod";
+import { approachListSchema, approachThreadSchema, messageTemplateListSchema, messageTemplateSchema } from "@mushin/contracts";
 import { apiRequest } from "./client";
 
 /** Approach (owner, 6 Dec): the customer's conversations with creators, through MUSHIN. */
@@ -30,5 +31,27 @@ export function useReplyApproach(id: string) {
     mutationFn: (message: string) => apiRequest(`/v1/approaches/${id}/messages`, approachThreadSchema, { method: "POST", body: { message }, idempotencyKey: crypto.randomUUID() }),
     onSuccess: (t) => qc.setQueryData(["approaches", id], t),
     onSettled: () => void qc.invalidateQueries({ queryKey: ["approaches"] }),
+  });
+}
+
+/** Outreach templates (owner, 7 Dec): the workspace's saved messages. */
+export function useMessageTemplates(enabled = true) {
+  return useQuery({ queryKey: ["message-templates"], queryFn: () => apiRequest("/v1/message-templates", messageTemplateListSchema), enabled, staleTime: 60_000 });
+}
+
+export function useSaveTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (t: { id?: string; name: string; body: string }) =>
+      apiRequest(t.id ? `/v1/message-templates/${t.id}` : "/v1/message-templates", messageTemplateSchema, { method: t.id ? "PUT" : "POST", body: { name: t.name, body: t.body }, idempotencyKey: crypto.randomUUID() }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["message-templates"] }),
+  });
+}
+
+export function useDeleteTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiRequest(`/v1/message-templates/${id}`, z.unknown(), { method: "DELETE", idempotencyKey: crypto.randomUUID() }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["message-templates"] }),
   });
 }

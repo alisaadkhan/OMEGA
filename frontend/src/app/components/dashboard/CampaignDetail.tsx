@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Archive, ArrowLeft, ArrowRight, CheckCircle2, Clock3, PauseCircle, XCircle, PlayCircle, Save, Settings2, Trash2, Users, Wallet } from "lucide-react";
+import { Archive, ArrowLeft, CheckCircle2, Clock3, PauseCircle, XCircle, PlayCircle, Save, Settings2, Trash2, Users, Wallet } from "lucide-react";
 import type { CampaignDetail as Detail } from "@mushin/contracts";
 import { rupees, toMinor, useCampaign, useDeleteCampaign, useUpdateCampaign } from "../../api/campaigns";
 import { relative } from "../../lib/time";
 import { useConfirm, useToast } from "../../lib/toast";
 import { Alert, Button, Card, CountUp, EASE, Progress, shortRupees, Skeleton, Stagger, StaggerItem, Toggle } from "../../ui/kit";
 import { cn } from "../ui/utils";
-import { CampaignModal, PLATFORM_NAME, STAGE_LABEL, STATUS_DOT, STATUS_LABEL, STATUS_TONE } from "./Campaigns";
+import { CampaignModal, PLATFORM_NAME, STATUS_DOT, STATUS_LABEL, STATUS_TONE } from "./Campaigns";
 import { PipelineTab, RosterTab, TimelineTab } from "./CampaignRoster";
 import type { Creator } from "./CreatorProfilePanel";
 import { ErrorState } from "./states";
@@ -26,7 +26,6 @@ const TABS: { id: Tab; label: string }[] = [
 
 export function CampaignDetail({ id, onBack, onOpenCreator, onGoToSearch }: { id: string; onBack: () => void; onOpenCreator: (c: Creator) => void; onGoToSearch: () => void }) {
   const campaign = useCampaign(id);
-  const toast = useToast();
   const [tab, setTab] = useState<Tab>("overview");
   if (campaign.isPending) return <div className="space-y-4"><Skeleton className="h-20" /><Skeleton className="h-10" /><Skeleton className="h-72" /></div>;
   if (campaign.isError) return <ErrorState body={campaign.error instanceof Error ? campaign.error.message : undefined} onRetry={() => void campaign.refetch()} />;
@@ -74,7 +73,7 @@ export function CampaignDetail({ id, onBack, onOpenCreator, onGoToSearch }: { id
           {tab === "creators" && <RosterTab c={c} onOpenCreator={onOpenCreator} onGoToSearch={onGoToSearch} />}
           {tab === "pipeline" && <PipelineTab c={c} onOpenCreator={onOpenCreator} onGoToSearch={onGoToSearch} />}
           {tab === "timeline" && <TimelineTab c={c} onOpenCreator={onOpenCreator} />}
-          {tab === "messages" && <CampaignMessages campaignId={c.id} embedded />}
+          {tab === "messages" && <CampaignMessages campaignId={c.id} embedded campaignName={c.name} roster={c.creators.map((r) => ({ id: r.creator.id, name: r.creator.displayName }))} />}
           {tab === "analytics" && <AnalyticsTab c={c} />}
           {tab === "settings" && <SettingsTab c={c} onDeleted={onBack} />}
         </motion.div>
