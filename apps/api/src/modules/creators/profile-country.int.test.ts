@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { searchRequestSchema } from "@mushin/contracts";
 import { createLogger, type TenantContext } from "@mushin/core";
-import { createTestDatabase, createTestWorkspace, ownerQuery, pinActionCosts, resetTables } from "@mushin/db/testing";
+import { createTestDatabase, createTestWorkspace, givePlan, ownerQuery, pinActionCosts, resetTables } from "@mushin/db/testing";
 import { MockLlm, MockPayments, UnavailableSearchIndex } from "@mushin/integrations";
 import { createBillingService, MemoryAccessCache } from "../billing/index";
 import { createCampaignsService } from "../campaigns/index";
@@ -18,6 +18,13 @@ const addCreator: typeof addFixture = (d, o = {}) => addFixture(d, { contacts: f
 // every customer path (search, filters, lookup by link, profile by id, lists, campaigns) refuses profiles that are not
 // Pakistani on their own evidence, and nothing is deleted.
 const db = createTestDatabase();
+
+/** Lists need a plan (0123); these tests are about something else, so the workspace is on Agency. */
+async function planned() {
+  const ws = await createTestWorkspace();
+  await givePlan(ws.workspaceId);
+  return ws;
+}
 const logger = createLogger({ level: "silent" });
 const payments = new MockPayments({ webhookSecret: "s".repeat(40), publicApiUrl: "http://api.test", deliver: async () => {} });
 const billing = createBillingService({ db, payments, cache: new MemoryAccessCache(), logger });
@@ -37,7 +44,7 @@ afterAll(async () => {
 });
 beforeEach(resetTables);
 
-const customer = async (): Promise<TenantContext> => ({ ...(await createTestWorkspace()), requestId: "req-cty", role: "owner" });
+const customer = async (): Promise<TenantContext> => ({ ...(await planned()), requestId: "req-cty", role: "owner" });
 const search = async (c: TenantContext, text: string, filters: Record<string, unknown> = {}) =>
   (await creators.search(c, searchRequestSchema.parse({ text, filters, confirmedCost: 0 }))).results.map((r) => r.displayName).sort();
 /** A food creator whose only evidence is the given bio (no confirmed country), indexed like the worker indexes it. */

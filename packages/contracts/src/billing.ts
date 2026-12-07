@@ -32,6 +32,16 @@ export const entitlementsSchema = z.object({
   outreachEmailsPerMonth: z.number().int().nonnegative().nullable(),
   campaignLimit: z.number().int().nonnegative().nullable(),
   export: z.boolean(),
+  // Owner's plan table (7 Dec). Null = unlimited; missing on older catalogue rows = unlimited.
+  listLimit: z.number().int().nonnegative().nullable().default(null),
+  listMemberLimit: z.number().int().nonnegative().nullable().default(null),
+  /** Live search runs ("Find new"); counted over the trial, unlimited on paid plans. */
+  liveRunLimit: z.number().int().nonnegative().nullable().default(null),
+  /** Private creator uploads; counted over the trial, unlimited on paid plans. */
+  uploadLimit: z.number().int().nonnegative().nullable().default(null),
+  /** Team seats and CSV export rows: recorded for when those features exist (no team invites or CSV export today). */
+  seatLimit: z.number().int().nonnegative().nullable().default(null),
+  exportRowsPerMonth: z.number().int().nonnegative().nullable().default(null),
 });
 export type Entitlements = z.infer<typeof entitlementsSchema>;
 
@@ -115,6 +125,8 @@ export const billingPlansSchema = z.object({
   /** Minimum charge of a successful Live Discovery run with TikTok in scope (see TIKTOK_LIVE_MINIMUM_CREDITS). */
   liveTiktokMinimum: z.number().int().positive(),
   availability: capabilitiesSchema,
+  /** The free trial (owner approves each one): its length, one-time credits and limits. */
+  trial: z.object({ days: z.number().int().positive(), credits: z.number().int().positive(), entitlements: entitlementsSchema }).optional(),
 });
 export type BillingPlans = z.infer<typeof billingPlansSchema>;
 

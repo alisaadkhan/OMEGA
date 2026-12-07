@@ -3,6 +3,7 @@ import { searchFiltersSchema, validateLiveBrief, type CreateLiveEstimate, type D
 import { AppError, sha256Hex, stableJson, type TenantContext } from "@mushin/core";
 import { writeOutbox, type Db } from "@mushin/db";
 import type { BillingService } from "../billing/index";
+import { takeAllowance } from "../billing/limits";
 import { findProfileByUrl, fitLabel, getEnrichmentSettings, getSearchSettings, isVisibleCreator, lockedForWorkspace, suppressedUrls, type SourcePolicy, normalizeProfileUrl, profileTarget, rankCards, refreshActionFor, type CreatorPlatform } from "../creators/index";
 import { platformsFor } from "./live/queries";
 import * as repo from "./repository";
@@ -204,6 +205,8 @@ export function createDiscoveryService(deps: DiscoveryDeps) {
         }
         const running = await repo.openLiveJobIn(tx, ctx.workspaceId);
         if (running) throw liveRunInProgress(running.id); // checked before any credits are held
+        // The trial allows one live search (owner's plan table, 7 Dec); paid plans are unlimited.
+        await takeAllowance(tx, ctx.workspaceId, "liveRunLimit", now());
         const jobId = randomUUID();
         const held = await deps.billing.engine.reserveAmount(
           tx,

@@ -9,10 +9,15 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDatabase } from "@mushin/db";
-import { resetTables } from "@mushin/db/testing";
+import { resetTables, pinLegacyLiveRuns } from "@mushin/db/testing";
 import { buildTestApp } from "../test-support/app";
 import { buildApi, db, evidence, externalAttempts, indexer, KEY, owner, percentile, webFor } from "./harness";
 import { insertCreator } from "../modules/creators/index";
+
+// Live-search mechanics written against the 0027 price (50 a run); the shipped price (0123) is tested in billing.
+let restoreLiveRuns: (() => Promise<void>) | undefined;
+beforeAll(async () => { restoreLiveRuns = await pinLegacyLiveRuns(); });
+afterAll(async () => { await restoreLiveRuns?.(); });
 
 const CITIES = ["Lahore", "Karachi", "Islamabad", "Rawalpindi", "Peshawar", "Faisalabad", "Multan", "Quetta"];
 const NICHES = ["Food", "Fashion", "Travel", "Tech", "Beauty", "Lifestyle"];

@@ -2,6 +2,8 @@ import { searchFiltersSchema, type CreateList, type ListDetail, type ListSummary
 import { AppError, type TenantContext } from "@mushin/core";
 import type { Db } from "@mushin/db";
 import { ineligibleCreatorIds, ineligibleError, rankCards, type SourcePolicy } from "../creators/index";
+import { sql } from "drizzle-orm";
+import { assertWithinLimit } from "../billing/limits";
 import * as repo from "./repository";
 
 export type ListsDeps = { db: Db; now?: () => Date; sourcePolicy?: SourcePolicy };
@@ -56,7 +58,11 @@ export function createListsService(deps: ListsDeps) {
   async function create(ctx: TenantContext, body: Required<CreateList>): Promise<ListSummary> {
     try {
       return await deps.db.withTenant(tenant(ctx), async (tx) => {
-        if ((await repo.countLists(tx, ctx.workspaceId)) >= repo.MAX_LISTS) throw new AppError("CONFLICT", `A team can keep up to ${repo.MAX_LISTS} lists. Delete one first.`);
+        // One list change at a time per workspace, so two requests cannot both pass the plan's limit.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`lists:${ctx.workspaceId}`}))`);
+        const count = await repo.countLists(tx, ctx.workspaceId);
+        if (count >= repo.MAX_LISTS) throw new AppError("CONFLICT", `A team can keep up to ${repo.MAX_LISTS} lists. Delete one first.`);
+        await assertWithinLimit(tx, ctx.workspaceId, "listLimit", count, 1, now());
         const row = await repo.insertList(tx, { workspaceId: ctx.workspaceId, name: body.name, description: body.description, createdBy: ctx.userId });
         const [summary] = await repo.summaries(tx, ctx.workspaceId, { listId: row.id });
         if (!summary) throw new Error("created list not readable");
@@ -98,9 +104,13 @@ export function createListsService(deps: ListsDeps) {
       // Creator eligibility (elig-1) is enforced here too, so a direct API call cannot save a creator search would hide.
       const ineligible = await ineligibleCreatorIds(tx, unique, now());
       if (ineligible.length > 0) throw ineligibleError(ineligible);
-      if ((await repo.countMembers(tx, ctx.workspaceId, id)) + unique.length > repo.MAX_MEMBERS) {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`lists:${ctx.workspaceId}`}))`);
+      const members = await repo.countMembers(tx, ctx.workspaceId, id);
+      const fresh = unique.length - (await repo.membersAmong(tx, ctx.workspaceId, id, unique));
+      if (members + fresh > repo.MAX_MEMBERS) {
         throw new AppError("CONFLICT", `A list can hold up to ${repo.MAX_MEMBERS} creators.`);
       }
+      await assertWithinLimit(tx, ctx.workspaceId, "listMemberLimit", members, fresh, now());
       const added = await repo.addMembers(tx, ctx.workspaceId, id, unique, ctx.userId);
       if (added > 0) await repo.touchList(tx, ctx.workspaceId, id);
       return { added, alreadyOnList: unique.length - added };

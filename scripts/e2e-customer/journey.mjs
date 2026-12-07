@@ -200,8 +200,8 @@ if (phase === "main") {
     const t = await pageAs(null);
     await t.goto("http://localhost:5173/#/");
     // Redesign 2026-11-16: the closing call to action offers the trial ("Ask for…" when no business number is set).
-    await t.getByRole("button", { name: "Ask for a free 14-day trial" }).first().click();
-    await t.getByRole("heading", { name: "Get a free 14-day trial" }).waitFor({ timeout: 15000 });
+    await t.getByRole("button", { name: /Ask for a free \d+-day trial/ }).first().click();
+    await t.getByRole("heading", { name: /Get a free \d+-day trial/ }).waitFor({ timeout: 15000 });
     check("trial", "the landing page's trial button opens the free-trial page", t.url().endsWith("#/free-trial"));
     check("trial", "without a configured business number no phone number or call link is shown", (await t.locator('a[href^="tel:"]').count()) === 0);
     const form = t.getByRole("form", { name: "Request your free trial" });
@@ -838,8 +838,8 @@ this is not a creator!!`);
   const campaignsBefore = sql(`select count(*) from wp.campaigns where workspace_id = '${ws}'`);
   const change = await api("owner", "POST", "/v1/billing/subscription/change", { planId: "scale", interval: "month" }, { "idempotency-key": `e2e-up-${label}` });
   let plan = null;
-  for (let i = 0; i < 30; i++) { plan = (await api("owner", "GET", "/v1/billing/summary")).json.plan?.name; if (plan === "Scale") break; await new Promise((r) => setTimeout(r, 1000)); }
-  check("plans", "upgrade to Scale applies after the (mock) provider confirms it; every campaign is kept", change.status === 202 && plan === "Scale" && sql(`select count(*) from wp.campaigns where workspace_id = '${ws}'`) === campaignsBefore, `${change.status} ${plan}`);
+  for (let i = 0; i < 30; i++) { plan = (await api("owner", "GET", "/v1/billing/summary")).json.plan?.name; if (plan === "Agency") break; await new Promise((r) => setTimeout(r, 1000)); }
+  check("plans", "upgrade to Agency applies after the (mock) provider confirms it; every campaign is kept", change.status === 202 && plan === "Agency" && sql(`select count(*) from wp.campaigns where workspace_id = '${ws}'`) === campaignsBefore, `${change.status} ${plan}`);
   check("plans", "Scale: unlimited campaigns (a restore that was refused on Starter now works)", (await api("owner", "PATCH", `/v1/campaigns/${sql(`select id from wp.campaigns where workspace_id = '${ws}' and name = 'Starter slot 0'`)}`, { status: "paused" })).status === 200);
   await pl.reload();
   await pl.getByRole("heading", { name: /Welcome back, Olivia/ }).waitFor({ timeout: 30000 });

@@ -4,12 +4,17 @@
  */
 import { randomUUID } from "node:crypto";
 import { Writable } from "node:stream";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createLogger } from "@mushin/core";
-import { resetTables } from "@mushin/db/testing";
+import { resetTables, pinLegacyLiveRuns } from "@mushin/db/testing";
 import { sql } from "drizzle-orm";
 import { createTestIssuer } from "../test-support/keys";
 import { buildApi, db, evidence, externalAttempts, generousBuckets, owner, synthetic } from "./harness";
+
+// Live-search mechanics written against the 0027 price (50 a run); the shipped price (0123) is tested in billing.
+let restoreLiveRuns: (() => Promise<void>) | undefined;
+beforeAll(async () => { restoreLiveRuns = await pinLegacyLiveRuns(); });
+afterAll(async () => { await restoreLiveRuns?.(); });
 
 beforeEach(resetTables);
 afterAll(() => expect(externalAttempts).toEqual([]));

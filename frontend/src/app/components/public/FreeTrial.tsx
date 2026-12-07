@@ -4,6 +4,7 @@ import { TRIAL_CONSENT_TEXT, trialReceivedSchema } from "@mushin/contracts";
 import { readApiResponse } from "../../api/http";
 import { humanToken } from "../../lib/turnstile";
 import { LogoMark } from "../landing/Logo";
+import { useTrialTerms } from "../../api/public-plans";
 
 /**
  * The owner's business number, set at build time (VITE_TRIAL_PHONE, international format such as +923001234567).
@@ -22,8 +23,9 @@ const WINDOWS = [
   ["anytime", "Any time"],
 ] as const;
 
-/** Mandate v4 Phase 3: "Call us for a free 14-day trial", or ask for a call back. No sign-in. */
+/** Mandate v4 Phase 3: "Call us for a free trial", or ask for a call back. No sign-in. */
 export function FreeTrial({ onExit, onSignup }: { onExit: () => void; onSignup: () => void }) {
+  const { days, credits } = useTrialTerms();
   const phone = trialPhone();
   const [f, setF] = useState({ contactName: "", businessName: "", email: "", phone: "", callbackWindow: "anytime", useCase: "" });
   const [consent, setConsent] = useState(false);
@@ -66,9 +68,9 @@ export function FreeTrial({ onExit, onSignup }: { onExit: () => void; onSignup: 
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
       <div className="w-full max-w-lg rounded-2xl border border-slate-200/80 bg-white p-6">
         <button onClick={onExit} className="mb-4 flex items-center gap-2 text-xs text-slate-500 hover:text-slate-800"><LogoMark size={20} /> Back to mushin.io</button>
-        <h1 className="text-slate-900" style={{ fontSize: 20, fontWeight: 600 }}>Get a free 14-day trial</h1>
+        <h1 className="text-slate-900" style={{ fontSize: 20, fontWeight: 600 }}>Get a free {days} trial</h1>
         <p className="mt-2 text-sm text-slate-600">
-          Leave your business email and our team activates your 14-day trial with 2,500 credits. No card is needed and
+          Leave your business email and our team activates your {days} trial with {credits}. No card is needed and
           nothing is charged when the trial ends.
         </p>
         {phone && (

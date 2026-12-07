@@ -2,13 +2,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const migration = readFileSync(fileURLToPath(new URL("../migrations/0050_founder_assisted_trial.sql", import.meta.url)), "utf8");
+const migration = readFileSync(fileURLToPath(new URL("../migrations/0123_plans_dec7.sql", import.meta.url)), "utf8");
 
-/** Owner decision 2026-10-19: an approved trial is 14 days with 2,500 credits. Test databases pin 200 (global setup). */
-describe("trial allowance shipped by migration 0050", () => {
-  it("sets 2,500 trial credits and leaves the 14-day length (set in 0005) unchanged", () => {
-    expect(migration).toMatch(/update platform\.billing_settings set trial_credits = 2500;/);
-    expect(migration).not.toMatch(/trial_days\s*=/);
-    expect(readFileSync(fileURLToPath(new URL("../migrations/0005_billing.sql", import.meta.url)), "utf8")).toMatch(/values \(14, 200, 'explorer'/);
+/** Owner's plan table, 7 Dec: an approved trial is 7 days with 1,000 credits. Test databases pin 200 (global setup). */
+describe("trial allowance shipped by migration 0123", () => {
+  it("sets a 7-day trial with 1,000 credits and its own limits", () => {
+    expect(migration).toMatch(/update platform\.billing_settings set trial_days = 7, trial_credits = 1000,/);
+    expect(migration).toMatch(/trial_entitlements = '\{"campaignLimit": 1, "listLimit": 2, "listMemberLimit": 15, "outreachEmailsPerMonth": 0, "liveRunLimit": 1, "uploadLimit": 2,/);
   });
 });

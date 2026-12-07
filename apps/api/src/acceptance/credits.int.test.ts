@@ -4,10 +4,15 @@
  * database; API messages are never taken as proof.
  */
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { resetTables } from "@mushin/db/testing";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { resetTables, pinLegacyLiveRuns } from "@mushin/db/testing";
 import { FixtureScraper, ProviderError } from "@mushin/integrations";
 import { buildApi, db, evidence, externalAttempts, ledgerMismatches, owner, synthetic, webFor } from "./harness";
+
+// Live-search mechanics written against the 0027 price (50 a run); the shipped price (0123) is tested in billing.
+let restoreLiveRuns: (() => Promise<void>) | undefined;
+beforeAll(async () => { restoreLiveRuns = await pinLegacyLiveRuns(); });
+afterAll(async () => { await restoreLiveRuns?.(); });
 
 beforeEach(resetTables);
 afterAll(() => expect(externalAttempts).toEqual([]));

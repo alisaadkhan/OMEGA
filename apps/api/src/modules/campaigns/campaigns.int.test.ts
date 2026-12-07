@@ -31,22 +31,21 @@ describe("campaigns", () => {
     const planned = createCampaignsService({ db, planLimits: billing.getAccess });
     const c = await customer();
     await expect(planned.create(c, { ...base, name: "No plan yet" })).rejects.toMatchObject({ code: "ENTITLEMENT_REQUIRED", details: { key: "campaigns", limit: 0 } });
-    await db.withTenant(c, (tx) => billing.startTrial(tx, c.workspaceId)); // trial = Starter: 3 campaigns
+    await db.withTenant(c, (tx) => billing.startTrial(tx, c.workspaceId)); // the trial's own limits (0123): 1 campaign
     await cache.invalidate(c.workspaceId); // in production the trial starts with the workspace, before any access read
-    const made = [];
-    for (const name of ["One", "Two", "Three"]) made.push(await planned.create(c, { ...base, name }));
-    await expect(planned.create(c, { ...base, name: "Four" })).rejects.toMatchObject({ code: "ENTITLEMENT_REQUIRED", details: { key: "campaigns", limit: 3, used: 3 } });
+    const one = await planned.create(c, { ...base, name: "One" });
+    await expect(planned.create(c, { ...base, name: "Two" })).rejects.toMatchObject({ code: "ENTITLEMENT_REQUIRED", details: { key: "campaigns", limit: 1, used: 1 } });
     // Completing a campaign keeps its slot; archiving frees it and keeps the record.
-    await planned.update(c, made[0]?.id ?? "", { status: "completed" });
-    await expect(planned.create(c, { ...base, name: "Four" })).rejects.toMatchObject({ code: "ENTITLEMENT_REQUIRED" });
-    const archived = await planned.update(c, made[0]?.id ?? "", { status: "archived" });
+    await planned.update(c, one.id, { status: "completed" });
+    await expect(planned.create(c, { ...base, name: "Two" })).rejects.toMatchObject({ code: "ENTITLEMENT_REQUIRED" });
+    const archived = await planned.update(c, one.id, { status: "archived" });
     expect(archived).toMatchObject({ status: "archived", archivedAt: expect.any(String) });
-    const four = await planned.create(c, { ...base, name: "Four" });
+    const two = await planned.create(c, { ...base, name: "Two" });
     // Un-archiving takes a slot again: refused while the plan is full, allowed once one is free.
-    await expect(planned.update(c, made[0]?.id ?? "", { status: "active" })).rejects.toMatchObject({ code: "ENTITLEMENT_REQUIRED" });
-    await planned.update(c, four.id, { status: "archived" });
-    expect(await planned.update(c, made[0]?.id ?? "", { status: "active" })).toMatchObject({ status: "active", archivedAt: null });
-    expect((await planned.index(c)).campaigns).toHaveLength(4);
+    await expect(planned.update(c, one.id, { status: "active" })).rejects.toMatchObject({ code: "ENTITLEMENT_REQUIRED" });
+    await planned.update(c, two.id, { status: "archived" });
+    expect(await planned.update(c, one.id, { status: "active" })).toMatchObject({ status: "active", archivedAt: null });
+    expect((await planned.index(c)).campaigns).toHaveLength(2);
     // A request cannot create a campaign already archived (it would never take a slot).
     expect(createCampaignSchema.safeParse({ name: "Sneaky", status: "archived" }).success).toBe(false);
   });

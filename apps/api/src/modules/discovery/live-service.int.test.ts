@@ -1,14 +1,19 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { searchFiltersSchema, type LiveSearch, type LiveRunSize } from "@mushin/contracts";
 import { createLogger, type TenantContext } from "@mushin/core";
 import { workerHeartbeatAgeSeconds } from "@mushin/db";
-import { createTestDatabase, createTestWorkspace, ownerQuery, resetTables } from "@mushin/db/testing";
+import { createTestDatabase, createTestWorkspace, ownerQuery, resetTables, pinLegacyLiveRuns } from "@mushin/db/testing";
 import { MockPayments } from "@mushin/integrations";
 import { createBillingService, MemoryAccessCache } from "../billing/index";
 import { addCreator } from "../creators/test-fixtures";
 import * as repo from "./repository";
 import { createDiscoveryService } from "./service";
+
+// Live-search mechanics written against the 0027 price (50 a run); the shipped price (0123) is tested in billing.
+let restoreLiveRuns: (() => Promise<void>) | undefined;
+beforeAll(async () => { restoreLiveRuns = await pinLegacyLiveRuns(); });
+afterAll(async () => { await restoreLiveRuns?.(); });
 
 const db = createTestDatabase();
 const logger = createLogger({ level: "silent" });

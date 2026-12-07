@@ -46,7 +46,7 @@ export class PaddlePayments implements Payments {
       "create_checkout",
       "POST",
       "/transactions",
-      { items: [{ price_id: input.price.priceId, quantity: 1 }], custom_data: { workspaceId: input.workspaceId, checkoutId: input.checkoutId } },
+      { items: [{ price_id: input.price.priceId, quantity: 1 }], custom_data: { workspaceId: input.workspaceId, checkoutId: input.checkoutId, ...(input.userId ? { userId: input.userId } : {}) } },
       input.workspaceId,
     );
     const id = res.data?.id;

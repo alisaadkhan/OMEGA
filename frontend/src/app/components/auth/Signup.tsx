@@ -9,6 +9,7 @@ import { useAuth } from "../../auth/AuthContext";
 import { checkEmailText } from "../../api/signup-outcome";
 import { PASSWORD_HINT, passwordMeetsRules } from "../../auth/password-rules";
 import { PasswordChecklist } from "./PasswordChecklist";
+import { useTrialTerms } from "../../api/public-plans";
 
 type Props = {
   onSuccess: () => void;
@@ -17,6 +18,7 @@ type Props = {
 };
 
 export function Signup({ onSuccess, goLogin, goForgot }: Props) {
+  const { days } = useTrialTerms();
   const { signup, resendConfirmation } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -107,7 +109,7 @@ export function Signup({ onSuccess, goLogin, goForgot }: Props) {
 
         <StaggerItem index={3}>
           <ul className="space-y-2 rounded-2xl bg-slate-50 p-3.5 text-xs text-slate-700">
-            {["Free 14-day trial, activated after a short call", "No credit card required", "Nothing charged when it ends"].map((t, i) => (
+            {[`Free ${days} trial, activated after a short call`.replace("  ", " "), "No credit card required", "Nothing charged when it ends"].map((t, i) => (
               <motion.li key={t} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.55 + i * 0.06, duration: 0.3 }} className="flex items-center gap-2.5 font-medium">
                 <span className="flex h-4 w-4 items-center justify-center rounded-full bg-cyan-100 text-cyan-800">
                   <Check className="h-3 w-3" strokeWidth={3} />

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createLogger, type TenantContext } from "@mushin/core";
-import { createTestDatabase, createTestWorkspace, ownerQuery, resetTables } from "@mushin/db/testing";
+import { createTestDatabase, createTestWorkspace, givePlan, ownerQuery, resetTables } from "@mushin/db/testing";
 import { MockPayments } from "@mushin/integrations";
 import { createCustomerGuard } from "../../auth/customer-guard";
 import { createCustomerTokenVerifier } from "../../auth/customer-token";
@@ -15,12 +15,19 @@ import { createPlatformModule } from "../platform/index";
 import { createListsModule, createListsService } from "./index";
 
 const db = createTestDatabase();
+
+/** Lists need a plan (0123); these tests are about something else, so the workspace is on Agency. */
+async function planned() {
+  const ws = await createTestWorkspace();
+  await givePlan(ws.workspaceId);
+  return ws;
+}
 const lists = createListsService({ db });
 beforeEach(resetTables);
 afterAll(() => db.close());
 
 async function customer(): Promise<TenantContext> {
-  return { ...(await createTestWorkspace()), requestId: `req-${randomUUID().slice(0, 8)}`, role: "owner" };
+  return { ...(await planned()), requestId: `req-${randomUUID().slice(0, 8)}`, role: "owner" };
 }
 
 describe("lists", () => {

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { searchRequestSchema } from "@mushin/contracts";
 import { createLogger, type TenantContext } from "@mushin/core";
-import { createTestDatabase, createTestWorkspace, ownerQuery, pinActionCosts, resetTables } from "@mushin/db/testing";
+import { createTestDatabase, createTestWorkspace, givePlan, ownerQuery, pinActionCosts, resetTables } from "@mushin/db/testing";
 import { MockLlm, MockPayments, UnavailableSearchIndex } from "@mushin/integrations";
 import { createBillingService, MemoryAccessCache } from "../billing/index";
 import { createCreatorIndexer } from "./indexer";
@@ -17,6 +17,13 @@ import { createListsService } from "../lists/index";
 // Creator eligibility elig-1 through the real catalogue search (PostgreSQL backend): synthetic fixtures prove the rule,
 // not search quality.
 const db = createTestDatabase();
+
+/** Lists need a plan (0123); these tests are about something else, so the workspace is on Agency. */
+async function planned() {
+  const ws = await createTestWorkspace();
+  await givePlan(ws.workspaceId);
+  return ws;
+}
 const logger = createLogger({ level: "silent" });
 const payments = new MockPayments({ webhookSecret: "s".repeat(40), publicApiUrl: "http://api.test", deliver: async () => {} });
 const billing = createBillingService({ db, payments, cache: new MemoryAccessCache(), logger });
@@ -41,7 +48,7 @@ beforeEach(async () => {
 });
 
 async function customer(): Promise<TenantContext> {
-  return { ...(await createTestWorkspace()), requestId: "req-elig", role: "owner" };
+  return { ...(await planned()), requestId: "req-elig", role: "owner" };
 }
 const names = async (text: string) => (await creators.search(await customer(), searchRequestSchema.parse({ text, filters: {}, confirmedCost: 0 }))).results.map((r) => r.displayName).sort();
 const add = async (displayName: string, followers: number | null, extra: Record<string, unknown> = {}) => addCreator(db, { displayName, niches: ["Food"], profiles: [{ followers, bio: "Lahore food", ...extra }] });

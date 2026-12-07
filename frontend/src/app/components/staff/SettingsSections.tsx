@@ -123,7 +123,7 @@ export function SessionsCard() {
 
 const KINDS: { kind: z.infer<typeof staffNotificationPrefsSchema>["muted"][number]; title: string; body: string }[] = [
   { kind: "subscription", title: "Credit & plan updates", body: "A customer subscribes, changes plan or buys credits." },
-  { kind: "trial_request", title: "Trial requests", body: "A brand asks for the free 14-day trial." },
+  { kind: "trial_request", title: "Trial requests", body: "A brand asks for the free trial." },
   { kind: "new_user", title: "New users", body: "Someone signs up for MUSHIN." },
   { kind: "ticket", title: "Tickets", body: "A customer opens or replies to a ticket." },
   { kind: "profile_report", title: "Reported profiles", body: "A customer reports a creator as wrong." },

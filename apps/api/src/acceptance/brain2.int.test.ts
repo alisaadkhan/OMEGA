@@ -5,10 +5,15 @@
  * connection, never through the application's objects.
  */
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { resetTables } from "@mushin/db/testing";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { resetTables, pinLegacyLiveRuns } from "@mushin/db/testing";
 import { FixtureScraper, FixtureWebSearch, ProviderError, scraperFixture, type ScrapeRequest, type WebQuery } from "@mushin/integrations";
 import { buildApi, db, evidence, externalAttempts, igProfile, ledgerMismatches, owner, scraperFor, synthetic, webFor } from "./harness";
+
+// Live-search mechanics written against the 0027 price (50 a run); the shipped price (0123) is tested in billing.
+let restoreLiveRuns: (() => Promise<void>) | undefined;
+beforeAll(async () => { restoreLiveRuns = await pinLegacyLiveRuns(); });
+afterAll(async () => { await restoreLiveRuns?.(); });
 
 beforeEach(resetTables);
 afterAll(() => expect(externalAttempts).toEqual([]));

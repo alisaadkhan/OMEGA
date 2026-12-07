@@ -57,37 +57,49 @@ export function listActionCosts(tx: AnyTx) {
   return tx.select().from(creditActionCosts);
 }
 
-export function listPlans(tx: AnyTx): Promise<PlanRow[]> {
-  return tx.select().from(plans).where(eq(plans.active, true)).orderBy(asc(plans.sortOrder));
+/**
+ * Paddle price ids may come from the environment (owner, 7 Dec), e.g. PADDLE_PRICE_STARTER_MONTHLY or
+ * PADDLE_PRICE_TOPUP_BOOST; otherwise the catalogue row's own id is used. Checkout and webhooks both see the same ids.
+ */
+const PLAN_ENV: Record<PlanId, string> = { explorer: "STARTER", growth: "GROWTH", scale: "AGENCY" };
+const PACK_ENV: Record<string, string> = { boost: "BOOST", campaign: "CAMPAIGN", agency: "AGENCY" };
+const envPrice = (key: string) => process.env[key]?.trim() || undefined;
+function planPrices(p: PlanRow): PlanRow {
+  const n = PLAN_ENV[p.id];
+  return { ...p, paddlePriceIds: { month: envPrice(`PADDLE_PRICE_${n}_MONTHLY`) ?? p.paddlePriceIds.month, year: envPrice(`PADDLE_PRICE_${n}_YEARLY`) ?? p.paddlePriceIds.year } };
+}
+function packPrice(k: PackRow): PackRow {
+  const n = PACK_ENV[k.id];
+  const id = n ? envPrice(`PADDLE_PRICE_TOPUP_${n}`) : undefined;
+  return id ? { ...k, paddlePriceId: id } : k;
+}
+
+export async function listPlans(tx: AnyTx): Promise<PlanRow[]> {
+  return (await tx.select().from(plans).where(eq(plans.active, true)).orderBy(asc(plans.sortOrder))).map(planPrices);
 }
 
 export async function getPlan(tx: AnyTx, id: PlanId): Promise<PlanRow | null> {
   const rows = await tx.select().from(plans).where(eq(plans.id, id)).limit(1);
-  return rows[0] ?? null;
+  return rows[0] ? planPrices(rows[0]) : null;
 }
 
-export function listPacks(tx: AnyTx): Promise<PackRow[]> {
-  return tx.select().from(topupPacks).where(eq(topupPacks.active, true)).orderBy(asc(topupPacks.credits));
+export async function listPacks(tx: AnyTx): Promise<PackRow[]> {
+  return (await tx.select().from(topupPacks).where(eq(topupPacks.active, true)).orderBy(asc(topupPacks.credits))).map(packPrice);
 }
 
 export async function getPack(tx: AnyTx, id: string): Promise<PackRow | null> {
   const rows = await tx.select().from(topupPacks).where(and(eq(topupPacks.id, id), eq(topupPacks.active, true))).limit(1);
-  return rows[0] ?? null;
+  return rows[0] ? packPrice(rows[0]) : null;
 }
 
+/** Which plan (and interval) or top-up pack a Paddle price id belongs to, retired ones included (old purchases). */
 export async function findPriceOwner(
   tx: AnyTx,
   priceId: string,
 ): Promise<{ kind: "plan"; plan: PlanRow; interval: BillingInterval } | { kind: "topup"; pack: PackRow } | null> {
-  const planRows = await tx
-    .select()
-    .from(plans)
-    .where(sql`${plans.paddlePriceIds}->>'month' = ${priceId} or ${plans.paddlePriceIds}->>'year' = ${priceId}`)
-    .limit(1);
-  const plan = planRows[0];
+  const plan = (await tx.select().from(plans)).map(planPrices).find((p) => p.paddlePriceIds.month === priceId || p.paddlePriceIds.year === priceId);
   if (plan) return { kind: "plan", plan, interval: plan.paddlePriceIds.month === priceId ? "month" : "year" };
-  const packRows = await tx.select().from(topupPacks).where(eq(topupPacks.paddlePriceId, priceId)).limit(1);
-  const pack = packRows[0];
+  const pack = (await tx.select().from(topupPacks)).map(packPrice).find((k) => k.paddlePriceId === priceId);
   return pack ? { kind: "topup", pack } : null;
 }
 
@@ -420,7 +432,7 @@ export async function earliestLotExpiry(tx: TenantTx, workspaceId: string): Prom
 export async function incrementUsage(
   tx: TenantTx,
   workspaceId: string,
-  key: "audience_views" | "outreach_emails",
+  key: "audience_views" | "outreach_emails" | "live_runs" | "uploads",
   periodStart: string,
   limit: number | null,
 ): Promise<boolean> {

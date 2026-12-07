@@ -20,8 +20,8 @@ import { createHumanCheck, type HumanCheck } from "../../http/turnstile";
 
 const db = createTestDatabase();
 const logger = createLogger({ level: "silent" });
-// The owner's trial allowance (migration 0050); global test setup pins the older 200 for the credit-arithmetic tests.
-beforeAll(() => ownerQuery(`update platform.billing_settings set trial_credits = 2500`));
+// The owner's trial allowance (migration 0123: 7 days, 1,000 credits); global test setup pins the older 200 for the credit-arithmetic tests.
+beforeAll(() => ownerQuery(`update platform.billing_settings set trial_credits = 1000`));
 beforeEach(() => resetTables());
 afterAll(async () => {
   await ownerQuery(`update platform.billing_settings set trial_credits = 200`);
@@ -134,7 +134,7 @@ describe("public callback request", () => {
 });
 
 describe("owner-approved activation", () => {
-  it("sign-up waits for approval; staff approve (Support too); dates and 2,500 credits apply once", async () => {
+  it("sign-up waits for approval; staff approve (Support too); dates and 1,000 credits apply once", async () => {
     const { call, customer, signIn, submit, requestId, credits } = await setup();
     const c = await customer("ayesha@lahorebakes.pk");
     const before = (await call("GET", "/v1/billing/summary", c.h)).json();
@@ -154,13 +154,13 @@ describe("owner-approved activation", () => {
     const res = await call("POST", `/admin/v1/trial-requests/${id}/approve`, support.h, approve);
     expect(res.statusCode).toBe(200);
     const out = res.json() as { trialStartedAt: string; trialEndsAt: string; credits: number; request: { status: string; workspaceId: string; decidedBy: string } };
-    expect(out.credits).toBe(2500);
+    expect(out.credits).toBe(1000);
     expect(out.request).toMatchObject({ status: "approved", workspaceId: c.workspaceId, decidedBy: "support person" });
-    expect(Date.parse(out.trialEndsAt) - Date.parse(out.trialStartedAt)).toBeGreaterThan(14 * DAY - 60_000);
-    expect(Date.parse(out.trialEndsAt) - Date.parse(out.trialStartedAt)).toBeLessThan(14 * DAY + 60_000);
-    expect(await credits(c.workspaceId)).toBe(2500);
+    expect(Date.parse(out.trialEndsAt) - Date.parse(out.trialStartedAt)).toBeGreaterThan(7 * DAY - 60_000);
+    expect(Date.parse(out.trialEndsAt) - Date.parse(out.trialStartedAt)).toBeLessThan(7 * DAY + 60_000);
+    expect(await credits(c.workspaceId)).toBe(1000);
     const after = (await call("GET", "/v1/billing/summary", c.h)).json();
-    expect(after).toMatchObject({ awaitingTrial: false, status: "trialing", trialDaysLeft: 14, trialStartedAt: out.trialStartedAt, trialEndsAt: out.trialEndsAt, balance: { available: 2500 } });
+    expect(after).toMatchObject({ awaitingTrial: false, status: "trialing", trialDaysLeft: 7, trialStartedAt: out.trialStartedAt, trialEndsAt: out.trialEndsAt, balance: { available: 1000 } });
     const audit = await ownerQuery<{ target_id: string }>(`select target_id from staff.audit_log where action = 'trials.approved'`);
     expect(audit).toEqual([{ target_id: c.workspaceId }]);
 
@@ -170,7 +170,7 @@ describe("owner-approved activation", () => {
     await submit({ ...valid, email: "other@lahorebakes.pk", phone: undefined });
     const second = await requestId();
     expect((await call("POST", `/admin/v1/trial-requests/${second}/approve`, owner.h, approve)).json().error.details).toMatchObject({ reason: "workspace_has_subscription" });
-    expect(await credits(c.workspaceId)).toBe(2500);
+    expect(await credits(c.workspaceId)).toBe(1000);
     expect((await ownerQuery(`select 1 from wp.credit_lots where workspace_id = '${c.workspaceId}'`)).length).toBe(1);
   });
 
@@ -186,7 +186,7 @@ describe("owner-approved activation", () => {
     const owner = await signIn("super_admin");
     const results = await Promise.all([a, b].map((id) => call("POST", `/admin/v1/trial-requests/${id}/approve`, owner.h, { accountEmail: "bilal@shop.pk" })));
     expect(results.map((r) => r.statusCode).sort()).toEqual([200, 409]);
-    expect(await credits(c.workspaceId)).toBe(2500);
+    expect(await credits(c.workspaceId)).toBe(1000);
     expect((await ownerQuery(`select 1 from platform.trial_requests where status = 'approved'`)).length).toBe(1);
 
     expect((await call("POST", `/admin/v1/trial-requests/${nobody}/approve`, owner.h, { accountEmail: "nobody@shop.pk" })).json().error.details).toMatchObject({ reason: "no_account" });
