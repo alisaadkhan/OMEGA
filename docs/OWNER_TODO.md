@@ -1,11 +1,13 @@
 # Owner to-do list
 
 Things only you (the owner / CEO) can do or decide. Claude reminds you of these and keeps this file up to date.
-Last updated: 6 Dec 2026.
+Last updated: 7 Dec 2026.
 
 ## Do soon
 
-- [x] **6 Dec work is live, with database updates 0112 to 0122 (7 Dec).** Backup first: backups/live-before-0112-0122-20261207.dump; live now has 122 migrations.
+- [x] **6 Dec work is live, with database updates 0112 to 0122 (7 Dec).** Backup first: backups/live-before-0112-0122-20261207.dump; live now has 122 migrations. Card changes pushed 0bb71a6.
+- [ ] **Own domain (planned, 7 Dec).** Tell Claude the domain once bought. Then: add it in Vercel (omega-api → Domains) and set the DNS records Vercel shows; Claude updates APP_URL, Supabase Auth Site URL + redirect URLs, the email sender, and makes `/terms`, `/privacy`, `/refunds` work as plain links (today only `/#/terms` works). Note: staff passkeys are tied to the site address, so staff must add a new passkey on the new domain.
+- [ ] **Cloudflare Turnstile keys added (7 Dec), not used yet.** No code reads `VITE_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` yet. Decide which forms get the check (sign-up, sign-in, free trial, remove-my-data); Claude then wires it in. Only forms, never the whole site (payment reviewers reject sites behind bot walls).
 - [ ] **Paste the new sign-up and password emails into Supabase** (6 Dec). In the Supabase dashboard for the live project: Authentication → Emails → Templates. For each one, paste the file from `supabase/templates/` and set the subject:
   - Confirm signup → `confirmation.html`, "Confirm your MUSHIN email"
   - Reset password → `recovery.html`, "Reset your MUSHIN password"
