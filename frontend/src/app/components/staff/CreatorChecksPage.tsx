@@ -7,7 +7,7 @@ import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { PlatformIcon } from "../dashboard/PlatformIcon";
 import { CreatorInspector } from "./CreatorInspector";
 import { Empty, errText, fmtNum } from "./kit";
-import { FILTER_HELP, FILTER_LABEL, FILTERS, problemLabel, REPORT_REASON, TRASH_DAYS, fmtFollowers, staffCreatorListSchema, trashDaysLeft, type Filter, type StaffCreator } from "./creatorTypes";
+import { FILTER_HELP, FILTER_LABEL, FILTERS, REVIEW_FILTERS, TABS, problemLabel, REPORT_REASON, TRASH_DAYS, fmtFollowers, staffCreatorListSchema, trashDaysLeft, type Filter, type StaffCreator } from "./creatorTypes";
 
 const PAGE = 50;
 const GAP_LABEL: Record<string, string> = { gap_niche: "Niche not identified", gap_city: "City not known", gap_contact: "Not reachable (no email or phone)", gap_assessment: "Not assessed yet" };
@@ -39,7 +39,7 @@ function fromHash(): { q: string; filter: Filter | null; id: string | null } {
 
 export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
   const [start] = useState(fromHash);
-  const [filter, setFilter] = useState<Filter>(start.filter ?? "qualified");
+  const [filter, setFilter] = useState<Filter>(start.filter ?? "in_search");
   // One problem at a time inside "Doesn't qualify" (owner, 25 Nov), so each kind is verified together.
   const [problem, setProblem] = useState<string | null>(null);
   const [text, setText] = useState(start.q);
@@ -106,13 +106,30 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
           </div>
         )}
         <div className="flex flex-wrap items-center gap-1.5">
-          {FILTERS.map((f) => (
-            <button key={f} type="button" aria-pressed={!only && filter === f} onClick={() => { setOnly(null); setFilter(f); setProblem(null); setOffset(0); setSelected(null); }}
-              className={`rounded-xl px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${!only && filter === f ? "bg-[#131b2e] text-white" : f === "reported" && counts?.reported ? "bg-rose-50 text-rose-800 ring-1 ring-rose-200 hover:bg-rose-100" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"}`}>
-              {FILTER_LABEL[f]}{counts ? ` (${fmtNum(counts[f])})` : ""}
-            </button>
-          ))}
+          {TABS.map((tab) => {
+            const inReview = (REVIEW_FILTERS as readonly string[]).includes(filter);
+            const on = !only && (tab === "review" ? inReview : filter === tab);
+            const n = counts ? (tab === "review" ? REVIEW_FILTERS.reduce((s, f) => s + (counts[f] ?? 0), 0) : counts[tab]) : null;
+            const go: Filter = tab === "review" ? (REVIEW_FILTERS.find((f) => (counts?.[f] ?? 0) > 0) ?? "country") : tab;
+            const alert = tab === "review" && (counts?.reported ?? 0) > 0;
+            return (
+              <button key={tab} type="button" aria-pressed={on} onClick={() => { setOnly(null); setFilter(go); setProblem(null); setOffset(0); setSelected(null); }}
+                className={`rounded-xl px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${on ? "bg-[#131b2e] text-white" : alert ? "bg-rose-50 text-rose-800 ring-1 ring-rose-200 hover:bg-rose-100" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"}`}>
+                {tab === "review" ? "Needs review" : FILTER_LABEL[tab]}{n !== null ? ` (${fmtNum(n)})` : ""}
+              </button>
+            );
+          })}
         </div>
+        {!only && (REVIEW_FILTERS as readonly string[]).includes(filter) && (
+          <div role="group" aria-label="Needs review" className="flex flex-wrap items-center gap-1.5">
+            {REVIEW_FILTERS.map((f) => (
+              <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setProblem(null); setOffset(0); setSelected(null); }}
+                className={`rounded-lg px-2.5 py-1 text-[11.5px] font-semibold ${filter === f ? "bg-[#00687a] text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"}`}>
+                {FILTER_LABEL[f]}{counts ? ` (${fmtNum(counts[f])})` : ""}
+              </button>
+            ))}
+          </div>
+        )}
         {!only && (
           <div role="group" aria-label="Platform" className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11.5px] font-semibold text-slate-500">Platform</span>
@@ -139,7 +156,7 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
             ))}
           </div>
         )}
-        {(filter === "qualified" || filter === "unreachable") && gaps.length > 0 && (
+        {(filter === "qualified" || filter === "unreachable" || filter === "in_search") && gaps.length > 0 && (
           <div role="group" aria-label="Missing information" className="flex flex-wrap items-center gap-1.5 rounded-xl bg-cyan-50/70 p-2 ring-1 ring-cyan-200/70">
             <span className="mr-1 px-1 text-[10px] font-bold uppercase tracking-wider text-cyan-800">Still qualifies, but missing</span>
             <button type="button" aria-pressed={problem === null} onClick={() => pickProblem(null)}
