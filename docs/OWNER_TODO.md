@@ -5,9 +5,15 @@ Last updated: 7 Dec 2026.
 
 ## Do soon
 
+- [x] **7 Dec evening work is live** (pushed 065000b; database 0124 to 0129 applied after backup `backups/live-before-0124-0128-20261207.dump`; live has 129). Messages in campaigns, Your creators page, search 50 to 200 credits, outreach templates and Email creators, fewer Creator Checks tabs, audit fixes.
+- [ ] **Outreach emails need your Gmail on Vercel** (see "Emails" below): without `SMTP_USER` and `SMTP_PASS` the Email creators and Approach buttons say sending is not switched on.
+- [ ] **Supabase sends sign-up and reset emails itself:** paste the templates (below), and set your Gmail under Supabase → Authentication → SMTP Settings. Supabase's own sender allows only a few emails an hour.
+- [ ] **Optional: `TURNSTILE_HOSTNAMES`** on Vercel (e.g. `mushin.site,omega-api-kappa.vercel.app`) makes the Cloudflare check accept only your own sites.
+- [ ] **Serper key is used up:** remove or replace `SERPER_API_KEY` in your local `.env` (live has none). Finding new creators stops at the Google step until a key with searches is set.
+- [ ] **mushin.site does not answer yet** (7 Dec check): the site works at omega-api-kappa.vercel.app. Point the domain at Vercel when ready.
 - [x] **6 Dec work is live, with database updates 0112 to 0122 (7 Dec).** Backup first: backups/live-before-0112-0122-20261207.dump; live now has 122 migrations. Card changes pushed 0bb71a6.
 - [ ] **Own domain (planned, 7 Dec).** Tell Claude the domain once bought. Then: add it in Vercel (omega-api → Domains) and set the DNS records Vercel shows; Claude updates APP_URL, Supabase Auth Site URL + redirect URLs, the email sender, and makes `/terms`, `/privacy`, `/refunds` work as plain links (today only `/#/terms` works). Note: staff passkeys are tied to the site address, so staff must add a new passkey on the new domain.
-- [ ] **Cloudflare Turnstile keys added (7 Dec), not used yet.** No code reads `VITE_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` yet. Decide which forms get the check (sign-up, sign-in, free trial, remove-my-data); Claude then wires it in. Only forms, never the whole site (payment reviewers reject sites behind bot walls).
+- [x] **Cloudflare Turnstile is on** (7 Dec): sign-up, sign-in, free trial, remove-my-data, staff sign-in and staff password reset.
 - [ ] **Paste the new sign-up and password emails into Supabase** (6 Dec). In the Supabase dashboard for the live project: Authentication → Emails → Templates. For each one, paste the file from `supabase/templates/` and set the subject:
   - Confirm signup → `confirmation.html`, "Confirm your MUSHIN email"
   - Reset password → `recovery.html`, "Reset your MUSHIN password"
