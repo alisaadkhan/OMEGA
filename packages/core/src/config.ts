@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { z } from "zod";
-import { apiSchema, checkGemini, LLM_KEYS, sharedObject, workerSchema, type SharedValues } from "./config-schema";
+import { apiSchema, checkGemini, LLM_KEYS, paddleValues, sharedObject, workerSchema, type SharedValues } from "./config-schema";
 import { llmFrom, type LlmProviderConfig } from "./llm-config";
 import { SUPABASE_ROOT_2021_PEM } from "./supabase-ca";
 
@@ -69,7 +69,7 @@ export type PaymentsConfig =
   | {
       mode: "paddle";
       apiKey: string;
-      clientToken: string;
+      clientToken: string | null;
       webhookSecret: string;
       environment: "sandbox" | "production";
       appUrl: string;
@@ -79,12 +79,13 @@ export type PaymentsConfig =
 function paymentsFrom(v: SharedValues): PaymentsConfig {
   const appUrl = new URL(v.APP_URL).origin;
   const publicApiUrl = v.PUBLIC_API_URL.replace(/\/+$/, "");
-  if (v.PADDLE_API_KEY && v.PADDLE_CLIENT_TOKEN && v.PADDLE_WEBHOOK_SECRET) {
+  const p = paddleValues(v);
+  if (p.apiKey && p.webhookSecret) {
     return {
       mode: "paddle",
-      apiKey: v.PADDLE_API_KEY,
-      clientToken: v.PADDLE_CLIENT_TOKEN,
-      webhookSecret: v.PADDLE_WEBHOOK_SECRET,
+      apiKey: p.apiKey,
+      clientToken: p.clientToken ?? null,
+      webhookSecret: p.webhookSecret,
       environment: v.PADDLE_ENVIRONMENT,
       appUrl,
       publicApiUrl,

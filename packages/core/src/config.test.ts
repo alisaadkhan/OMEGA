@@ -174,8 +174,22 @@ describe("payments config", () => {
     expect(c.payments).toMatchObject({ mode: "paddle", apiKey: "k", clientToken: "t", webhookSecret: "s", environment: "sandbox" });
   });
 
+  it("keeps sandbox and live sets side by side; PADDLE_ENVIRONMENT picks one whole set (owner, 7 Dec)", () => {
+    const both = { ...valid, PADDLE_API_KEY: "pdl_live_apikey_L", PADDLE_WEBHOOK_SECRET: "live-secret", PADDLE_SANDBOX_API_KEY: "pdl_sdbx_apikey_S", PADDLE_SANDBOX_WEBHOOK_SECRET: "sandbox-secret" };
+    expect(loadApiConfig({ ...both, PADDLE_ENVIRONMENT: "sandbox" }).payments).toMatchObject({ apiKey: "pdl_sdbx_apikey_S", webhookSecret: "sandbox-secret", clientToken: null, environment: "sandbox" });
+    expect(loadApiConfig({ ...both, PADDLE_ENVIRONMENT: "production" }).payments).toMatchObject({ apiKey: "pdl_live_apikey_L", webhookSecret: "live-secret", environment: "production" });
+    // A sandbox set without its secret never borrows the live one.
+    expect(() => loadApiConfig({ ...both, PADDLE_SANDBOX_WEBHOOK_SECRET: undefined, PADDLE_ENVIRONMENT: "sandbox" })).toThrow(/PADDLE_SANDBOX_WEBHOOK_SECRET/);
+  });
+
+  it("refuses a key of the other environment", () => {
+    expect(() => loadApiConfig({ ...valid, PADDLE_API_KEY: "pdl_live_apikey_L", PADDLE_WEBHOOK_SECRET: "s", PADDLE_ENVIRONMENT: "sandbox" })).toThrow(/live key but PADDLE_ENVIRONMENT is sandbox/);
+    expect(() => loadApiConfig({ ...valid, PADDLE_API_KEY: "pdl_sdbx_apikey_S", PADDLE_WEBHOOK_SECRET: "s", PADDLE_ENVIRONMENT: "production" })).toThrow(/sandbox key but PADDLE_ENVIRONMENT is production/);
+  });
+
   it("rejects partial Paddle keys and a missing mock secret", () => {
-    expect(() => loadApiConfig({ ...valid, PADDLE_API_KEY: "k" })).toThrow(/PADDLE_CLIENT_TOKEN/);
+    expect(() => loadApiConfig({ ...valid, PADDLE_API_KEY: "k" })).toThrow(/PADDLE_WEBHOOK_SECRET/);
+    expect(() => loadApiConfig({ ...valid, PADDLE_WEBHOOK_SECRET: "s" })).toThrow(/PADDLE_API_KEY/);
     expect(() => loadApiConfig({ ...valid, MOCK_PADDLE_WEBHOOK_SECRET: undefined })).toThrow(/MOCK_PADDLE_WEBHOOK_SECRET/);
   });
 
