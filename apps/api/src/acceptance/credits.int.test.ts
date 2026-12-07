@@ -130,7 +130,8 @@ describe("catalogue search charging (CR)", () => {
     const api = await buildApi();
     const u = await api.person();
     try {
-      await owner(`update platform.credit_action_costs set credits = 60 where action = 'search_existing'`);
+      // A fixed price (range 60 to 60), so the charge is exact.
+      await owner(`update platform.credit_action_costs set credits = 60 where action = 'search_existing'; update platform.billing_settings set search_min_credits = 60`);
       const stale = await api.search(u.headers, "food lahore", {}, { confirmedCost: 50 });
       const fresh = await api.search(u.headers, "food lahore", {}, { confirmedCost: 60 });
       evidence("CR-08", { stale: [stale.statusCode, stale.json().error?.code], fresh: fresh.json().creditsCharged });
@@ -138,7 +139,7 @@ describe("catalogue search charging (CR)", () => {
       expect(fresh.json().creditsCharged).toBe(60);
       expect(await spends(u.workspaceId)).toEqual({ n: 1, total: 60 });
     } finally {
-      await owner(`update platform.credit_action_costs set credits = 50 where action = 'search_existing'`);
+      await owner(`update platform.credit_action_costs set credits = 50 where action = 'search_existing'; update platform.billing_settings set search_min_credits = 50`);
     }
   });
 

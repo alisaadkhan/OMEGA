@@ -40,6 +40,7 @@ const DOCS: Record<LegalDoc, Doc> = {
           <>
             <Item label="Payment Processing">Our order process is conducted by our online reseller Paddle.com. Paddle is the Merchant of Record for all orders, handles customer billing inquiries, collects applicable sales taxes or VAT, and processes returns.</Item>
             <Item label="Renewals">Paid subscriptions are billed in advance on a monthly or annual cycle and renew automatically unless canceled before your renewal date.</Item>
+            <Item label="Credits">Plans include monthly credits that pay for actions in MUSHIN. A search of creators already in MUSHIN costs between 50 and 200 credits, set for each search; the exact amount appears in your credit history. A search that finds no creators, and repeats or further pages of the same search within 30 minutes, cost nothing. Every other action shows its price before you confirm it.</Item>
             <Item label="Price Changes">If we change subscription prices, we will notify you in advance so you can cancel before the new rate takes effect.</Item>
           </>
         ),

@@ -222,3 +222,42 @@ describe("CLK-01 search charge when the database and app clocks disagree", () =>
     });
   }
 });
+
+describe("search price range (owner, 7 Dec: each search costs 50 to 200, drawn by the server)", () => {
+  const pin = (min: number, max: number, trial: number) =>
+    ownerQuery(`update platform.billing_settings set search_min_credits = ${min}, trial_credits = ${trial}; update platform.credit_action_costs set credits = ${max} where action = 'search_existing'`);
+  afterAll(() => pin(50, 50, 200));
+
+  it("charges a whole amount in the range for each new search, records it exactly, and refuses the old fixed price", async () => {
+    await pin(50, 200, 5_000);
+    const c = await customer();
+    const start = await available(c);
+    let total = 0;
+    for (const word of ["Sana", "Bridal", "sana bridal", "bridal sana", "Sana B", "Bridal S"]) {
+      const r = await creators.search(c, req(word, {}, null, 200));
+      if (!r.charged) continue;
+      expect(Number.isInteger(r.creditsCharged)).toBe(true);
+      expect(r.creditsCharged).toBeGreaterThanOrEqual(50);
+      expect(r.creditsCharged).toBeLessThanOrEqual(200);
+      total += r.creditsCharged;
+    }
+    expect(total).toBeGreaterThan(0);
+    expect(await available(c)).toBe(start - total);
+    const [ledger] = await ownerQuery<{ n: number }>(`select coalesce(sum(amount), 0)::int n from wp.credit_ledger where workspace_id = '${c.workspaceId}' and action = 'search_existing' and kind = 'spend'`);
+    expect(Math.abs(ledger?.n ?? 0)).toBe(total);
+    // A client still sending the old fixed price is asked to confirm again; nothing is charged.
+    await expect(creators.search(c, req("Sana new", {}, null, 50))).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(await available(c)).toBe(start - total);
+  });
+
+  it("the database refuses a search reservation outside the range, even from the API role", async () => {
+    await pin(50, 200, 5_000);
+    const c = await customer();
+    const actor = { userId: c.userId, requestId: "range" };
+    for (const amount of [49, 201]) {
+      await expect(
+        db.withTenant(c, (tx) => billing.engine.reserveAmount(tx, c.workspaceId, { action: "search_existing", amount, confirmedCost: amount, refType: "test", refId: randomUUID() }, actor)),
+      ).rejects.toThrow();
+    }
+  });
+});

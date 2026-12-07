@@ -18,6 +18,8 @@ const shots = new URL(`shots/${label}/`, here);
 mkdirSync(shots, { recursive: true });
 const PSQL = join(process.env.PG_BIN ?? "", process.platform === "win32" ? "psql.exe" : "psql");
 const sql = (q) => execFileSync(PSQL, ["-h", "localhost", "-p", "54330", "-U", "postgres", "-d", "mushin_e2e", "-Atc", q], { encoding: "utf8" }).trim();
+// The most a search costs, which the customer confirms (owner, 7 Dec: each search draws 50 up to this).
+const SEARCH_PRICE = Number(sql("select credits from platform.credit_action_costs where action = 'search_existing'"));
 const results = [];
 const check = (id, name, ok, detail = "") => {
   results.push({ id, name, ok, detail: String(detail).slice(0, 300) });
@@ -116,9 +118,9 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
   const abroad = sql(`select p.creator_id from gcp.creator_profiles p where p.handle = 'fxtorontotech' limit 1`);
   check("CTY-0", "the fixture creator based abroad is stored, with its country decision recorded", Boolean(abroad) && sql(`select country_status || ':' || coalesce(country, '') from gcp.creator_profiles where handle = 'fxtorontotech'`) === "foreign:CA");
   const names = (r) => (r.json?.results ?? []).map((x) => x.displayName);
-  const byName = await api("owner", "POST", "/v1/search", { text: "Fixture Toronto Tech", filters: {}, confirmedCost: 50 });
-  const byCountry = await api("owner", "POST", "/v1/search", { text: "tech", filters: { creatorCountry: "CA" }, confirmedCost: 50 });
-  const byPlatform = await api("owner", "POST", "/v1/search", { text: "Toronto tech reviews", filters: { platform: "youtube", niches: ["Tech"] }, confirmedCost: 50 });
+  const byName = await api("owner", "POST", "/v1/search", { text: "Fixture Toronto Tech", filters: {}, confirmedCost: SEARCH_PRICE });
+  const byCountry = await api("owner", "POST", "/v1/search", { text: "tech", filters: { creatorCountry: "CA" }, confirmedCost: SEARCH_PRICE });
+  const byPlatform = await api("owner", "POST", "/v1/search", { text: "Toronto tech reviews", filters: { platform: "youtube", niches: ["Tech"] }, confirmedCost: SEARCH_PRICE });
   check("CTY-1", "search by its own name, a country filter or platform/niche filters never returns it", [byName, byCountry, byPlatform].every((r) => r.status === 200 && !names(r).includes("Fixture Toronto Tech")), [byName, byCountry, byPlatform].map((r) => r.status + ":" + names(r).join("|")).join(" / "));
   const byId = await api("owner", "GET", `/v1/creators/${abroad}`);
   check("CTY-2", "opening it by id answers like an unknown id (404)", byId.status === 404, byId.status);
@@ -140,11 +142,11 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
   const spends = () => sql(`select count(*) from wp.credit_ledger where workspace_id = '${ws}' and kind = 'spend' and action = 'search_existing'`);
   const balance = async () => (await api("owner", "GET", "/v1/billing/summary")).json?.balance?.available;
   const before = { spends: spends(), balance: await balance() };
-  const empties = await Promise.all(Array.from({ length: 10 }, (_, i) => api("owner", "POST", "/v1/search", { text: `zzq empty probe ${i} ${randomUUID().slice(0, 6)}`, filters: {}, confirmedCost: 50 })));
+  const empties = await Promise.all(Array.from({ length: 10 }, (_, i) => api("owner", "POST", "/v1/search", { text: `zzq empty probe ${i} ${randomUUID().slice(0, 6)}`, filters: {}, confirmedCost: SEARCH_PRICE })));
   check("ZR-1", "ten concurrent searches with no eligible result answer 200, empty, uncharged and complete", empties.every((r) => r.status === 200 && r.json?.results?.length === 0 && r.json?.charged === false && r.json?.creditsCharged === 0 && r.json?.complete === true), empties.map((r) => `${r.status}:${r.json?.creditsCharged}`).join(","));
   check("ZR-2", "the balance and the ledger are unchanged by empty searches", spends() === before.spends && (await balance()) === before.balance, `${before.spends}→${spends()} ${before.balance}→${await balance()}`);
   // "Toronto" is in no other fixture's text; "Fixture Toronto Tech" also matched every fixture on Meilisearch ("Fixture").
-  const abroadOnly = await api("owner", "POST", "/v1/search", { text: "Toronto", filters: {}, confirmedCost: 50 });
+  const abroadOnly = await api("owner", "POST", "/v1/search", { text: "Toronto", filters: {}, confirmedCost: SEARCH_PRICE });
   const abroad = sql(`select p.creator_id from gcp.creator_profiles p where p.handle = 'fxtorontotech' limit 1`);
   const abroadIds = (abroadOnly.json?.results ?? []).map((r) => r.id ?? r.creatorId);
   check("ZR-3", "a search whose only match is an excluded (foreign) creator is empty and free", abroadOnly.status === 200 && abroadIds.length === 0 && !abroadIds.includes(abroad) && abroadOnly.json?.charged === false, `${abroadOnly.status} results=${abroadIds.length} charged=${abroadOnly.json?.charged}`);
@@ -215,7 +217,7 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
   check("SEC-6", "a forged email webhook is rejected (or not served in test mode)", [401, 404].includes(forged.status), forged.status);
   const badJson = await api("owner", "POST", "/v1/imports", "{not json", { "idempotency-key": `brk-${randomUUID()}` });
   check("SEC-7", "malformed JSON is a clean 400 without internals", badJson.status === 400 && !/at \w+ \(|node_modules|stack/i.test(badJson.text), badJson.status);
-  const inj = await api("owner", "POST", "/v1/search", { text: "food'; drop table gcp.creators; --", filters: {}, confirmedCost: 50 });
+  const inj = await api("owner", "POST", "/v1/search", { text: "food'; drop table gcp.creators; --", filters: {}, confirmedCost: SEARCH_PRICE });
   check("SEC-8", "SQL injection text in search is treated as text", [200, 402, 409].includes(inj.status) && sql(`select count(*) > 0 from gcp.creators`) === "t", inj.status);
   const xssName = await api("owner", "POST", "/v1/campaigns", { name: `<img src=x onerror="window.__xss=1">`, client: "", status: "draft", platform: null, objective: "", notes: "", budgetMinor: null, startDate: null, endDate: null });
   const p = await pageAs("owner");
@@ -282,7 +284,7 @@ not a creator!`);
     check("SRCH-3", "the filter panel has no city filter", (await p.getByText("City", { exact: true }).count()) === 0);
     await p.keyboard.press("Escape");
   } else check("SRCH-3", "the filter panel has no city filter", false, "filters button not found");
-  const sent = await api("owner", "POST", "/v1/search", { text: "food", filters: { creatorCity: "Karachi" }, confirmedCost: 50 });
+  const sent = await api("owner", "POST", "/v1/search", { text: "food", filters: { creatorCity: "Karachi" }, confirmedCost: SEARCH_PRICE });
   check("SRCH-4", "the server honours an explicit city filter", sent.status === 200, sent.status);
   await p.context().close();
 }
@@ -291,7 +293,7 @@ not a creator!`);
 {
   const bal = (await api("outsider", "GET", "/v1/billing/summary")).json?.balance?.available ?? -1;
   const spendsBefore = Number(sql(`select count(*) from wp.credit_ledger where workspace_id = '${otherWs}' and kind = 'spend' and action = 'search_existing'`));
-  const attempts = await Promise.all(Array.from({ length: 12 }, (_, i) => api("outsider", "POST", "/v1/search", { text: `food ${i}`, filters: {}, confirmedCost: 50 })));
+  const attempts = await Promise.all(Array.from({ length: 12 }, (_, i) => api("outsider", "POST", "/v1/search", { text: `food ${i}`, filters: {}, confirmedCost: SEARCH_PRICE })));
   const ok = attempts.filter((a) => a.status === 200).length;
   const spendsAfter = Number(sql(`select count(*) from wp.credit_ledger where workspace_id = '${otherWs}' and kind = 'spend' and action = 'search_existing'`));
   const after = (await api("outsider", "GET", "/v1/billing/summary")).json?.balance?.available ?? -1;

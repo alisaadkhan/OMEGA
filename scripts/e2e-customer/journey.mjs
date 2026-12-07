@@ -134,7 +134,7 @@ async function search(p, text) {
   await p.waitForFunction(() => !/Searching existing creator profiles/.test(document.body.innerText), null, { timeout: 30000 });
   return mainText(p);
 }
-const SEARCH_PRICE = 50;
+const SEARCH_PRICE = Number(sql("select credits from platform.credit_action_costs where action = 'search_existing'")); // the most a search costs (owner, 7 Dec)
 const apiSearch = (who, text, filters = {}, cursor) => api(who, "POST", "/v1/search", { text, filters, confirmedCost: SEARCH_PRICE, ...(cursor ? { cursor } : {}) });
 const searchSpends = (ws) => Number(sql(`select count(*) from wp.credit_ledger where workspace_id = '${ws}' and action = 'search_existing' and kind = 'spend'`));
 const handles = (t) => [...new Set(t.match(/@[a-z0-9._]+/gi) ?? [])];
@@ -302,7 +302,8 @@ if (phase === "main") {
   const spendsBefore = searchSpends(ws);
   // Opening the page searches nothing (it would be a paid search the user did not ask for).
   const nothingOnOpen = searchSpends(ws) === spendsBefore && !/creators? match/.test(await mainText(p));
-  const priceShown = (await p.getByRole("button", { name: /Search Existing Creators/ }).first().innerText()).includes("50 cr");
+  // Owner, 7 Dec: the search button shows no credit number (each search costs 50 to 200, drawn by the server).
+  const priceShown = !/\d+\s*cr\b/.test(await p.getByRole("button", { name: /Search Existing Creators/ }).first().innerText());
   t = await search(p, "food");
   const spentOnce = searchSpends(ws) === spendsBefore + 1;
   const apiFood = (await apiSearch("owner", "food")).json;
@@ -347,7 +348,7 @@ if (phase === "main") {
   await api("owner", "DELETE", `/v1/lists/${anyList.id}`);
   // The next page (by cursor) when there is one, otherwise the same search again: neither is a new paid search.
   const page2 = (await apiSearch("owner", "food", {}, apiFood.nextCursor)).json;
-  check("pricing", "search button shows the server price; a search is charged once; repeat and next page are free", priceShown && nothingOnOpen && spentOnce && apiFood.charged === false && page2.charged === false && searchSpends(ws) === spendsBefore + 1, `spends ${spendsBefore}→${searchSpends(ws)}; api charged ${apiFood.charged}/${page2.charged}`);
+  check("pricing", "search button shows no credit number; a search is charged once; repeat and next page are free", priceShown && nothingOnOpen && spentOnce && apiFood.charged === false && page2.charged === false && searchSpends(ws) === spendsBefore + 1, `spends ${spendsBefore}→${searchSpends(ws)}; api charged ${apiFood.charged}/${page2.charged}`);
   const lahore = (await apiSearch("owner", "Lahore")).json;
   check("search", "different queries give different, query-related results", lahore.results.map((r) => r.id).join() !== apiFood.results.map((r) => r.id).join());
   check("search", "partial handle finds the creator", handles(await search(p, FX.mainPartial)).includes(`@${FX.main}`));

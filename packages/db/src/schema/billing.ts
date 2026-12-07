@@ -64,6 +64,8 @@ export const billingSettings = platform.table("billing_settings", {
   trialDays: integer("trial_days").notNull(),
   trialCredits: integer("trial_credits").notNull(),
   trialPlanId: text("trial_plan_id", { enum: ["explorer", "growth", "scale"] }).notNull(),
+  /** The least a database search costs (0127); the most is the search_existing price. */
+  searchMinCredits: integer("search_min_credits").notNull().default(50),
   reservationTtlMinutes: integer("reservation_ttl_minutes").notNull(),
   meterAmberPct: integer("meter_amber_pct").notNull(),
   meterRedPct: integer("meter_red_pct").notNull(),
