@@ -71,7 +71,7 @@ export function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
             <label htmlFor="forgot-email" className="block text-xs font-bold text-slate-700">Work email</label>
             <div className="relative mt-1.5"><Mail className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" /><input id="forgot-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@mushin.pk" className={field} /></div>
           </div>
-          <div ref={humanCheck} className="flex min-h-0 justify-center empty:hidden" />
+          <div ref={humanCheck} className="w-full empty:hidden" />
           <button type="submit" disabled={busy} className="w-full rounded-2xl bg-[#0A0F24] py-3 text-sm font-bold text-white transition-all hover:bg-[#131b2e] disabled:opacity-60">{busy ? "Sending…" : "Send reset link"}</button>
         </form>
       )}

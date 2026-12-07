@@ -65,6 +65,7 @@ export function useHumanCheckSlot(action: string, siteKey = SITE_KEY) {
         sitekey: siteKey,
         action,
         appearance: "always",
+        size: "flexible", // fills the form's width, like the fields (owner's mock-up, 7 Dec)
         callback: (token: string) => {
           const next = slot.waiting.shift();
           if (next) {
