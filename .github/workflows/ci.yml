@@ -72,9 +72,19 @@ jobs:
   supabase:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    # The search tests need a Meilisearch, as in the verify job (audit 7 Dec #18).
+    services:
+      meilisearch:
+        image: getmeili/meilisearch:v1.55.0
+        env:
+          MEILI_MASTER_KEY: ci-only-master-key-not-a-secret
+          MEILI_ENV: development
+        ports: ["7700:7700"]
     env:
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost:54322/mushin_supabase_test
       TEST_DATABASE_SSL_CA_FILE: ""
+      MEILISEARCH_TEST_HOST: http://localhost:7700
+      MEILISEARCH_TEST_KEY: ci-only-master-key-not-a-secret
       LLM_MONTHLY_BUDGET_USD: "0"
     steps:
       - uses: actions/checkout@v4
@@ -87,6 +97,8 @@ jobs:
           version: 2.121.0
       - name: Install (workspaces)
         run: npm ci
+      - name: Install (frontend)
+        run: npm ci --prefix frontend
       - name: Supabase migrations match packages/db/migrations
         run: node --import tsx scripts/supabase/sync-migrations.ts --check
       - name: Build a local Supabase database from scratch
