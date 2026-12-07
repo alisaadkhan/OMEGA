@@ -48,7 +48,7 @@ import {
 import { nicheGroupLabel } from "../../api/niche-groups";
 import { useToast } from "../../lib/toast";
 import { FindNewDialog } from "./FindNewDialog";
-import { MyUploads, UploadCreatorsDialog } from "./UploadCreators";
+import { UploadCreatorsDialog, useMyUploads, YourCreatorsButton, YourCreatorsPage } from "./UploadCreators";
 import { SearchCreatorCard } from "./SearchCreatorCard";
 import { ShortlistDrawer, type DrawerCreator } from "./ShortlistDrawer";
 import { CampaignDrawer } from "./CampaignDrawer";
@@ -112,6 +112,9 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
   const [shortlistFor, setShortlistFor] = useState<DrawerCreator[] | null>(null);
   const [campaignFor, setCampaignFor] = useState<DrawerCreator[] | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [mineOpen, setMineOpen] = useState(false);
+  const mine = useMyUploads();
+  const mineCards = useMemo(() => (mine.data?.cards ?? []).map(toCreator), [mine.data]);
   const [mode, setMode] = useState<"fast" | "live">(liveJobId ? "live" : (was?.mode ?? "fast"));
   const [creditConfirmOpen, setCreditConfirmOpen] = useState(false);
   const [liveJob, setLiveJob] = useState<string | null>(liveJobId ?? was?.liveJob ?? null);
@@ -199,7 +202,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
   const status = (request === null ? "idle" : search.isFetching ? "loading" : search.isError ? "error" : filtered.length === 0 ? "empty" : "results") as Status;
   const revealed = liveCards.length;
   const partialFail = 0;
-  const activeProfile = filtered.find((c) => c.id === profileId) ?? liveCards.find((c) => c.id === profileId) ?? null;
+  const activeProfile = filtered.find((c) => c.id === profileId) ?? liveCards.find((c) => c.id === profileId) ?? mineCards.find((c) => c.id === profileId) ?? null;
   const selectedCreators = [...filtered, ...liveCards].filter((c, i, all) => selected.has(c.id) && all.findIndex((x) => x.id === c.id) === i);
   const interpreted = suggested
     ? Object.fromEntries(
@@ -347,6 +350,14 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
 
   return (
     <div className="space-y-5">
+      {mineOpen ? (
+        <YourCreatorsPage
+          data={mine.data}
+          cards={mineCards}
+          onBack={() => setMineOpen(false)}
+          renderCard={(c, i) => <SearchCreatorCard key={c.id} creator={c} index={i} selected={selected.has(c.id)} onSelect={() => toggleSelect(c.id)} onOpen={() => setProfileId(c.id)} onShortlist={() => setShortlistFor([asDrawer(c)])} />}
+        />
+      ) : (<>
       {/* Header */}
       <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
         <div>
@@ -359,9 +370,11 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
           </div>
           <p className="mt-1 text-sm text-slate-500">Find creators on Instagram, TikTok and YouTube.</p>
         </div>
-        <button onClick={() => setUploadOpen(true)} className="btn btn-outline btn-sm"><Upload className="h-3.5 w-3.5" /> Upload creators</button>
+        <div className="flex flex-wrap items-center gap-2">
+          <YourCreatorsButton data={mine.data} onOpen={() => setMineOpen(true)} />
+          <button onClick={() => setUploadOpen(true)} className="btn btn-outline btn-sm"><Upload className="h-3.5 w-3.5" /> Upload creators</button>
+        </div>
       </div>
-      <MyUploads onOpen={(id) => setProfileId(id)} />
 
       {/* Search bar: the input keeps its full width; the actions sit beside it on wide screens and wrap below it on narrow
           ones (they used to be laid over the input, hiding typed text and shrinking its tap target below WCAG 2.5.8). */}
@@ -891,6 +904,8 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
         )}
       </div>
 
+      </>)}
+
       {/* Advanced filter drawer */}
       <AdvancedFilterDrawer
         open={drawerOpen}
@@ -902,7 +917,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
         onSavePreset={savePreset}
       />
 
-      <UploadCreatorsDialog open={uploadOpen} onClose={() => setUploadOpen(false)} />
+      <UploadCreatorsDialog open={uploadOpen} onClose={() => setUploadOpen(false)} onDone={() => setMineOpen(true)} />
 
       <ShortlistDrawer open={shortlistFor !== null} creators={shortlistFor ?? []} onClose={() => setShortlistFor(null)} />
       <CampaignDrawer open={campaignFor !== null} creators={campaignFor ?? []} onClose={() => setCampaignFor(null)} onGoToCampaigns={onGoToCampaigns} />

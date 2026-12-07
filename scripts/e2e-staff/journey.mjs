@@ -47,14 +47,14 @@ const nextStep = async () => {
 };
 async function apiToken(who) {
   await nextStep();
-  const login = await fetch(`${API}/admin/v1/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: staff[who].email, password: staff[who].password }) });
+  const login = await fetch(`${API}/admin/v1/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: staff[who].email, password: staff[who].password, captchaToken: "XXXX.DUMMY.TOKEN.XXXX" }) });
   const { challengeToken } = await login.json();
   const totp = await fetch(`${API}/admin/v1/auth/totp`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ challengeToken, code: await generate({ secret: staff[who].totpSecret }) }) });
   return (await totp.json()).accessToken;
 }
 
 // A free-trial form as a visitor sends it from the website (Trials "Open form" and the bell use it).
-await fetch(`${API}/v1/public/trial-requests`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "owner@e2e-trial-brand.pk", businessName: "E2E Trial Brand", callbackWindow: "evening", useCase: "Find food creators in Lahore", consent: true }) }).catch(() => {});
+await fetch(`${API}/v1/public/trial-requests`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "owner@e2e-trial-brand.pk", businessName: "E2E Trial Brand", callbackWindow: "evening", useCase: "Find food creators in Lahore", consent: true, captchaToken: "XXXX.DUMMY.TOKEN.XXXX" }) }).catch(() => {});
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: false, args: ["--headless=new"] /* Chrome 132+ has no --headless=old, which playwright-core 1.48 asks for */ });
 const serverErrors = [];
 const pageErrors = [];
@@ -180,7 +180,7 @@ for (const who of ["super1", "support"]) {
     await open("Creator Checks");
     await p.getByRole("button", { name: /^Trash/ }).first().waitFor({ timeout: 15000 }).catch(() => {});
     const trashPill = await p.getByRole("button", { name: /^Trash/ }).first().isVisible().catch(() => false);
-    const trashBtns = (await p.getByRole("button", { name: "Move to Trash" }).count()) > 0 && (await p.getByRole("button", { name: "Ban", exact: true }).count()) > 0;
+    const trashBtns = (await p.getByRole("button", { name: "Move to Trash" }).count()) > 0 && (await p.getByRole("button", { name: "Trash and Ban", exact: true }).count()) > 0;
     check("creators", "Creator Checks has a Trash filter and Move to Trash / Ban actions", trashPill && trashBtns, `pill=${trashPill} buttons=${trashBtns}`);
     const pages = p.getByRole("navigation", { name: "Creator pages" });
     check("creators", "Creator Checks opens on Qualifies, with Not reachable and Doesn't qualify sub-pages", await pages.getByRole("button", { name: /^Qualifies/, pressed: true }).isVisible().catch(() => false) && await pages.getByRole("button", { name: /^Not reachable/ }).isVisible() && await pages.getByRole("button", { name: /^Doesn't qualify/ }).isVisible());

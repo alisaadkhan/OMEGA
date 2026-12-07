@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Upload, X } from "lucide-react";
-import { creatorUploadPreviewSchema, creatorUploadResultSchema, myUploadsSchema, UPLOAD_MAX_BYTES, UPLOAD_MAX_LINES, type UploadLine } from "@mushin/contracts";
+import { ArrowLeft, Upload, Users, X } from "lucide-react";
+import { creatorUploadPreviewSchema, creatorUploadResultSchema, myUploadsSchema, UPLOAD_MAX_BYTES, UPLOAD_MAX_LINES, type MyUploads, type UploadLine } from "@mushin/contracts";
 import { apiRequest } from "../../api/client";
 import { useToast } from "../../lib/toast";
 import { PlatformIcon, type Platform } from "./PlatformIcon";
+import type { Creator } from "./CreatorProfilePanel";
 
 const STATUS: Record<UploadLine["status"], { text: string; tone: string }> = {
   ready: { text: "Ready", tone: "bg-cyan-50 text-cyan-800" },
@@ -21,9 +22,9 @@ const linesOf = (text: string) => text.split(/\r?\n/).map((l) => l.trim()).filte
 
 /**
  * Upload creators (owner, 29 Nov): a small file of links or usernames. The preview shows the price before anything is
- * charged; each creator found costs that price, is checked, added to MUSHIN and always shown under "My uploads".
+ * charged; each creator found costs that price, is checked, added to MUSHIN and always shown under "Your creators".
  */
-export function UploadCreatorsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function UploadCreatorsDialog({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
   const qc = useQueryClient();
   const [text, setText] = useState("");
@@ -87,7 +88,7 @@ export function UploadCreatorsDialog({ open, onClose }: { open: boolean; onClose
         <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-5 py-3">
           <span className="text-xs text-slate-600">{p && !upload.data ? `${p.ready} × ${p.costEach} credits = ${p.ready * p.costEach} credits` : ""}</span>
           {upload.data ? (
-            <button onClick={onClose} className="btn btn-primary btn-sm">Done</button>
+            <button onClick={() => { onClose(); onDone(); }} className="btn btn-primary btn-sm">See your creators</button>
           ) : !p ? (
             <button disabled={lines.length === 0 || preview.isPending} onClick={() => preview.mutate()} className="btn btn-primary btn-sm">{preview.isPending ? "Checking…" : "Check file"}</button>
           ) : (
@@ -100,38 +101,45 @@ export function UploadCreatorsDialog({ open, onClose }: { open: boolean; onClose
   );
 }
 
-/** "My uploads": every creator this account uploaded, always shown here whatever the catalogue rules say. */
-export function MyUploads({ onOpen }: { onOpen: (id: string) => void }) {
-  const q = useQuery({ queryKey: ["uploads"], queryFn: () => apiRequest("/v1/creators/uploads", myUploadsSchema), refetchInterval: (s) => ((s.state.data?.fetching.some((f) => f.status === "fetching") ?? false) ? 15_000 : false) });
-  const d = q.data;
-  // Owner, 6 Dec: a small "Your creators" button opens everything this account uploaded, qualifying or not.
-  const [open, setOpen] = useState(false);
-  if (!d || (d.creators.length === 0 && d.fetching.length === 0)) return null;
-  const count = d.creators.length + d.fetching.length;
-  if (!open) return <button type="button" onClick={() => setOpen(true)} className="btn btn-outline btn-sm self-start">Your creators ({count})</button>;
+/** Everything this account uploaded, qualifying or not (owner, 6 Dec). Polls while a creator is still being checked. */
+export function useMyUploads() {
+  return useQuery({ queryKey: ["uploads"], queryFn: () => apiRequest("/v1/creators/uploads", myUploadsSchema), refetchInterval: (s) => ((s.state.data?.fetching.some((f) => f.status === "fetching") ?? false) ? 15_000 : false) });
+}
+
+/** The small "Your creators" button beside Upload creators; hidden until the account has uploaded someone. */
+export function YourCreatorsButton({ data, onOpen }: { data: MyUploads | undefined; onOpen: () => void }) {
+  if (!data || (data.cards.length === 0 && data.fetching.length === 0)) return null;
+  return <button type="button" onClick={onOpen} className="btn btn-outline btn-sm"><Users className="h-3.5 w-3.5" />Your creators ({data.cards.length + data.fetching.filter((f) => f.status === "fetching").length})</button>;
+}
+
+/** "Your creators" (owner, 7 Dec): its own page, laid out like Search, with the same cards. */
+export function YourCreatorsPage({ data, cards, onBack, renderCard }: { data: MyUploads | undefined; cards: Creator[]; onBack: () => void; renderCard: (c: Creator, i: number) => ReactNode }) {
+  const checking = data?.fetching ?? [];
   return (
-    <section aria-label="Your creators" className="rounded-2xl border border-slate-200/80 bg-white p-4">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-slate-900">Your creators</h2>
-        <button type="button" onClick={() => setOpen(false)} className="text-xs text-slate-500 hover:text-slate-900">Hide</button>
+    <section aria-label="Your creators" className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={onBack} aria-label="Back to Search" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"><ArrowLeft className="h-5 w-5" /></button>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Your creators</h1>
+            <p className="mt-0.5 text-sm text-slate-500">{cards.length} creator{cards.length === 1 ? "" : "s"} you uploaded.</p>
+          </div>
+        </div>
       </div>
-      <p className="mb-2 text-xs text-slate-500">Creators you uploaded or opened. You always see them; creators new to MUSHIN stay yours alone for 90 days.</p>
-      <ul className="flex flex-wrap gap-2">
-        {d.creators.map((c) => (
-          <li key={c.id}>
-            <button onClick={() => onOpen(c.id)} className="flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-3 text-xs hover:border-cyan-300 hover:bg-cyan-50">
-              {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-6 w-6 rounded-full object-cover" /> : <span className="h-6 w-6 rounded-full bg-slate-200" />}
-              <PlatformIcon platform={c.platform} className="h-3.5 w-3.5" />
-              <span className="font-medium text-slate-900">{c.displayName}</span>
-            </button>
-          </li>
-        ))}
-        {d.fetching.map((f, i) => (
-          <li key={`f-${i}`} className="flex items-center gap-1.5 rounded-full bg-slate-50 px-3 py-1 text-xs text-slate-600">
-            <PlatformIcon platform={f.platform} className="h-3.5 w-3.5" />{f.input} · {f.status === "failed" ? "Not found" : "Checking…"}
-          </li>
-        ))}
-      </ul>
+      {checking.length > 0 && (
+        <ul className="flex flex-wrap gap-2">
+          {checking.map((f, i) => (
+            <li key={`f-${i}`} className="flex items-center gap-1.5 rounded-full bg-slate-50 px-3 py-1 text-xs text-slate-600 ring-1 ring-slate-200">
+              <PlatformIcon platform={f.platform} className="h-3.5 w-3.5" />{f.input} · {f.status === "failed" ? "Not found" : "Checking…"}
+            </li>
+          ))}
+        </ul>
+      )}
+      {cards.length === 0 ? (
+        <p className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-600">{checking.length ? "Your creators appear here once they are checked." : "No creators uploaded yet."}</p>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{cards.map(renderCard)}</div>
+      )}
     </section>
   );
 }

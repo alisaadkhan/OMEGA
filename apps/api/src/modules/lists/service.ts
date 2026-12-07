@@ -3,7 +3,7 @@ import { AppError, type TenantContext } from "@mushin/core";
 import type { Db } from "@mushin/db";
 import { ineligibleCreatorIds, ineligibleError, rankCards, type SourcePolicy } from "../creators/index";
 import { sql } from "drizzle-orm";
-import { assertWithinLimit } from "../billing/limits";
+import { assertWithinLimit } from "../billing/index";
 import * as repo from "./repository";
 
 export type ListsDeps = { db: Db; now?: () => Date; sourcePolicy?: SourcePolicy };

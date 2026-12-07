@@ -3,12 +3,13 @@ import { ImapFlow } from "imapflow";
 /**
  * Creator replies to Approach emails (owner, 6 Dec). Each conversation has its own reply address on MUSHIN's mailbox,
  * `name+r_<token>@domain` (Gmail delivers plus-addresses to the same inbox). The inbox is read for unread mail to such
- * an address; each reply is returned once with its token and its own text (the quoted earlier email removed), then
- * marked read.
+ * an address; each reply is handed to `file` with its token and its own text (the quoted earlier email removed), and
+ * marked read only once `file` has saved it (audit 7 Dec: a reply marked read first was lost if saving failed).
  */
 export type InboundReply = { token: string; messageId: string; body: string };
 export interface ReplyInbox {
-  fetchReplies(): Promise<InboundReply[]>;
+  /** Hands each new reply to `file`; a reply whose `file` throws stays unread and is offered again next time. Returns how many were filed. */
+  fetchReplies(file: (r: InboundReply) => Promise<void>): Promise<number>;
 }
 
 const TOKEN = /^[a-z0-9]{20,40}$/;
@@ -62,9 +63,9 @@ function findPart(node: Part | undefined, type: string): string | null {
 export class ImapReplyInbox implements ReplyInbox {
   constructor(private readonly o: { host: string; port: number; user: string; pass: string }) {}
 
-  async fetchReplies(): Promise<InboundReply[]> {
+  async fetchReplies(file: (r: InboundReply) => Promise<void>): Promise<number> {
     const client = new ImapFlow({ host: this.o.host, port: this.o.port, secure: true, auth: { user: this.o.user, pass: this.o.pass }, logger: false, socketTimeout: 20_000 });
-    const out: InboundReply[] = [];
+    let filed = 0;
     await client.connect();
     try {
       const lock = await client.getMailboxLock("INBOX");
@@ -89,7 +90,12 @@ export class ImapReplyInbox implements ReplyInbox {
               if (dl.content) for await (const c of dl.content) chunks.push(Buffer.from(c as Buffer));
               text = Buffer.concat(chunks).toString("utf8");
             }
-            out.push({ token, messageId, body: replyText(text, !plain) });
+            try {
+              await file({ token, messageId, body: replyText(text, !plain) });
+              filed++;
+            } catch {
+              continue; // left unread: offered again on the next read
+            }
           }
           await client.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true });
         }
@@ -99,7 +105,7 @@ export class ImapReplyInbox implements ReplyInbox {
     } finally {
       await client.logout().catch(() => undefined);
     }
-    return out;
+    return filed;
   }
 }
 
@@ -109,9 +115,18 @@ export class MockReplyInbox implements ReplyInbox {
   push(r: InboundReply) {
     this.queue.push(r);
   }
-  async fetchReplies() {
+  async fetchReplies(file: (r: InboundReply) => Promise<void>) {
     const q = this.queue;
     this.queue = [];
-    return q;
+    let filed = 0;
+    for (const r of q) {
+      try {
+        await file(r);
+        filed++;
+      } catch {
+        this.queue.push(r); // like IMAP: a reply that could not be saved stays unread
+      }
+    }
+    return filed;
   }
 }

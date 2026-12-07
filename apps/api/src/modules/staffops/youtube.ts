@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { Db } from "@mushin/db";
 import { AppError } from "@mushin/core";
-import type { RefreshKnown } from "../creators/youtube-refresh";
+import type { RefreshKnown } from "../creators/index";
 import type { PreHandler } from "../../http/types";
 import { parseInput, sendOk } from "../../http/validate";
 import { recordStaffAudit, type StaffAction, type StaffPrincipal } from "../staff/index";

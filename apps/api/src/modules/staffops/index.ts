@@ -1,5 +1,5 @@
 import { registerYoutubeRoutes } from "./youtube";
-import type { RefreshKnown } from "../creators/youtube-refresh";
+import type { RefreshKnown } from "../creators/index";
 import { sql } from "drizzle-orm";
 import { registerStaffAvatarRoutes } from "./staff-avatar";
 import { registerStaffNotificationRoutes, type StaffMailer } from "./staff-notifications";

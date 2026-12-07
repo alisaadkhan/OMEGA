@@ -79,3 +79,9 @@ export async function takeAllowance(tx: Parameters<typeof resolveLimits>[0], wor
     if (!(await repo.incrementUsage(tx, workspaceId, USAGE[key], periodStart, limit))) throw planLimitError(key, limit ?? 0);
   }
 }
+
+/** Undoes one takeAllowance whose action did not happen (an Approach email that could not be sent). */
+export async function giveBackAllowance(tx: Parameters<typeof resolveLimits>[0], workspaceId: string, key: keyof typeof USAGE, now: Date): Promise<void> {
+  const { periodStart } = await resolveLimits(tx, workspaceId, now);
+  await repo.decrementUsage(tx, workspaceId, USAGE[key], periodStart);
+}

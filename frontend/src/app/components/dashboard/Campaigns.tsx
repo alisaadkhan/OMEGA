@@ -9,6 +9,7 @@ import { cn } from "../ui/utils";
 import { CampaignDetail } from "./CampaignDetail";
 import type { Creator } from "./CreatorProfilePanel";
 import { ErrorState } from "./states";
+import { EarlierConversations } from "./Approach";
 
 /**
  * Campaigns (owner design 2026-11-16): a hub of campaign cards and, per campaign, tabs for overview, creators,
@@ -28,6 +29,7 @@ export function Campaigns({ onOpenCreator, onGoToSearch, initialId = null }: { o
       ) : (
         <motion.div key="hub" initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24 }} transition={{ duration: 0.3, ease: EASE }}>
           <CampaignHub onOpen={setOpenId} />
+          <EarlierConversations />
         </motion.div>
       )}
     </AnimatePresence>

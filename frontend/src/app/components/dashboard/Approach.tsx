@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useCampaigns } from "../../api/campaigns";
 import { MessageSquare, Send, X } from "lucide-react";
 import { useApproaches, useApproachThread, useReplyApproach, useStartApproach } from "../../api/approach";
 import { useToast } from "../../lib/toast";
@@ -13,15 +14,23 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-PK", { day: "nume
  * with the subject "<your brand> wants to work with you". Neither side sees the other's email address; email addresses
  * and phone numbers typed into the message are hidden before it is sent.
  */
-export function ApproachDialog({ creator, brand, cost, onClose, onSent }: { creator: { id: string; name: string }; brand: string; cost: number; onClose: () => void; onSent: (approachId: string) => void }) {
+export function ApproachDialog({ creator, brand, cost, campaignId: fixedCampaign = null, onClose, onSent, onGoToCampaigns }: { creator: { id: string; name: string }; brand: string; cost: number; campaignId?: string | null; onClose: () => void; onSent: (approachId: string) => void; onGoToCampaigns?: () => void }) {
   const toast = useToast();
   const [message, setMessage] = useState("");
   const start = useStartApproach();
-  const send = () =>
-    start.mutate({ creatorId: creator.id, message: message.trim(), confirmedCost: cost }, {
-      onSuccess: (t) => { toast.success(`Sent to ${creator.name}`, "Their reply will appear in Messages."); onSent(t.id); },
+  // Owner, 7 Dec: every conversation belongs to a campaign; it shows under that campaign's Messages tab.
+  const campaigns = useCampaigns(creator.id, fixedCampaign === null);
+  const list = campaigns.data?.campaigns ?? [];
+  const [picked, setPicked] = useState<string | null>(null);
+  const campaignId = fixedCampaign ?? picked ?? list.find((k) => k.containsCreator)?.id ?? list[0]?.id ?? null;
+  const send = () => {
+    if (!campaignId) return;
+    start.mutate({ creatorId: creator.id, campaignId, message: message.trim(), confirmedCost: cost }, {
+      onSuccess: (t) => { toast.success(`Sent to ${creator.name}`, `Their reply will appear in ${t.campaign?.name ?? "the campaign"}, under Messages.`); onSent(t.id); },
       onError: (e) => toast.error("Couldn't send", e instanceof Error ? e.message : undefined),
     });
+  };
+  const noCampaign = fixedCampaign === null && campaigns.isSuccess && list.length === 0;
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4" role="presentation" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={`Approach ${creator.name}`} onClick={(e) => e.stopPropagation()} className="w-full max-w-lg rounded-2xl bg-white shadow-xl">
@@ -34,6 +43,18 @@ export function ApproachDialog({ creator, brand, cost, onClose, onSent }: { crea
             <div><span className="font-semibold text-slate-800">Subject:</span> {brand || "Your brand"} wants to work with you</div>
             <div className="mt-1 italic">{INTRO}</div>
           </div>
+          {fixedCampaign === null && (noCampaign ? (
+            <p role="status" className="rounded-xl bg-amber-50 px-3 py-2.5 text-amber-900 ring-1 ring-amber-200">
+              Conversations live in campaigns. Make a campaign first{onGoToCampaigns ? <>: <button type="button" onClick={onGoToCampaigns} className="font-semibold underline">go to Campaigns</button></> : "."}
+            </p>
+          ) : (
+            <label className="block space-y-1.5">
+              <span className="font-semibold text-slate-800">Campaign</span>
+              <select value={campaignId ?? ""} onChange={(e) => setPicked(e.target.value)} aria-label="Campaign" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] focus:border-cyan-300 focus:outline-none focus:ring-2 focus:ring-cyan-100">
+                {list.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+              </select>
+            </label>
+          ))}
           <label className="block space-y-1.5">
             <span className="font-semibold text-slate-800">Your message</span>
             <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={7} maxLength={5000} placeholder="Introduce your brand, the campaign and what you would like from them." className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[13px] focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-100" />
@@ -42,31 +63,36 @@ export function ApproachDialog({ creator, brand, cost, onClose, onSent }: { crea
         </div>
         <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-5 py-3">
           <span className="text-xs text-slate-600">{cost} credits, only if the email goes out. Replies are free.</span>
-          <button type="button" onClick={send} disabled={start.isPending || message.trim().length < 20} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />{start.isPending ? "Sending…" : `Send for ${cost} credits`}</button>
+          <button type="button" onClick={send} disabled={start.isPending || message.trim().length < 20 || !campaignId} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />{start.isPending ? "Sending…" : `Send for ${cost} credits`}</button>
         </div>
       </div>
     </div>
   );
 }
 
-/** Messages (owner, 6 Dec): every conversation with a creator, and the creator's replies. */
-export function MessagesPage({ openId = null }: { openId?: string | null }) {
-  const list = useApproaches();
+/**
+ * A campaign's conversations with creators and their replies (owner, 7 Dec: "every message or email sent will show up in
+ * respective campaigns"). campaignId "none" lists older conversations sent before they belonged to a campaign.
+ */
+export function CampaignMessages({ campaignId, openId = null, embedded = false }: { campaignId: string; openId?: string | null; embedded?: boolean }) {
+  const list = useApproaches(campaignId);
   const [selected, setSelected] = useState<string | null>(openId);
   const items = list.data?.approaches ?? [];
   const current = selected ?? items[0]?.id ?? null;
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">Messages</h1>
-        <p className="mt-0.5 text-sm text-slate-600">Your conversations with creators. Approach a creator from their profile.</p>
-      </div>
+      {!embedded && (
+        <div>
+          <h2 className="text-lg font-bold tracking-tight text-slate-900">Earlier conversations</h2>
+          <p className="mt-0.5 text-sm text-slate-600">Sent before conversations belonged to campaigns.</p>
+        </div>
+      )}
       {list.data?.sending === "off" && <p role="status" className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-900 ring-1 ring-amber-200">Sending emails is not switched on yet, so new messages cannot go out.</p>}
       {list.isPending ? <LoadingBlock lines={5} /> : list.isError ? <ErrorState body={list.error instanceof Error ? list.error.message : undefined} onRetry={() => void list.refetch()} /> : items.length === 0 ? (
         <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white p-10 text-center">
           <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-50 text-cyan-700"><MessageSquare className="h-6 w-6" /></span>
           <div className="font-semibold text-slate-900">No conversations yet</div>
-          <p className="mt-1 max-w-sm text-sm text-slate-600">Open a creator in Search and press Approach. Their replies show up here.</p>
+          <p className="mt-1 max-w-sm text-sm text-slate-600">Open a creator and press Approach, choosing this campaign. Their replies show up here.</p>
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
@@ -90,6 +116,13 @@ export function MessagesPage({ openId = null }: { openId?: string | null }) {
       )}
     </div>
   );
+}
+
+/** On the Campaigns page: conversations from before 7 Dec that have no campaign; shown only when there are some. */
+export function EarlierConversations() {
+  const list = useApproaches("none");
+  if (!list.data?.approaches.length) return null;
+  return <div className="mt-8"><CampaignMessages campaignId="none" /></div>;
 }
 
 function Thread({ id }: { id: string }) {

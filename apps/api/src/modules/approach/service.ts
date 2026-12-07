@@ -5,8 +5,8 @@ import { AppError, decryptSecret, type Logger, type TenantContext } from "@mushi
 import type { Db, TenantTx } from "@mushin/db";
 import { renderEmailHtml, replyAddress, type EmailProvider, type ReplyInbox } from "@mushin/integrations";
 import type { BillingService } from "../billing/index";
-import { takeAllowance } from "../billing/limits";
-import { isVisibleCreator, lockedForWorkspace } from "../creators/repository";
+import { giveBackAllowance, takeAllowance } from "../billing/index";
+import { isVisibleCreator, lockedForWorkspace } from "../creators/index";
 
 /**
  * Approach (owner, 6 Dec). A customer writes to a creator through MUSHIN; MUSHIN sends it from its own mailbox with a
@@ -36,13 +36,19 @@ export type ApproachDeps = {
 /** Abuse limit: one person sends at most this many Approach emails an hour. */
 export const APPROACH_SENDS_PER_HOUR = 30;
 const INBOX_EVERY_MS = 60_000;
+/** Pages wait at most this long for the mailbox; a slower read finishes in the background (audit 7 Dec). */
+const INBOX_WAIT_MS = 3_000;
+const briefly = (p: Promise<void>) => Promise.race([p, new Promise<void>((r) => setTimeout(r, INBOX_WAIT_MS).unref?.())]);
 
 const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
-// A phone-like run: 9+ digits, allowing spaces, dashes, dots and brackets, optionally after "+".
-const PHONE = /(?:\+?\d[\d\s().-]{7,}\d)/g;
-/** Removes email addresses and phone numbers from a message (both directions). */
+// A phone-like run: 10+ digits (a Pakistani landline with its area code, or a mobile), allowing spaces, dashes, dots and
+// brackets, optionally after "+". Dates and times have fewer digits and stay (audit 7 Dec).
+const PHONE = /(?:\+?\d[\d\s().-]{8,}\d)/g;
+// Links: a scheme, "www.", or a domain followed by a path (audit 7 Dec: no links through MUSHIN's address, against phishing).
+const LINK = /\b(?:https?:\/\/|www\.)\S+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\/\S*/gi;
+/** Removes email addresses, links and phone numbers from a message (both directions). */
 export function hideContacts(text: string): string {
-  return text.replace(EMAIL, "[email hidden]").replace(PHONE, (m) => (m.replace(/\D/g, "").length >= 9 ? "[phone hidden]" : m));
+  return text.replace(EMAIL, "[email hidden]").replace(LINK, "[link hidden]").replace(PHONE, (m) => (m.replace(/\D/g, "").length >= 10 ? "[phone hidden]" : m));
 }
 
 export const approachSubject = (brand: string) => `${brand.trim() || "A brand"} wants to work with you`.slice(0, 200);
@@ -64,11 +70,11 @@ export function createApproachService(deps: ApproachDeps) {
     inboxAt = Date.now();
     inboxRun ??= (async () => {
       try {
-        const replies = await inbox.fetchReplies();
-        for (const r of replies) {
+        // Each reply is saved before it is marked read; saving twice is harmless (approach_receive skips a known message id).
+        const filed = await inbox.fetchReplies(async (r) => {
           await deps.db.withSystem((tx) => tx.execute(sql`select platform.approach_receive(${r.token}, ${r.messageId}, ${hideContacts(r.body)})`));
-        }
-        if (replies.length) deps.logger.info({ replies: replies.length }, "approach replies filed");
+        });
+        if (filed) deps.logger.info({ replies: filed }, "approach replies filed");
       } catch (err) {
         deps.logger.warn({ err }, "approach inbox could not be read");
       }
@@ -93,6 +99,9 @@ export function createApproachService(deps: ApproachDeps) {
     // Every email the brand sends counts towards the plan's Approach emails (owner's plan table, 7 Dec).
     await takeAllowance(tx, ctx.workspaceId, "outreachEmailsPerMonth", now());
   }
+
+  /** An email that could not be sent does not count (audit 7 Dec). The API role may only raise usage, so the worker role lowers it. */
+  const giveBack = (ctx: TenantContext) => deps.db.withWorkspace(ctx.workspaceId, (tx) => giveBackAllowance(tx, ctx.workspaceId, "outreachEmailsPerMonth", now()));
 
   async function send(o: { messageId: string; to: string; hash: string; token: string; subject: string; text: string; html?: string }) {
     if (!deps.provider || !deps.mailbox) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
@@ -125,16 +134,17 @@ export function createApproachService(deps: ApproachDeps) {
     ["", "—", `Sent through MUSHIN on behalf of ${brand}. Reply to this email to answer them; MUSHIN passes your reply on.`, `To stop receiving emails sent through MUSHIN: ${unsubscribeUrl(hash)}`].join("\n");
 
   async function summaries(tx: TenantTx, where: ReturnType<typeof sql>): Promise<ApproachSummary[]> {
-    const rows = await tx.execute<{ id: string; creator_id: string; name: string | null; handle: string | null; platform: string | null; avatar_url: string | null; subject: string; status: "open" | "closed"; unread_replies: number; last_message_at: string; created_at: string; preview: string | null }>(sql`
-      select a.id, a.creator_id, c.display_name name, c.primary_handle handle, c.primary_platform platform, c.avatar_url, a.subject, a.status, a.unread_replies,
+    const rows = await tx.execute<{ campaign_id: string | null; campaign_name: string | null; id: string; creator_id: string; name: string | null; handle: string | null; platform: string | null; avatar_url: string | null; subject: string; status: "open" | "closed"; unread_replies: number; last_message_at: string; created_at: string; preview: string | null }>(sql`
+      select a.campaign_id, k.name campaign_name, a.id, a.creator_id, c.display_name name, c.primary_handle handle, c.primary_platform platform, c.avatar_url, a.subject, a.status, a.unread_replies,
         a.last_message_at, a.created_at,
         (select left(m.body, 160) from wp.approach_messages m where m.approach_id = a.id order by m.created_at desc limit 1) preview
-      from wp.approaches a left join gcp.creators c on c.id = a.creator_id
+      from wp.approaches a left join gcp.creators c on c.id = a.creator_id left join wp.campaigns k on k.id = a.campaign_id
       where ${where} order by a.last_message_at desc limit 200`);
     return rows.map((r) => ({
       id: r.id,
       creator: { id: r.creator_id, name: r.name ?? "Creator", handle: r.handle, platform: r.platform, avatarUrl: r.avatar_url },
       subject: r.subject,
+      campaign: r.campaign_id ? { id: r.campaign_id, name: r.campaign_name ?? "Campaign" } : null,
       status: r.status,
       unreadReplies: Number(r.unread_replies),
       lastMessageAt: new Date(r.last_message_at).toISOString(),
@@ -147,13 +157,14 @@ export function createApproachService(deps: ApproachDeps) {
     syncInbox,
     sending: (): "on" | "off" => (deps.provider && deps.mailbox ? "on" : "off"),
 
-    async list(ctx: TenantContext): Promise<ApproachSummary[]> {
-      await syncInbox();
-      return deps.db.withTenant(tenant(ctx), (tx) => summaries(tx, sql`a.workspace_id = ${ctx.workspaceId}`));
+    async list(ctx: TenantContext, campaignId?: string): Promise<ApproachSummary[]> {
+      await briefly(syncInbox());
+      const inCampaign = campaignId === undefined ? sql`true` : campaignId === "none" ? sql`a.campaign_id is null` : sql`a.campaign_id = ${campaignId}`;
+      return deps.db.withTenant(tenant(ctx), (tx) => summaries(tx, sql`a.workspace_id = ${ctx.workspaceId} and ${inCampaign}`));
     },
 
     async thread(ctx: TenantContext, id: string): Promise<ApproachThread> {
-      await syncInbox();
+      await briefly(syncInbox());
       return deps.db.withTenant(tenant(ctx), async (tx) => {
         const [s] = await summaries(tx, sql`a.id = ${id} and a.workspace_id = ${ctx.workspaceId}`);
         if (!s) throw new AppError("NOT_FOUND", "Conversation not found");
@@ -170,12 +181,14 @@ export function createApproachService(deps: ApproachDeps) {
     },
 
     /** Starts a conversation: one charge (the contact price), one email. An open conversation with this creator is reused. */
-    async start(ctx: TenantContext, input: { creatorId: string; message: string; confirmedCost: number }): Promise<ApproachThread> {
+    async start(ctx: TenantContext, input: { creatorId: string; campaignId: string; message: string; confirmedCost: number }): Promise<ApproachThread> {
       if (!deps.provider || !deps.mailbox) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
       const body = hideContacts(input.message);
       const prepared = await deps.db.withTenant(tenant(ctx), async (tx) => {
         const [open] = await tx.execute<{ id: string }>(sql`select id from wp.approaches where workspace_id = ${ctx.workspaceId} and creator_id = ${input.creatorId} and status = 'open'`);
-        if (open) throw new AppError("CONFLICT", "You already have a conversation with this creator. Continue it in Messages.", { reason: "approach_exists", approachId: open.id });
+        if (open) throw new AppError("CONFLICT", "You already have a conversation with this creator. Continue it in its campaign.", { reason: "approach_exists", approachId: open.id });
+        const [campaign] = await tx.execute<{ id: string }>(sql`select id from wp.campaigns where id = ${input.campaignId} and workspace_id = ${ctx.workspaceId}`);
+        if (!campaign) throw new AppError("NOT_FOUND", "Campaign not found");
         // The same rules as the profile page (security review): visible to this account (status, minor flag, another
         // account's 90-day upload) and not locked by the Pakistan-only rule.
         if (!(await isVisibleCreator(tx, input.creatorId)) || (await lockedForWorkspace(tx, input.creatorId, now()))) throw new AppError("NOT_FOUND", "Creator not found");
@@ -187,7 +200,11 @@ export function createApproachService(deps: ApproachDeps) {
         const token = randomBytes(15).toString("hex");
         const subject = approachSubject(brand);
         const [a] = await tx.execute<{ id: string }>(sql`
-          insert into wp.approaches (workspace_id, creator_id, requested_by, reply_token, subject) values (${ctx.workspaceId}, ${input.creatorId}, ${ctx.userId}, ${token}, ${subject}) returning id`);
+          insert into wp.approaches (workspace_id, campaign_id, creator_id, requested_by, reply_token, subject) values (${ctx.workspaceId}, ${input.campaignId}, ${input.creatorId}, ${ctx.userId}, ${token}, ${subject}) returning id`);
+        // The creator joins the campaign's roster as contacted (or moves from identified to contacted).
+        await tx.execute(sql`
+          insert into wp.campaign_creators (campaign_id, workspace_id, creator_id, stage, added_by) values (${input.campaignId}, ${ctx.workspaceId}, ${input.creatorId}, 'contacted', ${ctx.userId})
+          on conflict (campaign_id, creator_id) do update set stage = 'contacted', version = wp.campaign_creators.version + 1 where wp.campaign_creators.stage = 'identified'`);
         if (!a) throw new Error("approach insert returned no row");
         const [m] = await tx.execute<{ id: string }>(sql`
           insert into wp.approach_messages (approach_id, workspace_id, direction, sent_by, body, status) values (${a.id}, ${ctx.workspaceId}, 'out', ${ctx.userId}, ${body}, 'requested') returning id`);
@@ -204,6 +221,7 @@ export function createApproachService(deps: ApproachDeps) {
           await deps.billing.engine.release(tx, ctx.workspaceId, prepared.reservationId, "Approach email could not be sent", actor(ctx));
           await tx.execute(sql`update wp.approaches set status = 'closed' where id = ${prepared.approachId}`);
         });
+        await giveBack(ctx);
         throw err;
       }
       await deps.db.withTenant(tenant(ctx), (tx) => deps.billing.engine.commit(tx, ctx.workspaceId, prepared.reservationId, actor(ctx)));
@@ -264,7 +282,13 @@ export function createApproachService(deps: ApproachDeps) {
         await tx.execute(sql`update wp.approaches set last_message_at = now() where id = ${a.id}`);
         return { messageId: m?.id ?? "", to, token: a.reply_token, subject: a.subject, brand: (ws?.name ?? "").trim() || "A brand" };
       });
-      await send({ messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: `Re: ${prepared.subject}`.slice(0, 200), text: [body, footer(prepared.brand, prepared.to.hash)].join("\n"), html: brandHtml({ brand: prepared.brand, heading: `${prepared.brand} wrote again`, body, hash: prepared.to.hash, token: prepared.token, first: false }) });
+      try {
+        await send({ messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: `Re: ${prepared.subject}`.slice(0, 200), text: [body, footer(prepared.brand, prepared.to.hash)].join("\n"), html: brandHtml({ brand: prepared.brand, heading: `${prepared.brand} wrote again`, body, hash: prepared.to.hash, token: prepared.token, first: false }) });
+      } catch (err) {
+        // A follow-up that could not be sent does not count towards the plan's Approach emails (audit 7 Dec).
+        await giveBack(ctx);
+        throw err;
+      }
       return this.thread(ctx, id);
     },
 

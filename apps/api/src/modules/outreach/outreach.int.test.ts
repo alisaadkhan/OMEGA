@@ -4,7 +4,7 @@ import { createLogger, type TenantContext } from "@mushin/core";
 import { createTestDatabase, createTestWorkspace, ownerQuery, resetTables } from "@mushin/db/testing";
 import { MockEmailProvider, signEmailWebhook, WebhookSignatureError } from "@mushin/integrations";
 import { createCreditEngine } from "../billing/index";
-import { toEntitlements } from "../billing/limits";
+import { toEntitlements } from "../billing/index";
 import { createCampaignsService } from "../campaigns/index";
 import { addIndexedCreator, TEST_KEY } from "../creators/test-fixtures";
 import { createOutreachEmailService, SENDS_PER_USER_PER_HOUR } from "./service";

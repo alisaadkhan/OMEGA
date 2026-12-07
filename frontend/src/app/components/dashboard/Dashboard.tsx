@@ -24,7 +24,6 @@ import { useLists } from "../../api/lists";
 import { useCampaigns } from "../../api/campaigns";
 import { CreatorProfilePanel, type Creator } from "./CreatorProfilePanel";
 import { REACH_OUT_EVENT, type ReachOut } from "../../lib/reach-out";
-import { MessagesPage } from "./Approach";
 import { useMarkNotificationsRead, useNotifications } from "../../api/notifications";
 
 /** The page named in a "#/dashboard/<page>" link (notification emails and the bell). */
@@ -158,11 +157,11 @@ export function Dashboard({ onExit }: { onExit: () => void }) {
               {view === "overview" && <Home setView={navigate} onOpenCreator={setOmniCreator} onTour={() => setTour(true)} onOpenCampaign={(id) => { setOpenCampaignId(id); setView("campaigns"); }} />}
               {view === "search" && <SearchModule liveJobId={liveJobId} onGoToCampaigns={() => setView("campaigns")} />}
               {view === "lists" && <Lists key={navKey} onOpenCreator={setOmniCreator} onGoToSearch={() => setView("search")} />}
-              {view === "campaigns" && <Campaigns key={navKey} initialId={openCampaignId} onOpenCreator={setOmniCreator} onGoToSearch={() => setView("search")} />}
+              {/* Messages moved into each campaign (owner, 7 Dec); old #/dashboard/messages links open Campaigns. */}
+              {(view === "campaigns" || view === "messages") && <Campaigns key={navKey} initialId={openCampaignId} onOpenCreator={setOmniCreator} onGoToSearch={() => setView("search")} />}
               {view === "settings" && <Settings key={settingsTab} initialTab={settingsTab} onOpenSupport={() => setView("support")} onOpenBilling={() => setView("billing")} />}
               {view === "billing" && <Billing checkoutResult={checkoutResult} />}
               {view === "support" && <Support />}
-              {view === "messages" && <MessagesPage />}
             </motion.div>
           </AnimatePresence>
         </main>

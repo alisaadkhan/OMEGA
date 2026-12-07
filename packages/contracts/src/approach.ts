@@ -6,6 +6,8 @@ import { z } from "zod";
  */
 export const approachStartSchema = z.object({
   creatorId: z.uuid(),
+  /** The campaign this conversation belongs to (owner, 7 Dec: messages live in campaigns). */
+  campaignId: z.uuid(),
   message: z.string().trim().min(20, "Write at least a couple of sentences.").max(5000),
   confirmedCost: z.number().int().min(0),
 });
@@ -24,12 +26,14 @@ export const approachSummarySchema = z.object({
   id: z.uuid(),
   creator: z.object({ id: z.uuid(), name: z.string(), handle: z.string().nullable(), platform: z.string().nullable(), avatarUrl: z.string().nullable() }),
   subject: z.string(),
+  campaign: z.object({ id: z.uuid(), name: z.string() }).nullable(),
   status: z.enum(["open", "closed"]),
   unreadReplies: z.number().int().nonnegative(),
   lastMessageAt: z.iso.datetime(),
   lastPreview: z.string(),
   createdAt: z.iso.datetime(),
 });
+export const approachListQuerySchema = z.object({ campaignId: z.union([z.uuid(), z.literal("none")]).optional() });
 export const approachListSchema = z.object({ approaches: z.array(approachSummarySchema), sending: z.enum(["on", "off"]) });
 export const approachThreadSchema = approachSummarySchema.extend({ messages: z.array(approachMessageSchema) });
 export type ApproachSummary = z.infer<typeof approachSummarySchema>;
