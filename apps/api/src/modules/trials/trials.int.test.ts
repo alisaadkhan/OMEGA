@@ -114,7 +114,7 @@ describe("public callback request", () => {
 
   it("needs a passed Cloudflare check when Turnstile is on (owner, 7 Dec), and never stores a failed one", async () => {
     const answers: boolean[] = [];
-    const cloudflare = (async () => new Response(JSON.stringify({ success: answers.shift() ?? false }))) as unknown as typeof fetch;
+    const cloudflare = (async () => new Response(JSON.stringify({ success: answers.shift() ?? false, action: "free_trial" }))) as unknown as typeof fetch;
     const { submit } = await setup({ humanCheck: createHumanCheck("secret", cloudflare) });
     expect((await submit()).statusCode).toBe(400); // no token
     answers.push(false);

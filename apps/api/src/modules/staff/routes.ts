@@ -94,7 +94,7 @@ export function registerStaffRoutes(app: FastifyInstance, service: StaffService,
 
   app.post("/admin/v1/auth/login", async (req, reply) => {
     // Cloudflare Turnstile on the staff sign-in (owner, 7 Dec), when the key is set.
-    const body = parseInput(staffLoginRequestSchema, hooks.humanCheck ? await hooks.humanCheck(req.body, req.ip ?? null) : req.body);
+    const body = parseInput(staffLoginRequestSchema, hooks.humanCheck ? await hooks.humanCheck(req.body, req.ip ?? null, "staff_sign_in") : req.body);
     const r = await service.login(body, metaOf(req));
     if (r.kind === "challenge") return sendOk(reply, staffLoginResponseSchema, { challengeToken: r.challengeToken });
     // Two-factor off for this person (0094): the password alone starts the session.

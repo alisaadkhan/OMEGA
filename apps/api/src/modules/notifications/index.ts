@@ -45,7 +45,7 @@ export function customerNotificationEmail(r: { name: string | null; title: strin
     preheader: r.body || r.title,
     ...(look.badge ? { badges: look.badge } : {}),
     heading: r.title,
-    ...(r.body ? (look.quote ? { quote: { label: r.kind === "approach_reply" ? "Their reply" : "MUSHIN Support", text: r.body } } : { paragraphs: [r.body] }) : {}),
+    ...(r.body ? (look.quote ? { quote: { label: r.kind === "approach_reply" ? "About your message" : "MUSHIN Support", text: r.body } } : { paragraphs: [r.body] }) : {}),
     button: { label: look.button, url: open, ...(look.tone ? { tone: look.tone } : {}) },
     footer: { settingsUrl: settings },
   });

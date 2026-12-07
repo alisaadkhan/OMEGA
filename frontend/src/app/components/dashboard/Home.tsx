@@ -19,7 +19,7 @@ const monthRange = () => {
 };
 
 /** Dashboard home (owner design 2026-11-16): greeting, quick actions, four metrics, running projects and plan (owner, 23 Nov: no activity feed on the customer dashboard). */
-export function Home({ setView, onOpenCampaign, onTour, onOpenCreator }: { setView: (v: DashView) => void; onOpenCampaign: (id: string) => void; onTour: () => void; onOpenCreator: (c: Creator) => void }) {
+export function Home({ setView, onOpenCampaign, onTour }: { setView: (v: DashView) => void; onOpenCampaign: (id: string) => void; onTour: () => void; onOpenCreator: (c: Creator) => void }) {
   const { user, status } = useAuth();
   const summary = useBillingSummary().data;
   const campaigns = useCampaigns();

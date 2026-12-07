@@ -12,9 +12,9 @@ import { X } from "lucide-react";
 import { Badge, Drawer, errText, fmtAgo, fmtNum, fmtWhen, initials } from "./kit";
 
 const PLANS = [
-  { id: "explorer", label: "Explorer" },
+  { id: "explorer", label: "Starter" },
   { id: "growth", label: "Growth" },
-  { id: "scale", label: "Scale" },
+  { id: "scale", label: "Agency" },
 ] as const;
 const input = "w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[12.5px] text-slate-900 focus:border-cyan-600 focus:bg-white focus:outline-none";
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
@@ -221,7 +221,6 @@ function AccountDetails({ workspace, role }: { workspace: StaffWorkspace; role: 
   const feed = useQuery({ queryKey: ["admin", "account-activity", workspace.id, limit], queryFn: () => adminRequest(`/admin/v1/ops/workspaces/${workspace.id}/activity?limit=${limit}`, activityFeedSchema), enabled: admin });
   const refresh = () => void qc.invalidateQueries({ queryKey: ["admin"] });
   const a = acct.data;
-  const plan = a?.plan;
   const used = a ? a.credits.spent30d : 0;
   const pool = a ? used + Math.max(0, a.credits.available) : 0;
   return (

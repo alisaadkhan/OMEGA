@@ -33,4 +33,15 @@ describe("createHumanCheck", () => {
     const down = vi.fn(async () => { throw new Error("network"); }) as unknown as typeof fetch;
     await expect(createHumanCheck("secret", down)({ captchaToken: token }, null)).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
   });
+
+  it("accepts a token only for its own form and, when sites are listed, only from those sites (audit 7 Dec)", async () => {
+    const reply = (body: object) => vi.fn(async () => new Response(JSON.stringify({ success: true, ...body }), { status: 200 })) as unknown as typeof fetch;
+    const sites = { hostnames: ["mushin.site"] };
+    await expect(createHumanCheck("secret", reply({ action: "free_trial", hostname: "mushin.site" }), sites)({ captchaToken: token }, null, "free_trial")).resolves.toEqual({});
+    await expect(createHumanCheck("secret", reply({ action: "sign_in", hostname: "mushin.site" }), sites)({ captchaToken: token }, null, "free_trial")).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+    await expect(createHumanCheck("secret", reply({ action: "free_trial", hostname: "evil.example" }), sites)({ captchaToken: token }, null, "free_trial")).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+    await expect(createHumanCheck("secret", reply({ action: "free_trial", hostname: "evil.example" }))({ captchaToken: token }, null, "free_trial")).resolves.toEqual({});
+    // Cloudflare's test keys answer for any site and action.
+    await expect(createHumanCheck("secret", reply({ action: "", hostname: "example.com", metadata: { result_with_testing_key: true } }), sites)({ captchaToken: token }, null, "free_trial")).resolves.toEqual({});
+  });
 });

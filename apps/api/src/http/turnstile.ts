@@ -5,13 +5,18 @@ import { AppError } from "@mushin/core";
  * checked by Supabase Auth itself). The browser sends `captchaToken` with the form; this verifies it once with
  * Cloudflare and hands back the form without it. Without TURNSTILE_SECRET_KEY (local, tests) it only strips the token.
  */
-export type HumanCheck = (body: unknown, ip: string | null) => Promise<unknown>;
+export type HumanCheck = (body: unknown, ip: string | null, action?: string) => Promise<unknown>;
 
 const VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const failed = () => new AppError("VALIDATION_FAILED", "The security check did not pass. Please try again.", { field: "captchaToken" });
 
-export function createHumanCheck(secret: string | null, fetchImpl: typeof fetch = fetch): HumanCheck {
-  return async (body, ip) => {
+/**
+ * Audit 7 Dec: a token is accepted only for the form it was made for (`action`), and, when `hostnames` is given
+ * (TURNSTILE_HOSTNAMES), only from those sites. Cloudflare's test keys answer for any site and action, so neither is
+ * checked for them.
+ */
+export function createHumanCheck(secret: string | null, fetchImpl: typeof fetch = fetch, opts: { hostnames?: readonly string[] } = {}): HumanCheck {
+  return async (body, ip, action) => {
     if (!body || typeof body !== "object" || Array.isArray(body)) return body;
     const { captchaToken, ...rest } = body as Record<string, unknown>;
     if (!secret) return rest;
@@ -20,7 +25,12 @@ export function createHumanCheck(secret: string | null, fetchImpl: typeof fetch 
     let ok: boolean;
     try {
       const res = await fetchImpl(VERIFY_URL, { method: "POST", body: form, signal: AbortSignal.timeout(8_000) });
-      ok = res.ok && ((await res.json()) as { success?: unknown }).success === true;
+      const r = res.ok ? ((await res.json()) as { success?: unknown; action?: unknown; hostname?: unknown; metadata?: { result_with_testing_key?: unknown } }) : null;
+      const testing = r?.metadata?.result_with_testing_key === true;
+      ok =
+        r?.success === true &&
+        (testing || action === undefined || r.action === action) &&
+        (testing || !opts.hostnames?.length || (typeof r.hostname === "string" && opts.hostnames.includes(r.hostname.toLowerCase())));
     } catch (err) {
       throw new AppError("PROVIDER_UNAVAILABLE", "The security check is not reachable right now. Please try again in a minute.", undefined, { cause: err });
     }
