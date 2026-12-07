@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Phone } from "lucide-react";
 import { TRIAL_CONSENT_TEXT, trialReceivedSchema } from "@mushin/contracts";
 import { readApiResponse } from "../../api/http";
-import { humanToken } from "../../lib/turnstile";
+import { humanToken, useHumanCheckSlot } from "../../lib/turnstile";
 import { LogoMark } from "../landing/Logo";
 import { useTrialTerms } from "../../api/public-plans";
 
@@ -30,6 +30,7 @@ export function FreeTrial({ onExit, onSignup }: { onExit: () => void; onSignup: 
   const [f, setF] = useState({ contactName: "", businessName: "", email: "", phone: "", callbackWindow: "anytime", useCase: "" });
   const [consent, setConsent] = useState(false);
   const [website, setWebsite] = useState(""); // bot trap, hidden from people
+  const humanCheck = useHumanCheckSlot("free_trial");
   const [state, setState] = useState<"form" | "sending" | "done">("form");
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF((p) => ({ ...p, [k]: e.target.value }));
@@ -120,6 +121,7 @@ export function FreeTrial({ onExit, onSignup }: { onExit: () => void; onSignup: 
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5" />
               {TRIAL_CONSENT_TEXT}
             </label>
+            <div ref={humanCheck} className="w-full empty:hidden" />
             {error && <p className="text-xs text-red-600" role="alert">{error}</p>}
             <button type="submit" disabled={state === "sending" || !consent || !f.email.trim()} className="w-full rounded-md bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-800 disabled:opacity-50" style={{ fontWeight: 500 }}>
               {state === "sending" ? "Sending…" : "Request your free trial"}

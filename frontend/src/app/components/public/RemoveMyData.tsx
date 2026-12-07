@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { removalReceivedSchema } from "@mushin/contracts";
 import { readApiResponse } from "../../api/http";
-import { humanToken } from "../../lib/turnstile";
+import { humanToken, useHumanCheckSlot } from "../../lib/turnstile";
 import { LogoMark } from "../landing/Logo";
 
 /** SRS §6.3, Diagrams 1/2/10: a creator asks MUSHIN to remove their data. No sign-in. */
@@ -11,6 +11,7 @@ export function RemoveMyData({ onExit }: { onExit: () => void }) {
   const [reason, setReason] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [website, setWebsite] = useState(""); // bot trap, hidden from people
+  const humanCheck = useHumanCheckSlot("remove_my_data");
   const [state, setState] = useState<"form" | "sending" | "done">("form");
   const [error, setError] = useState<string | null>(null);
 
@@ -62,6 +63,7 @@ export function RemoveMyData({ onExit }: { onExit: () => void }) {
               <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} className="mt-0.5" />
               I am this creator, or I am authorised to act for them.
             </label>
+            <div ref={humanCheck} className="w-full empty:hidden" />
             {error && <p className="text-xs text-red-600">{error}</p>}
             <button type="submit" disabled={state === "sending" || !confirm || !urls[0]?.trim() || !email.trim()} className="w-full rounded-md bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-800 disabled:opacity-50" style={{ fontWeight: 500 }}>
               {state === "sending" ? "Sending…" : "Send removal request"}

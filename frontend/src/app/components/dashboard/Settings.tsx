@@ -7,7 +7,7 @@ import { apiRequest } from "../../api/client";
 import { useBillingSummary } from "../../api/billing";
 import { useAuth } from "../../auth/AuthContext";
 import { supabase } from "../../lib/supabase";
-import { humanToken } from "../../lib/turnstile";
+import { humanToken, useHumanCheckSlot } from "../../lib/turnstile";
 import { useToast } from "../../lib/toast";
 import { friendlyPasswordError, passwordMeetsRules } from "../../auth/password-rules";
 import { PasswordChecklist } from "../auth/PasswordChecklist";
@@ -231,6 +231,7 @@ function SecurityTab() {
   const twoStep = me.data?.user.twoStepEnabled ?? false;
   const [busy, setBusy] = useState(false);
   const [wrongCurrent, setWrongCurrent] = useState(false);
+  const humanCheck = useHumanCheckSlot("password_check");
   const [signingOut, setSigningOut] = useState(false);
   const mismatch = pw.confirm !== "" && pw.next !== pw.confirm;
   const email = me.data?.user.email ?? null;
@@ -332,6 +333,7 @@ function SecurityTab() {
             <input value={pw.code} inputMode="numeric" autoComplete="one-time-code" onChange={(e) => setPw({ ...pw, code: e.target.value.replace(/\D/g, "").slice(0, 6) })} className={`${field} bg-white font-mono tracking-[0.3em]`} />
           </label>
         )}
+        <div ref={humanCheck} className="w-full empty:hidden" />
         <div className="flex justify-end">
           <button type="submit" disabled={busy || !canSubmit} className={primary}>
             {busy ? "Changing…" : "Change password"}
