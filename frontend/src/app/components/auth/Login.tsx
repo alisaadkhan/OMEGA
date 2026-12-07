@@ -5,6 +5,7 @@ import { Button } from "../ui/button";
 import { AuthAlert, AuthShell, FormField, StaggerItem } from "./AuthShell";
 import { useAuth } from "../../auth/AuthContext";
 import { takeSessionExpired } from "../../api/session";
+import { useHumanCheckSlot } from "../../lib/turnstile";
 
 type Props = {
   onSuccess: () => void;
@@ -14,6 +15,7 @@ type Props = {
 
 export function Login({ onSuccess, goSignup, goForgot }: Props) {
   const { login } = useAuth();
+  const humanCheck = useHumanCheckSlot("sign_in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -90,6 +92,7 @@ export function Login({ onSuccess, goSignup, goForgot }: Props) {
           />
         </StaggerItem>
 
+        <div ref={humanCheck} className="flex min-h-0 justify-center empty:hidden" />
         {error && <AuthAlert kind="error">{error}</AuthAlert>}
         {done && <AuthAlert kind="success">Signed in. Opening your dashboard…</AuthAlert>}
         <StaggerItem index={3}>

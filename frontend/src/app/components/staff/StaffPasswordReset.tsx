@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, ArrowLeft, CheckCircle2, KeyRound, Lock, Mail, ShieldCheck } from "lucide-react";
 import { z } from "zod";
 import { adminRequest } from "../../admin/adminApi";
-import { humanToken } from "../../lib/turnstile";
+import { humanToken, useHumanCheckSlot } from "../../lib/turnstile";
 
 const field =
   "w-full rounded-2xl border border-slate-200 bg-[#F8FAFC] py-2.5 pl-10 pr-4 text-sm font-medium text-slate-900 placeholder:text-slate-400 transition-all focus:border-[#06B6D4] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#06B6D4]/20";
@@ -42,6 +42,7 @@ export function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const humanCheck = useHumanCheckSlot("staff_password_reset");
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError("Enter your work email.");
@@ -70,6 +71,7 @@ export function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
             <label htmlFor="forgot-email" className="block text-xs font-bold text-slate-700">Work email</label>
             <div className="relative mt-1.5"><Mail className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" /><input id="forgot-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@mushin.pk" className={field} /></div>
           </div>
+          <div ref={humanCheck} className="flex min-h-0 justify-center empty:hidden" />
           <button type="submit" disabled={busy} className="w-full rounded-2xl bg-[#0A0F24] py-3 text-sm font-bold text-white transition-all hover:bg-[#131b2e] disabled:opacity-60">{busy ? "Sending…" : "Send reset link"}</button>
         </form>
       )}

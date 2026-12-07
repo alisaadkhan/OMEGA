@@ -85,7 +85,14 @@ export function Dashboard({ onExit }: { onExit: () => void }) {
   const campaigns = useCampaigns();
   const emptyWorkspace = lists.data !== undefined && campaigns.data !== undefined && lists.data.lists.length === 0 && campaigns.data.campaigns.length === 0;
   useEffect(() => {
-    if (user && !legalPending && emptyWorkspace && !hasOnboarded(user.id)) setWelcome(true);
+    if (!user || legalPending || !emptyWorkspace) return;
+    let live = true;
+    void hasOnboarded(user.id).then((seen) => {
+      if (live && !seen) setWelcome(true);
+    });
+    return () => {
+      live = false;
+    };
   }, [user, legalPending, emptyWorkspace]);
   const closeWelcome = (startTour: boolean) => {
     if (user) markOnboarded(user.id);

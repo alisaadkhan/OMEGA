@@ -6,6 +6,7 @@ import { ArrowRight, Check, User } from "lucide-react";
 import { Button } from "../ui/button";
 import { AuthAlert, AuthShell, CheckEmailState, FormField, StaggerItem } from "./AuthShell";
 import { useAuth } from "../../auth/AuthContext";
+import { useHumanCheckSlot } from "../../lib/turnstile";
 import { checkEmailText } from "../../api/signup-outcome";
 import { PASSWORD_HINT, passwordMeetsRules } from "../../auth/password-rules";
 import { PasswordChecklist } from "./PasswordChecklist";
@@ -20,6 +21,7 @@ type Props = {
 export function Signup({ onSuccess, goLogin, goForgot }: Props) {
   const { days } = useTrialTerms();
   const { signup, resendConfirmation } = useAuth();
+  const humanCheck = useHumanCheckSlot("sign_up");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -142,6 +144,7 @@ export function Signup({ onSuccess, goLogin, goForgot }: Props) {
             </span>
           </label>
         </StaggerItem>
+        <div ref={humanCheck} className="flex min-h-0 justify-center empty:hidden" />
         <StaggerItem index={5}>
           <motion.div whileTap={{ scale: 0.98 }}>
             <Button type="submit" disabled={submitting} className="group relative h-12 w-full overflow-hidden rounded-full bg-[#131b2e] text-white shadow-md transition-all hover:-translate-y-px hover:bg-slate-800 hover:shadow-lg focus-visible:ring-2 focus-visible:ring-cyan-400/50 disabled:opacity-50">
