@@ -1,11 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Eye, Lock, Mail, MapPin, Plus, ShieldCheck, Star, TrendingUp } from "lucide-react";
+import { Bookmark, Mail, MapPin, Plus, ShieldCheck, Star, TrendingUp, X } from "lucide-react";
 import { useBillingSummary } from "../../api/billing";
 import { useAddToCampaign, useCampaigns, useCreateCampaign } from "../../api/campaigns";
 import { useActiveJobs, useStartJob } from "../../api/discovery";
 import { isOpenJob, jobStatusText } from "../../api/discovery-mapping";
-import { countryWithSource } from "../../api/evidence-mapping";
 import { useCreatorProfile } from "../../api/search";
 import { avatarFallback, formatCount, formatEr } from "../../api/search-mapping";
 import { perViewLevel } from "../../api/levels";
@@ -15,12 +14,12 @@ import { providerActionsLockedText } from "../../lib/provider-actions";
 import { relative } from "../../lib/time";
 import { useConfirm, useToast } from "../../lib/toast";
 import { CampaignDrawer } from "./CampaignDrawer";
-import { CreatorLinkIcons } from "./CreatorLinkIcons";
-import type { DrawerCreator } from "./ShortlistDrawer";
+import { ShortlistDrawer, type DrawerCreator } from "./ShortlistDrawer";
+import { PLATFORM_LABEL, PlatformIcon } from "./PlatformIcon";
 import { VerifiedBadge } from "./VerifiedBadge";
 import { contactFeedbackResultSchema, meResponseSchema, type BioLink } from "@mushin/contracts";
 import { ApproachDialog } from "./Approach";
-import { AccountSideCard, OtherAccountsRow, type OpenedAccount } from "./LinkedAccounts";
+import { OtherAccountsRow, type OpenedAccount } from "./LinkedAccounts";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest } from "../../api/client";
 
@@ -66,11 +65,6 @@ export type Creator = {
 
 const PLATFORM_NAME: Record<Creator["platform"], string> = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube" };
 const COUNTRY: Record<string, string> = { PK: "Pakistan" };
-const PLATFORM_URL: Record<Creator["platform"], (h: string) => string> = {
-  instagram: (h) => `https://instagram.com/${h}`,
-  tiktok: (h) => `https://tiktok.com/@${h}`,
-  youtube: (h) => `https://youtube.com/@${h}`,
-};
 
 
 /** The API's own reason a metric is missing, never a generic "Unavailable" (master directive 2026-11-03, Part 7). */
@@ -120,6 +114,7 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
   const refreshLocked = providerActionsLockedText(useBillingSummary().data);
   const [campaignFor, setCampaignFor] = useState<DrawerCreator[] | null>(null);
   const [approachOpen, setApproachOpen] = useState(false);
+  const [shortlistFor, setShortlistFor] = useState<DrawerCreator[] | null>(null);
   // Owner, 6 Dec: another account of this creator, opened beside this card.
   const [side, setSide] = useState<OpenedAccount | null>(null);
   useEffect(() => setSide(null), [id]);
@@ -129,7 +124,7 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
   const shownPlatform = primary?.platform ?? creator?.platform ?? "instagram";
   const blocked = p ? blockedReasonFor([p.eligibility]) : null;
   const refreshing = jobs.data?.jobs.find((j) => j.kind === "refresh" && j.creatorId === id && isOpenJob(j)) ?? null;
-  const drawerOpen = campaignFor !== null;
+  const drawerOpen = campaignFor !== null || shortlistFor !== null;
 
   useEffect(() => {
     if (!creator) return;
@@ -154,19 +149,7 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
   }
 
   const asDrawer = (c: Creator): DrawerCreator => ({ id: c.id, name: p?.displayName ?? c.name, handle: c.handle, avatar: p?.avatarUrl ?? c.avatar, city: p?.city ?? null });
-  const engagement = primary?.engagementRate ?? null;
-  const location = p ? countryWithSource(p.country, p.countrySource) : null;
-  // A specific topic replaces its niche ("PUBG", not "Gaming"; owner, 23 Nov).
-  const niche = p ? ((p.nicheLabels?.length ? p.nicheLabels.slice(0, 2).join(" · ") : null) ?? p.nicheClassification?.main ?? p.niches[0] ?? null) : creator?.niche && creator.niche !== "Unknown" ? creator.niche : null;
-  const place = [p?.city, p?.country ? (COUNTRY[p.country] ?? p.country) : null].filter(Boolean).join(", ");
   const verified = primary ? primary.verified : (p?.verified ?? creator?.verified ?? false);
-  const auth = p?.authenticity;
-  const authenticity = !auth
-    ? { value: "—", note: "" }
-    : auth.status === "assessed"
-      ? { value: `${auth.score}%`, note: "" }
-      : { value: "—", note: auth.status === "restricted" ? "Not assessed for YouTube" : auth.status === "pending" ? "Assessment in progress" : auth.status === "insufficient_data" ? "Not enough posts to assess" : "Not assessed yet" };
-  const steady = consistency(auth?.status === "assessed" ? auth.evidence : [], primary);
   // Owner, 6 Dec: Approach when MUSHIN holds a working email for the creator (never shown to the customer).
   const canApproach = !!p && !p.minorProtected && ["email_and_phone", "email_unverified", "email_verified"].includes(p.contactAvailability);
   const refreshTitle = refreshLocked ?? `Fetch this creator's latest public data for ${p?.refreshCost ?? 0} credits`;
@@ -175,132 +158,183 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
     <>
       <AnimatePresence>
         {creator && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: "easeOut" }} onClick={(e) => e.target === e.currentTarget && onClose()} className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 overflow-y-auto bg-slate-900/50 p-4 lg:flex-row lg:items-start lg:pt-[4vh]">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.97, y: 6 }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              role="dialog"
-              aria-modal="true"
-              aria-label="Creator profile"
-              className="relative flex max-h-[92vh] w-full max-w-[540px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl shadow-indigo-950/20"
-            >
-              <div className="h-1 w-full shrink-0 bg-gradient-to-r from-[#57dffe] via-[#06B6D4] to-[#0B112B]" />
-              <div className="flex flex-col gap-2.5 overflow-y-auto p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div className="relative shrink-0">
-                      <div className="h-11 w-11 rounded-full bg-gradient-to-br from-[#06B6D4] to-[#0B112B] p-0.5 shadow-sm">
-                        <img src={p?.avatarUrl ?? creator.avatar} alt="" onError={avatarFallback(p?.displayName ?? creator.name)} className="h-full w-full rounded-full bg-white object-cover" />
-                      </div>
-                    </div>
-                    <div className="flex min-w-0 flex-col">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <h2 id="modal-creator-name" className="truncate text-base font-bold tracking-tight text-slate-900">{p?.displayName ?? creator.name}</h2>
-                        {verified && <VerifiedBadge platform={primary?.platform ?? creator.platform} />}
-                        <a href={primary?.url ?? PLATFORM_URL[creator.platform](creator.handle)}target="_blank" rel="noreferrer" className="text-xs font-medium text-slate-500 hover:text-cyan-700">@{primary?.handle ?? creator.handle}</a>
-                        {p && p.bioLinks.length > 0 && <CreatorLinkIcons links={p.bioLinks} size="lg" className="mt-2 basis-full" />}
-                      </div>
-                      <div className="flex items-center gap-1 text-xs text-slate-500">
-                        <MapPin aria-hidden className="h-3 w-3 shrink-0" />
-                        <span className="truncate">{[niche, place].filter(Boolean).join(" • ") || "Niche and city not known yet"}</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-0.5">
-                    {creator.score > 0 && (
-                      <div className="flex items-center gap-1 rounded-full bg-cyan-50 px-2.5 py-1 text-[#006172]" title="IQ score: how well this creator matches your search.">
-                        <Star aria-hidden className="h-3.5 w-3.5 fill-[#06B6D4] text-[#06B6D4]" />
-                        <span className="text-sm font-bold tracking-tight">{creator.score} IQ</span>
-                      </div>
-                    )}
-                    <div className="flex items-center gap-1 text-[10px] text-slate-500">
-                      <span>{refreshing ? jobStatusText(refreshing) : `Last updated ${p ? relative(p.lastScrapedAt) : "…"}`}</span>
-                      {p && !refreshing && (
-                        <>
-                          <span>•</span>
-                          <button onClick={() => void onRefresh()} disabled={start.isPending || refreshLocked !== null} title={refreshTitle} className="text-cyan-700 hover:underline disabled:cursor-not-allowed disabled:opacity-50">↻ Refresh</button>
-                        </>
-                      )}
-                    </div>
-                  </div>
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: "easeOut" }} onClick={(e) => e.target === e.currentTarget && onClose()} className="fixed inset-0 z-50 flex flex-col items-center gap-5 overflow-y-auto bg-slate-900/55 p-4 lg:flex-row lg:justify-center lg:p-6">
+            <DetailsCard
+              label="Creator profile"
+              onClose={onClose}
+              name={p?.displayName ?? creator.name}
+              avatar={p?.avatarUrl ?? creator.avatar}
+              verified={verified}
+              platform={shownPlatform}
+              line={p ? detailsLine(p) : creator.niche && creator.niche !== "Unknown" ? creator.niche : ""}
+              badge={creator.score > 0 ? (
+                <div className="flex items-center gap-1 rounded-full bg-cyan-50 px-3 py-1.5 text-[#006172]" title="IQ score: how well this creator matches your search.">
+                  <Star aria-hidden className="h-4 w-4 fill-[#06B6D4] text-[#06B6D4]" />
+                  <span className="text-base font-bold tracking-tight">{creator.score} IQ</span>
                 </div>
-
-                {profile.isPending ? (
-                  <div className="py-8 text-center text-xs text-slate-500">Loading…</div>
-                ) : profile.isError ? (
-                  <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700">
-                    Couldn't load this creator. <button className="font-semibold underline" onClick={() => void profile.refetch()}>Try again</button>
-                  </div>
-                ) : p ? (
-                  <>
+              ) : null}
+              updated={
+                <>
+                  <span>{refreshing ? jobStatusText(refreshing) : `Last updated ${p ? relative(p.lastScrapedAt) : "…"}`}</span>
+                  {p && !refreshing && (
+                    <>
+                      <span>•</span>
+                      <button onClick={() => void onRefresh()} disabled={start.isPending || refreshLocked !== null} title={refreshTitle} className="text-cyan-700 hover:underline disabled:cursor-not-allowed disabled:opacity-50">↻ Refresh</button>
+                    </>
+                  )}
+                </>
+              }
+            >
+              {profile.isPending ? (
+                <div className="flex flex-1 items-center justify-center py-12 text-sm text-slate-500">Loading…</div>
+              ) : profile.isError ? (
+                <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                  Couldn't load this creator. <button className="font-semibold underline" onClick={() => void profile.refetch()}>Try again</button>
+                </div>
+              ) : p ? (
+                <>
                   {p.otherAccounts.length > 0 && <OtherAccountsRow creatorId={p.id} accounts={p.otherAccounts} onShow={setSide} />}
-                  <>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Tile label={shownPlatform === "youtube" ? "Subscribers" : "Followers"} value={formatCount(primary?.followers ?? creator.followersNum)} note={primary?.freshness.followers === "aging" || primary?.freshness.followers === "stale" ? "Fetched 30+ days ago" : `On ${PLATFORM_NAME[shownPlatform]}`} />
-                      <div className="flex flex-col justify-between rounded-xl bg-slate-50 px-3.5 py-2">
-                        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Engagement score</div>
-                        <div className="my-0.5"><EngagementScore rate={engagement} platform={shownPlatform} size="md" /></div>
-                        {engagement === null && <div className="text-xs text-slate-500">{missingNote(primary?.metricsNote ?? null)}</div>}
-                      </div>
-                      {/* Video reach next to engagement (owner, 25 Nov): typical views, and for TikTok engagement per view. */}
-                      {shownPlatform !== "instagram" && (
-                        <Tile label="Typical views" value={primary?.typicalViews == null ? "—" : formatCount(primary.typicalViews)} note={primary?.typicalViews == null ? "Not enough recent videos" : ""} />
-                      )}
-                      {shownPlatform === "tiktok" && (
-                        <Tile label="Engagement per view" accent value={primary?.engagementPerView == null ? "—" : formatEr(primary.engagementPerView)} level={primary?.engagementPerView == null ? undefined : perViewLevel(primary.engagementPerView)} note="" />
-                      )}
-                      <Tile label="Audience authenticity" value={authenticity.value} valueIcon={auth?.status === "assessed"} note={authenticity.note} />
-                      <Tile label="Content consistency" value={steady.value} note={steady.note} />
-                    </div>
-
-                    {/* Owner, 30 Nov: no location-evidence line ("Location: Pakistan · stated in the creator's bio") for customers. */}
-
-                    {/* Owner, 6 Dec: no email, phone or link is shown; MUSHIN writes to the creator for the customer (Approach). */}
-                    {!p.minorProtected && (
-                      <div className="flex items-center gap-2.5 rounded-xl bg-slate-50/70 p-2.5">
-                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100"><Lock aria-hidden className="h-3.5 w-3.5 text-slate-500" /></div>
-                        <div className="flex min-w-0 flex-col">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Contact</span>
-                          <span className="text-xs text-slate-800">{canApproach ? "MUSHIN can email this creator for you. Their details stay private." : "MUSHIN has no working email for this creator yet."}</span>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="flex items-center gap-2 pt-0.5">
-                      {canApproach && (
-                        <button onClick={() => setApproachOpen(true)} disabled={blocked !== null} title={blocked ?? undefined} className="flex items-center justify-center gap-1.5 rounded-xl border border-cyan-200 bg-cyan-50 px-3.5 py-2 text-xs font-semibold text-cyan-800 shadow-sm transition-colors hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-50">
-                          <Mail aria-hidden className="h-3.5 w-3.5" /> <span>Approach</span>
-                        </button>
-                      )}
-                      <button onClick={() => setCampaignFor([asDrawer(creator)])} disabled={blocked !== null} title={blocked ?? undefined} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0B112B] px-4 py-2 text-xs text-white shadow-md shadow-indigo-950/20 transition-all hover:bg-[#0F172A] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50">
-                        <Plus aria-hidden className="h-3.5 w-3.5 text-[#57dffe]" /> <span className="font-semibold">+ Add to Campaign</span>
+                  <Figures p={p} platform={shownPlatform} fallbackFollowers={creator.followersNum} />
+                  {/* Owner, 6 Dec: no email, phone or link is shown; MUSHIN writes to the creator for the customer (Approach). */}
+                  <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-2">
+                    {canApproach && (
+                      <button onClick={() => setApproachOpen(true)} disabled={blocked !== null} title={blocked ?? undefined} className="flex items-center justify-center gap-2 rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm font-semibold text-cyan-800 shadow-sm transition-colors hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-50">
+                        <Mail aria-hidden className="h-4 w-4" /> <span>Approach</span>
                       </button>
-                    </div>
-                  </>
-                  </>
-                ) : null}
-              </div>
-            </motion.div>
-            {side && <AccountSideCard account={side} onClose={() => setSide(null)} />}
+                    )}
+                    <button onClick={() => setShortlistFor([asDrawer(creator)])} disabled={blocked !== null} title={blocked ?? undefined} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:border-[#06B6D4]/60 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
+                      <Bookmark aria-hidden className="h-4 w-4 text-[#06B6D4]" /> <span>Shortlist</span>
+                    </button>
+                    <button onClick={() => setCampaignFor([asDrawer(creator)])} disabled={blocked !== null} title={blocked ?? undefined} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#0B112B] px-5 py-3 text-sm text-white shadow-md shadow-indigo-950/20 transition-all hover:bg-[#0F172A] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50">
+                      <Plus aria-hidden className="h-4 w-4 text-[#57dffe]" /> <span className="font-semibold">Add to Campaign</span>
+                    </button>
+                  </div>
+                </>
+              ) : null}
+            </DetailsCard>
+            {side && <SideAccount account={side} onClose={() => setSide(null)} />}
           </motion.div>
         )}
       </AnimatePresence>
       {approachOpen && p && <ApproachDialog creator={{ id: p.id, name: p.displayName }} brand={me.data?.workspace.name ?? ""} cost={p.revealCost} onClose={() => setApproachOpen(false)} onSent={() => setApproachOpen(false)} />}
+      <ShortlistDrawer open={shortlistFor !== null} creators={shortlistFor ?? []} onClose={() => setShortlistFor(null)} />
       <CampaignDrawer open={campaignFor !== null} creators={campaignFor ?? []} onClose={() => setCampaignFor(null)} onGoToCampaigns={onGoToCampaigns} />
     </>
   );
 }
 
+type Profile = NonNullable<ReturnType<typeof useCreatorProfile>["data"]>;
+
+/** "Niche • City, Country": a specific topic replaces its niche ("PUBG", not "Gaming"; owner, 23 Nov). */
+function detailsLine(p: Profile): string {
+  const niche = (p.nicheLabels?.length ? p.nicheLabels.slice(0, 2).join(" · ") : null) ?? p.nicheClassification?.main ?? p.niches[0] ?? null;
+  const place = [p.city, p.country ? (COUNTRY[p.country] ?? p.country) : null].filter(Boolean).join(", ");
+  return [niche, place].filter(Boolean).join(" • ");
+}
+
+/**
+ * One creator card (owner, 7 Dec): large and centred, the same for the opened profile and for each of the creator's
+ * other accounts beside it. No handle or profile link is shown (owner, 7 Dec); the platform shows as its logo.
+ */
+function DetailsCard({ label, onClose, name, avatar, verified, platform, line, badge, updated, children }: { label: string; onClose: () => void; name: string; avatar: string | null; verified: boolean; platform: Creator["platform"]; line: string; badge?: ReactNode; updated?: ReactNode; children: ReactNode }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.96, y: 12 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.97, y: 6 }}
+      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      onClick={(e) => e.stopPropagation()}
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+      className="relative my-auto flex max-h-[94vh] min-h-[min(80vh,760px)] w-full max-w-[640px] shrink-0 flex-col overflow-hidden rounded-3xl bg-white shadow-2xl shadow-indigo-950/25"
+    >
+      <div className="h-1.5 w-full shrink-0 bg-gradient-to-r from-[#57dffe] via-[#06B6D4] to-[#0B112B]" />
+      <button type="button" onClick={onClose} aria-label="Close" className="absolute right-3 top-4 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"><X className="h-5 w-5" /></button>
+      <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-7 pb-7 pt-6">
+        <div className="flex items-start justify-between gap-4 pr-8">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="h-16 w-16 shrink-0 rounded-full bg-gradient-to-br from-[#06B6D4] to-[#0B112B] p-0.5 shadow-sm">
+              <img src={avatar ?? ""} alt="" onError={avatarFallback(name)} className="h-full w-full rounded-full bg-white object-cover" />
+            </div>
+            <div className="flex min-w-0 flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="truncate text-xl font-bold tracking-tight text-slate-900">{name}</h2>
+                {verified && <VerifiedBadge platform={platform} />}
+                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700"><PlatformIcon platform={platform} className="h-3.5 w-3.5" />{PLATFORM_LABEL[platform]}</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-sm text-slate-500">
+                <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{line || "Niche and city not known yet"}</span>
+              </div>
+              {updated && <div className="flex items-center gap-1 text-xs text-slate-500">{updated}</div>}
+            </div>
+          </div>
+          {badge}
+        </div>
+        {children}
+      </div>
+    </motion.div>
+  );
+}
+
+/** The measurements of one account: the same tiles for the main profile and every other account. */
+function Figures({ p, platform, fallbackFollowers = null }: { p: Profile; platform: Creator["platform"]; fallbackFollowers?: number | null }) {
+  const prof = p.profiles.find((x) => x.platform === platform) ?? p.profiles[0];
+  const engagement = prof?.engagementRate ?? null;
+  const auth = p.authenticity;
+  const authenticity = !auth
+    ? { value: "—", note: "" }
+    : auth.status === "assessed"
+      ? { value: `${auth.score}%`, note: "" }
+      : { value: "—", note: auth.status === "restricted" ? "Not assessed for YouTube" : auth.status === "pending" ? "Assessment in progress" : auth.status === "insufficient_data" ? "Not enough posts to assess" : "Not assessed yet" };
+  const steady = consistency(auth?.status === "assessed" ? auth.evidence : [], prof);
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <Tile label={platform === "youtube" ? "Subscribers" : "Followers"} value={formatCount(prof?.followers ?? fallbackFollowers)} note={prof?.freshness.followers === "aging" || prof?.freshness.followers === "stale" ? "Fetched 30+ days ago" : `On ${PLATFORM_NAME[platform]}`} />
+      <div className="flex flex-col justify-between rounded-2xl bg-slate-50 px-4 py-3.5">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Engagement score</div>
+        <div className="my-1"><EngagementScore rate={engagement} platform={platform} size="md" /></div>
+        {engagement === null && <div className="text-xs text-slate-500">{missingNote(prof?.metricsNote ?? null)}</div>}
+      </div>
+      {/* Video reach next to engagement (owner, 25 Nov): typical views, and for TikTok engagement per view. */}
+      {platform !== "instagram" && <Tile label="Typical views" value={prof?.typicalViews == null ? "—" : formatCount(prof.typicalViews)} note={prof?.typicalViews == null ? "Not enough recent videos" : ""} />}
+      {platform === "tiktok" && <Tile label="Engagement per view" accent value={prof?.engagementPerView == null ? "—" : formatEr(prof.engagementPerView)} level={prof?.engagementPerView == null ? undefined : perViewLevel(prof.engagementPerView)} note="" />}
+      <Tile label="Audience authenticity" value={authenticity.value} valueIcon={auth?.status === "assessed"} note={authenticity.note} />
+      <Tile label="Content consistency" value={steady.value} note={steady.note} />
+    </div>
+  );
+}
+
+/** Another account of the creator (owner, 6 Dec, "side by side"), shown with the same complete card (owner, 7 Dec). */
+function SideAccount({ account, onClose }: { account: OpenedAccount; onClose: () => void }) {
+  const q = useCreatorProfile(account.creatorId);
+  const p = q.data;
+  const prof = p?.profiles.find((x) => x.platform === account.platform) ?? p?.profiles[0];
+  return (
+    <DetailsCard
+      label={`${PLATFORM_LABEL[account.platform]} account`}
+      onClose={onClose}
+      name={p?.displayName ?? PLATFORM_LABEL[account.platform]}
+      avatar={prof?.avatarUrl ?? p?.avatarUrl ?? null}
+      verified={prof?.verified ?? false}
+      platform={account.platform}
+      line={p ? detailsLine(p) : ""}
+      updated={p ? <span>Last updated {relative(p.lastScrapedAt)}</span> : undefined}
+    >
+      {q.isPending ? <div className="flex flex-1 items-center justify-center py-12 text-sm text-slate-500">Loading…</div> : !p ? <p className="text-sm text-slate-500">This account has no figures yet.</p> : <Figures p={p} platform={account.platform} />}
+    </DetailsCard>
+  );
+}
+
 function Tile({ label, value, note, accent = false, valueIcon = false, icon: Icon, level }: { label: string; value: string; note: string; accent?: boolean; valueIcon?: boolean; icon?: typeof TrendingUp; level?: { word: string; chip: string } }) {
   return (
-    <div className="flex flex-col justify-between rounded-xl bg-slate-50 px-3.5 py-2">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{label}</div>
-      <div className="my-0.5 flex items-baseline gap-1.5">
-        <span className={`text-[18px] font-bold tabular-nums ${accent ? "text-cyan-700" : "text-slate-900"}`}>{value}</span>
-        {valueIcon && <ShieldCheck aria-hidden className="h-3.5 w-3.5 shrink-0 text-[#06B6D4]" />}
-        {level && <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${level.chip}`}>{level.word}</span>}
+    <div className="flex flex-col justify-between rounded-2xl bg-slate-50 px-4 py-3.5">
+      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{label}</div>
+      <div className="my-1 flex items-baseline gap-1.5">
+        <span className={`text-2xl font-bold tabular-nums ${accent ? "text-cyan-700" : "text-slate-900"}`}>{value}</span>
+        {valueIcon && <ShieldCheck aria-hidden className="h-4 w-4 shrink-0 text-[#06B6D4]" />}
+        {level && <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${level.chip}`}>{level.word}</span>}
       </div>
       {/* Notes only say why a figure is missing; filled tiles stay clean (owner, 29 Nov). */}
       {(note || Icon) && <div className={`flex items-center gap-1 text-xs ${Icon ? "font-medium text-cyan-700" : "text-slate-500"}`}>
