@@ -34,7 +34,10 @@ function load(): Promise<Turnstile> {
 }
 
 /** `action` is a short label Cloudflare shows in its analytics (letters, digits, "-" and "_"). */
-export async function humanToken(action: string, siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined): Promise<string | undefined> {
+// Either name works: the owner's Vercel project uses VITE_PUBLIC_TURNSTILE_SITE_KEY.
+const SITE_KEY = ((import.meta.env.VITE_TURNSTILE_SITE_KEY ?? import.meta.env.VITE_PUBLIC_TURNSTILE_SITE_KEY) as string | undefined)?.trim() || undefined;
+
+export async function humanToken(action: string, siteKey = SITE_KEY): Promise<string | undefined> {
   if (!siteKey) return undefined;
   const ts = await load();
   return new Promise<string>((resolve, reject) => {
