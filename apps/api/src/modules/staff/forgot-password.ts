@@ -18,10 +18,25 @@ const PER_HOUR = 3;
  * hash, at most 3 an hour). Setting a new password with it always needs the current two-factor code; without two-factor
  * the email carries no link (security review: a mailbox alone must not take over a staff account). Every session of that person ends; older links stop working.
  */
+/** The fixed time a reset request answers in (ms): longer than a normal email send. */
+export const ANSWER_MS = 2_500;
+
 export function createStaffPasswordReset(o: { db: Db; encryptionKey: Buffer; mail: { provider: EmailProvider | null; from: string; appUrl: string } | null; logger?: Logger; now?: () => Date }) {
   const now = o.now ?? (() => new Date());
   return {
     async request(emailInput: string, meta: Meta): Promise<void> {
+      // Every answer takes the same time whether or not an email is sent (no address probing), and the email is awaited
+      // within it, so Vercel cannot stop the function before it is sent (audit 7 Dec).
+      const until = Date.now() + ANSWER_MS;
+      try {
+        await this.send(emailInput, meta);
+      } finally {
+        const left = until - Date.now();
+        if (left > 0) await new Promise((r) => setTimeout(r, left));
+      }
+    },
+
+    async send(emailInput: string, meta: Meta): Promise<void> {
       const email = emailInput.trim().toLowerCase();
       const token = randomToken(32);
       const target = await o.db.withSystem(async (tx) => {
@@ -46,8 +61,7 @@ export function createStaffPasswordReset(o: { db: Db; encryptionKey: Buffer; mai
         return;
       }
       const mail = staffResetEmail({ appUrl: o.mail.appUrl, name: target.name, link: target.link ? `${o.mail.appUrl}/_omega_#reset?token=${token}` : null });
-      // Not awaited: the answer takes the same time whether or not an email is sent.
-      void o.mail.provider
+      await o.mail.provider
         .send({
           sendId: `staff-password-reset:${sha256Hex(token).slice(0, 32)}`,
           from: o.mail.from,

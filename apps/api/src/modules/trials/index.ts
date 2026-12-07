@@ -39,7 +39,7 @@ const staffOf = (req: FastifyRequest): StaffPrincipal => {
  * since Support calls people back), and approving, rejecting, the account lookup and the feedback export (Super Admin,
  * with the hardware-key step-up that every non-Support action needs).
  */
-export function createTrialsModule(o: { service: TrialService; limiter: RateLimiter; requireStaff: (action: StaffAction) => PreHandler; onReceived?: (r: { email: string; name: string }) => void; humanCheck?: HumanCheck }): AppModule {
+export function createTrialsModule(o: { service: TrialService; limiter: RateLimiter; requireStaff: (action: StaffAction) => PreHandler; onReceived?: (r: { email: string; name: string }) => Promise<void> | void; humanCheck?: HumanCheck }): AppModule {
   function register(app: FastifyInstance, guards: { customer: PreHandler }) {
     const r = o.requireStaff;
     app.post("/v1/public/trial-requests", { bodyLimit: 8_192 }, async (req, reply) => {
@@ -47,7 +47,7 @@ export function createTrialsModule(o: { service: TrialService; limiter: RateLimi
       if (!limited.allowed) throw rateLimitError(limited.retryAfterSeconds);
       const input = parseInput(trialRequestCreateSchema, o.humanCheck ? await o.humanCheck(req.body, req.ip ?? null) : req.body);
       // "We got your request" email (owner's designs, 6 Dec): only for a newly stored request, once per contact window.
-      if ((await o.service.submit(input)) && o.onReceived) o.onReceived({ email: input.email.toLowerCase(), name: input.contactName });
+      if ((await o.service.submit(input)) && o.onReceived) await o.onReceived({ email: input.email.toLowerCase(), name: input.contactName });
       return sendOk(reply, trialReceivedSchema, { received: true }, 202);
     });
 

@@ -30,8 +30,12 @@ export function createAccountOpener(deps: { db: Db; billing: Pick<BillingService
         if (done && (done.target_creator_id || !done.job_id)) return { status: "opened", creatorId: done.target_creator_id ?? creatorId, charged: 0 };
         if (done?.job_id) {
           // Audit 7 Dec: a reading that finished is resolved here, so the account never stays "Reading…" for ever.
-          const [job] = await tx.execute<{ status: string; creator_id: string | null }>(sql`select status, creator_id from wp.discovery_jobs where id = ${done.job_id}`);
-          if (job?.creator_id && job.status === "completed") {
+          const [job] = await tx.execute<{ status: string; creator_id: string | null; paid: boolean }>(sql`
+            select j.status, j.creator_id, coalesce(r.status = 'committed', false) paid
+            from wp.discovery_jobs j left join wp.credit_reservations r on r.id = j.reservation_id where j.id = ${done.job_id}`);
+          // Linked only like the worker links it (security review 7 Dec): paid for, visible to this account, not locked.
+          const usable = !!job?.creator_id && job.status === "completed" && job.paid && (await isVisibleCreator(tx, job.creator_id)) && !(await lockedForWorkspace(tx, job.creator_id, new Date()));
+          if (usable && job?.creator_id) {
             await tx.execute(sql`update wp.account_opens set target_creator_id = ${job.creator_id} where workspace_id = ${ctx.workspaceId} and creator_id = ${creatorId} and platform = ${platform}`);
             return { status: "opened", creatorId: job.creator_id, charged: 0 };
           }
