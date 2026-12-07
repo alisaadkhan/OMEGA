@@ -140,11 +140,21 @@ describe("full refund of a subscription payment (provisioning spec)", () => {
     await subscribe(c, "growth");
     const old = await txn(c.workspaceId);
     await ownerQuery(`update wp.payments set created_at = now() - interval '35 days' where workspace_id = '${c.workspaceId}'`);
-    await ownerQuery(`insert into wp.payments (workspace_id, paddle_transaction_id, kind, amount_minor, currency, status) values ('${c.workspaceId}', 'txn_newer_period', 'subscription', 9900, 'USD', 'paid')`);
+    await ownerQuery(`insert into wp.payments (workspace_id, paddle_transaction_id, kind, amount_minor, currency, status) values ('${c.workspaceId}', 'txn_newer_period', 'subscription', 9900, 'USD', 'completed')`);
     const credits = async () => (await ownerQuery<{ n: number }>(`select coalesce(sum(remaining), 0)::int n from wp.credit_lots where workspace_id = '${c.workspaceId}' and source = 'monthly'`))[0]?.n;
     const before = await credits();
     await billing.applyEvent(refund(old, true, 9900));
     expect(await billing.summary(c)).toMatchObject({ status: "active", plan: { id: "growth" } });
     expect(await credits()).toBe(before);
+  });
+
+  it("a newer payment that was itself refunded does not protect the plan from refunding the older one (security review 7 Dec)", async () => {
+    const c = await trial();
+    await subscribe(c, "growth");
+    const old = await txn(c.workspaceId);
+    await ownerQuery(`update wp.payments set created_at = now() - interval '35 days' where workspace_id = '${c.workspaceId}'`);
+    await ownerQuery(`insert into wp.payments (workspace_id, paddle_transaction_id, kind, amount_minor, currency, status) values ('${c.workspaceId}', 'txn_newer_refunded', 'subscription', 9900, 'USD', 'refunded')`);
+    await billing.applyEvent(refund(old, true, 9900));
+    expect(await billing.summary(c)).toMatchObject({ status: "canceled", plan: null });
   });
 });
