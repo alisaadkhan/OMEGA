@@ -27,7 +27,19 @@ export function createAccountOpener(deps: { db: Db; billing: Pick<BillingService
         const [c] = await tx.execute<{ primary_platform: string; is_minor: boolean; minor_override_by_staff_id: string | null }>(sql`select primary_platform, is_minor, minor_override_by_staff_id from gcp.creators where id = ${creatorId}`);
         if (!c || c.primary_platform === platform) throw new AppError("VALIDATION_FAILED", "This is the account you are viewing.");
         const [done] = await tx.execute<{ target_creator_id: string | null; job_id: string | null }>(sql`select target_creator_id, job_id from wp.account_opens where workspace_id = ${ctx.workspaceId} and creator_id = ${creatorId} and platform = ${platform}`);
-        if (done) return { status: done.target_creator_id || !done.job_id ? "opened" : "reading", creatorId: done.target_creator_id ?? creatorId, charged: 0 };
+        if (done && (done.target_creator_id || !done.job_id)) return { status: "opened", creatorId: done.target_creator_id ?? creatorId, charged: 0 };
+        if (done?.job_id) {
+          // Audit 7 Dec: a reading that finished is resolved here, so the account never stays "Reading…" for ever.
+          const [job] = await tx.execute<{ status: string; creator_id: string | null }>(sql`select status, creator_id from wp.discovery_jobs where id = ${done.job_id}`);
+          if (job?.creator_id && job.status === "completed") {
+            await tx.execute(sql`update wp.account_opens set target_creator_id = ${job.creator_id} where workspace_id = ${ctx.workspaceId} and creator_id = ${creatorId} and platform = ${platform}`);
+            return { status: "opened", creatorId: job.creator_id, charged: 0 };
+          }
+          if (job && !["failed", "completed"].includes(job.status)) return { status: "reading", creatorId, charged: 0 };
+          // It could not be read (its hold was returned): forget the attempt so the customer can try again later.
+          await tx.execute(sql`delete from wp.account_opens where workspace_id = ${ctx.workspaceId} and creator_id = ${creatorId} and platform = ${platform}`);
+          return { status: "unavailable", creatorId: null, charged: 0 };
+        }
         const profiles = await tx.execute<{ platform: string; followers: number | null }>(sql`select platform, followers from gcp.creator_profiles where creator_id = ${creatorId}`);
         const action = accountOpenAction(Math.max(0, ...profiles.map((p) => Number(p.followers ?? 0))));
         const price = (await deps.billing.engine.costs(tx, [action]))[action] ?? 0;

@@ -360,8 +360,10 @@ export function createCreatorsService(deps: CreatorsDeps) {
       const legacy = deps.contactReveal === true;
       // Owner, 6 Dec: the creator's other accounts open side by side for a price by size; until one is opened, its numbers
       // are not part of this answer (only the main platform's are).
+      // A reading that failed counts as not opened (audit 7 Dec: it used to show "Reading…" for ever); opening it again retries.
       const opens = await tx.execute<{ platform: string; target_creator_id: string | null; job_id: string | null }>(sql`
-        select platform, target_creator_id, job_id from wp.account_opens where workspace_id = ${ctx.workspaceId} and creator_id = ${id}`);
+        select o.platform, o.target_creator_id, o.job_id from wp.account_opens o left join wp.discovery_jobs j on j.id = o.job_id
+        where o.workspace_id = ${ctx.workspaceId} and o.creator_id = ${id} and not (o.target_creator_id is null and j.status = 'failed')`);
       const linkRows = isMinorProtected(c) ? [] : await tx.execute<{ platform: string }>(sql`
         select distinct platform from gcp.creator_links where creator_id = ${id} and platform in ('instagram', 'tiktok', 'youtube')`);
       const sizePrice = openCost[accountOpenAction(Math.max(0, ...profiles.map((x) => x.followers ?? 0)))];

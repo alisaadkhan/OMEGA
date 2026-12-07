@@ -121,6 +121,17 @@ describe("checkout (Review Focus 3)", () => {
     expect(rows[0]?.n).toBe(1);
   });
 
+  it("two clicks at the same moment share one checkout (audit 7 Dec: the second waits for the first)", async () => {
+    const c = await trialCustomer();
+    const [x, y] = await Promise.all([
+      billing.startCheckout(c, { kind: "subscription", planId: "growth", interval: "month" }),
+      billing.startCheckout(c, { kind: "subscription", planId: "growth", interval: "month" }),
+    ]);
+    expect(y).toEqual(x);
+    const rows = await ownerQuery<{ n: number }>(`select count(*)::int n from wp.checkouts where workspace_id = '${c.workspaceId}'`);
+    expect(rows[0]?.n).toBe(1);
+  });
+
   it("charges the configured price on the test-mode page, not what the checkout row says", async () => {
     const c = await trialCustomer();
     const { checkoutId } = await billing.startCheckout(c, { kind: "subscription", planId: "growth", interval: "month" });

@@ -5,6 +5,7 @@ import { registerCampaignRoutes } from "./routes";
 import type { CampaignsService } from "./service";
 
 export { createCampaignsService } from "./service";
+export { MAX_CREATORS as MAX_CAMPAIGN_CREATORS } from "./repository";
 export type { CampaignsDeps, CampaignsService } from "./service";
 
 /** `db` adds the Inbox (GET /v1/outreach/inbox). */

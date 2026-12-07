@@ -95,6 +95,10 @@ describe("staff Users and Subscriptions pages (owner, 22 Nov)", () => {
     const [ev] = await ownerQuery<{ metadata: unknown }>(`select metadata from staff.audit_log where action = 'ops.account.password_reset'`);
     expect(ev?.metadata).toMatchObject({ workspaceId: ws, userId });
     expect(JSON.stringify(ev)).not.toContain(temp);
+    // The person's existing sessions end (audit 7 Dec): the token from before the reset is refused.
+    const after = await app.inject({ method: "GET", url: "/v1/me", headers: owner });
+    expect(after.statusCode).toBe(401);
+    expect(after.json().error).toMatchObject({ code: "UNAUTHENTICATED" });
   });
 
   it("shows an account's plan, credits, credit history and members to an admin, audited; a Super Admin assigns a complimentary plan", async () => {

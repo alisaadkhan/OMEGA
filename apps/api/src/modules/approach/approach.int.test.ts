@@ -132,6 +132,11 @@ describe("Approach (owner, 6 Dec)", () => {
     expect(await ownerQuery(`select stage from wp.campaign_creators where campaign_id = '${campaignId}' and creator_id = '${creatorId}'`)).toEqual([{ stage: "contacted" }]);
     expect((await service.list(c, campaignId)).map((a) => a.id)).toEqual([t.id]);
     expect(await service.list(c, "none")).toEqual([]);
+    // A creator the campaign rules refuse cannot be added by approaching them either.
+    const minor = await addCreator(db, { displayName: "Too Young", contacts: [{ kind: "email", value: "young@x.pk", trust: "unverified", source: "bio" }] });
+    await ownerQuery(`update gcp.creators set is_minor = true where id = '${minor}'`);
+    await expect(service.start(c, { creatorId: minor, campaignId, message: "Hello, we would like you in our Eid campaign this month.", confirmedCost: await price() })).rejects.toBeTruthy();
+    expect(await ownerQuery(`select 1 from wp.campaign_creators where creator_id = '${minor}'`)).toEqual([]);
     // Another account's campaign is refused.
     const other = await customer("Other");
     await expect(service.start(other, { creatorId, campaignId, message: "Hello, we would like you in our Eid campaign this month.", confirmedCost: await price() })).rejects.toMatchObject({ code: "NOT_FOUND" });
@@ -143,6 +148,8 @@ describe("Approach (owner, 6 Dec)", () => {
     const failing = setup({ failNext: "smtp refused" });
     await expect(failing.service.start(c, { creatorId, campaignId: await campaignOf(c), message: "Hello, a campaign idea for you this month.", confirmedCost: await price() })).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
     expect(await used(c)).toBe(0);
+    // The creator joined the roster only for that email, so leaves it again (security review 7 Dec).
+    expect(await ownerQuery(`select 1 from wp.campaign_creators where creator_id = '${creatorId}'`)).toEqual([]);
     const ok = setup();
     const t = await ok.service.start(c, { creatorId, campaignId: await campaignOf(c), message: "Hello, a campaign idea for you this month.", confirmedCost: await price() });
     expect(await used(c)).toBe(1);
