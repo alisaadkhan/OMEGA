@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "../ui/button";
 import { AuthAlert, AuthShell, CheckEmailState, FormField, StaggerItem } from "./AuthShell";
 import { useAuth } from "../../auth/AuthContext";
+import { useHumanCheckSlot } from "../../lib/turnstile";
 
 type Props = { goLogin: () => void };
 
@@ -13,6 +14,7 @@ export function ForgotPassword({ goLogin }: Props) {
   const [touched, setTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const { requestPasswordReset } = useAuth();
+  const humanCheck = useHumanCheckSlot("password_reset");
   const [error, setError] = useState<string | null>(null);
   const missing = touched && !email.trim();
 
@@ -62,6 +64,7 @@ export function ForgotPassword({ goLogin }: Props) {
           <StaggerItem index={0}>
             <FormField label="Work email" type="email" value={email} onChange={setEmail} placeholder="name@company.pk" autoFocus error={missing ? "Enter the email you signed up with." : null} />
           </StaggerItem>
+          <div ref={humanCheck} className="flex min-h-0 justify-center empty:hidden" />
           {error && <AuthAlert kind="error">{error}</AuthAlert>}
           <StaggerItem index={1}>
             <motion.div whileTap={{ scale: 0.98 }}>

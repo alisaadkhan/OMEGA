@@ -3,15 +3,30 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, ArrowRight, Columns3, MessageSquare, Navigation, Rocket, Search, ShieldCheck, X } from "lucide-react";
 import { EASE, useEscape } from "../../ui/kit";
 import { cn } from "../ui/utils";
+import { supabase } from "../../lib/supabase";
+import { LogoMark } from "../landing/Logo";
 
-/** First-run onboarding (owner design 2026-11-16): a welcome dialog shown once per user, then an optional guided tour. */
+/**
+ * First-run onboarding (owner design 2026-11-16): a welcome dialog, then an optional guided tour. It shows once per
+ * account for its whole life (owner, 7 Dec): the mark is kept on the sign-in account (Supabase user metadata), so a new
+ * device or browser does not show it again. The browser mark stays as a fast path and is copied to the account.
+ */
 const seenKey = (userId: string) => `mushin.onboarded.${userId}`;
-export function hasOnboarded(userId: string): boolean {
+const ACCOUNT_MARK = "welcomed_at";
+async function markAccount() {
+  await supabase.auth.updateUser({ data: { [ACCOUNT_MARK]: new Date().toISOString() } }).catch(() => undefined);
+}
+export async function hasOnboarded(userId: string): Promise<boolean> {
+  const { data } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+  const onAccount = Boolean(data.session?.user.user_metadata?.[ACCOUNT_MARK]);
+  let inBrowser = true; // storage unavailable: never nag on every visit
   try {
-    return localStorage.getItem(seenKey(userId)) === "1";
+    inBrowser = localStorage.getItem(seenKey(userId)) === "1";
   } catch {
-    return true; // storage unavailable: never nag on every visit
+    /* storage unavailable */
   }
+  if (inBrowser && !onAccount && data.session) void markAccount(); // seen before this change: remember it on the account
+  return onAccount || inBrowser;
 }
 export function markOnboarded(userId: string) {
   try {
@@ -19,6 +34,7 @@ export function markOnboarded(userId: string) {
   } catch {
     /* storage unavailable */
   }
+  void markAccount();
 }
 
 const FEATURES = [
@@ -37,19 +53,8 @@ export function WelcomeModal({ open, onStart, onSkip }: { open: boolean; onStart
           <motion.div role="dialog" aria-modal="true" aria-labelledby="welcome-title" initial={{ opacity: 0, scale: 0.92, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.4, ease: EASE }} className="relative w-full max-w-[490px] overflow-hidden rounded-2xl bg-white p-6 shadow-2xl sm:p-8">
             <div aria-hidden className="pointer-events-none absolute -top-16 left-1/2 h-48 w-48 -translate-x-1/2 rounded-full bg-cyan-soft/20 blur-2xl" />
             <div className="relative flex flex-col items-center text-center">
-              <motion.div initial={{ scale: 0.5, rotate: -30 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 220, damping: 14, delay: 0.1 }} className="relative flex h-20 w-20 items-center justify-center rounded-full bg-ink shadow-lg shadow-teal/20">
-                <span className="absolute inset-0 animate-ping rounded-full bg-cyan-soft/30 opacity-25" />
-                <span className="relative flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-tr from-ink via-teal-deep to-cyan-soft p-0.5">
-                  <span className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-full bg-ink">
-                    <span className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(87,223,254,0.45),transparent_70%)]" />
-                    <svg className="relative z-10 h-8 w-8 text-cyan-soft" fill="none" viewBox="0 0 32 32" aria-hidden>
-                      <motion.circle cx="16" cy="16" r="12" stroke="currentColor" strokeDasharray="2 3" strokeWidth="1.5" opacity="0.65" animate={{ rotate: 360 }} transition={{ duration: 12, repeat: Infinity, ease: "linear" }} style={{ originX: "16px", originY: "16px" }} />
-                      <circle cx="16" cy="16" r="7.5" stroke="#fff" strokeWidth="1.75" />
-                      <circle cx="16" cy="16" r="3" fill="currentColor" />
-                      <path d="M16 2V6M16 26V30M2 16H6M26 16H30" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" opacity="0.5" />
-                    </svg>
-                  </span>
-                </span>
+              <motion.div initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 220, damping: 14, delay: 0.1 }} className="flex h-20 w-20 items-center justify-center rounded-2xl bg-white shadow-lg shadow-cyan-500/15 ring-1 ring-slate-100">
+                <LogoMark size={56} />
               </motion.div>
               <h2 id="welcome-title" className="mt-6 text-2xl font-semibold tracking-tight text-on">Welcome to MUSHIN.</h2>
               <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-slate-500">Your account is ready. Discover, verify, manage and communicate with creators in a single platform.</p>

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, ArrowLeft, ArrowRight, Clock, Eye, EyeOff, Fingerprint, Info, KeyRound, Lock, Mail, ShieldCheck } from "lucide-react";
 import { useAdminAuth } from "../../admin/AdminAuthContext";
+import { useHumanCheckSlot } from "../../lib/turnstile";
 import { keyErrorMessage, webauthnSupported } from "../../admin/webauthn";
 import { LogoMark } from "../landing/Logo";
 import { ForgotPasswordForm, ResetPasswordForm, resetTokenFromHash } from "./StaffPasswordReset";
@@ -51,6 +52,7 @@ export function StaffLogin({ onSuccess }: { onSuccess: () => void }) {
   // Set when the password was right and this person has two-factor on: the next step asks for the code.
   const [challenge, setChallenge] = useState<string | null>(null);
   const paused = error !== null && /too many attempts/i.test(error);
+  const humanCheck = useHumanCheckSlot("staff_sign_in");
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -161,6 +163,7 @@ export function StaffLogin({ onSuccess }: { onSuccess: () => void }) {
                   </div>
                 </div>
                 )}
+                {!challenge && <div ref={humanCheck} className="flex min-h-0 justify-center empty:hidden" />}
                 <button type="submit" disabled={busy || paused} className="btn btn-primary w-full !py-3 !text-sm">
                   {busy ? "Signing in…" : challenge ? <>Verify Code <ArrowRight className="h-4 w-4" /></> : <>Sign In <ArrowRight className="h-4 w-4" /></>}
                 </button>
