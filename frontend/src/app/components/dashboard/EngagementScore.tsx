@@ -13,7 +13,8 @@ const TIER_CHIP: Record<ScoreTier, string> = {
  * The headline engagement figure: the 1.0–10.0 Engagement Score with its tier (owner, 29 Nov: the number only, no
  * per-follower line under it). Size "sm" for cards, "md" for the profile panel.
  */
-export function EngagementScore({ rate, platform, size = "sm" }: { rate: number | null; platform: ScorePlatform; size?: "sm" | "md" }) {
+/** `tier` false hides the Typical / Strong word (owner, 7 Dec: not on cards). */
+export function EngagementScore({ rate, platform, size = "sm", tier: showTier = true }: { rate: number | null; platform: ScorePlatform; size?: "sm" | "md"; tier?: boolean }) {
   const score = engagementScore(rate, platform);
   const tier = scoreTier(score);
   return (
@@ -27,7 +28,7 @@ export function EngagementScore({ rate, platform, size = "sm" }: { rate: number 
             <span className="text-[11px] font-semibold text-slate-600"> / 10</span>
           </span>
         )}
-        <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${TIER_CHIP[tier]}`}>{SCORE_TIER_LABEL[tier]}</span>
+        {showTier && <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${TIER_CHIP[tier]}`}>{SCORE_TIER_LABEL[tier]}</span>}
       </div>
     </div>
   );

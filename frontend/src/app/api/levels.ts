@@ -8,7 +8,8 @@
  */
 export type Level = { word: "High" | "Good" | "Fair" | "Typical" | "Low"; chip: string; text: string; dot: string };
 
-const HIGH: Level = { word: "High", chip: "bg-emerald-100 text-emerald-800", text: "text-emerald-700", dot: "fill-emerald-400 text-emerald-400" };
+// Owner, 7 Dec: the top level is MUSHIN's dark blue, not green; lower levels keep their colours.
+const HIGH: Level = { word: "High", chip: "bg-[#0A0F24] text-white", text: "text-[#0A0F24]", dot: "fill-[#0A0F24] text-[#0A0F24]" };
 const GOOD: Level = { word: "Good", chip: "bg-cyan-100 text-cyan-800", text: "text-cyan-700", dot: "fill-[#06B6D4] text-[#06B6D4]" };
 const FAIR: Level = { word: "Fair", chip: "bg-amber-100 text-amber-800", text: "text-amber-700", dot: "fill-amber-400 text-amber-400" };
 const LOW: Level = { word: "Low", chip: "bg-rose-100 text-rose-700", text: "text-rose-600", dot: "fill-rose-400 text-rose-400" };

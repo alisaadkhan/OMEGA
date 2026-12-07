@@ -1,14 +1,13 @@
 import { memo, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowRight, Ban, Bookmark, Check, Clock, Mail, MapPin, MessageCircle, Phone, Star } from "lucide-react";
-import { CONTACT_AVAILABILITY_TEXT, initialsAvatar, formatEr } from "../../api/search-mapping";
-import { erLevel, iqLevel } from "../../api/levels";
+import { ArrowRight, Bookmark, Check, MapPin } from "lucide-react";
+import { initialsAvatar } from "../../api/search-mapping";
+import { iqLevel } from "../../api/levels";
 import type { Creator } from "./CreatorProfilePanel";
 import { ReviewCreatorButton } from "./ReviewCreatorButton";
 import { VerifiedBadge } from "./VerifiedBadge";
 import { EngagementScore } from "./EngagementScore";
 import { PLATFORM_LABEL, PlatformIcon } from "./PlatformIcon";
-import { formatCount } from "../../api/search-mapping";
 
 /**
  * Search result card: photo first (platform and fit score over it), then name, handle, place and niche, the two
@@ -34,15 +33,10 @@ function SearchCreatorCardView({
   /** Where the card is shown, recorded with a review (owner directive 2026-11-15 §3). */
   sourceMode?: "db_search" | "live_discovery";
 }) {
-  const contact = creator.contactAvailability ?? (creator.hasContact ? "email_unverified" : "none");
-  const contactText = CONTACT_AVAILABILITY_TEXT[contact];
-  const ContactIcon = contact === "email_invalid" ? Ban : contact === "phone_unverified" ? Phone : contact === "collab_route" ? MessageCircle : contact === "none" ? Clock : Mail;
   // A stored photo that fails to load shows the initials avatar, like a creator with no photo (never an empty box).
   const [photoFailed, setPhotoFailed] = useState(false);
   const noPhoto = creator.avatar.startsWith("data:") || photoFailed;
   const place = [creator.city, creator.niche].filter((x) => x && x !== "Unknown").join(" • ");
-  // Typical views beside engagement for video platforms (owner, 25 Nov).
-  const showViews = creator.platform === "youtube" || creator.platform === "tiktok";
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: Math.min(index, 12) * 0.03, ease: "easeOut" }}>
       <div
@@ -75,9 +69,8 @@ function SearchCreatorCardView({
             <Check aria-hidden className="h-4 w-4" strokeWidth={3} />
           </button>
           {creator.score > 0 && (
-            <span className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-full border border-white/20 bg-slate-900/80 px-2.5 py-1 text-xs font-semibold tracking-wide text-white shadow-sm" title="IQ score: how well this creator fits your search and how well their content performs (0-100).">
-              <Star aria-hidden className={`h-3 w-3 ${iqLevel(creator.score).dot}`} />
-              IQ score {creator.score}
+            <span className={`absolute right-3 top-3 z-10 inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold tracking-wide shadow-sm ring-1 ring-white/30 ${iqLevel(creator.score).chip}`} title="IQ score: how well this creator fits your search and how well their content performs (0-100).">
+              IQ {creator.score}
               <span className="sr-only">({iqLevel(creator.score).word})</span>
             </span>
           )}
@@ -101,7 +94,7 @@ function SearchCreatorCardView({
           </button>
 
           <div className="mt-4">
-            <dl className={`mb-3 grid gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 ${showViews ? "grid-cols-3" : "grid-cols-2"}`}>
+            <dl className="mb-3 grid grid-cols-2 gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3">
               <div>
                 <dt className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">{creator.platform === "youtube" ? "Subscribers" : "Followers"}</dt>
                 <dd className="text-lg font-bold leading-none tabular-nums text-slate-900">{creator.followers}</dd>
@@ -109,31 +102,14 @@ function SearchCreatorCardView({
               <div className="border-l border-slate-200/60 pl-3">
                 <dt className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Engagement</dt>
                 {creator.engagement !== null ? (
-                  <dd><EngagementScore rate={creator.engagement} platform={creator.platform} /></dd>
+                  <dd><EngagementScore rate={creator.engagement} platform={creator.platform} tier={false} /></dd>
                 ) : creator.engagementNote === "policy_restricted" ? (
                   <dd className="text-[11px] font-medium leading-tight text-slate-500" title="YouTube's API rules don't allow MUSHIN to calculate engagement for YouTube channels.">Not available for YouTube</dd>
                 ) : (
                   <dd className="text-[11px] font-medium leading-tight text-slate-500" title="Likes are hidden on recent posts, or there are too few recent posts to calculate it.">Likes hidden or too few posts</dd>
                 )}
               </div>
-              {showViews && (
-                <div className="border-l border-slate-200/60 pl-3">
-                  <dt className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Typical views</dt>
-                  <dd className="text-lg font-bold leading-none tabular-nums text-slate-900" title="Median views of recent videos">{creator.typicalViews == null ? "—" : formatCount(creator.typicalViews)}</dd>
-                </div>
-              )}
             </dl>
-            <div className="mb-3 flex flex-wrap items-center gap-1.5">
-              <span
-                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${
-                  contact === "email_invalid" ? "border-rose-100 bg-rose-50 text-rose-700" : contact === "none" ? "border-slate-200 bg-slate-50 text-slate-600" : "border-cyan-100 bg-cyan-50 text-cyan-800"
-                }`}
-                title={contactText.title}
-              >
-                <ContactIcon aria-hidden className="h-3 w-3" strokeWidth={2} />
-                {contactText.label}
-              </span>
-            </div>
             <div className="flex items-center gap-2 border-t border-slate-100 pt-3">
               <button onClick={onOpen} className="group/btn flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0A0F24] px-3 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-[#06B6D4]/50 disabled:opacity-50">
                 View Profile
