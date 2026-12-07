@@ -1,13 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { motion } from "motion/react";
-import { X } from "lucide-react";
 import { z } from "zod";
 import type { OtherAccount } from "@mushin/contracts";
 import { apiRequest } from "../../api/client";
-import { useCreatorProfile } from "../../api/search";
-import { formatCount, formatEr } from "../../api/search-mapping";
 import { useConfirm, useToast } from "../../lib/toast";
-import { EngagementScore } from "./EngagementScore";
 import { PLATFORM_LABEL, PlatformIcon } from "./PlatformIcon";
 
 export type OpenedAccount = { creatorId: string; platform: "instagram" | "tiktok" | "youtube" };
@@ -56,35 +51,5 @@ export function OtherAccountsRow({ creatorId, accounts, onShow }: { creatorId: s
         </button>
       ))}
     </div>
-  );
-}
-
-/** Another account of the creator, in its own card beside the profile (owner: "side by side"). */
-export function AccountSideCard({ account, onClose }: { account: OpenedAccount; onClose: () => void }) {
-  const q = useCreatorProfile(account.creatorId);
-  const p = q.data;
-  const prof = p?.profiles.find((x) => x.platform === account.platform) ?? p?.profiles[0];
-  return (
-    <motion.div initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.2 }} onClick={(e) => e.stopPropagation()}
-      role="dialog" aria-label={`${PLATFORM_LABEL[account.platform]} account`} className="relative flex max-h-[92vh] w-full max-w-[360px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl shadow-indigo-950/20">
-      <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
-        <span className="flex items-center gap-2 text-[13px] font-semibold text-slate-900"><PlatformIcon platform={account.platform} className="h-4 w-4" />{PLATFORM_LABEL[account.platform]}</span>
-        <button type="button" onClick={onClose} aria-label="Close" className="rounded-md p-1 text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button>
-      </div>
-      {q.isPending ? <p className="p-4 text-xs text-slate-500">Loading…</p> : !prof ? <p className="p-4 text-xs text-slate-500">This account has no figures yet.</p> : (
-        <div className="space-y-3 p-4">
-          <div className="flex items-center gap-3">
-            {(prof.avatarUrl ?? p?.avatarUrl) && <img src={prof.avatarUrl ?? p?.avatarUrl ?? ""} alt="" className="h-12 w-12 rounded-full object-cover" />}
-            <div className="min-w-0"><div className="truncate font-semibold text-slate-900">{p?.displayName}</div><div className="truncate text-xs text-slate-500">@{prof.handle}</div></div>
-          </div>
-          <dl className="grid grid-cols-2 gap-2">
-            <div className="rounded-xl bg-slate-50 px-3 py-2"><dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{account.platform === "youtube" ? "Subscribers" : "Followers"}</dt><dd className="text-lg font-bold tabular-nums text-slate-900">{formatCount(prof.followers)}</dd></div>
-            <div className="rounded-xl bg-slate-50 px-3 py-2"><dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Engagement</dt><dd>{prof.engagementRate == null ? <span className="text-xs text-slate-500">Not available</span> : <EngagementScore rate={prof.engagementRate} platform={account.platform} />}</dd></div>
-            {account.platform !== "instagram" && <div className="rounded-xl bg-slate-50 px-3 py-2"><dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Typical views</dt><dd className="text-lg font-bold tabular-nums text-slate-900">{prof.typicalViews == null ? "—" : formatCount(prof.typicalViews)}</dd></div>}
-            {account.platform === "tiktok" && <div className="rounded-xl bg-slate-50 px-3 py-2"><dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Engagement per view</dt><dd className="text-lg font-bold tabular-nums text-slate-900">{prof.engagementPerView == null ? "—" : formatEr(prof.engagementPerView)}</dd></div>}
-          </dl>
-        </div>
-      )}
-    </motion.div>
   );
 }
