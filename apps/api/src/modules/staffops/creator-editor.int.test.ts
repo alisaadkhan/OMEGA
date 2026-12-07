@@ -163,6 +163,20 @@ describe("staff creator editor (owner, 22 Nov)", () => {
     expect((await app.inject({ method: "GET", url: "/admin/v1/catalogue/all", headers: support })).json().items.map((i: { displayName: string }) => i.displayName)).toEqual(["Qualifies With Email"]);
   });
 
+  it("fewer tabs (owner, 7 Dec): Follower count holds creators too small or with unknown counts; No niche holds active creators without one", async () => {
+    const { app, as } = await setup();
+    const support = await as("support");
+    await addIndexedCreator(db, { displayName: "Fine" });
+    await addIndexedCreator(db, { displayName: "Too Small", profiles: [{ followers: 2_000 }] });
+    const noNiche = await addIndexedCreator(db, { displayName: "No Niche" });
+    await ownerQuery(`update gcp.creators set niche_main = case when id = '${noNiche}' then null else 'Food' end`);
+    const page = async (filter: string) => ((await app.inject({ method: "GET", url: `/admin/v1/catalogue/all?filter=${filter}`, headers: support })).json() as { items: { displayName: string }[]; counts: Record<string, number> });
+    const followers = await page("followers");
+    expect(followers.items.map((i) => i.displayName)).toEqual(["Too Small"]);
+    expect((await page("no_niche")).items.map((i) => i.displayName)).toEqual(["No Niche"]);
+    expect(followers.counts).toMatchObject({ followers: 1, no_niche: 1 });
+  });
+
   it("problem categories (owner, 25 Nov): Doesn't qualify is counted per problem and narrows to one problem at a time", async () => {
     const { app, as } = await setup();
     const support = await as("support");

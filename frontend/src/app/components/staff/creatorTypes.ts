@@ -46,18 +46,18 @@ export type StaffCreator = z.infer<typeof staffCreatorSchema>;
 export const TRASH_DAYS = 45;
 export const trashDaysLeft = (trashedAt: string | null): number | null =>
   trashedAt === null ? null : Math.max(0, TRASH_DAYS - Math.floor((Date.now() - new Date(trashedAt).getTime()) / 86_400_000));
-export const FILTERS = ["in_search", "qualified", "unreachable", "unqualified", "refresh", "country", "organisation", "assessment", "minor", "reported", "wrong_contact", "hidden", "trash", "all"] as const;
+export const FILTERS = ["in_search", "qualified", "unreachable", "unqualified", "refresh", "country", "organisation", "assessment", "minor", "reported", "wrong_contact", "hidden", "trash", "all", "no_niche", "followers"] as const;
 export type Filter = (typeof FILTERS)[number];
 export const staffCreatorListSchema = z.object({ items: z.array(staffCreatorSchema), total: z.number(), counts: z.record(z.enum(FILTERS), z.number()), problems: z.record(z.string(), z.number()).default({}) });
 
 export const FILTER_LABEL: Record<Filter, string> = {
   in_search: "In search",
   qualified: "Qualifies",
-  unreachable: "Not reachable",
+  unreachable: "Not approachable",
   unqualified: "Doesn't qualify",
   refresh: "Follower count unknown",
   country: "Location not proven",
-  organisation: "Looks like a brand",
+  organisation: "Not a creator",
   assessment: "Not assessed yet",
   minor: "Possible minor",
   reported: "Reported by customers",
@@ -65,16 +65,24 @@ export const FILTER_LABEL: Record<Filter, string> = {
   hidden: "Hidden by staff",
   trash: "Trash",
   all: "All",
+  no_niche: "No niche",
+  followers: "Follower count",
 };
+/**
+ * The tabs (owner, 7 Dec: "make them less"). "review" groups the checks that still need a person: location, minors,
+ * reports, wrong contacts, staff-hidden and not yet assessed; it opens on the first that has creators.
+ */
+export const TABS = ["in_search", "unreachable", "no_niche", "followers", "unqualified", "organisation", "review", "trash"] as const;
+export const REVIEW_FILTERS = ["country", "minor", "reported", "wrong_contact", "hidden", "assessment"] as const satisfies readonly Filter[];
 /** What each sub-page holds, shown under the page tabs. */
 export const FILTER_HELP: Record<Filter, string> = {
   in_search: "Every creator customers can find in search right now, with or without an email or phone.",
   qualified: "Customers can find these creators, and they have an email or phone.",
-  unreachable: "They qualify but have no email or phone yet, so customers cannot contact them.",
+  unreachable: "They qualify but have no email or phone yet, so customers cannot approach them.",
   unqualified: "They do not meet a rule yet: follower count unknown, Pakistan not proven, or a brand page. Review them here.",
   refresh: "Their follower count is unknown: refresh the numbers before deciding.",
   country: "Pakistan is not proven for these profiles. Confirm the country with evidence.",
-  organisation: "These look like a brand or organisation. Mark real people as a person.",
+  organisation: "Brand pages, stores and organisations, not creators. Mark real people as a person.",
   assessment: "Not assessed yet, or not enough data to assess.",
   minor: "Possible minors, kept out of customer views until cleared.",
   reported: "Customers reported something about these creators.",
@@ -82,6 +90,8 @@ export const FILTER_HELP: Record<Filter, string> = {
   hidden: "Hidden from customers by staff.",
   trash: "Restorable for 45 days, then erased for good.",
   all: "Every creator that is not in Trash.",
+  no_niche: "No niche identified yet, so customers cannot find them. Set the niche.",
+  followers: "They don't qualify on followers: below the minimum, or the count is unknown or old. Refresh the numbers before deciding.",
 };
 
 /** The canonical niche taxonomy (API creators/terminology NICHE_TAXONOMY). */

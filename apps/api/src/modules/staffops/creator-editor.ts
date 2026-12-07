@@ -8,7 +8,7 @@ import { recordStaffAudit, type StaffPrincipal } from "../staff/index";
 type Meta = { ip: string | null; requestId: string | null };
 const reason = z.string().trim().min(12, "Give a reason of at least 12 characters").max(500);
 
-export const creatorFilterSchema = z.enum(["in_search", "qualified", "unreachable", "unqualified", "refresh", "all", "reported", "country", "minor", "organisation", "assessment", "hidden", "trash", "wrong_contact"]);
+export const creatorFilterSchema = z.enum(["in_search", "qualified", "unreachable", "unqualified", "refresh", "all", "reported", "country", "minor", "organisation", "assessment", "hidden", "trash", "wrong_contact", "no_niche", "followers"]);
 export const creatorListQuerySchema = z.object({
   q: z.string().trim().max(80).default(""),
   filter: creatorFilterSchema.default("qualified"),
@@ -110,6 +110,9 @@ const WHERE: Record<z.infer<typeof creatorFilterSchema>, ReturnType<typeof sql>>
   // A customer said the contact they were shown was wrong (owner, 29 Nov): fix or confirm it in the editor.
   wrong_contact: sql`c.status in ('active', 'hidden') and c.id = any(platform.staff_wrong_contact_ids())`,
   trash: sql`c.status = 'trashed'`,
+  // Owner, 7 Dec ("make them less"): no niche identified (customers never see these), and follower count too low or unknown.
+  no_niche: sql`c.status = 'active' and c.niche_main is null`,
+  followers: sql`c.status = 'active' and not coalesce(d.eligible, false) and coalesce(d.eligibility_reasons, '{}') && array['below_follower_minimum', 'below_audience_minimum', 'followers_unknown', 'followers_stale']::text[]`,
 };
 // Creators who meet every rule except proof of Pakistan (owner, 25 Nov: "they qualify, the problem is location; I will
 // review each one myself"). A proven non-Pakistan country is not here: that is a decided fact, not a missing one.
@@ -149,7 +152,7 @@ export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; rein
       const gap = q.problem ? GAPS[q.problem] : undefined;
       const where = q.id ? sql`c.id = ${q.id} and c.status in ('active', 'hidden', 'trashed')` : !q.problem ? WHERE[q.filter] : gap ? sql`${WHERE[q.filter]} and ${gap}` : q.problem === LOCATION_ONLY ? sql`${WHERE[q.filter]} and ${ONLY_LOCATION}` : sql`${WHERE[q.filter]} and ${q.problem} = any(d.eligibility_reasons)`;
       const onPlatform = q.platform ? sql`exists (select 1 from gcp.creator_profiles pp where pp.creator_id = c.id and pp.platform = ${q.platform})` : sql`true`;
-      const gapBase = q.filter === "unreachable" ? WHERE.unreachable : WHERE.qualified;
+      const gapBase = q.filter === "unreachable" ? WHERE.unreachable : q.filter === "in_search" ? WHERE.in_search : WHERE.qualified;
       return deps.db.withSystem(async (tx) => {
         const [w] = await tx.execute<{ ids: string[] }>(sql`select platform.staff_wrong_contact_ids() ids`);
         const wrong = w?.ids ?? [];
@@ -178,7 +181,7 @@ export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; rein
           select r, count(*)::int n from (select d.eligibility_reasons rs from ${FROM} where ${WHERE.unqualified}) x, unnest(x.rs) r group by r
           union all select ${LOCATION_ONLY}, count(*)::int from ${FROM} where ${WHERE.unqualified} and ${ONLY_LOCATION}
           ${sql.join(Object.entries(GAPS).map(([k, g]) => sql`union all select ${k}, count(*)::int from ${FROM} where ${gapBase} and ${g}`), sql` `)}`);
-        return { items: [...items], total: t?.n ?? 0, problems: Object.fromEntries(problems.map((p) => [p.r, p.n])), counts: cnt ?? { in_search: 0, qualified: 0, unreachable: 0, unqualified: 0, refresh: 0, all: 0, reported: 0, country: 0, minor: 0, organisation: 0, assessment: 0, hidden: 0, trash: 0, wrong_contact: 0 } };
+        return { items: [...items], total: t?.n ?? 0, problems: Object.fromEntries(problems.map((p) => [p.r, p.n])), counts: cnt ?? { no_niche: 0, followers: 0, in_search: 0, qualified: 0, unreachable: 0, unqualified: 0, refresh: 0, all: 0, reported: 0, country: 0, minor: 0, organisation: 0, assessment: 0, hidden: 0, trash: 0, wrong_contact: 0 } };
       });
     },
 
