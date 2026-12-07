@@ -196,7 +196,7 @@ export function createBillingWebhooks(x: {
       if (!payment) return;
       // Audit 7 Dec: a subscription payment from an earlier period (a newer one exists) paid for credits that have already
       // lapsed; returning it neither takes this period's credits nor ends the plan the customer has paid for since.
-      const earlier = payment.kind === "subscription" && (await repo.hasNewerSubscriptionPayment(tx, workspaceId, payment.id, payment.createdAt));
+      const earlier = payment.kind === "subscription" && (await repo.hasNewerSubscriptionPayment(tx, workspaceId, payment.id, payment.createdAt, payment.amountMinor));
       if (earlier) deps.logger.warn({ workspaceId, paymentId, action: e.action }, "refund or chargeback of an earlier period's payment; current plan and credits left as they are");
       const lots = payment.kind === "topup" ? await repo.lotsOfPayment(tx, workspaceId, paymentId) : earlier ? [] : await repo.currentMonthlyLots(tx, workspaceId, now());
       const granted = lots.reduce((n, l) => n + l.amount, 0);

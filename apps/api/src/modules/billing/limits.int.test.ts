@@ -157,4 +157,14 @@ describe("full refund of a subscription payment (provisioning spec)", () => {
     await billing.applyEvent(refund(old, true, 9900));
     expect(await billing.summary(c)).toMatchObject({ status: "canceled", plan: null });
   });
+
+  it("a smaller later payment (a prorated plan change) does not count as a renewal (security review 7 Dec)", async () => {
+    const c = await trial();
+    await subscribe(c, "growth");
+    const old = await txn(c.workspaceId);
+    await ownerQuery(`update wp.payments set created_at = now() - interval '35 days' where workspace_id = '${c.workspaceId}'`);
+    await ownerQuery(`insert into wp.payments (workspace_id, paddle_transaction_id, kind, amount_minor, currency, status) values ('${c.workspaceId}', 'txn_proration', 'subscription', 1200, 'USD', 'completed')`);
+    await billing.applyEvent(refund(old, true, 9900));
+    expect(await billing.summary(c)).toMatchObject({ status: "canceled", plan: null });
+  });
 });
