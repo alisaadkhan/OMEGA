@@ -178,7 +178,17 @@ function Shell() {
   );
 }
 
+const PaddlePay = lazy(() => import("./components/public/PaddlePay").then((m) => ({ default: m.PaddlePay })));
+
 export default function App() {
+  // Paddle's default payment link (/pay?_ptxn=…): only opens the checkout, no other page.
+  if (typeof window !== "undefined" && window.location.pathname === "/pay") {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-slate-50" role="status" aria-label="Loading" />}>
+        <PaddlePay />
+      </Suspense>
+    );
+  }
   // The staff portal is its own app at /_omega_: no customer session, no customer pages.
   if (typeof window !== "undefined" && isStaffPath(window.location.pathname)) {
     return (

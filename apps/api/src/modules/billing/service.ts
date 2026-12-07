@@ -21,6 +21,8 @@ export type Customer = TenantContext & { email: string };
 
 export { COMP_REF_PREFIX };
 
+/** How long an unpaid plan checkout is handed out again instead of starting a second Paddle transaction. */
+const OPEN_CHECKOUT_REUSE_MS = 30 * 60 * 1000;
 const BILLING_ROLES = new Set<TenantContext["role"]>(["owner", "admin"]);
 
 function refuseUnapprovedAnnual(settings: repo.SettingsRow, interval: BillingInterval) {
@@ -227,7 +229,7 @@ export function createBillingService(deps: BillingDeps) {
   // ── purchases ────────────────────────────────────────────────────────────
   async function startCheckout(c: Customer, req: CheckoutRequest): Promise<{ checkoutId: string; url: string }> {
     requireBillingRole(c);
-    const created = await deps.db.withTenant(tenant(c), async (tx) => {
+    const created = await deps.db.withTenant(tenant(c), async (tx): Promise<{ checkout: repo.CheckoutRow; price: PriceRef; reuse?: true }> => {
       const sub = await repo.getSubscription(tx, c.workspaceId);
       if (req.kind === "topup") {
         if (sub?.status === "trialing") {
@@ -252,6 +254,9 @@ export function createBillingService(deps: BillingDeps) {
       const plan = await repo.getPlan(tx, req.planId);
       if (!plan || !plan.active) throw new AppError("NOT_FOUND", "That plan is not available");
       const price = priceForPlan(plan, req.interval);
+      // Same plan still waiting to be paid (another tab, a second click): the same Paddle transaction, never a second one.
+      const open = await repo.findOpenSubscriptionCheckout(tx, c.workspaceId, price.priceId, new Date(now().getTime() - OPEN_CHECKOUT_REUSE_MS));
+      if (open) return { checkout: open, price, reuse: true };
       const checkout = await repo.insertCheckout(tx, {
         workspaceId: c.workspaceId,
         kind: "subscription",
@@ -265,6 +270,7 @@ export function createBillingService(deps: BillingDeps) {
       return { checkout, price };
     });
 
+    if (created.reuse && created.checkout.hostedUrl) return { checkoutId: created.checkout.id, url: created.checkout.hostedUrl };
     let hosted: { providerCheckoutId: string; url: string };
     try {
       hosted = await deps.payments.createCheckout({ checkoutId: created.checkout.id, workspaceId: c.workspaceId, userId: c.userId, customerEmail: c.email, price: created.price });

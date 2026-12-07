@@ -110,6 +110,17 @@ describe("checkout (Review Focus 3)", () => {
     await expect(billing.startCheckout(c, { kind: "subscription", planId: "scale", interval: "month" })).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
+  it("hands out the same unpaid checkout for a repeated click on the same plan, never a second transaction (owner, 7 Dec)", async () => {
+    const c = await trialCustomer();
+    const first = await billing.startCheckout(c, { kind: "subscription", planId: "growth", interval: "month" });
+    const again = await billing.startCheckout(c, { kind: "subscription", planId: "growth", interval: "month" });
+    expect(again).toEqual(first);
+    const other = await billing.startCheckout(c, { kind: "subscription", planId: "growth", interval: "year" }).catch(() => null);
+    if (other) expect(other.checkoutId).not.toBe(first.checkoutId);
+    const rows = await ownerQuery<{ n: number }>(`select count(*)::int n from wp.checkouts where workspace_id = '${c.workspaceId}' and billing_interval = 'month'`);
+    expect(rows[0]?.n).toBe(1);
+  });
+
   it("charges the configured price on the test-mode page, not what the checkout row says", async () => {
     const c = await trialCustomer();
     const { checkoutId } = await billing.startCheckout(c, { kind: "subscription", planId: "growth", interval: "month" });

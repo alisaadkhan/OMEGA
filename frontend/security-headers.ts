@@ -11,12 +11,13 @@ export function contentSecurityPolicy(supabaseUrl: string): string {
   return [
     "default-src 'self'",
     // Cloudflare Turnstile (owner, 7 Dec): its script and its challenge frame, nothing else from outside.
-    "script-src 'self' https://challenges.cloudflare.com",
+    // Paddle.js and its checkout window: the /pay page (owner, 7 Dec).
+    "script-src 'self' https://challenges.cloudflare.com https://cdn.paddle.com",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
-    `connect-src 'self' ${supabase}`,
-    "frame-src https://challenges.cloudflare.com",
+    `connect-src 'self' ${supabase} https://*.paddle.com`,
+    "frame-src https://challenges.cloudflare.com https://buy.paddle.com https://sandbox-buy.paddle.com",
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'none'",

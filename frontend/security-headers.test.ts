@@ -4,16 +4,16 @@ import { contentSecurityPolicy, headersFile, securityHeaders } from "./security-
 describe("static host headers (audit SEC-14)", () => {
   const csp = contentSecurityPolicy("https://abcd.supabase.co/");
 
-  it("allows scripts only from the app itself and Cloudflare Turnstile, and never evaluates code", () => {
-    expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com;");
-    expect(csp).toContain("frame-src https://challenges.cloudflare.com;");
+  it("allows scripts only from the app itself, Cloudflare Turnstile and Paddle.js, and never evaluates code", () => {
+    expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com https://cdn.paddle.com;");
+    expect(csp).toContain("frame-src https://challenges.cloudflare.com https://buy.paddle.com https://sandbox-buy.paddle.com;");
     expect(csp).not.toMatch(/unsafe-eval|script-src[^;]*unsafe-inline|script-src[^;]*shttps:(s|;)/);
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("base-uri 'none'");
   });
 
-  it("talks only to itself (API under /api) and Supabase Auth", () => {
-    expect(csp).toContain("connect-src 'self' https://abcd.supabase.co;");
+  it("talks only to itself (API under /api), Supabase Auth and Paddle's checkout", () => {
+    expect(csp).toContain("connect-src 'self' https://abcd.supabase.co https://*.paddle.com;");
   });
 
   it("cannot be framed (clickjacking of the staff console)", () => {
