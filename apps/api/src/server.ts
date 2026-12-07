@@ -167,13 +167,14 @@ const identity = createIdentityModule({
   },
   onWorkspaceErased: (id) => accessCache.invalidate(id),
 });
-const staff = createStaffModule({ db, tokens: createStaffTokens(config.staffJwtSecret), encryptionKey: config.dataEncryptionKey, webauthn: config.webauthn, logger, mail: { provider: notifyEmailProvider(config.notifyEmail), from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from, appUrl: config.appUrl } });
+// Cloudflare Turnstile (owner, 7 Dec) on the public trial and remove-my-data forms and the staff sign-in and forgot
+// password; without the key they work as before.
+const humanCheck = createHumanCheck(process.env["TURNSTILE_SECRET_KEY"]?.trim() || null);
+const staff = createStaffModule({ humanCheck, db, tokens: createStaffTokens(config.staffJwtSecret), encryptionKey: config.dataEncryptionKey, webauthn: config.webauthn, logger, mail: { provider: notifyEmailProvider(config.notifyEmail), from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from, appUrl: config.appUrl } });
 /**
  * The YouTube refresher for the daily cron and staff "Refresh now" (owner, 6 Dec): YouTube Data API only, never Apify;
  * only with YOUTUBE_API_CALLS=on and a key (the worker's settings, read when it runs).
  */
-// Cloudflare Turnstile on the public trial and remove-my-data forms (owner, 7 Dec); without the key the forms work as before.
-const humanCheck = createHumanCheck(process.env["TURNSTILE_SECRET_KEY"]?.trim() || null);
 const youtubeRefresher = process.env["YOUTUBE_API_CALLS"] === "on" && process.env["YOUTUBE_API_KEY"]
   ? async () => {
       // DIRECT_URL is only for the worker's queue; this job does not use it, so the pooled URL stands in when it is unset.

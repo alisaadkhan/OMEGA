@@ -132,7 +132,8 @@ export function registerYoutubeRoutes(app: FastifyInstance, o: {
     const text = q.q.toLowerCase().replace(/^@/, "");
     const filtered = all
       .filter((c) => (q.state ? c.state === q.state : true) && (q.inSearch ? c.inSearch === (q.inSearch === "yes") : true) && (!text || c.name.toLowerCase().includes(text) || c.handle.toLowerCase().includes(text)))
-      .sort((a, b) => (q.sort === "subscribers" ? (b.subscribers ?? -1) - (a.subscribers ?? -1) : q.sort === "recent" ? (b.lastReadAt ?? "").localeCompare(a.lastReadAt ?? "") : b.day - a.day));
+      // Creators customers can find come first (owner, 7 Dec), then the chosen order.
+      .sort((a, b) => Number(b.inSearch) - Number(a.inSearch) || (q.sort === "subscribers" ? (b.subscribers ?? -1) - (a.subscribers ?? -1) : q.sort === "recent" ? (b.lastReadAt ?? "").localeCompare(a.lastReadAt ?? "") : b.day - a.day));
     const today = new Date(new Date().toISOString().slice(0, 10)).getTime();
     const readToday = all.filter((c) => c.lastReadAt && new Date(c.lastReadAt).getTime() >= today);
     const [units] = await o.db.withSystem((tx) => tx.execute<{ n: string | null }>(sql`select sum(units) n from platform.provider_calls where provider = 'youtube' and created_at >= date_trunc('day', now())`));

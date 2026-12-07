@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, ArrowLeft, CheckCircle2, KeyRound, Lock, Mail, ShieldCheck } from "lucide-react";
 import { z } from "zod";
 import { adminRequest } from "../../admin/adminApi";
+import { humanToken } from "../../lib/turnstile";
 
 const field =
   "w-full rounded-2xl border border-slate-200 bg-[#F8FAFC] py-2.5 pl-10 pr-4 text-sm font-medium text-slate-900 placeholder:text-slate-400 transition-all focus:border-[#06B6D4] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#06B6D4]/20";
@@ -47,7 +48,7 @@ export function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      await adminRequest("/admin/v1/auth/password/forgot", null, { method: "POST", body: { email: email.trim() } });
+      await adminRequest("/admin/v1/auth/password/forgot", null, { method: "POST", body: { email: email.trim(), captchaToken: await humanToken("staff_password_reset") } });
       setSent(true);
     } catch (err) {
       setError(errText(err));
