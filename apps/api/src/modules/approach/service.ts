@@ -5,6 +5,7 @@ import { AppError, decryptSecret, type Logger, type TenantContext } from "@mushi
 import type { Db, TenantTx } from "@mushin/db";
 import { renderEmailHtml, replyAddress, type EmailProvider, type ReplyInbox } from "@mushin/integrations";
 import type { BillingService } from "../billing/index";
+import { isVisibleCreator, lockedForWorkspace } from "../creators/repository";
 
 /**
  * Approach (owner, 6 Dec). A customer writes to a creator through MUSHIN; MUSHIN sends it from its own mailbox with a
@@ -172,8 +173,9 @@ export function createApproachService(deps: ApproachDeps) {
       const prepared = await deps.db.withTenant(tenant(ctx), async (tx) => {
         const [open] = await tx.execute<{ id: string }>(sql`select id from wp.approaches where workspace_id = ${ctx.workspaceId} and creator_id = ${input.creatorId} and status = 'open'`);
         if (open) throw new AppError("CONFLICT", "You already have a conversation with this creator. Continue it in Messages.", { reason: "approach_exists", approachId: open.id });
-        const [visible] = await tx.execute<{ id: string }>(sql`select c.id from gcp.creators c where c.id = ${input.creatorId} and c.status = 'active' and not (c.is_minor and c.minor_override_by_staff_id is null)`);
-        if (!visible) throw new AppError("NOT_FOUND", "Creator not found");
+        // The same rules as the profile page (security review): visible to this account (status, minor flag, another
+        // account's 90-day upload) and not locked by the Pakistan-only rule.
+        if (!(await isVisibleCreator(tx, input.creatorId)) || (await lockedForWorkspace(tx, input.creatorId, now()))) throw new AppError("NOT_FOUND", "Creator not found");
         const to = await recipient(tx, input.creatorId);
         if (!to) throw new AppError("CONFLICT", "MUSHIN has no working email for this creator yet.", { reason: "no_email" });
         await guardSend(tx, ctx, to.hash);
@@ -248,6 +250,8 @@ export function createApproachService(deps: ApproachDeps) {
         const [a] = await tx.execute<{ id: string; creator_id: string; reply_token: string; subject: string; status: string }>(sql`select id, creator_id, reply_token, subject, status from wp.approaches where id = ${id} and workspace_id = ${ctx.workspaceId}`);
         if (!a) throw new AppError("NOT_FOUND", "Conversation not found");
         if (a.status !== "open") throw new AppError("CONFLICT", "This conversation is closed.");
+        // A creator hidden, removed or flagged since the conversation began is not emailed again.
+        if (!(await isVisibleCreator(tx, a.creator_id))) throw new AppError("CONFLICT", "This creator is no longer available on MUSHIN.", { reason: "creator_unavailable" });
         const to = await recipient(tx, a.creator_id);
         if (!to) throw new AppError("CONFLICT", "MUSHIN no longer has a working email for this creator.", { reason: "no_email" });
         await guardSend(tx, ctx, to.hash);

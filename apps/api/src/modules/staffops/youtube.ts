@@ -193,7 +193,8 @@ export function registerYoutubeRoutes(app: FastifyInstance, o: {
         done = out.kind === "saved" || out.kind === "reused";
         if (!done) why = "YouTube did not return this channel (it may be private, renamed or deleted).";
       } catch (err) {
-        why = (err instanceof Error ? err.message : "Refresh failed").slice(0, 300);
+        // Fixed wording only: a provider error can carry the request URL (and its API key), never stored or shown.
+        why = err instanceof Error && /quota/i.test(err.message) ? "YouTube quota used up for today" : "YouTube could not be reached. Try again later.";
       }
       await recordStaffAudit(tx, { staffId: staff.staffId, action: "youtube.channel.refreshed", targetType: "creator", targetId: id, metadata: { ok: done, reason: why }, ip: req.ip ?? null, requestId: req.id });
       return { ok: done, reason: why };
