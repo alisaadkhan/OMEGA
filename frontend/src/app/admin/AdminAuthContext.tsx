@@ -4,6 +4,7 @@ import { adminRequest, adminToken, refreshAdminSession, setAdminToken } from "./
 import { z } from "zod";
 import { isStaffPath } from "../components/staff/path";
 import { passkeySignIn } from "./webauthn";
+import { humanToken } from "../lib/turnstile";
 
 export type AdminRole = "support" | "admin" | "super_admin";
 export type AdminUser = { id: string; name: string; email: string; role: AdminRole };
@@ -57,7 +58,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     admin,
     status,
     async startLogin(email, password) {
-      const r = await adminRequest("/admin/v1/auth/login", staffLoginResponseSchema, { method: "POST", body: { email, password } });
+      const r = await adminRequest("/admin/v1/auth/login", staffLoginResponseSchema, { method: "POST", body: { email, password, captchaToken: await humanToken("staff_sign_in") } });
       if ("challengeToken" in r) return r.challengeToken;
       setAdminToken(r.accessToken);
       setAdmin(r.staff);

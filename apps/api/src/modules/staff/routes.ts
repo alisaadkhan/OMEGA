@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { HumanCheck } from "../../http/turnstile";
 import {
   staffLoginRequestSchema,
   staffLoginResponseSchema,
@@ -88,11 +89,12 @@ export function createRequireStaff(
     };
 }
 
-export function registerStaffRoutes(app: FastifyInstance, service: StaffService, requireStaff: ReturnType<typeof createRequireStaff>, hooks: { afterPasswordReset?: (target: { name: string; email: string }, actorId: string) => void } = {}) {
+export function registerStaffRoutes(app: FastifyInstance, service: StaffService, requireStaff: ReturnType<typeof createRequireStaff>, hooks: { afterPasswordReset?: (target: { name: string; email: string }, actorId: string) => void; humanCheck?: HumanCheck } = {}) {
   app.decorateRequest("staff", null);
 
   app.post("/admin/v1/auth/login", async (req, reply) => {
-    const body = parseInput(staffLoginRequestSchema, req.body);
+    // Cloudflare Turnstile on the staff sign-in (owner, 7 Dec), when the key is set.
+    const body = parseInput(staffLoginRequestSchema, hooks.humanCheck ? await hooks.humanCheck(req.body, req.ip ?? null) : req.body);
     const r = await service.login(body, metaOf(req));
     if (r.kind === "challenge") return sendOk(reply, staffLoginResponseSchema, { challengeToken: r.challengeToken });
     // Two-factor off for this person (0094): the password alone starts the session.

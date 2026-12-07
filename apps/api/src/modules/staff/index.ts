@@ -3,6 +3,7 @@ import type { Db } from "@mushin/db";
 import type { EmailProvider } from "@mushin/integrations";
 import { z } from "zod";
 import { parseInput, sendOk } from "../../http/validate";
+import type { HumanCheck } from "../../http/turnstile";
 import { sql } from "drizzle-orm";
 import { staffPasswordChangedEmail } from "./emails";
 import { createStaffPasswordReset } from "./forgot-password";
@@ -19,7 +20,7 @@ export type { StaffAction, StaffRole };
 export { APPROVAL_RULES, can, type ApprovalAction } from "./permissions";
 
 /** `webauthn`: relying party id, name and the exact origins the admin console is served from (from APP_URL). */
-export function createStaffModule(o: { db: Db; tokens: StaffTokens; encryptionKey: Buffer; webauthn: WebAuthnConfig; mail?: { provider: EmailProvider | null; from: string; appUrl: string }; logger?: Logger; now?: () => Date }) {
+export function createStaffModule(o: { db: Db; tokens: StaffTokens; encryptionKey: Buffer; webauthn: WebAuthnConfig; mail?: { provider: EmailProvider | null; from: string; appUrl: string }; logger?: Logger; now?: () => Date; humanCheck?: HumanCheck }) {
   const service = createStaffService(o);
   const reset = createStaffPasswordReset({ db: o.db, encryptionKey: o.encryptionKey, mail: o.mail ?? null, ...(o.logger ? { logger: o.logger } : {}), ...(o.now ? { now: o.now } : {}) });
   const webauthn = createWebAuthn({ db: o.db, config: o.webauthn, ...(o.now ? { now: o.now } : {}) });
@@ -29,6 +30,7 @@ export function createStaffModule(o: { db: Db; tokens: StaffTokens; encryptionKe
     register: (app) => {
       // Owner's staff email designs (6 Dec): the person whose password was reset hears about it (never the password itself).
       registerStaffRoutes(app, service, requireStaff, {
+        ...(o.humanCheck ? { humanCheck: o.humanCheck } : {}),
         afterPasswordReset: (target, actorId) => {
           const mail = o.mail;
           const provider = mail?.provider;
@@ -46,7 +48,7 @@ export function createStaffModule(o: { db: Db; tokens: StaffTokens; encryptionKe
       // Forgot password (owner, 6 Dec). Under /admin/v1/auth/, so the strict sign-in rate limit applies.
       const token = z.string().regex(/^[A-Za-z0-9_-]{20,100}$/, "This reset link is not valid.");
       app.post("/admin/v1/auth/password/forgot", async (req, reply) => {
-        const body = parseInput(z.object({ email: z.string().trim().toLowerCase().min(3).max(254) }), req.body);
+        const body = parseInput(z.object({ email: z.string().trim().toLowerCase().min(3).max(254) }), o.humanCheck ? await o.humanCheck(req.body, req.ip ?? null) : req.body);
         await reset.request(body.email, metaOf(req));
         return sendOk(reply, z.object({ ok: z.literal(true) }), { ok: true }, 202);
       });

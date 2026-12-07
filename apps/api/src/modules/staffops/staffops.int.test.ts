@@ -372,6 +372,13 @@ describe("operations controls", () => {
     // In / not in customer search (owner's design): none of these test channels is projected into search.
     expect((await call("GET", "/admin/v1/youtube/channels?inSearch=yes", support.h)).json().total).toBe(0);
     expect((await call("GET", "/admin/v1/youtube/channels?inSearch=no", support.h)).json().total).toBe(4);
+    // Owner, 7 Dec: creators customers can find are listed first, whatever the sort.
+    await ownerQuery(`insert into gcp.creator_search_documents (creator_id, display_name, primary_handle, updated_epoch, search_text, search_vector, eligible)
+      values ('${failing}', 'yt failing', 'yt_failing', 1, 'yt failing', to_tsvector('simple', 'yt failing'), true)`);
+    for (const sort of ["limit", "subscribers", "recent"]) {
+      const first = (await call("GET", `/admin/v1/youtube/channels?sort=${sort}`, support.h)).json().channels[0];
+      expect(first).toMatchObject({ handle: "yt_failing", inSearch: true });
+    }
   });
 
   it("lets an Admin refresh a YouTube channel now (YouTube API only), audited, shown as a staff refresh; Support cannot (owner, 6 Dec)", async () => {

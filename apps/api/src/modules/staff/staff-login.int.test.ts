@@ -6,6 +6,7 @@ import { buildTestApp } from "../../test-support/app";
 import { createStaffModule } from "./index";
 import { TEST_WEBAUTHN } from "./test-fixtures";
 import { createStaffTokens } from "./tokens";
+import { createHumanCheck } from "../../http/turnstile";
 
 const db = createTestDatabase();
 const key = Buffer.alloc(32, 9);
@@ -24,6 +25,20 @@ async function login(a: Awaited<ReturnType<typeof app>>, email: string, password
 }
 
 describe("staff login + TOTP", () => {
+  it("needs a passed Cloudflare check on sign-in and forgot password when Turnstile is on (owner, 7 Dec)", async () => {
+    const answers: boolean[] = [];
+    const cloudflare = (async () => new Response(JSON.stringify({ success: answers.shift() ?? false }))) as unknown as typeof fetch;
+    const guarded = createStaffModule({ db, tokens, encryptionKey: key, webauthn: TEST_WEBAUTHN, humanCheck: createHumanCheck("secret", cloudflare) });
+    const acct = await guarded.createStaffAccount({ email: "guard@mushin.pk", name: "Guard", role: "admin" });
+    const a = await buildTestApp({ modules: [guarded.module] });
+    expect((await login(a, "guard@mushin.pk", acct.password)).statusCode).toBe(400);
+    answers.push(false);
+    expect((await a.inject({ method: "POST", url: "/admin/v1/auth/login", payload: { email: "guard@mushin.pk", password: acct.password, captchaToken: "t".repeat(40) } })).statusCode).toBe(400);
+    answers.push(true);
+    expect((await a.inject({ method: "POST", url: "/admin/v1/auth/login", payload: { email: "guard@mushin.pk", password: acct.password, captchaToken: "t".repeat(40) } })).statusCode).toBe(200);
+    expect((await a.inject({ method: "POST", url: "/admin/v1/auth/password/forgot", payload: { email: "guard@mushin.pk" } })).statusCode).toBe(400);
+  });
+
   it("completes the two-step login and returns an access token and refresh cookie", async () => {
     const acct = await staff.createStaffAccount({ email: "Admin@Mushin.pk", name: "Admin", role: "admin" });
     const a = await app();
