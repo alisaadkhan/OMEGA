@@ -194,7 +194,11 @@ export function createBillingWebhooks(x: {
       if (await repo.adjustmentApplied(tx, e.adjustmentId)) return;
       const payment = await repo.getPayment(tx, workspaceId, paymentId);
       if (!payment) return;
-      const lots = payment.kind === "topup" ? await repo.lotsOfPayment(tx, workspaceId, paymentId) : await repo.currentMonthlyLots(tx, workspaceId, now());
+      // Audit 7 Dec: a subscription payment from an earlier period (a newer one exists) paid for credits that have already
+      // lapsed; returning it neither takes this period's credits nor ends the plan the customer has paid for since.
+      const earlier = payment.kind === "subscription" && (await repo.hasNewerSubscriptionPayment(tx, workspaceId, payment.id, payment.createdAt));
+      if (earlier) deps.logger.warn({ workspaceId, paymentId, action: e.action }, "refund or chargeback of an earlier period's payment; current plan and credits left as they are");
+      const lots = payment.kind === "topup" ? await repo.lotsOfPayment(tx, workspaceId, paymentId) : earlier ? [] : await repo.currentMonthlyLots(tx, workspaceId, now());
       const granted = lots.reduce((n, l) => n + l.amount, 0);
       const share = e.full || payment.amountMinor === 0 ? 1 : Math.min(1, e.amountMinor / payment.amountMinor);
       const target = Math.floor(granted * share);
@@ -204,7 +208,7 @@ export function createBillingWebhooks(x: {
       const status = e.action === "chargeback" ? "charged_back" : refunded >= payment.amountMinor ? "refunded" : "partially_refunded";
       await repo.recordAdjustment(tx, { workspaceId, paymentId, providerAdjustmentId: e.adjustmentId, action: e.action, amountMinor: e.amountMinor, creditsRemoved: removed, creditsShortfall: shortfall }, refunded, status);
       // A fully returned subscription payment ends the paid plan now (owner, 7 Dec), not at the period end.
-      if ((e.full || refunded >= payment.amountMinor) && payment.kind === "subscription") {
+      if ((e.full || refunded >= payment.amountMinor) && payment.kind === "subscription" && !earlier) {
         const sub = await repo.getSubscription(tx, workspaceId, { forUpdate: true });
         if (isPaying(sub)) {
           await engine.endLots(tx, workspaceId, "monthly");
