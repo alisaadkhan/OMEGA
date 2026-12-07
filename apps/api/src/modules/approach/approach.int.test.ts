@@ -171,3 +171,32 @@ describe("Approach (owner, 6 Dec)", () => {
     expect(read.messages.map((m) => m.body)).toContain("Interested!");
   });
 });
+
+describe("outreach templates (owner, 7 Dec)", () => {
+  it("saves, lists, edits and deletes a workspace's templates; names are unique; another workspace never sees them", async () => {
+    const { service } = setup();
+    const c = await customer();
+    const other = await customer("Other Brand");
+    const t = await service.saveTemplate(c, { name: "Eid intro", body: "Hi {creator_name}, {brand} would love you for {campaign}." });
+    await expect(service.saveTemplate(c, { name: " eid INTRO ", body: "Another body that is long enough." })).rejects.toMatchObject({ code: "CONFLICT" });
+    const edited = await service.saveTemplate(c, { name: "Eid intro", body: "Hello {creator_name}, this is {brand} about {campaign}." }, t.id);
+    expect(edited.body).toContain("Hello");
+    expect((await service.templates(c)).map((x) => x.id)).toEqual([t.id]);
+    expect(await service.templates(other)).toEqual([]);
+    await expect(service.saveTemplate(other, { name: "Steal", body: "Trying to change someone else's template." }, t.id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(service.deleteTemplate(other, t.id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await service.deleteTemplate(c, t.id);
+    expect(await service.templates(c)).toEqual([]);
+  });
+
+  it("fills {creator_name}, {brand} and {campaign} for each creator when sending, in the first email and in follow-ups", async () => {
+    const { provider, service } = setup();
+    const c = await customer();
+    const creatorId = await addCreator(db, { displayName: "Sana Bridal", contacts: [{ kind: "email", value: "sana@bridal.pk", trust: "unverified", source: "bio" }] });
+    const thread = await service.start(c, { campaignId: await campaignOf(c), creatorId, message: "Hi {creator_name}, {brand} would love you for {campaign}. {unknown} stays.", confirmedCost: await price() });
+    expect(provider.sent[0]?.text).toContain("Hi Sana Bridal, Shan Foods would love you for Eid. {unknown} stays.");
+    expect(thread.messages[0]?.body).toBe("Hi Sana Bridal, Shan Foods would love you for Eid. {unknown} stays.");
+    await service.reply(c, thread.id, "Thanks {creator_name}!");
+    expect(provider.sent[1]?.text).toContain("Thanks Sana Bridal!");
+  });
+});

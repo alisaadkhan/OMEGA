@@ -1,6 +1,6 @@
 import { randomBytes, createHmac } from "node:crypto";
 import { sql } from "drizzle-orm";
-import type { ApproachSummary, ApproachThread } from "@mushin/contracts";
+import { fillTemplate, type ApproachSummary, type ApproachThread, type MessageTemplate } from "@mushin/contracts";
 import { AppError, decryptSecret, type Logger, type TenantContext } from "@mushin/core";
 import type { Db, TenantTx } from "@mushin/db";
 import { renderEmailHtml, replyAddress, type EmailProvider, type ReplyInbox } from "@mushin/integrations";
@@ -90,6 +90,19 @@ export function createApproachService(deps: ApproachDeps) {
     return r ? { value: decryptSecret(r.value_encrypted, deps.encryptionKey), hash: r.value_hash } : null;
   }
 
+  async function creatorName(tx: TenantTx, creatorId: string): Promise<string> {
+    const [c] = await tx.execute<{ name: string | null }>(sql`select display_name name from gcp.creators where id = ${creatorId}`);
+    return (c?.name ?? "").trim() || "there";
+  }
+
+  const toTemplate = (r: { id: string; name: string; body: string; updated_at: string }): MessageTemplate => ({ id: r.id, name: r.name, body: r.body, updatedAt: new Date(r.updated_at).toISOString() });
+  /** A workspace has at most this many templates. */
+  const MAX_TEMPLATES = 50;
+  const duplicateName = (err: unknown) => {
+    const code = (err as { code?: string; cause?: { code?: string } })?.cause?.code ?? (err as { code?: string })?.code;
+    return code === "23505" ? new AppError("CONFLICT", "You already have a template with this name.", { reason: "template_name_taken" }) : err;
+  };
+
   async function guardSend(tx: TenantTx, ctx: TenantContext, hash: string) {
     const [sup] = await tx.execute<{ reason: string }>(sql`select reason from platform.email_suppressions where recipient_hash = ${hash}`);
     if (sup) throw new AppError("CONFLICT", "This creator asked not to receive emails through MUSHIN.", { reason: "recipient_suppressed" });
@@ -156,6 +169,42 @@ export function createApproachService(deps: ApproachDeps) {
 
   return {
     syncInbox,
+
+    /** Outreach templates (owner, 7 Dec): the workspace's reusable messages, newest first. */
+    async templates(ctx: TenantContext): Promise<MessageTemplate[]> {
+      const rows = await deps.db.withTenant(tenant(ctx), (tx) =>
+        tx.execute<{ id: string; name: string; body: string; updated_at: string }>(sql`select id, name, body, updated_at from wp.message_templates where workspace_id = ${ctx.workspaceId} order by updated_at desc`),
+      );
+      return rows.map(toTemplate);
+    },
+
+    async saveTemplate(ctx: TenantContext, input: { name: string; body: string }, id?: string): Promise<MessageTemplate> {
+      return deps.db.withTenant(tenant(ctx), async (tx) => {
+        try {
+          if (id) {
+            const [r] = await tx.execute<{ id: string; name: string; body: string; updated_at: string }>(sql`
+              update wp.message_templates set name = ${input.name}, body = ${input.body}, updated_at = now() where id = ${id} and workspace_id = ${ctx.workspaceId} returning id, name, body, updated_at`);
+            if (!r) throw new AppError("NOT_FOUND", "Template not found");
+            return toTemplate(r);
+          }
+          await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`message-templates:${ctx.workspaceId}`}, 0))`);
+          const [n] = await tx.execute<{ n: number }>(sql`select count(*)::int n from wp.message_templates where workspace_id = ${ctx.workspaceId}`);
+          if ((n?.n ?? 0) >= MAX_TEMPLATES) throw new AppError("CONFLICT", `You can keep up to ${MAX_TEMPLATES} templates. Delete one first.`);
+          const [r] = await tx.execute<{ id: string; name: string; body: string; updated_at: string }>(sql`
+            insert into wp.message_templates (workspace_id, name, body, created_by) values (${ctx.workspaceId}, ${input.name}, ${input.body}, ${ctx.userId}) returning id, name, body, updated_at`);
+          if (!r) throw new Error("template insert returned no row");
+          return toTemplate(r);
+        } catch (err) {
+          throw duplicateName(err);
+        }
+      });
+    },
+
+    async deleteTemplate(ctx: TenantContext, id: string): Promise<void> {
+      const rows = await deps.db.withTenant(tenant(ctx), (tx) => tx.execute<{ id: string }>(sql`delete from wp.message_templates where id = ${id} and workspace_id = ${ctx.workspaceId} returning id`));
+      if (rows.length === 0) throw new AppError("NOT_FOUND", "Template not found");
+    },
+
     sending: (): "on" | "off" => (deps.provider && deps.mailbox ? "on" : "off"),
 
     async list(ctx: TenantContext, campaignId?: string): Promise<ApproachSummary[]> {
@@ -184,11 +233,11 @@ export function createApproachService(deps: ApproachDeps) {
     /** Starts a conversation: one charge (the contact price), one email. An open conversation with this creator is reused. */
     async start(ctx: TenantContext, input: { creatorId: string; campaignId: string; message: string; confirmedCost: number }): Promise<ApproachThread> {
       if (!deps.provider || !deps.mailbox) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
-      const body = hideContacts(input.message);
+      let body = "";
       const prepared = await deps.db.withTenant(tenant(ctx), async (tx) => {
         const [open] = await tx.execute<{ id: string }>(sql`select id from wp.approaches where workspace_id = ${ctx.workspaceId} and creator_id = ${input.creatorId} and status = 'open'`);
         if (open) throw new AppError("CONFLICT", "You already have a conversation with this creator. Continue it in its campaign.", { reason: "approach_exists", approachId: open.id });
-        const [campaign] = await tx.execute<{ id: string }>(sql`select id from wp.campaigns where id = ${input.campaignId} and workspace_id = ${ctx.workspaceId}`);
+        const [campaign] = await tx.execute<{ id: string; name: string }>(sql`select id, name from wp.campaigns where id = ${input.campaignId} and workspace_id = ${ctx.workspaceId}`);
         if (!campaign) throw new AppError("NOT_FOUND", "Campaign not found");
         // The same rules as the profile page (security review): visible to this account (status, minor flag, another
         // account's 90-day upload) and not locked by the Pakistan-only rule.
@@ -198,6 +247,8 @@ export function createApproachService(deps: ApproachDeps) {
         await guardSend(tx, ctx, to.hash);
         const [ws] = await tx.execute<{ name: string }>(sql`select name from wp.workspaces where id = ${ctx.workspaceId}`);
         const brand = (ws?.name ?? "").trim() || "A brand";
+        // Template fields (owner, 7 Dec), filled before contact details are hidden.
+        body = hideContacts(fillTemplate(input.message, { creator_name: await creatorName(tx, input.creatorId), brand, campaign: campaign.name }));
         const token = randomBytes(15).toString("hex");
         const subject = approachSubject(brand);
         const [a] = await tx.execute<{ id: string }>(sql`
@@ -278,9 +329,11 @@ export function createApproachService(deps: ApproachDeps) {
 
     /** A follow-up in an existing conversation (free). */
     async reply(ctx: TenantContext, id: string, message: string): Promise<ApproachThread> {
-      const body = hideContacts(message);
+      let body = "";
       const prepared = await deps.db.withTenant(tenant(ctx), async (tx) => {
-        const [a] = await tx.execute<{ id: string; creator_id: string; reply_token: string; subject: string; status: string }>(sql`select id, creator_id, reply_token, subject, status from wp.approaches where id = ${id} and workspace_id = ${ctx.workspaceId}`);
+        const [a] = await tx.execute<{ id: string; creator_id: string; reply_token: string; subject: string; status: string; campaign_name: string | null }>(sql`
+          select a.id, a.creator_id, a.reply_token, a.subject, a.status, k.name campaign_name
+          from wp.approaches a left join wp.campaigns k on k.id = a.campaign_id where a.id = ${id} and a.workspace_id = ${ctx.workspaceId}`);
         if (!a) throw new AppError("NOT_FOUND", "Conversation not found");
         if (a.status !== "open") throw new AppError("CONFLICT", "This conversation is closed.");
         // A creator hidden, removed or flagged since the conversation began is not emailed again.
@@ -289,6 +342,7 @@ export function createApproachService(deps: ApproachDeps) {
         if (!to) throw new AppError("CONFLICT", "MUSHIN no longer has a working email for this creator.", { reason: "no_email" });
         await guardSend(tx, ctx, to.hash);
         const [ws] = await tx.execute<{ name: string }>(sql`select name from wp.workspaces where id = ${ctx.workspaceId}`);
+        body = hideContacts(fillTemplate(message, { creator_name: await creatorName(tx, a.creator_id), brand: (ws?.name ?? "").trim() || "A brand", campaign: a.campaign_name ?? "" }));
         const [m] = await tx.execute<{ id: string }>(sql`
           insert into wp.approach_messages (approach_id, workspace_id, direction, sent_by, body, status) values (${a.id}, ${ctx.workspaceId}, 'out', ${ctx.userId}, ${body}, 'requested') returning id`);
         await tx.execute(sql`update wp.approaches set last_message_at = now() where id = ${a.id}`);

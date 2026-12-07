@@ -38,3 +38,21 @@ export const approachListSchema = z.object({ approaches: z.array(approachSummary
 export const approachThreadSchema = approachSummarySchema.extend({ messages: z.array(approachMessageSchema) });
 export type ApproachSummary = z.infer<typeof approachSummarySchema>;
 export type ApproachThread = z.infer<typeof approachThreadSchema>;
+
+/**
+ * Outreach templates (owner, 7 Dec): reusable messages. {creator_name}, {brand} and {campaign} are filled in for each
+ * creator when the message is sent.
+ */
+export const TEMPLATE_FIELDS = ["creator_name", "brand", "campaign"] as const;
+export const messageTemplateInputSchema = z.object({
+  name: z.string().trim().min(1, "Give the template a name.").max(80),
+  body: z.string().trim().min(20, "Write at least a couple of sentences.").max(5000),
+});
+export const messageTemplateSchema = messageTemplateInputSchema.extend({ id: z.uuid(), updatedAt: z.iso.datetime() });
+export const messageTemplateListSchema = z.object({ templates: z.array(messageTemplateSchema) });
+export type MessageTemplate = z.infer<typeof messageTemplateSchema>;
+
+/** Fills {creator_name}, {brand} and {campaign}; any other braces are left as written. */
+export function fillTemplate(text: string, values: { creator_name: string; brand: string; campaign: string }): string {
+  return text.replace(/{(creator_name|brand|campaign)}/g, (_, k: keyof typeof values) => values[k]);
+}

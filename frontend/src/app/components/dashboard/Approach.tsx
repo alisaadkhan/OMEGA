@@ -1,7 +1,11 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { meResponseSchema } from "@mushin/contracts";
 import { useCampaigns } from "../../api/campaigns";
-import { MessageSquare, Send, X } from "lucide-react";
-import { useApproaches, useApproachThread, useReplyApproach, useStartApproach } from "../../api/approach";
+import { apiRequest } from "../../api/client";
+import { useActionCosts } from "../../api/billing";
+import { Mails, MessageSquare, Send, Trash2, X } from "lucide-react";
+import { useApproaches, useApproachThread, useDeleteTemplate, useMessageTemplates, useReplyApproach, useSaveTemplate, useStartApproach } from "../../api/approach";
 import { useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "./states";
 import { PlatformIcon } from "./PlatformIcon";
@@ -55,11 +59,12 @@ export function ApproachDialog({ creator, brand, cost, campaignId: fixedCampaign
               </select>
             </label>
           ))}
+          <TemplateBar message={message} onPick={setMessage} />
           <label className="block space-y-1.5">
             <span className="font-semibold text-slate-800">Your message</span>
             <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={7} maxLength={5000} placeholder="Introduce your brand, the campaign and what you would like from them." className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[13px] focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-100" />
           </label>
-          <p className="text-[11.5px] text-slate-500">MUSHIN sends it from its own address. The creator never sees your email and you never see theirs; email addresses and phone numbers in messages are hidden. Their replies appear in Messages.</p>
+          <p className="text-[11.5px] text-slate-500">{"{creator_name}"}, {"{brand}"} and {"{campaign}"} are filled in when it is sent. MUSHIN sends it from its own address. The creator never sees your email and you never see theirs; email addresses and phone numbers in messages are hidden. Their replies appear in Messages.</p>
         </div>
         <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-5 py-3">
           <span className="text-xs text-slate-600">{cost} credits, only if the email goes out. Replies are free.</span>
@@ -74,9 +79,10 @@ export function ApproachDialog({ creator, brand, cost, campaignId: fixedCampaign
  * A campaign's conversations with creators and their replies (owner, 7 Dec: "every message or email sent will show up in
  * respective campaigns"). campaignId "none" lists older conversations sent before they belonged to a campaign.
  */
-export function CampaignMessages({ campaignId, openId = null, embedded = false }: { campaignId: string; openId?: string | null; embedded?: boolean }) {
+export function CampaignMessages({ campaignId, openId = null, embedded = false, roster = [], campaignName = "" }: { campaignId: string; openId?: string | null; embedded?: boolean; roster?: { id: string; name: string }[]; campaignName?: string }) {
   const list = useApproaches(campaignId);
   const [selected, setSelected] = useState<string | null>(openId);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const items = list.data?.approaches ?? [];
   const current = selected ?? items[0]?.id ?? null;
   return (
@@ -87,6 +93,12 @@ export function CampaignMessages({ campaignId, openId = null, embedded = false }
           <p className="mt-0.5 text-sm text-slate-600">Sent before conversations belonged to campaigns.</p>
         </div>
       )}
+      {embedded && roster.length > 0 && (
+        <div className="flex justify-end">
+          <button type="button" onClick={() => setBulkOpen(true)} disabled={list.data?.sending === "off"} className="btn btn-primary btn-sm"><Mails className="h-3.5 w-3.5" />Email creators</button>
+        </div>
+      )}
+      {bulkOpen && <BulkApproachDialog campaignId={campaignId} campaignName={campaignName} creators={roster.filter((r) => !items.some((a) => a.creator.id === r.id && a.status === "open"))} onClose={() => setBulkOpen(false)} />}
       {list.data?.sending === "off" && <p role="status" className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-900 ring-1 ring-amber-200">Sending emails is not switched on yet, so new messages cannot go out.</p>}
       {list.isPending ? <LoadingBlock lines={5} /> : list.isError ? <ErrorState body={list.error instanceof Error ? list.error.message : undefined} onRetry={() => void list.refetch()} /> : items.length === 0 ? (
         <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white p-10 text-center">
@@ -156,3 +168,131 @@ function Thread({ id }: { id: string }) {
     </section>
   );
 }
+
+/**
+ * Saved messages (owner, 7 Dec: outreach templates). Picking one fills the message; the current message can be saved
+ * as a new template, or replace the picked one.
+ */
+function TemplateBar({ message, onPick }: { message: string; onPick: (body: string) => void }) {
+  const toast = useToast();
+  const list = useMessageTemplates();
+  const save = useSaveTemplate();
+  const remove = useDeleteTemplate();
+  const [picked, setPicked] = useState("");
+  const [naming, setNaming] = useState<string | null>(null);
+  const items = list.data?.templates ?? [];
+  const current = items.find((t) => t.id === picked) ?? null;
+  const ready = message.trim().length >= 20;
+  const fail = (e: unknown) => toast.error("Couldn't save the template", e instanceof Error ? e.message : undefined);
+  const small = "rounded-lg px-2 py-1 text-[11.5px] font-semibold text-cyan-800 hover:bg-cyan-50 disabled:text-slate-400 disabled:hover:bg-transparent";
+  return (
+    <div className="space-y-1.5">
+      <span className="font-semibold text-slate-800">Template</span>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <select aria-label="Template" value={picked} onChange={(e) => { setPicked(e.target.value); const t = items.find((x) => x.id === e.target.value); if (t) onPick(t.body); }} className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] focus:border-cyan-300 focus:outline-none focus:ring-2 focus:ring-cyan-100">
+          <option value="">{items.length ? "Start from a template…" : "No templates yet"}</option>
+          {items.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+        {current && (
+          <>
+            <button type="button" disabled={!ready || save.isPending} className={small} onClick={() => save.mutate({ id: current.id, name: current.name, body: message.trim() }, { onSuccess: () => toast.success("Template updated", current.name), onError: fail })}>Update</button>
+            <button type="button" aria-label={`Delete template ${current.name}`} disabled={remove.isPending} className="rounded-lg p-1.5 text-slate-500 hover:bg-rose-50 hover:text-rose-700" onClick={() => remove.mutate(current.id, { onSuccess: () => { setPicked(""); toast.success("Template deleted"); }, onError: fail })}><Trash2 className="h-3.5 w-3.5" /></button>
+          </>
+        )}
+        {naming === null && <button type="button" disabled={!ready} className={small} onClick={() => setNaming("")}>Save as new</button>}
+      </div>
+      {naming !== null && (
+        <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); save.mutate({ name: naming.trim(), body: message.trim() }, { onSuccess: (t) => { setPicked(t.id); setNaming(null); toast.success("Template saved", t.name); }, onError: fail }); }}>
+          <input autoFocus aria-label="Template name" value={naming} onChange={(e) => setNaming(e.target.value)} maxLength={80} placeholder="Template name, e.g. Eid intro" className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-1.5 text-[13px] focus:border-cyan-400 focus:outline-none" />
+          <button type="submit" disabled={!naming.trim() || save.isPending} className="btn btn-primary btn-sm">Save</button>
+          <button type="button" onClick={() => setNaming(null)} className={small}>Cancel</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+type BulkResult = "sent" | "skipped" | string;
+
+/**
+ * Email several creators in a campaign at once (owner, 7 Dec: "outreach complete"). One message, with
+ * {creator_name}, {brand} and {campaign} filled in for each creator; each email is its own conversation and charge.
+ * Sent one after another, so a failure stops nothing but that creator; the hourly limit stops the rest.
+ */
+function BulkApproachDialog({ campaignId, campaignName, creators, onClose }: { campaignId: string; campaignName: string; creators: { id: string; name: string }[]; onClose: () => void }) {
+  const toast = useToast();
+  const start = useStartApproach();
+  const costs = useActionCosts();
+  const me = useQuery({ queryKey: ["me"], queryFn: () => apiRequest("/v1/me", meResponseSchema) });
+  const cost = costs?.reveal_contact ?? null;
+  const [message, setMessage] = useState("");
+  const [chosen, setChosen] = useState<Set<string>>(() => new Set(creators.map((c) => c.id)));
+  const [results, setResults] = useState<Record<string, BulkResult>>({});
+  const [running, setRunning] = useState(false);
+  const picked = creators.filter((c) => chosen.has(c.id));
+  const brand = me.data?.workspace.name ?? "";
+  const done = Object.keys(results).length;
+  const sentCount = Object.values(results).filter((r) => r === "sent").length;
+  const toggle = (id: string) => setChosen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const run = async () => {
+    if (cost === null) return;
+    setRunning(true);
+    setResults({});
+    let stopped = false;
+    let sent = 0;
+    for (const c of picked) {
+      if (stopped) { setResults((r) => ({ ...r, [c.id]: "skipped" })); continue; }
+      try {
+        await start.mutateAsync({ creatorId: c.id, campaignId, message: message.trim(), confirmedCost: cost });
+        sent += 1;
+        setResults((r) => ({ ...r, [c.id]: "sent" }));
+      } catch (e) {
+        const code = (e as { code?: string }).code;
+        // Out of credits, the hourly limit or a changed price: the rest would fail the same way.
+        if (code === "RATE_LIMITED" || code === "INSUFFICIENT_CREDITS" || code === "ENTITLEMENT_REQUIRED" || (code === "CONFLICT" && /cost/i.test(e instanceof Error ? e.message : ""))) stopped = true;
+        setResults((r) => ({ ...r, [c.id]: e instanceof Error ? e.message : "Not sent" }));
+      }
+    }
+    setRunning(false);
+    if (sent > 0) toast.success("Emails sent", `${sent} of ${picked.length} went out. Replies appear under Messages.`);
+    else toast.error("No emails went out", "See the reason next to each creator.");
+  };
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4" role="presentation" onClick={running ? undefined : onClose}>
+      <div role="dialog" aria-modal="true" aria-label="Email creators" onClick={(e) => e.stopPropagation()} className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl bg-white shadow-xl">
+        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+          <h2 className="text-[15px] font-semibold text-slate-900">Email creators in {campaignName || "this campaign"}</h2>
+          <button type="button" onClick={onClose} disabled={running} aria-label="Close" className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="grid flex-1 gap-4 overflow-y-auto px-5 py-4 text-[12.5px] md:grid-cols-[220px_1fr]">
+          <fieldset className="space-y-1">
+            <legend className="mb-1.5 font-semibold text-slate-800">Creators ({picked.length} of {creators.length})</legend>
+            {creators.length === 0 ? <p className="text-slate-500">Everyone in this campaign already has a conversation open.</p> : creators.map((c) => (
+              <label key={c.id} className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-slate-50">
+                <input type="checkbox" checked={chosen.has(c.id)} onChange={() => toggle(c.id)} disabled={running} />
+                <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                {results[c.id] && <span className={`shrink-0 text-[10.5px] font-semibold ${results[c.id] === "sent" ? "text-emerald-700" : results[c.id] === "skipped" ? "text-slate-400" : "text-rose-700"}`} title={results[c.id]}>{results[c.id] === "sent" ? "Sent" : results[c.id] === "skipped" ? "Not tried" : "Not sent"}</span>}
+              </label>
+            ))}
+          </fieldset>
+          <div className="space-y-3">
+            <div className="rounded-xl bg-slate-50 p-3 text-slate-600 ring-1 ring-slate-200"><span className="font-semibold text-slate-800">Subject:</span> {brand || "Your brand"} wants to work with you</div>
+            <TemplateBar message={message} onPick={setMessage} />
+            <label className="block space-y-1.5">
+              <span className="font-semibold text-slate-800">Your message</span>
+              <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={8} maxLength={5000} disabled={running} placeholder="Hi {creator_name}, this is {brand}. We'd love you for {campaign}…" className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[13px] focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-100" />
+            </label>
+            <p className="text-[11.5px] text-slate-500">{"{creator_name}"}, {"{brand}"} and {"{campaign}"} are filled in for each creator. Each creator gets their own email and conversation; neither side sees the other's address, and contact details in messages are hidden.</p>
+            {failedReasons(results).length > 0 && <ul className="space-y-1 rounded-xl bg-rose-50 p-3 text-[11.5px] text-rose-900 ring-1 ring-rose-200">{failedReasons(results).map(([id, why]) => <li key={id}><span className="font-semibold">{creators.find((c) => c.id === id)?.name}:</span> {why}</li>)}</ul>}
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-5 py-3">
+          <span className="text-xs text-slate-600">{running ? `Sending ${done + 1} of ${picked.length}…` : done > 0 ? `${sentCount} sent` : cost === null ? "Loading the price…" : `${cost} credits each, only for emails that go out. Replies are free.`}</span>
+          <button type="button" onClick={() => void run()} disabled={running || cost === null || picked.length === 0 || message.trim().length < 20} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />{running ? "Sending…" : cost === null ? "Send" : `Send to ${picked.length} for up to ${picked.length * cost} credits`}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const failedReasons = (r: Record<string, BulkResult>) => Object.entries(r).filter(([, v]) => v !== "sent" && v !== "skipped");
