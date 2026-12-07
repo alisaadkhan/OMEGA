@@ -506,6 +506,12 @@ export async function reduceLot(tx: TenantTx, workspaceId: string, lotId: string
   await tx.update(creditLots).set({ remaining: sql`${creditLots.remaining} - ${amount}` }).where(and(eq(creditLots.workspaceId, workspaceId), eq(creditLots.id, lotId)));
 }
 
+/** Whether a later subscription payment exists than this one (it paid for an earlier period). */
+export async function hasNewerSubscriptionPayment(tx: TenantTx, workspaceId: string, paymentId: string, createdAt: Date): Promise<boolean> {
+  const rows = await tx.execute<{ n: number }>(sql`select count(*)::int n from wp.payments where workspace_id = ${workspaceId} and kind = 'subscription' and id <> ${paymentId} and created_at > ${createdAt.toISOString()}::timestamptz`);
+  return (rows[0]?.n ?? 0) > 0;
+}
+
 export async function recordAdjustment(tx: TenantTx, a: typeof paymentAdjustments.$inferInsert, refundedMinor: number, status: string): Promise<void> {
   await tx.insert(paymentAdjustments).values(a);
   await tx.update(billingPayments).set({ refundedMinor, status }).where(and(eq(billingPayments.workspaceId, a.workspaceId), eq(billingPayments.id, a.paymentId)));

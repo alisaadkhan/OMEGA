@@ -39,6 +39,9 @@ const staffOf = (req: FastifyRequest): StaffPrincipal => {
  * since Support calls people back), and approving, rejecting, the account lookup and the feedback export (Super Admin,
  * with the hardware-key step-up that every non-Support action needs).
  */
+/** The fixed time the public trial form answers in (ms). */
+export const TRIAL_ANSWER_MS = 2_000;
+
 export function createTrialsModule(o: { service: TrialService; limiter: RateLimiter; requireStaff: (action: StaffAction) => PreHandler; onReceived?: (r: { email: string; name: string }) => Promise<void> | void; humanCheck?: HumanCheck }): AppModule {
   function register(app: FastifyInstance, guards: { customer: PreHandler }) {
     const r = o.requireStaff;
@@ -47,7 +50,18 @@ export function createTrialsModule(o: { service: TrialService; limiter: RateLimi
       if (!limited.allowed) throw rateLimitError(limited.retryAfterSeconds);
       const input = parseInput(trialRequestCreateSchema, o.humanCheck ? await o.humanCheck(req.body, req.ip ?? null) : req.body);
       // "We got your request" email (owner's designs, 6 Dec): only for a newly stored request, once per contact window.
-      if ((await o.service.submit(input)) && o.onReceived) await o.onReceived({ email: input.email.toLowerCase(), name: input.contactName });
+      // The answer comes at a fixed time on every path (new, repeat), so it never shows whether this contact asked
+      // before; the email is awaited within that time so Vercel does not stop it (security review 7 Dec).
+      const until = Date.now() + TRIAL_ANSWER_MS;
+      const work = (async () => {
+        if ((await o.service.submit(input)) && o.onReceived) await o.onReceived({ email: input.email.toLowerCase(), name: input.contactName });
+      })().then(() => null, (err: unknown) => err);
+      await Promise.race([work, new Promise((r) => setTimeout(r, TRIAL_ANSWER_MS))]);
+      const left = until - Date.now();
+      if (left > 0) await new Promise((r) => setTimeout(r, left));
+      // A storing error still surfaces once the fixed time has passed (it is the same for every contact).
+      const failed = await Promise.race([work, Promise.resolve(null)]);
+      if (failed) throw failed;
       return sendOk(reply, trialReceivedSchema, { received: true }, 202);
     });
 

@@ -18,8 +18,8 @@ const PER_HOUR = 3;
  * hash, at most 3 an hour). Setting a new password with it always needs the current two-factor code; without two-factor
  * the email carries no link (security review: a mailbox alone must not take over a staff account). Every session of that person ends; older links stop working.
  */
-/** The fixed time a reset request answers in (ms): longer than a normal email send. */
-export const ANSWER_MS = 2_500;
+/** The fixed time a reset request answers in (ms): longer than a normal email send, which finishes within it. */
+export const ANSWER_MS = 4_000;
 
 export function createStaffPasswordReset(o: { db: Db; encryptionKey: Buffer; mail: { provider: EmailProvider | null; from: string; appUrl: string } | null; logger?: Logger; now?: () => Date }) {
   const now = o.now ?? (() => new Date());
@@ -28,12 +28,10 @@ export function createStaffPasswordReset(o: { db: Db; encryptionKey: Buffer; mai
       // Every answer takes the same time whether or not an email is sent (no address probing), and the email is awaited
       // within it, so Vercel cannot stop the function before it is sent (audit 7 Dec).
       const until = Date.now() + ANSWER_MS;
-      try {
-        await this.send(emailInput, meta);
-      } finally {
-        const left = until - Date.now();
-        if (left > 0) await new Promise((r) => setTimeout(r, left));
-      }
+      // The answer always comes at exactly ANSWER_MS: a slow email never makes it later (security review 7 Dec).
+      const sending = this.send(emailInput, meta).catch((err: unknown) => o.logger?.warn({ err }, "staff password reset request failed"));
+      await Promise.race([sending, new Promise((r) => setTimeout(r, ANSWER_MS))]);
+      await new Promise((r) => setTimeout(r, Math.max(0, until - Date.now())));
     },
 
     async send(emailInput: string, meta: Meta): Promise<void> {
