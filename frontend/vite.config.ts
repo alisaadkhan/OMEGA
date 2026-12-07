@@ -31,7 +31,8 @@ function securityHeadersFile(supabaseUrl: string | undefined) {
 
 /**
  * The staff portal lives at /_omega_ (owner, 22 Nov). The host serves files, not app routes, so the built page is also
- * written to dist/_omega_/index.html; the app reads the path and opens the staff portal.
+ * written to dist/_omega_/index.html; the app reads the path and opens the staff portal. Same for /pay, Paddle's
+ * default payment link (owner, 7 Dec).
  */
 function staffPortalPage() {
   let outDir = 'dist'
@@ -42,8 +43,10 @@ function staffPortalPage() {
       outDir = path.resolve(c.root, c.build.outDir)
     },
     closeBundle() {
-      mkdirSync(path.join(outDir, '_omega_'), { recursive: true })
-      writeFileSync(path.join(outDir, '_omega_', 'index.html'), readFileSync(path.join(outDir, 'index.html')))
+      for (const dir of ['_omega_', 'pay']) {
+        mkdirSync(path.join(outDir, dir), { recursive: true })
+        writeFileSync(path.join(outDir, dir, 'index.html'), readFileSync(path.join(outDir, 'index.html')))
+      }
     },
   }
 }

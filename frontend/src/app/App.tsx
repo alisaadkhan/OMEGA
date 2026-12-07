@@ -182,7 +182,7 @@ const PaddlePay = lazy(() => import("./components/public/PaddlePay").then((m) =>
 
 export default function App() {
   // Paddle's default payment link (/pay?_ptxn=…): only opens the checkout, no other page.
-  if (typeof window !== "undefined" && window.location.pathname === "/pay") {
+  if (typeof window !== "undefined" && (window.location.pathname === "/pay" || window.location.pathname === "/pay/")) {
     return (
       <Suspense fallback={<div className="min-h-screen bg-slate-50" role="status" aria-label="Loading" />}>
         <PaddlePay />
