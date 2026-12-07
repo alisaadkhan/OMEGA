@@ -508,11 +508,13 @@ export async function reduceLot(tx: TenantTx, workspaceId: string, lotId: string
 
 /**
  * Whether a later billing period's payment exists and still stands (security review 7 Dec): completed, not refunded or
- * charged back, and at least 20 days after this one (a renewal, not a second payment in the same period). Anything
+ * charged back, at least 20 days after this one and at least as large (a renewal, not a prorated plan change or a
+ * second payment in the same period). Anything
  * else fails closed: the refund then ends the plan as before.
  */
-export async function hasNewerSubscriptionPayment(tx: TenantTx, workspaceId: string, paymentId: string, createdAt: Date): Promise<boolean> {
-  const rows = await tx.execute<{ n: number }>(sql`select count(*)::int n from wp.payments where workspace_id = ${workspaceId} and kind = 'subscription' and id <> ${paymentId} and status = 'completed' and created_at > ${createdAt.toISOString()}::timestamptz + interval '20 days'`);
+export async function hasNewerSubscriptionPayment(tx: TenantTx, workspaceId: string, paymentId: string, createdAt: Date, amountMinor: number): Promise<boolean> {
+  const rows = await tx.execute<{ n: number }>(sql`select count(*)::int n from wp.payments where workspace_id = ${workspaceId} and kind = 'subscription' and id <> ${paymentId} and status = 'completed' and amount_minor >= ${amountMinor}
+      and created_at > ${createdAt.toISOString()}::timestamptz + interval '20 days'`);
   return (rows[0]?.n ?? 0) > 0;
 }
 
