@@ -253,11 +253,11 @@ const app = await buildApp({
     createAnalyticsModule({ service: createAnalyticsService({ db }) }),
     createActivityModule({ service: createActivityService({ db }) }),
     createSupportModule({ service: createSupportService({ db }), attachments: supportAttachments }),
-    createTrialsModule({ service: createTrialService({ db, startTrial: billing.startTrial, onTrialStarted: (id) => accessCache.invalidate(id) }), limiter, requireStaff: staff.requireStaff, humanCheck, onReceived: (r) => {
+    createTrialsModule({ service: createTrialService({ db, startTrial: billing.startTrial, onTrialStarted: (id) => accessCache.invalidate(id) }), limiter, requireStaff: staff.requireStaff, humanCheck, onReceived: async (r) => {
       const provider = notifyEmailProvider(config.notifyEmail);
       if (!provider || config.notifyEmail.mode === "off") return;
       const mail = trialReceivedEmail({ appUrl: config.appUrl });
-      void provider.send({ sendId: `trial-received:${r.email}:${new Date().toISOString().slice(0, 13)}`, from: config.notifyEmail.from, to: r.email, subject: "We got your MUSHIN trial request", text: mail.text, html: mail.html, unsubscribeUrl: config.appUrl })
+      await provider.send({ sendId: `trial-received:${r.email}:${new Date().toISOString().slice(0, 13)}`, from: config.notifyEmail.from, to: r.email, subject: "We got your MUSHIN trial request", text: mail.text, html: mail.html, unsubscribeUrl: config.appUrl })
         .then((x) => { if (!x.ok) logger.warn({ reason: x.reason }, "trial received email not sent"); })
         .catch((err: unknown) => logger.warn({ err }, "trial received email not sent"));
     } }),

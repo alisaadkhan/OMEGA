@@ -97,7 +97,8 @@ export function createRemovalService(deps: { db: Db; encryptionKey: Buffer; audi
     const mail = deps.mail;
     if (requester && mail?.provider && !requester.endsWith("@mushin.internal")) {
       const m = removalDoneEmail(mail.appUrl);
-      void mail.provider
+      // Awaited (audit 7 Dec): on Vercel the function may stop as soon as the answer is sent.
+      await mail.provider
         .send({ sendId: `removal-done:${id}`, from: mail.from, to: requester, subject: "Your data removal request was processed", text: m.text, html: m.html, unsubscribeUrl: mail.appUrl })
         .then((x) => { if (!x.ok) mail.onError?.(new Error(x.reason)); })
         .catch((err: unknown) => mail.onError?.(err));
