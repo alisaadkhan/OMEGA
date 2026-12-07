@@ -62,6 +62,18 @@ describe("a creator's other accounts open side by side (owner, 6 Dec)", () => {
     expect(open?.target_creator_id).toBe(p.otherAccounts[0]?.creatorId);
   });
 
+  it("an account that could not be read is offered again instead of staying \"Reading…\" (audit 7 Dec)", async () => {
+    const c = await customer();
+    const id = await addCreator(db, { primaryPlatform: "instagram", profiles: [{ platform: "instagram", handle: "fail_ig", followers: 50_000 }] });
+    await ownerQuery(`insert into gcp.creator_links (creator_id, platform, url, source) values ('${id}', 'tiktok', 'https://www.tiktok.com/@fail_tt', 'bio')`);
+    const price = (await creators.profile(c, id)).otherAccounts[0]?.price ?? 0;
+    expect(await opener.open(c, id, "tiktok", price)).toMatchObject({ status: "reading" });
+    await ownerQuery(`update wp.discovery_jobs set status = 'failed' where canonical_url like '%fail_tt%'`);
+    expect((await creators.profile(c, id)).otherAccounts[0]).toMatchObject({ platform: "tiktok", status: "not_read" });
+    expect(await opener.open(c, id, "tiktok", price)).toMatchObject({ status: "unavailable", charged: 0 });
+    expect(await ownerQuery(`select 1 from wp.account_opens where workspace_id = '${c.workspaceId}'`)).toEqual([]);
+  });
+
   it("never opens a linked account that is hidden from customers or under a removal request (security review)", async () => {
     const c = await customer();
     const id = await addCreator(db, { primaryPlatform: "instagram", profiles: [{ platform: "instagram", handle: "kid_ig", followers: 50_000 }] });

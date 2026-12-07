@@ -25,6 +25,8 @@ export const users = wp.table("users", {
   mfaEnabled: boolean("mfa_enabled").notNull().default(false),
   /** The account whose staff suspension this person is under (0095); restoring that account lifts it. */
   suspendedByWorkspace: uuid("suspended_by_workspace"),
+  /** Sessions signed in before this are refused (0126): set when staff reset the person's password. */
+  sessionsValidAfter: ts("sessions_valid_after"),
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });

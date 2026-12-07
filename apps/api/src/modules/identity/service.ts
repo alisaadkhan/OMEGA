@@ -62,6 +62,10 @@ export function createIdentityService(db: Db, autoTrial: StartTrial | null, test
     if (access?.status === "deleted") throw new AppError("FORBIDDEN", "This account was deleted.", { reason: "account_deleted" });
     // Suspended by MUSHIN staff (owner, 22 Nov): nothing is reachable until staff restore the account.
     if (access?.status === "suspended") throw new AppError("FORBIDDEN", "This account is suspended. Contact MUSHIN support to restore it.", { reason: "account_suspended" });
+    // Staff reset this person's password (audit 7 Dec): sessions that signed in before it must sign in again.
+    if (access?.sessionsValidAfter && (identity.signedInAt === undefined || identity.signedInAt * 1000 < access.sessionsValidAfter.getTime())) {
+      throw new AppError("UNAUTHENTICATED", "Your password was reset. Sign in again.", { reason: "session_ended" });
+    }
     // Two-step sign-in (0091): a session that has not passed the second step gets nothing for a person who turned it on.
     if (access?.mfaEnabled && identity.aal !== "aal2" && !opts?.twoStepExempt) {
       throw new AppError("FORBIDDEN", "Enter the code from your authenticator app to finish signing in.", { reason: "two_step_required" });

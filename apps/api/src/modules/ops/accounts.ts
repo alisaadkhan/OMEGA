@@ -99,6 +99,8 @@ export function registerAccountRoutes(
     await o.setPassword(userId, temporaryPassword).catch((err: unknown) => {
       throw new AppError("PROVIDER_UNAVAILABLE", err instanceof Error ? err.message : "The sign-in service refused the new password.");
     });
+    // Every session signed in before now ends (audit 7 Dec); the person signs in with the temporary password.
+    await o.db.withUser(userId, (tx) => tx.execute(sql`update wp.users set sessions_valid_after = now() where id = ${userId}`));
     await audit(req, "ops.account.password_reset", { workspaceId: id, userId, reason });
     return sendOk(reply, z.object({ temporaryPassword: z.string() }), { temporaryPassword });
   });

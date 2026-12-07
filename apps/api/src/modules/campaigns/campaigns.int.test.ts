@@ -106,7 +106,7 @@ describe("campaigns", () => {
     expect((await campaigns.detail(c, k.id)).creatorCount).toBe(1);
   });
 
-  it("lists only each member's Instagram, TikTok and YouTube accounts as icons, never other links (owner, 6 Dec)", async () => {
+  it("lists no profile links on the roster: other accounts are opened, for a price, from the profile (audit 7 Dec)", async () => {
     const c = await customer();
     const k = await campaigns.create(c, { ...base, name: "Links" });
     const a = await addCreator(db, { displayName: "Ali Eats" });
@@ -117,8 +117,7 @@ describe("campaigns", () => {
     await ownerQuery(`update gcp.creators set is_minor = true where id = '${minor}'`);
     const d = await campaigns.detail(c, k.id);
     const kinds = (id: string) => d.creators.find((x) => x.creator.id === id)?.bioLinks.map((l) => l.kind) ?? [];
-    expect(kinds(a).length).toBeGreaterThanOrEqual(1); // the creator's own profile
-    for (const k of [...kinds(a), ...kinds(minor)]) expect(["instagram", "tiktok", "youtube"]).toContain(k);
+    expect([...kinds(a), ...kinds(minor)]).toEqual([]);
     expect(JSON.stringify(d)).not.toContain("923001234567");
     expect(JSON.stringify(d)).not.toContain("linktr.ee");
   });

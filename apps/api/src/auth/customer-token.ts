@@ -11,6 +11,8 @@ export type CustomerIdentity = {
   fullName: string | null;
   /** "aal2" once this session passed two-step sign-in. Signed by the Auth server (the `aal` claim), not user-editable. */
   aal?: "aal1" | "aal2";
+  /** When this session signed in (seconds): the earliest `amr` timestamp, which a token refresh keeps; else `iat`. */
+  signedInAt?: number;
 };
 export type CustomerTokenVerifier = (token: string) => Promise<CustomerIdentity>;
 
@@ -40,6 +42,9 @@ export function createCustomerTokenVerifier(o: { issuer: string; audience: strin
     const meta = payload["user_metadata"];
     const rawName = isRecord(meta) ? meta["full_name"] : undefined;
     const fullName = typeof rawName === "string" && rawName.trim() ? rawName.trim().slice(0, 120) : null;
-    return { userId: sub.toLowerCase(), email: email.toLowerCase(), fullName, aal: payload["aal"] === "aal2" ? "aal2" : "aal1" };
+    const amr = Array.isArray(payload["amr"]) ? payload["amr"].flatMap((m) => (isRecord(m) && typeof m["timestamp"] === "number" ? [m["timestamp"]] : [])) : [];
+    const iat = typeof payload["iat"] === "number" ? payload["iat"] : undefined;
+    const signedInAt = amr.length ? Math.min(...amr) : iat;
+    return { userId: sub.toLowerCase(), email: email.toLowerCase(), fullName, aal: payload["aal"] === "aal2" ? "aal2" : "aal1", ...(signedInAt !== undefined ? { signedInAt } : {}) };
   };
 }

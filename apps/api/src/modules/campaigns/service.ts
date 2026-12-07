@@ -1,5 +1,4 @@
 import {
-  bioLinksFrom,
   searchFiltersSchema,
   type CampaignCreator,
   type CampaignDetail,
@@ -13,7 +12,7 @@ import {
 } from "@mushin/contracts";
 import { AppError, type TenantContext } from "@mushin/core";
 import type { Db, TenantTx } from "@mushin/db";
-import { bioLinkUrls, ineligibleCreatorIds, revealedCreatorIds, ineligibleError, rankCards, requestContactCheck, type SourcePolicy } from "../creators/index";
+import { ineligibleCreatorIds, ineligibleError, rankCards, requestContactCheck, type SourcePolicy } from "../creators/index";
 import * as repo from "./repository";
 
 /** `planLimits` reads the workspace's plan entitlements (billing `getAccess`); required so the limit is enforced here. */
@@ -80,8 +79,6 @@ export function createCampaignsService(deps: CampaignsDeps) {
       const rows = await repo.members(tx, ctx.workspaceId, id);
       const cards = new Map((await rankCards(tx, rows.map((r) => r.creatorId), searchFiltersSchema.parse({}), now(), deps.sourcePolicy)).map((c) => [c.id, c]));
       const latest = await repo.latestOutreach(tx, ctx.workspaceId, id);
-      const ids = rows.map((r) => r.creatorId);
-      const urls = await bioLinkUrls(tx, ids, await revealedCreatorIds(tx, ctx.workspaceId, ids));
       const creators: CampaignCreator[] = rows.flatMap((r) => {
         const card = cards.get(r.creatorId);
         if (!card) return []; // hidden since being added
@@ -100,8 +97,9 @@ export function createCampaignsService(deps: CampaignsDeps) {
           addedAt: r.addedAt.toISOString(),
           updatedAt: r.updatedAt.toISOString(),
           lastOutreach: last ? toEvent(last) : null,
-          // Owner, 6 Dec: only the creator's Instagram, TikTok and YouTube accounts; no other link.
-          bioLinks: bioLinksFrom(urls.get(r.creatorId) ?? []).filter((l) => l.kind === "instagram" || l.kind === "tiktok" || l.kind === "youtube"),
+          // Audit 7 Dec: no profile links on the roster. A creator's other accounts are opened, for a price, from their
+          // profile; listing them here gave them away free (owner, 7 Dec: usernames and links stay hidden).
+          bioLinks: [],
         }];
       });
       return { ...summary, creators };

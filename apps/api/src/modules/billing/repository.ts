@@ -340,14 +340,19 @@ export async function insertCheckout(tx: TenantTx, c: typeof checkouts.$inferIns
  * tab or a repeated click gets this one, so there is one Paddle transaction to pay, not two (owner, 7 Dec: never charge
  * a customer twice). Locked, so two requests at the same moment cannot both miss it.
  */
+/** One checkout start at a time per workspace (audit 7 Dec): a second click waits here, then finds the first one. */
+export async function lockCheckouts(tx: TenantTx, workspaceId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`checkout:${workspaceId}`}, 0))`);
+}
+
+/** The newest open checkout for this price, including one whose payment page is still being created. */
 export async function findOpenSubscriptionCheckout(tx: TenantTx, workspaceId: string, priceId: string, since: Date): Promise<CheckoutRow | null> {
   const rows = await tx
     .select()
     .from(checkouts)
-    .where(and(eq(checkouts.workspaceId, workspaceId), eq(checkouts.kind, "subscription"), eq(checkouts.status, "open"), eq(checkouts.priceId, priceId), gt(checkouts.createdAt, since), sql`${checkouts.hostedUrl} is not null`))
+    .where(and(eq(checkouts.workspaceId, workspaceId), eq(checkouts.kind, "subscription"), eq(checkouts.status, "open"), eq(checkouts.priceId, priceId), gt(checkouts.createdAt, since)))
     .orderBy(desc(checkouts.createdAt))
-    .limit(1)
-    .for("update");
+    .limit(1);
   return rows[0] ?? null;
 }
 

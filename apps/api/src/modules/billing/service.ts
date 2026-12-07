@@ -255,6 +255,7 @@ export function createBillingService(deps: BillingDeps) {
       if (!plan || !plan.active) throw new AppError("NOT_FOUND", "That plan is not available");
       const price = priceForPlan(plan, req.interval);
       // Same plan still waiting to be paid (another tab, a second click): the same Paddle transaction, never a second one.
+      await repo.lockCheckouts(tx, c.workspaceId);
       const open = await repo.findOpenSubscriptionCheckout(tx, c.workspaceId, price.priceId, new Date(now().getTime() - OPEN_CHECKOUT_REUSE_MS));
       if (open) return { checkout: open, price, reuse: true };
       const checkout = await repo.insertCheckout(tx, {
@@ -270,7 +271,16 @@ export function createBillingService(deps: BillingDeps) {
       return { checkout, price };
     });
 
-    if (created.reuse && created.checkout.hostedUrl) return { checkoutId: created.checkout.id, url: created.checkout.hostedUrl };
+    if (created.reuse) {
+      // The first click may still be creating its payment page: wait for it (up to ~10 s) rather than open a second one.
+      for (let i = 0; i < 20; i++) {
+        const row = i === 0 ? created.checkout : await deps.db.withTenant(tenant(c), (tx) => repo.getCheckout(tx, c.workspaceId, created.checkout.id));
+        if (row?.hostedUrl) return { checkoutId: row.id, url: row.hostedUrl };
+        if (!row || row.status !== "open") break;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      throw new AppError("CONFLICT", "Your checkout is still opening. Please try again in a moment.", { reason: "checkout_opening" });
+    }
     let hosted: { providerCheckoutId: string; url: string };
     try {
       hosted = await deps.payments.createCheckout({ checkoutId: created.checkout.id, workspaceId: c.workspaceId, userId: c.userId, customerEmail: c.email, price: created.price });

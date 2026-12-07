@@ -6,7 +6,8 @@ import type { Db, TenantTx } from "@mushin/db";
 import { renderEmailHtml, replyAddress, type EmailProvider, type ReplyInbox } from "@mushin/integrations";
 import type { BillingService } from "../billing/index";
 import { giveBackAllowance, takeAllowance } from "../billing/index";
-import { isVisibleCreator, lockedForWorkspace } from "../creators/index";
+import { MAX_CAMPAIGN_CREATORS } from "../campaigns/index";
+import { ineligibleCreatorIds, ineligibleError, isVisibleCreator, lockedForWorkspace } from "../creators/index";
 
 /**
  * Approach (owner, 6 Dec). A customer writes to a creator through MUSHIN; MUSHIN sends it from its own mailbox with a
@@ -201,7 +202,16 @@ export function createApproachService(deps: ApproachDeps) {
         const subject = approachSubject(brand);
         const [a] = await tx.execute<{ id: string }>(sql`
           insert into wp.approaches (workspace_id, campaign_id, creator_id, requested_by, reply_token, subject) values (${ctx.workspaceId}, ${input.campaignId}, ${input.creatorId}, ${ctx.userId}, ${token}, ${subject}) returning id`);
-        // The creator joins the campaign's roster as contacted (or moves from identified to contacted).
+        // The creator joins the campaign's roster as contacted (or moves from identified to contacted), under the same
+        // rules as adding them from Search (security review 7 Dec): eligible, and the roster not full.
+        const [member] = await tx.execute<{ n: number }>(sql`select count(*)::int n from wp.campaign_creators where campaign_id = ${input.campaignId} and creator_id = ${input.creatorId}`);
+        const joined = !member?.n;
+        if (joined) {
+          const ineligible = await ineligibleCreatorIds(tx, [input.creatorId], now());
+          if (ineligible.length > 0) throw ineligibleError(ineligible);
+          const [size] = await tx.execute<{ n: number }>(sql`select count(*)::int n from wp.campaign_creators where campaign_id = ${input.campaignId}`);
+          if ((size?.n ?? 0) >= MAX_CAMPAIGN_CREATORS) throw new AppError("CONFLICT", `A campaign can hold up to ${MAX_CAMPAIGN_CREATORS} creators.`);
+        }
         await tx.execute(sql`
           insert into wp.campaign_creators (campaign_id, workspace_id, creator_id, stage, added_by) values (${input.campaignId}, ${ctx.workspaceId}, ${input.creatorId}, 'contacted', ${ctx.userId})
           on conflict (campaign_id, creator_id) do update set stage = 'contacted', version = wp.campaign_creators.version + 1 where wp.campaign_creators.stage = 'identified'`);
@@ -210,7 +220,7 @@ export function createApproachService(deps: ApproachDeps) {
           insert into wp.approach_messages (approach_id, workspace_id, direction, sent_by, body, status) values (${a.id}, ${ctx.workspaceId}, 'out', ${ctx.userId}, ${body}, 'requested') returning id`);
         // Held now, taken only once the email is accepted; released (and the conversation closed) if it cannot be sent.
         const held = await deps.billing.engine.reserve(tx, ctx.workspaceId, { action: "reveal_contact", confirmedCost: input.confirmedCost, refType: "approach", refId: a.id }, actor(ctx));
-        return { approachId: a.id, messageId: m?.id ?? "", to, token, subject, brand, reservationId: held.reservationId };
+        return { approachId: a.id, messageId: m?.id ?? "", to, token, subject, brand, reservationId: held.reservationId, joined };
       });
       const text = [APPROACH_INTRO, "", `— Message from ${prepared.brand} —`, "", body, footer(prepared.brand, prepared.to.hash)].join("\n");
       try {
@@ -220,6 +230,8 @@ export function createApproachService(deps: ApproachDeps) {
         await deps.db.withTenant(tenant(ctx), async (tx) => {
           await deps.billing.engine.release(tx, ctx.workspaceId, prepared.reservationId, "Approach email could not be sent", actor(ctx));
           await tx.execute(sql`update wp.approaches set status = 'closed' where id = ${prepared.approachId}`);
+          // A creator who joined the roster only for this email leaves it again.
+          if (prepared.joined) await tx.execute(sql`delete from wp.campaign_creators where campaign_id = ${input.campaignId} and creator_id = ${input.creatorId} and workspace_id = ${ctx.workspaceId}`);
         });
         await giveBack(ctx);
         throw err;
