@@ -1,7 +1,7 @@
 /**
  * Cloudflare Turnstile (owner, 7 Dec): a fresh one-use token for each sign-up, sign-in, password email, free-trial and
- * remove-my-data request. Most people see nothing; Cloudflare shows a small box at the bottom of the screen only when
- * it wants a click. Without VITE_TURNSTILE_SITE_KEY (local, tests) there is no check and no token.
+ * remove-my-data request. The "Verify you are human" box always shows at the bottom of the screen (owner, 7 Dec); it
+ * usually ticks itself and closes, and asks for a click only when Cloudflare is unsure. Without VITE_TURNSTILE_SITE_KEY (local, tests) there is no check and no token.
  */
 type Turnstile = {
   render: (el: HTMLElement, o: Record<string, unknown>) => string;
@@ -55,7 +55,7 @@ export async function humanToken(action: string, siteKey = SITE_KEY): Promise<st
     id = ts.render(box, {
       sitekey: siteKey,
       action,
-      appearance: "interaction-only",
+      appearance: "always",
       callback: (token: string) => done(() => resolve(token)),
       "error-callback": () => done(() => reject(new Error(FAILED))),
       "expired-callback": () => done(() => reject(new Error(FAILED))),
