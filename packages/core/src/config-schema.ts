@@ -23,6 +23,7 @@ export const sharedObject = z.object({
   PADDLE_WEBHOOK_SECRET: z.string().min(1).optional(),
   // The sandbox set may sit beside the live one (owner, 7 Dec): PADDLE_ENVIRONMENT=sandbox uses it, production never does.
   PADDLE_SANDBOX_API_KEY: z.string().min(1).optional(),
+  PADDLE_API_SANDBOX_KEY: z.string().min(1).optional(), // the owner's local name for the same key
   PADDLE_SANDBOX_CLIENT_TOKEN: z.string().min(1).optional(),
   PADDLE_SANDBOX_WEBHOOK_SECRET: z.string().min(1).optional(),
   PADDLE_ENVIRONMENT: z.enum(["sandbox", "production"]).default("sandbox"),
@@ -125,9 +126,10 @@ export type SharedValues = z.output<typeof sharedObject>;
  * set is taken whole, never mixed. The client token is optional: checkout is created on the server.
  */
 export function paddleValues(v: SharedValues) {
-  const sandboxSet = v.PADDLE_ENVIRONMENT === "sandbox" && v.PADDLE_SANDBOX_API_KEY !== undefined;
+  const sandboxKey = v.PADDLE_SANDBOX_API_KEY ?? v.PADDLE_API_SANDBOX_KEY;
+  const sandboxSet = v.PADDLE_ENVIRONMENT === "sandbox" && sandboxKey !== undefined;
   return sandboxSet
-    ? { apiKey: v.PADDLE_SANDBOX_API_KEY, clientToken: v.PADDLE_SANDBOX_CLIENT_TOKEN, webhookSecret: v.PADDLE_SANDBOX_WEBHOOK_SECRET, keyName: "PADDLE_SANDBOX_API_KEY", secretName: "PADDLE_SANDBOX_WEBHOOK_SECRET" }
+    ? { apiKey: sandboxKey, clientToken: v.PADDLE_SANDBOX_CLIENT_TOKEN, webhookSecret: v.PADDLE_SANDBOX_WEBHOOK_SECRET, keyName: "PADDLE_SANDBOX_API_KEY", secretName: "PADDLE_SANDBOX_WEBHOOK_SECRET" }
     : { apiKey: v.PADDLE_API_KEY, clientToken: v.PADDLE_CLIENT_TOKEN, webhookSecret: v.PADDLE_WEBHOOK_SECRET, keyName: "PADDLE_API_KEY", secretName: "PADDLE_WEBHOOK_SECRET" };
 }
 

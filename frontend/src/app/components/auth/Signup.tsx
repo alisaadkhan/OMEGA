@@ -144,7 +144,7 @@ export function Signup({ onSuccess, goLogin, goForgot }: Props) {
             </span>
           </label>
         </StaggerItem>
-        <div ref={humanCheck} className="flex min-h-0 justify-center empty:hidden" />
+        <div ref={humanCheck} className="w-full empty:hidden" />
         <StaggerItem index={5}>
           <motion.div whileTap={{ scale: 0.98 }}>
             <Button type="submit" disabled={submitting} className="group relative h-12 w-full overflow-hidden rounded-full bg-[#131b2e] text-white shadow-md transition-all hover:-translate-y-px hover:bg-slate-800 hover:shadow-lg focus-visible:ring-2 focus-visible:ring-cyan-400/50 disabled:opacity-50">

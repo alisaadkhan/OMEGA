@@ -182,6 +182,11 @@ describe("payments config", () => {
     expect(() => loadApiConfig({ ...both, PADDLE_SANDBOX_WEBHOOK_SECRET: undefined, PADDLE_ENVIRONMENT: "sandbox" })).toThrow(/PADDLE_SANDBOX_WEBHOOK_SECRET/);
   });
 
+  it("also reads the sandbox key as PADDLE_API_SANDBOX_KEY (owner's name)", () => {
+    const c = loadApiConfig({ ...valid, PADDLE_API_SANDBOX_KEY: "pdl_sdbx_apikey_S", PADDLE_SANDBOX_WEBHOOK_SECRET: "s", PADDLE_ENVIRONMENT: "sandbox" });
+    expect(c.payments).toMatchObject({ mode: "paddle", apiKey: "pdl_sdbx_apikey_S" });
+  });
+
   it("refuses a key of the other environment", () => {
     expect(() => loadApiConfig({ ...valid, PADDLE_API_KEY: "pdl_live_apikey_L", PADDLE_WEBHOOK_SECRET: "s", PADDLE_ENVIRONMENT: "sandbox" })).toThrow(/live key but PADDLE_ENVIRONMENT is sandbox/);
     expect(() => loadApiConfig({ ...valid, PADDLE_API_KEY: "pdl_sdbx_apikey_S", PADDLE_WEBHOOK_SECRET: "s", PADDLE_ENVIRONMENT: "production" })).toThrow(/sandbox key but PADDLE_ENVIRONMENT is production/);

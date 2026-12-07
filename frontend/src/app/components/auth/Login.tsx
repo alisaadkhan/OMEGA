@@ -92,7 +92,7 @@ export function Login({ onSuccess, goSignup, goForgot }: Props) {
           />
         </StaggerItem>
 
-        <div ref={humanCheck} className="flex min-h-0 justify-center empty:hidden" />
+        <div ref={humanCheck} className="w-full empty:hidden" />
         {error && <AuthAlert kind="error">{error}</AuthAlert>}
         {done && <AuthAlert kind="success">Signed in. Opening your dashboard…</AuthAlert>}
         <StaggerItem index={3}>

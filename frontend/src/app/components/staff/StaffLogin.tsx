@@ -163,7 +163,7 @@ export function StaffLogin({ onSuccess }: { onSuccess: () => void }) {
                   </div>
                 </div>
                 )}
-                {!challenge && <div ref={humanCheck} className="flex min-h-0 justify-center empty:hidden" />}
+                {!challenge && <div ref={humanCheck} className="w-full empty:hidden" />}
                 <button type="submit" disabled={busy || paused} className="btn btn-primary w-full !py-3 !text-sm">
                   {busy ? "Signing in…" : challenge ? <>Verify Code <ArrowRight className="h-4 w-4" /></> : <>Sign In <ArrowRight className="h-4 w-4" /></>}
                 </button>

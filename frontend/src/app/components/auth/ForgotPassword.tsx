@@ -64,7 +64,7 @@ export function ForgotPassword({ goLogin }: Props) {
           <StaggerItem index={0}>
             <FormField label="Work email" type="email" value={email} onChange={setEmail} placeholder="name@company.pk" autoFocus error={missing ? "Enter the email you signed up with." : null} />
           </StaggerItem>
-          <div ref={humanCheck} className="flex min-h-0 justify-center empty:hidden" />
+          <div ref={humanCheck} className="w-full empty:hidden" />
           {error && <AuthAlert kind="error">{error}</AuthAlert>}
           <StaggerItem index={1}>
             <motion.div whileTap={{ scale: 0.98 }}>
