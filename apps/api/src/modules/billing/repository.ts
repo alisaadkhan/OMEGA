@@ -335,6 +335,22 @@ export async function insertCheckout(tx: TenantTx, c: typeof checkouts.$inferIns
   return row;
 }
 
+/**
+ * An unpaid subscription checkout for the same price, started since `since`, that already has its payment page. A second
+ * tab or a repeated click gets this one, so there is one Paddle transaction to pay, not two (owner, 7 Dec: never charge
+ * a customer twice). Locked, so two requests at the same moment cannot both miss it.
+ */
+export async function findOpenSubscriptionCheckout(tx: TenantTx, workspaceId: string, priceId: string, since: Date): Promise<CheckoutRow | null> {
+  const rows = await tx
+    .select()
+    .from(checkouts)
+    .where(and(eq(checkouts.workspaceId, workspaceId), eq(checkouts.kind, "subscription"), eq(checkouts.status, "open"), eq(checkouts.priceId, priceId), gt(checkouts.createdAt, since), sql`${checkouts.hostedUrl} is not null`))
+    .orderBy(desc(checkouts.createdAt))
+    .limit(1)
+    .for("update");
+  return rows[0] ?? null;
+}
+
 export async function setCheckoutProvider(tx: TenantTx, workspaceId: string, id: string, providerCheckoutId: string, hostedUrl: string): Promise<void> {
   await tx.update(checkouts).set({ providerCheckoutId, hostedUrl }).where(and(eq(checkouts.workspaceId, workspaceId), eq(checkouts.id, id)));
 }
