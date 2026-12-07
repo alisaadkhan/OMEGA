@@ -4,9 +4,10 @@ import { contentSecurityPolicy, headersFile, securityHeaders } from "./security-
 describe("static host headers (audit SEC-14)", () => {
   const csp = contentSecurityPolicy("https://abcd.supabase.co/");
 
-  it("allows scripts only from the app itself and never evaluates code", () => {
-    expect(csp).toContain("script-src 'self'");
-    expect(csp).not.toMatch(/unsafe-eval|script-src[^;]*unsafe-inline|script-src[^;]*https:/);
+  it("allows scripts only from the app itself and Cloudflare Turnstile, and never evaluates code", () => {
+    expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com;");
+    expect(csp).toContain("frame-src https://challenges.cloudflare.com;");
+    expect(csp).not.toMatch(/unsafe-eval|script-src[^;]*unsafe-inline|script-src[^;]*shttps:(s|;)/);
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("base-uri 'none'");
   });

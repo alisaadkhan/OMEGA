@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Phone } from "lucide-react";
 import { TRIAL_CONSENT_TEXT, trialReceivedSchema } from "@mushin/contracts";
 import { readApiResponse } from "../../api/http";
+import { humanToken } from "../../lib/turnstile";
 import { LogoMark } from "../landing/Logo";
 
 /**
@@ -48,6 +49,7 @@ export function FreeTrial({ onExit, onSignup }: { onExit: () => void; onSignup: 
           useCase: f.useCase.trim() || undefined,
           consent,
           website,
+          captchaToken: await humanToken("free_trial"),
         }),
       });
       await readApiResponse(res, trialReceivedSchema);

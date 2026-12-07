@@ -23,6 +23,7 @@ import {
 import { AppError } from "@mushin/core";
 import { tenantOf } from "../../auth/customer-guard";
 import type { Guards, PreHandler } from "../../http/types";
+import type { HumanCheck } from "../../http/turnstile";
 import type { StaffAction } from "../staff/index";
 import type { RemovalService } from "./erasure/service";
 import { parseInput, sendOk } from "../../http/validate";
@@ -36,7 +37,7 @@ export function registerCreatorRoutes(
   guards: Guards,
   service: CreatorsService,
   limiter: RateLimiter,
-  extra?: { removals: RemovalService; requireStaff: (action: StaffAction) => PreHandler },
+  extra?: { removals: RemovalService; requireStaff: (action: StaffAction) => PreHandler; humanCheck?: HumanCheck },
 ): void {
   const read = { preHandler: guards.customer };
   const write = { preHandler: [guards.customer, guards.idempotent] };
@@ -112,7 +113,8 @@ export function registerCreatorRoutes(
     app.post("/v1/public/removal-requests", async (req, reply) => {
       const r = await limiter.limit("auth", `removal:${req.ip}`);
       if (!r.allowed) throw rateLimitError(r.retryAfterSeconds);
-      await removals.submit(parseInput(removalRequestSchema, req.body));
+      const body = extra.humanCheck ? await extra.humanCheck(req.body, req.ip ?? null) : req.body;
+      await removals.submit(parseInput(removalRequestSchema, body));
       return sendOk(reply, removalReceivedSchema, { status: "received" }, 202);
     });
 

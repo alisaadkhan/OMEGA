@@ -7,6 +7,7 @@ import { apiRequest } from "../../api/client";
 import { useBillingSummary } from "../../api/billing";
 import { useAuth } from "../../auth/AuthContext";
 import { supabase } from "../../lib/supabase";
+import { humanToken } from "../../lib/turnstile";
 import { useToast } from "../../lib/toast";
 import { friendlyPasswordError, passwordMeetsRules } from "../../auth/password-rules";
 import { PasswordChecklist } from "../auth/PasswordChecklist";
@@ -239,7 +240,15 @@ function SecurityTab() {
     if (!email) return;
     setBusy(true);
     setWrongCurrent(false);
-    const check = await supabase.auth.signInWithPassword({ email, password: pw.current });
+    let captchaToken: string | undefined;
+    try {
+      captchaToken = await humanToken("password_check");
+    } catch (err) {
+      setBusy(false);
+      toast.error("Could not check your password", err instanceof Error ? err.message : "Please try again.");
+      return;
+    }
+    const check = await supabase.auth.signInWithPassword({ email, password: pw.current, options: { captchaToken } });
     if (check.error) {
       setBusy(false);
       setWrongCurrent(true);

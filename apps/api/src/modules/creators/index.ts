@@ -1,5 +1,6 @@
 import type { AppModule } from "../../http/types";
 import type { PreHandler } from "../../http/types";
+import type { HumanCheck } from "../../http/turnstile";
 import type { RateLimiter } from "../../rate-limit/types";
 import type { StaffAction } from "../staff/index";
 import type { RemovalService } from "./erasure/service";
@@ -18,8 +19,8 @@ export { bioLinkUrls, ineligibleCreatorIds, insertCreator, isVisibleCreator, loc
 export { countryLocked, creatorEligibility, DEFAULT_ELIGIBILITY, ELIGIBILITY_VERSION, ineligibleError, MIN_FOLLOWERS, profileEligibility, type EligibilityProfile } from "./eligibility";
 export type { NewCreator, NewProfile } from "./repository";
 
-export function createCreatorsModule(o: { service: CreatorsService; limiter: RateLimiter; removals?: RemovalService; requireStaff?: (action: StaffAction) => PreHandler }): AppModule {
-  const extra = o.removals && o.requireStaff ? { removals: o.removals, requireStaff: o.requireStaff } : undefined;
+export function createCreatorsModule(o: { service: CreatorsService; limiter: RateLimiter; removals?: RemovalService; requireStaff?: (action: StaffAction) => PreHandler; humanCheck?: HumanCheck }): AppModule {
+  const extra = o.removals && o.requireStaff ? { removals: o.removals, requireStaff: o.requireStaff, ...(o.humanCheck ? { humanCheck: o.humanCheck } : {}) } : undefined;
   return { name: "creators", register: (app, guards) => registerCreatorRoutes(app, guards, o.service, o.limiter, extra) };
 }
 export { createEnrichmentPipeline } from "./enrichment/pipeline";

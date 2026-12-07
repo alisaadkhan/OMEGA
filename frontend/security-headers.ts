@@ -4,18 +4,19 @@
  * same-origin under /api (the host proxies it), so the only other origin the page talks to is Supabase Auth.
  *
  * style-src allows inline styles: index.html has one small <style> block and the chart component injects its colours.
- * Scripts are never inline and never evaluated. Images may come from any HTTPS origin (creator avatars).
+ * Scripts are never inline and never evaluated; the only outside script is Cloudflare Turnstile. Images may come from any HTTPS origin (creator avatars).
  */
 export function contentSecurityPolicy(supabaseUrl: string): string {
   const supabase = new URL(supabaseUrl).origin;
   return [
     "default-src 'self'",
-    "script-src 'self'",
+    // Cloudflare Turnstile (owner, 7 Dec): its script and its challenge frame, nothing else from outside.
+    "script-src 'self' https://challenges.cloudflare.com",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     `connect-src 'self' ${supabase}`,
-    "frame-src 'none'",
+    "frame-src https://challenges.cloudflare.com",
     "frame-ancestors 'none'",
     "object-src 'none'",
     "base-uri 'none'",
