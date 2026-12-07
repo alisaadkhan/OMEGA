@@ -147,7 +147,10 @@ function Channels({ canAct, onQuota }: { canAct: boolean; onQuota: (units: numbe
     queryKey: ["admin", "youtube", state, inSearch, q, sort, offset],
     queryFn: () => adminRequest(`/admin/v1/youtube/channels?${new URLSearchParams({ ...(state ? { state } : {}), ...(inSearch ? { inSearch } : {}), q, sort, offset: String(offset) })}`, channelsSchema),
     placeholderData: keepPreviousData,
-    refetchInterval: 30_000,
+    // Audit 7 Dec (#16): every channel is read per request, so the page re-reads every 2 minutes, not every 30 s, and a
+    // return to it within a minute uses what it has.
+    staleTime: 60_000,
+    refetchInterval: 120_000,
   });
   const d = list.data;
   useEffect(() => { if (d) onQuota(d.quotaUnitsToday); }, [d, onQuota]);
