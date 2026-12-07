@@ -16,6 +16,7 @@ import { createPlatformModule } from "../platform/index";
 import { createStaffModule, createStaffTokens, type StaffRole } from "../staff/index";
 import { softwareKey, TEST_WEBAUTHN } from "../staff/test-fixtures";
 import { createTrialService, createTrialsModule } from "./index";
+import { createHumanCheck, type HumanCheck } from "../../http/turnstile";
 
 const db = createTestDatabase();
 const logger = createLogger({ level: "silent" });
@@ -31,7 +32,7 @@ type H = Record<string, string>;
 const DAY = 86_400_000;
 const valid = { contactName: "Ayesha Khan", businessName: "Lahore Bakes", email: "ayesha@lahorebakes.pk", phone: "+92 300 1234567", callbackWindow: "morning", useCase: "Find food creators in Lahore", consent: true };
 
-async function setup(o: { callbackLimit?: number } = {}) {
+async function setup(o: { callbackLimit?: number; humanCheck?: HumanCheck } = {}) {
   const payments = new MockPayments({ webhookSecret: "h".repeat(40), publicApiUrl: "http://api.test", deliver: async () => {} });
   const billing = createBillingService({ db, payments, cache: new MemoryAccessCache(), logger });
   // Production default (TRIAL_ACTIVATION=approval): sign-up starts no trial.
@@ -48,7 +49,7 @@ async function setup(o: { callbackLimit?: number } = {}) {
       identity.module,
       staff.module,
       createBillingModule({ service: billing, payments, appUrl: "http://localhost:5173" }),
-      createTrialsModule({ service: createTrialService({ db, startTrial: billing.startTrial }), limiter, requireStaff: staff.requireStaff }),
+      createTrialsModule({ service: createTrialService({ db, startTrial: billing.startTrial }), limiter, requireStaff: staff.requireStaff, ...(o.humanCheck ? { humanCheck: o.humanCheck } : {}) }),
     ],
   });
   const call = (method: "GET" | "POST", url: string, headers: H, payload?: object) => app.inject(payload === undefined ? { method, url, headers } : { method, url, headers, payload });
@@ -109,6 +110,19 @@ describe("public callback request", () => {
     // Email only: name and business default to the email's name and domain.
     expect((await submit({ email: "sana@brand.pk", consent: true })).statusCode).toBe(202);
     expect(await ownerQuery(`select contact_name, business_name, callback_window from platform.trial_requests where email = 'sana@brand.pk'`)).toEqual([{ contact_name: "sana", business_name: "brand.pk", callback_window: "anytime" }]);
+  });
+
+  it("needs a passed Cloudflare check when Turnstile is on (owner, 7 Dec), and never stores a failed one", async () => {
+    const answers: boolean[] = [];
+    const cloudflare = (async () => new Response(JSON.stringify({ success: answers.shift() ?? false }))) as unknown as typeof fetch;
+    const { submit } = await setup({ humanCheck: createHumanCheck("secret", cloudflare) });
+    expect((await submit()).statusCode).toBe(400); // no token
+    answers.push(false);
+    expect((await submit({ ...valid, captchaToken: "t".repeat(40) })).statusCode).toBe(400);
+    expect((await ownerQuery(`select 1 from platform.trial_requests`)).length).toBe(0);
+    answers.push(true);
+    expect((await submit({ ...valid, captchaToken: "t".repeat(40) })).statusCode).toBe(202);
+    expect((await ownerQuery(`select 1 from platform.trial_requests`)).length).toBe(1);
   });
 
   it("is rate-limited per address", async () => {

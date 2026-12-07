@@ -10,6 +10,7 @@ import { createSupabaseEmailVerification, createSupabaseIdentityDeletion, create
 import { createCustomerGuard } from "./auth/customer-guard";
 import { createCustomerTokenVerifier, remoteJwks } from "./auth/customer-token";
 import { searchReadiness } from "./http/health";
+import { createHumanCheck } from "./http/turnstile";
 import type { Guards, ReadinessCheck } from "./http/types";
 import { createAudienceModule, createAudienceService } from "./modules/audience";
 import { createBillingModule, createBillingService, noAccessCache } from "./modules/billing";
@@ -171,6 +172,8 @@ const staff = createStaffModule({ db, tokens: createStaffTokens(config.staffJwtS
  * The YouTube refresher for the daily cron and staff "Refresh now" (owner, 6 Dec): YouTube Data API only, never Apify;
  * only with YOUTUBE_API_CALLS=on and a key (the worker's settings, read when it runs).
  */
+// Cloudflare Turnstile on the public trial and remove-my-data forms (owner, 7 Dec); without the key the forms work as before.
+const humanCheck = createHumanCheck(process.env["TURNSTILE_SECRET_KEY"]?.trim() || null);
 const youtubeRefresher = process.env["YOUTUBE_API_CALLS"] === "on" && process.env["YOUTUBE_API_KEY"]
   ? async () => {
       // DIRECT_URL is only for the worker's queue; this job does not use it, so the pooled URL stands in when it is unset.
@@ -232,7 +235,7 @@ const app = await buildApp({
     identity.module,
     staff.module,
     createBillingModule({ service: billing, payments, appUrl: config.appUrl, paymentsOpen: config.paymentsOpen }),
-    createCreatorsModule({ service: creators, limiter, removals, requireStaff: staff.requireStaff }),
+    createCreatorsModule({ service: creators, limiter, removals, requireStaff: staff.requireStaff, humanCheck }),
     createCreatorReviewsModule({ db, limiter, reindex: reindexCreators }),
     createDiscoveryModule({ service: createDiscoveryService({ db, billing, sourcePolicy: config.sourcePolicy, workerAvailable }), limiter, uploads: createUploadService({ db, billing, workerAvailable }), opener: createAccountOpener({ db, billing, workerAvailable }) }),
     createListsModule({ service: createListsService({ db, sourcePolicy: config.sourcePolicy }) }),
@@ -243,7 +246,7 @@ const app = await buildApp({
     createAnalyticsModule({ service: createAnalyticsService({ db }) }),
     createActivityModule({ service: createActivityService({ db }) }),
     createSupportModule({ service: createSupportService({ db }), attachments: supportAttachments }),
-    createTrialsModule({ service: createTrialService({ db, startTrial: billing.startTrial, onTrialStarted: (id) => accessCache.invalidate(id) }), limiter, requireStaff: staff.requireStaff, onReceived: (r) => {
+    createTrialsModule({ service: createTrialService({ db, startTrial: billing.startTrial, onTrialStarted: (id) => accessCache.invalidate(id) }), limiter, requireStaff: staff.requireStaff, humanCheck, onReceived: (r) => {
       const provider = notifyEmailProvider(config.notifyEmail);
       if (!provider || config.notifyEmail.mode === "off") return;
       const mail = trialReceivedEmail({ appUrl: config.appUrl });

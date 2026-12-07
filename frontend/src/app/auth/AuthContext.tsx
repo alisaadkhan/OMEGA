@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { meResponseSchema, type MeResponse } from "@mushin/contracts";
 import { apiRequest } from "../api/client";
 import { linkResultFromUrl, rememberEmailLink, supabase } from "../lib/supabase";
+import { humanToken } from "../lib/turnstile";
 import { clearSessionNotice, markSessionExpired } from "../api/session";
 
 // Set while the person signs out on purpose, so that sign-out is not reported as an expired session.
@@ -112,16 +113,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     status,
     user,
     async login(email, password) {
-      const { error } = await supabase.auth.signInWithPassword({ email: normalizeEmail(email), password });
+      const captchaToken = await humanToken("sign_in");
+      const { error } = await supabase.auth.signInWithPassword({ email: normalizeEmail(email), password, options: { captchaToken } });
       if (error) throw new Error(messageOf(error));
     },
     async signup(name, email, password) {
       rememberEmailLink("signup");
       const address = normalizeEmail(email);
+      const captchaToken = await humanToken("sign_up");
       const { data, error } = await supabase.auth.signUp({
         email: address,
         password,
-        options: { data: { full_name: name.trim() }, emailRedirectTo: `${window.location.origin}/#/confirmed` },
+        options: { data: { full_name: name.trim() }, emailRedirectTo: `${window.location.origin}/#/confirmed`, captchaToken },
       });
       // Supabase decides; an already-registered address gets an explicit message (signup-outcome.ts).
       return signupOutcome(address, data, error);
@@ -139,12 +142,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     async resendConfirmation(email) {
       rememberEmailLink("signup");
-      const { error } = await supabase.auth.resend({ type: "signup", email: normalizeEmail(email), options: { emailRedirectTo: `${window.location.origin}/#/confirmed` } });
+      const captchaToken = await humanToken("resend");
+      const { error } = await supabase.auth.resend({ type: "signup", email: normalizeEmail(email), options: { emailRedirectTo: `${window.location.origin}/#/confirmed`, captchaToken } });
       if (error) throw new Error(messageOf(error));
     },
     async requestPasswordReset(email) {
       rememberEmailLink("recovery");
-      const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email), { redirectTo: `${window.location.origin}/#/reset-password` });
+      const captchaToken = await humanToken("password_reset");
+      const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email), { redirectTo: `${window.location.origin}/#/reset-password`, captchaToken });
       if (error) throw new Error(messageOf(error));
     },
     async updatePassword(password) {

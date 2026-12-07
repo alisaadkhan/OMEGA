@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { removalReceivedSchema } from "@mushin/contracts";
 import { readApiResponse } from "../../api/http";
+import { humanToken } from "../../lib/turnstile";
 import { LogoMark } from "../landing/Logo";
 
 /** SRS §6.3, Diagrams 1/2/10: a creator asks MUSHIN to remove their data. No sign-in. */
@@ -21,7 +22,7 @@ export function RemoveMyData({ onExit }: { onExit: () => void }) {
       const res = await fetch("/api/v1/public/removal-requests", {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ urls: urls.map((u) => u.trim()).filter(Boolean), email: email.trim(), reason: reason.trim() || undefined, confirm, website }),
+        body: JSON.stringify({ urls: urls.map((u) => u.trim()).filter(Boolean), email: email.trim(), reason: reason.trim() || undefined, confirm, website, captchaToken: await humanToken("remove_my_data") }),
       });
       await readApiResponse(res, removalReceivedSchema);
       setState("done");
