@@ -5,7 +5,7 @@ Last updated: 6 Dec 2026.
 
 ## Do soon
 
-- [ ] **6 Dec work is PUSHED and LIVE on Vercel (7 Dec, 5491003), but live is missing database updates 0112 to 0122.** Through your live-access session: take a backup, then apply 0112 to 0122 in order. Until then Approach, uploads, YouTube Creators, staff alerts and the new emails can error on live.
+- [x] **6 Dec work is live, with database updates 0112 to 0122 (7 Dec).** Backup first: backups/live-before-0112-0122-20261207.dump; live now has 122 migrations.
 - [ ] **Paste the new sign-up and password emails into Supabase** (6 Dec). In the Supabase dashboard for the live project: Authentication → Emails → Templates. For each one, paste the file from `supabase/templates/` and set the subject:
   - Confirm signup → `confirmation.html`, "Confirm your MUSHIN email"
   - Reset password → `recovery.html`, "Reset your MUSHIN password"
