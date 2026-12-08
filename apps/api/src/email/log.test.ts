@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emailLogParty, emailLogTemplate } from "./log";
+import { emailLogError, emailLogParty, emailLogTemplate } from "./log";
 
 const mail = (sendId: string, to: string, template?: string) => ({ sendId, to, from: "MUSHIN <hello@mail.mushiniq.com>", subject: "s", text: "t", unsubscribeUrl: "u", ...(template ? { template } : {}) });
 
@@ -17,5 +17,10 @@ describe("email send log (0132)", () => {
       expect(p.sendId).not.toContain("creator");
     }
     expect(emailLogParty(mail("uuid-1", "creator@x.pk", "outreach")).recipient).toBe("c***@x***.pk");
+  });
+  it("never keeps an email address from a provider's error, and gives masked sends a random id", () => {
+    expect(emailLogError("550 mailbox creator.name@gmail.com does not exist")).toBe("550 mailbox c***@g***.com does not exist");
+    const a = emailLogParty(mail("removal-done:7", "x@y.pk")).sendId;
+    expect(a).not.toBe(emailLogParty(mail("removal-done:7", "x@y.pk")).sendId);
   });
 });

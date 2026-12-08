@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import type { Logger } from "@mushin/core";
 import type { Db } from "@mushin/db";
@@ -16,14 +16,19 @@ export function emailLogTemplate(email: OutboundEmail): string {
 
 /**
  * Emails to creators and to people outside MUSHIN (removal requests, trial forms) keep only a masked address and a
- * hashed send id in the log (security review, 8 Dec): creator contacts stay hidden from staff (6 Dec), and a removal
+ * random send id in the log (security review, 8 Dec): creator contacts stay hidden from staff (6 Dec), and a removal
  * request must not leave the address behind. Customer and staff addresses are kept as they are.
  */
 const MASKED = new Set(["approach", "staff-approach", "outreach", "removal-done", "trial-received"]);
+/** A provider's error text without any email address in it (the address may be a creator's). */
+export function emailLogError(reason: string): string {
+  return reason.replace(/[^\s@<>"']+@[^\s@<>"']+/g, (m) => maskContact("email", m)).slice(0, 500);
+}
+
 export function emailLogParty(email: OutboundEmail): { recipient: string; sendId: string } {
   const template = emailLogTemplate(email);
   if (!MASKED.has(template)) return { recipient: email.to.slice(0, 320), sendId: email.sendId.slice(0, 300) };
-  return { recipient: maskContact("email", email.to), sendId: `${template}:${createHash("sha256").update(email.sendId).digest("hex").slice(0, 24)}` };
+  return { recipient: maskContact("email", email.to), sendId: `${template}:${randomUUID()}` };
 }
 
 /**
@@ -57,7 +62,7 @@ export function withEmailLog<P extends EmailProvider>(provider: P | null, db: Db
         const who = emailLogParty(email);
         await tx.execute(sql`insert into staff.email_log (template, send_id, recipient, sender, subject, status, provider, provider_message_id, error)
           values (${emailLogTemplate(email)}, ${who.sendId}, ${who.recipient}, ${email.from.slice(0, 200)}, ${email.subject.slice(0, 300)},
-            ${r.ok ? "sent" : "failed"}, ${p.mode}, ${r.ok ? r.messageId.slice(0, 300) : null}, ${r.ok ? null : r.reason.slice(0, 500)})`);
+            ${r.ok ? "sent" : "failed"}, ${p.mode}, ${r.ok ? r.messageId.slice(0, 300) : null}, ${r.ok ? null : emailLogError(r.reason)})`);
         if (Date.now() - lastSweep > RETENTION_SWEEP_MS) {
           lastSweep = Date.now();
           await tx.execute(sql`delete from staff.email_log where created_at < now() - interval '90 days'`);
