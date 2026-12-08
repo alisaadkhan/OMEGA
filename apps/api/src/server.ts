@@ -45,6 +45,10 @@ const config = loadApiConfig(process.env);
 const logger = createLogger({ level: config.logLevel, name: "api" });
 if (!config.databaseCaPem) logger.warn(UNVERIFIED_TLS_WARNING);
 const db = createDatabase(config.databaseUrl, { max: 10, applicationName: "mushin-api", caPem: config.databaseCaPem });
+// Senders (owner, 8 Dec): customers get NOTIFY_EMAIL_FROM; staff alerts and creator emails may have their own.
+const notifyFrom = config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from;
+const staffFrom = notifyFrom && (config.emailSenders.staff ?? notifyFrom);
+const creatorFrom = notifyFrom && (config.emailSenders.creators ?? notifyFrom);
 // Customer notification emails (0100): sent by the API itself, as production runs no background worker.
 const notificationMailer = createNotificationMailer({
   db,
@@ -59,7 +63,7 @@ const notificationMailer = createNotificationMailer({
 const staffMailer = createStaffMailer({
   db,
   provider: notifyEmailProvider(config.notifyEmail),
-  from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from,
+  from: staffFrom,
   appUrl: config.appUrl,
   logger,
 });
@@ -124,7 +128,7 @@ const approach = createApproachModule({
   billing,
   provider: notifyEmailProvider(config.notifyEmail),
   mailbox: config.notifyEmail.mode === "smtp" ? config.notifyEmail.user : null,
-  from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from,
+  from: creatorFrom,
   inbox: config.notifyEmail.mode === "smtp" ? new ImapReplyInbox({ host: config.notifyEmail.host.replace(/^smtp\./, "imap."), port: 993, user: config.notifyEmail.user, pass: config.notifyEmail.pass }) : null,
   encryptionKey: config.dataEncryptionKey,
   // Same key as outreach, so the one unsubscribe page covers both.
@@ -173,7 +177,7 @@ const identity = createIdentityModule({
 const humanCheck = createHumanCheck(process.env["TURNSTILE_SECRET_KEY"]?.trim() || null, fetch, {
   hostnames: (process.env["TURNSTILE_HOSTNAMES"] ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
 });
-const staff = createStaffModule({ humanCheck, db, tokens: createStaffTokens(config.staffJwtSecret), encryptionKey: config.dataEncryptionKey, webauthn: config.webauthn, logger, mail: { provider: notifyEmailProvider(config.notifyEmail), from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from, appUrl: config.appUrl } });
+const staff = createStaffModule({ humanCheck, db, tokens: createStaffTokens(config.staffJwtSecret), encryptionKey: config.dataEncryptionKey, webauthn: config.webauthn, logger, mail: { provider: notifyEmailProvider(config.notifyEmail), from: staffFrom, appUrl: config.appUrl } });
 /**
  * The YouTube refresher for the daily cron and staff "Refresh now" (owner, 6 Dec): YouTube Data API only, never Apify;
  * only with YOUTUBE_API_CALLS=on and a key (the worker's settings, read when it runs).
@@ -189,7 +193,7 @@ const youtubeRefresher = process.env["YOUTUBE_API_CALLS"] === "on" && process.en
       return pipeline.refreshKnown;
     }
   : null;
-const removals = createRemovalService({ db, encryptionKey: config.dataEncryptionKey, audit: recordStaffAudit, mail: { provider: notifyEmailProvider(config.notifyEmail), from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from, appUrl: config.appUrl, onError: (err) => logger.warn({ err }, "removal confirmation email not sent") } });
+const removals = createRemovalService({ db, encryptionKey: config.dataEncryptionKey, audit: recordStaffAudit, mail: { provider: notifyEmailProvider(config.notifyEmail), from: creatorFrom, appUrl: config.appUrl, onError: (err) => logger.warn({ err }, "removal confirmation email not sent") } });
 // Staff creator changes reach search at once, and a staff removal is erased at once (no worker runs in production).
 // Best effort: the change is already saved and its outbox event carries it if this fails (a search index outage must not
 // turn a saved staff change into an error). Postgres search documents are written before Meilisearch.

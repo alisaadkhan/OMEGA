@@ -42,6 +42,8 @@ function useHashRoute(initial: Route): [Route, (r: Route) => void] {
     if (h === "forgot") return "forgot";
     if (h === "reset-password") return "reset-password";
     if (h === "confirmed") return "confirmed";
+    // An email link being checked (lib/supabase.ts confirmTokenLink) shows "Checking your link" until it moves on.
+    if (h.startsWith("auth/confirm")) return "confirmed";
     // "dashboard/<page>" opens that dashboard page (links in notifications and emails).
     if (h === "dashboard" || h.startsWith("dashboard/")) return "dashboard";
     if (h === "remove-my-data") return "remove-my-data";

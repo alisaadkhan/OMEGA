@@ -7,9 +7,12 @@ import { SUPABASE_ROOT_2021_PEM } from "./supabase-ca";
 /** How customer and staff notification emails leave MUSHIN: not at all, nowhere (test), Resend, or a mailbox over SMTP. */
 export type NotifyEmailConfig =
   | { mode: "off" }
-  | { mode: "test"; from: string }
-  | { mode: "resend"; from: string; apiKey: string }
-  | { mode: "smtp"; from: string; host: string; port: number; user: string; pass: string };
+  | { mode: "test"; from: string; replyTo?: string }
+  | { mode: "resend"; from: string; apiKey: string; replyTo?: string }
+  | { mode: "smtp"; from: string; host: string; port: number; user: string; pass: string; replyTo?: string };
+
+/** NOTIFY_EMAIL_REPLY_TO, when set: replies to MUSHIN emails go there instead of to the sending address. */
+const replyTo = (v: { NOTIFY_EMAIL_REPLY_TO?: string | undefined }) => (v.NOTIFY_EMAIL_REPLY_TO ? { replyTo: v.NOTIFY_EMAIL_REPLY_TO } : {});
 
 export type { LlmValues } from "./config-schema";
 
@@ -168,6 +171,8 @@ export type ApiConfig = {
   outreachEmail: OutreachEmailConfig;
   /** Customer notification emails (0100); off = bell only. */
   notifyEmail: NotifyEmailConfig;
+  /** Senders for staff alerts and creator emails (null = the notification sender). */
+  emailSenders: { staff: string | null; creators: string | null };
   /** Incoming-webhook URL for alerts (audit OPS-03); null = logged only. */
   alertWebhookUrl: string | null;
   /** Proxies trusted for X-Forwarded-For (audit SEC-05); empty = none. */
@@ -228,12 +233,13 @@ export function loadApiConfig(env: Env): ApiConfig {
     audienceSources: [...new Set(v.AUDIENCE_SOURCES)],
     notifyEmail:
       v.NOTIFY_EMAIL_MODE === "resend" && v.RESEND_API_KEY && v.NOTIFY_EMAIL_FROM
-        ? { mode: "resend", from: v.NOTIFY_EMAIL_FROM, apiKey: v.RESEND_API_KEY }
+        ? { mode: "resend", from: v.NOTIFY_EMAIL_FROM, apiKey: v.RESEND_API_KEY, ...replyTo(v) }
         : v.NOTIFY_EMAIL_MODE === "smtp" && v.SMTP_USER && v.SMTP_PASS && v.NOTIFY_EMAIL_FROM
-          ? { mode: "smtp", from: v.NOTIFY_EMAIL_FROM, host: v.SMTP_HOST, port: v.SMTP_PORT, user: v.SMTP_USER, pass: v.SMTP_PASS }
+          ? { mode: "smtp", from: v.NOTIFY_EMAIL_FROM, host: v.SMTP_HOST, port: v.SMTP_PORT, user: v.SMTP_USER, pass: v.SMTP_PASS, ...replyTo(v) }
         : v.NOTIFY_EMAIL_MODE === "test"
           ? { mode: "test", from: v.NOTIFY_EMAIL_FROM ?? "MUSHIN test <notify@test.mushin.invalid>" }
           : { mode: "off" },
+    emailSenders: { staff: v.NOTIFY_EMAIL_FROM_STAFF ?? null, creators: v.NOTIFY_EMAIL_FROM_CREATORS ?? null },
     outreachEmail:
       v.OUTREACH_EMAIL_MODE === "resend" && v.RESEND_API_KEY && v.RESEND_WEBHOOK_SECRET && v.OUTREACH_EMAIL_FROM && v.OUTREACH_POSTAL_ADDRESS
         ? { mode: "resend", from: v.OUTREACH_EMAIL_FROM, apiKey: v.RESEND_API_KEY, webhookSecret: v.RESEND_WEBHOOK_SECRET, postalAddress: v.OUTREACH_POSTAL_ADDRESS }
@@ -331,9 +337,9 @@ export function loadWorkerConfig(env: Env): WorkerConfig {
     storage: v.SUPABASE_URL && v.SUPABASE_SERVICE_ROLE_KEY ? { url: v.SUPABASE_URL.replace(/\/+$/, ""), serviceKey: v.SUPABASE_SERVICE_ROLE_KEY } : null,
     notifyEmail:
       v.NOTIFY_EMAIL_MODE === "resend" && v.RESEND_API_KEY && v.NOTIFY_EMAIL_FROM
-        ? { mode: "resend", from: v.NOTIFY_EMAIL_FROM, apiKey: v.RESEND_API_KEY }
+        ? { mode: "resend", from: v.NOTIFY_EMAIL_FROM, apiKey: v.RESEND_API_KEY, ...replyTo(v) }
         : v.NOTIFY_EMAIL_MODE === "smtp" && v.SMTP_USER && v.SMTP_PASS && v.NOTIFY_EMAIL_FROM
-          ? { mode: "smtp", from: v.NOTIFY_EMAIL_FROM, host: v.SMTP_HOST, port: v.SMTP_PORT, user: v.SMTP_USER, pass: v.SMTP_PASS }
+          ? { mode: "smtp", from: v.NOTIFY_EMAIL_FROM, host: v.SMTP_HOST, port: v.SMTP_PORT, user: v.SMTP_USER, pass: v.SMTP_PASS, ...replyTo(v) }
         : v.NOTIFY_EMAIL_MODE === "test"
           ? { mode: "test", from: v.NOTIFY_EMAIL_FROM ?? "MUSHIN test <notify@test.mushin.invalid>" }
           : { mode: "off" },
