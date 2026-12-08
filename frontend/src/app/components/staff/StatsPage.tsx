@@ -8,12 +8,13 @@ import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { PlatformIcon, type Platform } from "../dashboard/PlatformIcon";
 import { Kpi, PageHeader, Pills, errText, fmtNum, initials } from "./kit";
 import { fmtFollowers } from "./creatorTypes";
+import { navigate } from "../../lib/route";
 
 type Window = "7" | "30" | "90";
 const PLATFORMS: Platform[] = ["instagram", "youtube", "tiktok"];
 const NAME: Record<string, string> = { instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok", any: "Any platform" };
 const BAR: Record<string, string> = { instagram: "bg-pink-500", youtube: "bg-rose-600", tiktok: "bg-slate-800" };
-const open = (id: string) => () => { window.location.hash = `#/checks?id=${id}`; };
+const open = (id: string) => () => navigate(`checks?id=${id}`);
 
 function NicheBars({ rows, bar }: { rows: { label: string; count: number }[]; bar: string }) {
   const total = rows.reduce((a, r) => a + r.count, 0);

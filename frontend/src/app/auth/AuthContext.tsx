@@ -10,6 +10,7 @@ import { linkResultFromUrl, rememberEmailLink, supabase } from "../lib/supabase"
 import { humanToken } from "../lib/turnstile";
 import { clearSessionNotice, markSessionExpired } from "../api/session";
 import { announceSignOut, onSignOutAnnounced, onTabShown, signedOutOnPurpose } from "../lib/auth-sync";
+import { navigate } from "../lib/route";
 
 // Set while the person signs out on purpose, so that sign-out is not reported as an expired session.
 let signingOut = false;
@@ -81,7 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       // A recovery link always ends on the set-new-password screen, wherever the redirect landed.
-      if (event === "PASSWORD_RECOVERY") window.location.hash = "/reset-password";
+      if (event === "PASSWORD_RECOVERY") navigate("reset-password");
       // A session that ends without the person signing out (refresh token expired or revoked) is an expiry (AUTH-08).
       // A sign-out in another tab is not an expiry either (owner, 8 Dec: all tabs sign out together).
       if (event === "SIGNED_OUT" && !signingOut && !signedOutOnPurpose()) markSessionExpired();
@@ -152,7 +153,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { data, error } = await supabase.auth.signUp({
         email: address,
         password,
-        options: { data: { full_name: name.trim() }, emailRedirectTo: `${window.location.origin}/#/confirmed`, captchaToken },
+        options: { data: { full_name: name.trim() }, emailRedirectTo: `${window.location.origin}/confirmed`, captchaToken },
       });
       // Supabase decides; an already-registered address gets an explicit message (signup-outcome.ts).
       return signupOutcome(address, data, error);
@@ -172,13 +173,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async resendConfirmation(email) {
       rememberEmailLink("signup");
       const captchaToken = await humanToken("resend");
-      const { error } = await supabase.auth.resend({ type: "signup", email: normalizeEmail(email), options: { emailRedirectTo: `${window.location.origin}/#/confirmed`, captchaToken } });
+      const { error } = await supabase.auth.resend({ type: "signup", email: normalizeEmail(email), options: { emailRedirectTo: `${window.location.origin}/confirmed`, captchaToken } });
       if (error) throw new Error(messageOf(error));
     },
     async requestPasswordReset(email) {
       rememberEmailLink("recovery");
       const captchaToken = await humanToken("password_reset");
-      const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email), { redirectTo: `${window.location.origin}/#/reset-password`, captchaToken });
+      const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email), { redirectTo: `${window.location.origin}/reset-password`, captchaToken });
       if (error) throw new Error(messageOf(error));
     },
     async updatePassword(password) {

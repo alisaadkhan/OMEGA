@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { headersFile } from './security-headers'
 import { mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { staticRouteDirs } from './src/app/lib/static-routes'
 
 function figmaAssetResolver() {
   return {
@@ -43,10 +44,13 @@ function staffPortalPage() {
       outDir = path.resolve(c.root, c.build.outDir)
     },
     closeBundle() {
-      for (const dir of ['_omega_', 'pay']) {
+      // Clean addresses (owner, 8 Dec): every page of the app gets the app page; any other address gets it as 404.html.
+      const page = readFileSync(path.join(outDir, 'index.html'))
+      for (const dir of staticRouteDirs()) {
         mkdirSync(path.join(outDir, dir), { recursive: true })
-        writeFileSync(path.join(outDir, dir, 'index.html'), readFileSync(path.join(outDir, 'index.html')))
+        writeFileSync(path.join(outDir, dir, 'index.html'), page)
       }
+      writeFileSync(path.join(outDir, '404.html'), page)
     },
   }
 }

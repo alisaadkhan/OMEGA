@@ -4,6 +4,7 @@ import { ShieldCheck } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { meResponseSchema } from "@mushin/contracts";
 import { apiRequest, TWO_STEP_REQUIRED_EVENT } from "../../api/client";
+import { navigate } from "../../lib/route";
 
 /**
  * Two-step sign-in (owner, 17 Nov): a person with an authenticator app must enter its 6-digit code before the app opens.
@@ -83,7 +84,7 @@ export function TwoStepGate({ children }: { children: ReactNode }) {
         <button type="submit" disabled={busy || code.length !== 6} className="mt-5 w-full rounded-xl bg-[#0A0F24] py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50">
           {busy ? "Checking…" : "Continue"}
         </button>
-        <button type="button" onClick={() => void supabase.auth.signOut().then(() => { window.location.hash = "/login"; })} className="mt-3 w-full text-center text-[12px] font-semibold text-slate-500 hover:text-slate-800">
+        <button type="button" onClick={() => void supabase.auth.signOut().then(() => navigate("login"))} className="mt-3 w-full text-center text-[12px] font-semibold text-slate-500 hover:text-slate-800">
           Sign out
         </button>
       </form>

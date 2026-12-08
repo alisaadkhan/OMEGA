@@ -83,7 +83,7 @@ describe("billing API", () => {
       payload: "",
     });
     expect(pay.statusCode).toBe(303);
-    expect(pay.headers.location).toBe("http://localhost:5173/?checkout=success#/dashboard");
+    expect(pay.headers.location).toBe("http://localhost:5173/dashboard?checkout=success");
     await processWebhooks(billing);
 
     const after = await app.inject({ method: "GET", url: "/v1/billing/summary", headers: auth });

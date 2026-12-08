@@ -62,7 +62,7 @@ export function registerMockPaddleRoutes(app: FastifyInstance, service: BillingS
       scope.post(`/mock-paddle/checkout/:workspaceId/:id/${outcome}`, async (req, reply) => {
         const { workspaceId, id } = parseInput(params, req.params);
         await service.completeMockCheckout(workspaceId, id, outcome === "pay" ? "paid" : "failed");
-        return reply.redirect(`${appUrl}/?checkout=${outcome === "pay" ? "success" : "failed"}#/dashboard`, 303);
+        return reply.redirect(`${appUrl}/dashboard?checkout=${outcome === "pay" ? "success" : "failed"}`, 303);
       });
     }
   });

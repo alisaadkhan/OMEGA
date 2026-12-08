@@ -4,6 +4,7 @@ import { apiRequest } from "../../api/client";
 import { selectWorkspace } from "../../api/workspace";
 import { useAuth } from "../../auth/AuthContext";
 import { useToast } from "../../lib/toast";
+import { navigate } from "../../lib/route";
 
 type Role = "owner" | "admin" | "member";
 const card = "rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm";
@@ -54,7 +55,7 @@ export function PrivacySection({ role, email, onOpenSupport }: { role: Role; ema
         <div className="text-sm text-slate-900" style={{ fontWeight: 600 }}>Deleted</div>
         <p>What was kept, and why:</p>
         <ul className="list-disc pl-5">{result.map((r) => <li key={r}>{r}</li>)}</ul>
-        {accountDeleted && <button onClick={() => void logout().finally(() => { window.location.hash = "/"; })} className="rounded-xl bg-[#0A0F24] px-4 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:-translate-y-px hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50 disabled:translate-y-0" style={{ fontWeight: 600 }}>Sign out</button>}
+        {accountDeleted && <button onClick={() => void logout().finally(() => navigate(""))} className="rounded-xl bg-[#0A0F24] px-4 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:-translate-y-px hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50 disabled:translate-y-0" style={{ fontWeight: 600 }}>Sign out</button>}
       </section>
     );
   }

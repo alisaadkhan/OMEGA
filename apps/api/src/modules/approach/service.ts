@@ -62,7 +62,7 @@ export function createApproachService(deps: ApproachDeps) {
   const tenant = (ctx: TenantContext) => ({ userId: ctx.userId, workspaceId: ctx.workspaceId });
   const actor = (ctx: TenantContext) => ({ userId: ctx.userId, requestId: ctx.requestId });
   const sign = (hash: string) => createHmac("sha256", deps.unsubscribeKey).update(`unsubscribe:${hash}`).digest("hex").slice(0, 32);
-  const unsubscribeUrl = (hash: string) => `${deps.appUrl}/#/unsubscribe/${hash}.${sign(hash)}`;
+  const unsubscribeUrl = (hash: string) => `${deps.appUrl}/unsubscribe?t=${hash}.${sign(hash)}`;
   let inboxAt = 0;
   let inboxRun: Promise<void> | null = null;
 

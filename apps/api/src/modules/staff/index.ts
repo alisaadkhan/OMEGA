@@ -38,7 +38,7 @@ export function createStaffModule(o: { db: Db; tokens: StaffTokens; encryptionKe
           void (async () => {
             const [actor] = await o.db.withSystem((tx) => tx.execute<{ name: string; role: string }>(sql`select name, role from staff.staff_users where id = ${actorId}`));
             const by = actor ? `${actor.name} (${actor.role === "super_admin" ? "CEO" : "Admin"})` : "An Admin";
-            const m = { ...staffPasswordChangedEmail.render({ name: target.name, by }, mail.appUrl), unsubscribeUrl: `${mail.appUrl}/_omega_#settings` };
+            const m = { ...staffPasswordChangedEmail.render({ name: target.name, by }, mail.appUrl), unsubscribeUrl: `${mail.appUrl}/_omega_/settings` };
             const r = await provider.send({ sendId: `staff-password-changed:${actorId}:${Date.now()}`, from: mail.from, to: target.email, subject: m.subject, text: m.text, html: m.html, unsubscribeUrl: m.unsubscribeUrl });
             if (!r.ok) o.logger?.warn({ reason: r.reason }, "staff password changed email not sent");
           })().catch((err: unknown) => o.logger?.warn({ err }, "staff password changed email not sent"));

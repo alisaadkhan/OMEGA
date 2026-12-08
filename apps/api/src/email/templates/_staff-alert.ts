@@ -6,7 +6,8 @@ export type StaffAlertData = { name: string | null; title: string; body: string;
 export type StaffAlertLook = { button: string; badge?: EmailBadge; quote?: string };
 
 export function staffAlertEmail(o: { kind: string; name: string; when: string; look: StaffAlertLook; sample: Omit<StaffAlertData, "name"> }) {
-  const open = (d: StaffAlertData, appUrl: string) => `${appUrl}/_omega_${d.link ?? ""}`;
+  // Stored links are "#checks?…" (the bell's counts use that form); emails get the clean address /_omega_/checks?… (8 Dec).
+  const open = (d: StaffAlertData, appUrl: string) => `${appUrl}/_omega_/${(d.link ?? "").replace(/^#?\/*/, "")}`;
   return defineEmail<StaffAlertData>({
     id: `staff_${o.kind}`,
     name: `Staff alert: ${o.name}`,
@@ -22,7 +23,7 @@ export function staffAlertEmail(o: { kind: string; name: string; when: string; l
       heading: d.title,
       ...(d.body ? (o.look.quote ? { quote: { label: o.look.quote, text: d.body } } : { note: d.body }) : {}),
       button: { label: o.look.button, url: open(d, appUrl) },
-      footer: { settingsUrl: `${appUrl}/_omega_#settings` },
+      footer: { settingsUrl: `${appUrl}/_omega_/settings` },
     }),
   });
 }

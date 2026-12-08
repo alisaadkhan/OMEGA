@@ -21,7 +21,7 @@ afterAll(() => db.close());
 
 const app = () => buildTestApp({ modules: [staff.module] });
 const flush = () => new Promise((r) => setTimeout(r, 50));
-const linkToken = () => /#reset\?token=([A-Za-z0-9_-]+)/.exec(mail.sent.at(-1)?.text ?? "")?.[1] ?? "";
+const linkToken = () => /\/_omega_\/reset\?token=([A-Za-z0-9_-]+)/.exec(mail.sent.at(-1)?.text ?? "")?.[1] ?? "";
 
 describe("staff forgot password (owner, 6 Dec)", () => {
   it("emails a single-use link; the new password needs the two-factor code, signs every device out, and the old password stops working", async () => {

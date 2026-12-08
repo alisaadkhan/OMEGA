@@ -42,8 +42,8 @@ export function LegalGate() {
         <label className="mt-4 flex items-start gap-2 text-sm text-slate-700">
           <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-1" />
           <span>
-            I accept the <a href="#/terms" target="_blank" rel="noreferrer" className="text-teal underline">Terms of Service</a> and the{" "}
-            <a href="#/privacy" target="_blank" rel="noreferrer" className="text-teal underline">Privacy Policy</a>.
+            I accept the <a href="/terms" target="_blank" rel="noreferrer" className="text-teal underline">Terms of Service</a> and the{" "}
+            <a href="/privacy" target="_blank" rel="noreferrer" className="text-teal underline">Privacy Policy</a>.
           </span>
         </label>
         <div className="mt-3"><Alert tone="error">{accept.isError ? (accept.error instanceof Error ? accept.error.message : "Could not record your acceptance.") : null}</Alert></div>

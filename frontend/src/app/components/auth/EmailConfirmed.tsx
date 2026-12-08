@@ -8,7 +8,7 @@ import { useToast } from "../../lib/toast";
 type Props = { goDashboard: () => void; goLogin: () => void };
 
 /**
- * Where the sign-up confirmation email lands (`#/confirmed`; mandate v3 §3.2 UX-02, gap UX-08). The PKCE code exchange
+ * Where the sign-up confirmation email lands (`/confirmed`; mandate v3 §3.2 UX-02, gap UX-08). The PKCE code exchange
  * signs the person in when the link is opened in the browser that signed up. In another browser the address is still
  * confirmed (the Auth server did that before redirecting), so the person signs in. An expired or used link says so and
  * offers a new email. Signed in by the link, the person goes straight to the dashboard with a welcome message (owner

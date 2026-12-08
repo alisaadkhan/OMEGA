@@ -74,7 +74,7 @@ describe("customer notifications (owner, 23 Nov; 0100)", () => {
     expect(await mailer.drain()).toEqual({ sent: 0, failed: 0 });
     expect(provider.sent).toHaveLength(1);
     expect(provider.sent[0]).toMatchObject({ to: `${c.userId}@test.mushin.pk`, subject: "Your free trial has ended" });
-    expect(provider.sent[0]?.text).toContain("https://app.test/#/dashboard/billing");
+    expect(provider.sent[0]?.text).toContain("https://app.test/dashboard/billing");
     const status = await ownerQuery<{ email_status: string }>(`select email_status from wp.notifications order by email_status`);
     expect(status.map((s) => s.email_status)).toEqual(["sent", "skipped"]);
   });

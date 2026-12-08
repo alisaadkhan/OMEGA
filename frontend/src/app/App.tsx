@@ -17,6 +17,8 @@ import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { AdminAuthProvider } from "./admin/AdminAuthContext";
 import { isStaffPath } from "./components/staff/path";
 import { ToastProvider, ConfirmProvider } from "./lib/toast";
+import { navigate, onRouteChange, routePath } from "./lib/route";
+import { Unsubscribe } from "./components/public/Unsubscribe";
 
 import { TwoStepGate } from "./components/auth/TwoStepGate";
 
@@ -25,48 +27,44 @@ const Dashboard = lazy(() => import("./components/dashboard/Dashboard").then((m)
 const StaffPortal = lazy(() => import("./components/staff/StaffPortal").then((m) => ({ default: m.StaffPortal })));
 const Loading = () => <div className="flex min-h-screen items-center justify-center text-sm text-slate-500" role="status">Loading…</div>;
 
-type Route = "landing" | "dashboard" | "login" | "signup" | "forgot" | "reset-password" | "confirmed" | "confirm-link" | "not-found" | "remove-my-data" | "free-trial" | LegalDoc;
+type Route = "landing" | "dashboard" | "login" | "signup" | "forgot" | "reset-password" | "confirmed" | "confirm-link" | "unsubscribe" | "not-found" | "remove-my-data" | "free-trial" | LegalDoc;
 const LEGAL_DOCS: readonly LegalDoc[] = ["terms", "privacy", "refunds", "creator-data"];
 
 /**
- * Simple hash-based router. Reads `#/path` from the URL so
- * mushin.io/#/login opens the customer sign-in page independently
- * of the user dashboard.
+ * Simple router on clean addresses (owner, 8 Dec): www.mushiniq.com/login opens the customer sign-in page independently
+ * of the user dashboard (lib/route.ts; old /#/login links are rewritten when the page loads).
  */
-function useHashRoute(initial: Route): [Route, (r: Route) => void] {
+function useRoute(initial: Route): [Route, (r: Route) => void] {
   const parse = (): Route => {
     if (typeof window === "undefined") return initial;
-    const h = window.location.hash.replace(/^#\/?/, "");
-    // Staff sign in only at /_omega_ (owner, 22 Nov); the old #/admin and #/staff links are unknown routes now.
+    const h = routePath();
+    // Staff sign in only at /_omega_ (owner, 22 Nov); /admin and /staff are unknown routes.
     if (h === "login") return "login";
     if (h === "signup") return "signup";
     if (h === "forgot") return "forgot";
     if (h === "reset-password") return "reset-password";
     if (h === "confirmed") return "confirmed";
     // An email link (Supabase templates): checked when the person presses Continue (components/auth/ConfirmLink).
-    if (h.startsWith("auth/confirm")) return "confirm-link";
+    if (h === "auth/confirm") return "confirm-link";
+    // The unsubscribe link at the bottom of emails sent to creators (Approach, Outreach).
+    if (h === "unsubscribe" || h.startsWith("unsubscribe/")) return "unsubscribe";
     // "dashboard/<page>" opens that dashboard page (links in notifications and emails).
     if (h === "dashboard" || h.startsWith("dashboard/")) return "dashboard";
     if (h === "remove-my-data") return "remove-my-data";
     if (h === "free-trial") return "free-trial";
     if ((LEGAL_DOCS as readonly string[]).includes(h)) return h as LegalDoc;
-    // The home page, and Supabase's own link fragments (handled by lib/supabase.ts), are not unknown routes.
-    if (h === "" || /^(access_token|error|error_code|error_description|type)=/.test(h)) return initial;
+    if (h === "") return initial;
     return "not-found";
   };
   const [route, setRoute] = useState<Route>(initial);
   useEffect(() => {
     setRoute(parse());
-    const onHash = () => setRoute(parse());
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    return onRouteChange(() => setRoute(parse()));
   }, []);
   const push = (r: Route) => {
     if (typeof window !== "undefined") {
-      const path =
-        r === "landing" ? "" :
-        r;
-      window.location.hash = path ? `/${path}` : "";
+      // The dashboard keeps the page it shows in the address (dashboard/billing) when it is already open.
+      if (!(r === "dashboard" && routePath().startsWith("dashboard"))) navigate(r === "landing" ? "" : r);
     }
     setRoute(r);
   };
@@ -77,7 +75,7 @@ const AFTER_AUTH_KEY = "mushin.afterAuth";
 
 function Shell() {
   const { user, status } = useAuth();
-  const [route, setRoute] = useHashRoute("landing");
+  const [route, setRoute] = useRoute("landing");
 
   const goPrimary = () => setRoute(user ? "dashboard" : "signup");
   // Owner, 7 Dec: every form needs a signed-in account. A visitor sent to sign in from the trial form comes back to it.
@@ -144,6 +142,12 @@ function Shell() {
         {route === "free-trial" && (
           <motion.div key="free-trial" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>
             <FreeTrial accountEmail={user?.email ?? null} checking={status === "loading"} onExit={() => setRoute(user ? "dashboard" : "landing")} onLogin={() => signInFor("login")} onSignup={() => signInFor("signup")} />
+          </motion.div>
+        )}
+
+        {route === "unsubscribe" && (
+          <motion.div key="unsubscribe" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>
+            <Unsubscribe onExit={() => setRoute("landing")} />
           </motion.div>
         )}
 

@@ -40,7 +40,7 @@ export function Sidebar({ view, setView, onExit }: Props) {
     <aside className="flex h-full w-64 flex-shrink-0 flex-col justify-between bg-shell text-white shadow-[0_1px_8px_rgba(0,0,0,0.08)]">
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="shrink-0 px-6 pb-6 pt-6">
-          <a href="#/dashboard" onClick={(e) => { e.preventDefault(); setView("overview"); }} className="flex items-center gap-2">
+          <a href="/dashboard" onClick={(e) => { e.preventDefault(); setView("overview"); }} className="flex items-center gap-2">
             <img src="/mushin-logo-64.png" width={32} height={32} alt="" className="h-8 w-8 shrink-0 object-contain" draggable={false} />
             <span className="text-lg font-bold tracking-tight">MUSHIN</span>
           </a>

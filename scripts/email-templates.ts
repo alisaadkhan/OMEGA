@@ -15,12 +15,12 @@ const vars: AuthEmailData = { link: "https://link.placeholder", token: "__TOKEN_
 const out = join(import.meta.dirname, "..", "supabase", "templates");
 mkdirSync(out, { recursive: true });
 
-// Links stay on MUSHIN's own address (owner, 8 Dec): #/auth/confirm checks the token itself (frontend lib/supabase.ts
+// Links stay on MUSHIN's own address (owner, 8 Dec): /auth/confirm checks the token itself (frontend lib/supabase.ts
 // confirmTokenLink), from any browser. Set the Site URL in Supabase to the site's address (https://www.mushiniq.com).
 const TOKEN_TYPE: Record<string, string> = { confirmation: "email", magic_link: "email", recovery: "recovery", email_change: "email_change", invite: "invite" };
 const linkFor = (file: string) => {
   const type = TOKEN_TYPE[file];
-  return type ? `{{ .SiteURL }}/#/auth/confirm?token_hash={{ .TokenHash }}&type=${type}` : "{{ .ConfirmationURL }}";
+  return type ? `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=${type}` : "{{ .ConfirmationURL }}";
 };
 
 for (const t of EMAIL_TEMPLATES) {

@@ -9,8 +9,9 @@ export type NotificationEmailData = { name: string | null; title: string; body: 
 export type NotificationLook = { button: string; tone?: "accent"; badge?: EmailContent["badges"]; quote?: string };
 
 export function notificationEmail(o: { kind: string; name: string; when: string; look: NotificationLook; sample: Omit<NotificationEmailData, "name"> }) {
-  const open = (d: NotificationEmailData, appUrl: string) => `${appUrl}/${d.link ?? "#/dashboard"}`;
-  const settings = (appUrl: string) => `${appUrl}/#/dashboard/settings`;
+  // Stored links keep their "#/dashboard/…" form (the bell's unread counts use it); emails get the clean address (8 Dec).
+  const open = (d: NotificationEmailData, appUrl: string) => `${appUrl}/${(d.link ?? "#/dashboard").replace(/^#?\/*/, "")}`;
+  const settings = (appUrl: string) => `${appUrl}/dashboard/settings`;
   return defineEmail<NotificationEmailData>({
     id: o.kind,
     name: o.name,

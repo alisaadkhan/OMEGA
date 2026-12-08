@@ -171,14 +171,21 @@ if (phase === "main") {
   // ── 0. Global states (mandate v3 §8.4; gaps UX-06/07/08): unknown route, confirmation result, offline, degraded ──
   {
     const g = await pageAs(null);
-    await g.goto("http://localhost:5173/#/no-such-page");
+    await g.goto("http://localhost:5173/no-such-page");
     await g.getByRole("heading", { name: "Page not found" }).waitFor({ timeout: 15000 });
     check("states", "an unknown address shows Page not found with a way home, not the landing page", await g.getByRole("button", { name: "Go to the home page" }).isVisible());
     check("a11y", "Page not found: no serious or critical WCAG 2.2 A/AA issues", (await axeFindings(g)).length === 0, (await axeFindings(g)).join(" | "));
-    await g.goto("http://localhost:5173/#/confirmed");
+    // Clean addresses (owner, 8 Dec): an old /#/ link (emails already sent, bookmarks) opens its page at the clean address.
+    await g.goto("http://localhost:5173/#/login");
+    await g.getByRole("heading", { name: "Welcome back" }).first().waitFor({ timeout: 15000 }).catch(() => undefined);
+    check("routes", "an old /#/login link opens the sign-in page at /login", new URL(g.url()).pathname === "/login" && !g.url().includes("#"), g.url());
+    await g.goto("http://localhost:5173/dashboard/billing");
+    await g.waitForTimeout(1500);
+    check("routes", "a signed-out visit to /dashboard/billing goes to sign in", new URL(g.url()).pathname === "/login", g.url());
+    await g.goto("http://localhost:5173/confirmed");
     await g.getByRole("heading", { name: "Your email is confirmed" }).waitFor({ timeout: 15000 });
     check("auth", "a confirmation link opened in another browser says the email is confirmed and offers sign-in", await g.getByRole("button", { name: "Sign in" }).first().isVisible());
-    await g.goto("http://localhost:5173/#/");
+    await g.goto("http://localhost:5173/");
     await g.waitForTimeout(1000);
     check("states", "the landing page has no link that goes nowhere (href=\"#\")", (await g.locator('a[href="#"]').count()) === 0, `${await g.locator('a[href="#"]').count()} found`);
     await g.context().setOffline(true);
@@ -189,7 +196,7 @@ if (phase === "main") {
     await g.context().close();
     const d = await pageAs(null);
     await d.route("**/api/health/ready", (r) => r.fulfill({ status: 503, contentType: "application/json", body: '{"status":"degraded","checks":{"database":"ok","search":"down"}}' }));
-    await d.goto("http://localhost:5173/#/");
+    await d.goto("http://localhost:5173/");
     await d.getByText("MUSHIN is partly unavailable").waitFor({ timeout: 15000 }).catch(() => {});
     check("states", "a degraded service (/health/ready 503) shows a partly-unavailable banner", await d.getByText("MUSHIN is partly unavailable").isVisible());
     await d.context().close();
@@ -198,18 +205,18 @@ if (phase === "main") {
   // ── 0b. Founder-assisted trial (mandate v4 Phase 3): call/callback page, no invented number; owner, 7 Dec: the form needs sign-in ──
   {
     const t = await pageAs(null);
-    await t.goto("http://localhost:5173/#/");
+    await t.goto("http://localhost:5173/");
     // Redesign 2026-11-16: the closing call to action offers the trial ("Ask for…" when no business number is set).
     await t.getByRole("button", { name: /Ask for a free \d+-day trial/ }).first().click();
     await t.getByRole("heading", { name: /Get a free \d+-day trial/ }).waitFor({ timeout: 15000 });
-    check("trial", "the landing page's trial button opens the free-trial page", t.url().endsWith("#/free-trial"));
+    check("trial", "the landing page's trial button opens the free-trial page", t.url().endsWith("/free-trial"));
     check("trial", "without a configured business number no phone number or call link is shown", (await t.locator('a[href^="tel:"]').count()) === 0);
     check("trial", "signed out, the page asks to sign in and shows no form", (await t.getByRole("form", { name: "Request your free trial" }).count()) === 0 && await t.getByRole("button", { name: "Sign in" }).isVisible());
     await t.context().close();
   }
   {
     const t = await pageAs("outsider");
-    await t.goto("http://localhost:5173/#/free-trial");
+    await t.goto("http://localhost:5173/free-trial");
     const form = t.getByRole("form", { name: "Request your free trial" });
     await form.waitFor({ timeout: 15000 });
     check("trial", "signed in, the form uses the account's email and it cannot be changed", (await form.getByLabel("Your account email").inputValue()) === ids.outsider.email && await form.getByLabel("Your account email").evaluate((e) => e.readOnly));
@@ -227,36 +234,36 @@ if (phase === "main") {
 
   // ── 1. Auth: protected route, session restore, direct URL, expired session ──
   let p = await pageAs(null);
-  await p.goto("http://localhost:5173/#/dashboard");
+  await p.goto("http://localhost:5173/dashboard");
   await p.waitForTimeout(2500);
-  check("auth", "signed-out user is sent from the dashboard to login", /#\/login/.test(p.url()), p.url());
+  check("auth", "signed-out user is sent from the dashboard to login", /\/login$/.test(p.url()), p.url());
   await p.context().close();
   const exp = await pageAs("expired");
-  await exp.goto("http://localhost:5173/#/dashboard");
+  await exp.goto("http://localhost:5173/dashboard");
   await exp.waitForTimeout(4000);
   check("auth", "expired session is refused by the API", (await api("expired", "GET", "/v1/me")).status === 401);
-  check("auth", "expired session ends on the login page", /#\/login/.test(exp.url()), exp.url());
+  check("auth", "expired session ends on the login page", /\/login$/.test(exp.url()), exp.url());
   await exp.context().close();
   // Mandatory email verification (owner directive 2026-11-15 §1): the API serves an unconfirmed account nothing (checked
   // with the Auth server, never the token), creates no workspace, and the app keeps it on the login page.
   const unv = await api("unverified", "GET", "/v1/me");
   check("auth", "an unconfirmed email gets nothing from the API (403 email_not_verified) and no workspace", unv.status === 403 && unv.json?.error?.details?.reason === "email_not_verified" && sql(`select count(*) from wp.workspace_members where user_id = '${ids.unverified.sub}'`) === "0", `${unv.status} ${JSON.stringify(unv.json?.error?.details ?? {})}`);
   const unvPage = await pageAs("unverified");
-  await unvPage.goto("http://localhost:5173/#/dashboard");
+  await unvPage.goto("http://localhost:5173/dashboard");
   await unvPage.waitForTimeout(3000);
   // The dashboard greets by name ("Welcome back, Olivia"); the login page's title is "Welcome back".
-  check("auth", "an unconfirmed session cannot open the dashboard (sent to login)", /#\/login/.test(unvPage.url()) && !(await unvPage.getByRole("heading", { name: /Welcome back,/ }).isVisible().catch(() => false)), unvPage.url());
+  check("auth", "an unconfirmed session cannot open the dashboard (sent to login)", /\/login$/.test(unvPage.url()) && !(await unvPage.getByRole("heading", { name: /Welcome back,/ }).isVisible().catch(() => false)), unvPage.url());
   await unvPage.context().close();
   // Staff sign in only at /_omega_ (owner, 22 Nov): the customer login and site no longer link to any staff page.
   const loginPage = await pageAs(null);
-  await loginPage.goto("http://localhost:5173/#/login");
+  await loginPage.goto("http://localhost:5173/login");
   await loginPage.getByRole("button", { name: /^Sign in$/ }).first().waitFor({ timeout: 15000 }).catch(() => {});
   const staffLinks = await loginPage.locator('a[href*="staff"], a[href*="admin"], a[href*="_omega_"]').count();
   check("portals", "the customer login has no link to the staff portal", staffLinks === 0, String(staffLinks));
   await loginPage.context().close();
 
   p = await pageAs("owner");
-  await p.goto("http://localhost:5173/#/dashboard");
+  await p.goto("http://localhost:5173/dashboard");
   await p.getByRole("heading", { name: /Welcome back, Olivia/ }).waitFor({ timeout: 30000 });
   // Redesign 2026-11-16: Home's Running Projects card says "No campaigns yet"; the shortlist count is a metric tile.
   await p.getByText("No campaigns yet").first().waitFor({ timeout: 20000 });
@@ -272,14 +279,14 @@ if (phase === "main") {
   check("dashboard", "page title and description name MUSHIN, not template text", /MUSHIN/.test(await p.title()) && !/High-End SaaS/.test(await p.title()), await p.title());
   await p.reload();
   await p.getByRole("heading", { name: /Welcome back/ }).waitFor({ timeout: 30000 });
-  check("auth", "reload on a direct dashboard URL restores the session", p.url().includes("#/dashboard"));
+  check("auth", "reload on a direct dashboard URL restores the session", p.url().includes("/dashboard"));
   // The one-time welcome dialog (redesign 2026-11-16) closes with "Go to dashboard"; it shows on the first visit only.
   await p.getByRole("button", { name: "Go to dashboard" }).click({ timeout: 5000 }).catch(() => {});
   // The confirmation link, opened in the browser that signed up, goes straight into the dashboard with a welcome.
-  await p.goto("http://localhost:5173/#/confirmed");
-  await p.waitForURL(/#\/dashboard/, { timeout: 15000 }).catch(() => {});
+  await p.goto("http://localhost:5173/confirmed");
+  await p.waitForURL(/\/dashboard/, { timeout: 15000 }).catch(() => {});
   await p.getByText("Welcome to MUSHIN").first().waitFor({ timeout: 15000 }).catch(() => {});
-  check("auth", "the confirmation link lands in the dashboard with a welcome message", (await p.getByText("Welcome to MUSHIN").first().isVisible().catch(() => false)) && p.url().includes("#/dashboard"), p.url());
+  check("auth", "the confirmation link lands in the dashboard with a welcome message", (await p.getByText("Welcome to MUSHIN").first().isVisible().catch(() => false)) && p.url().includes("/dashboard"), p.url());
   for (const b of await p.getByRole("button", { name: "Dismiss" }).all()) await b.click().catch(() => {});
   // Test fixture: 1,000 labelled pilot credits (a lot plus its ledger grant, as the billing engine writes them).
   sql(`with lot as (insert into wp.credit_lots (workspace_id, source, amount, remaining, expires_at) values ('${ws}', 'adjustment', 1000, 1000, now() + interval '30 days') returning id)
@@ -514,7 +521,7 @@ if (phase === "main") {
   // ── 6. Brain 2 live discovery with paid providers blank ──
   // An unaffordable size is checked on the outsider's own 200-credit trial; the owner's snapshot follows the paid search.
   const outsiderPage = await pageAs("outsider");
-  await outsiderPage.goto("http://localhost:5173/#/dashboard");
+  await outsiderPage.goto("http://localhost:5173/dashboard");
   await outsiderPage.getByRole("heading", { name: /Welcome back/ }).waitFor({ timeout: 30000 });
   // Audit UX-01: someone who has not accepted the Terms is asked before using the app; the version is recorded.
   const gate = outsiderPage.getByRole("dialog", { name: "Before you continue" });
@@ -699,18 +706,18 @@ this is not a creator!!`);
 
   // ── 10. Roles (UI where it matters; every restriction also checked directly against the API) ──
   const adm = await pageAs("admin");
-  await adm.goto("http://localhost:5173/#/dashboard");
+  await adm.goto("http://localhost:5173/dashboard");
   await adm.getByRole("heading", { name: /Welcome back, Adam/ }).waitFor({ timeout: 30000 });
   check("roles", "admin sees the shared lists and campaigns", (await api("admin", "GET", "/v1/lists")).json.lists.some((l) => l.name === "Food shortlist") && (await api("admin", "GET", "/v1/campaigns")).json.campaigns.length === 1);
   check("roles", "admin may view the ledger (documented owner/admin)", (await api("admin", "GET", "/v1/billing/ledger?limit=5")).status === 200);
   await adm.context().close();
 
   const mem = await pageAs("member");
-  await mem.goto("http://localhost:5173/#/dashboard");
+  await mem.goto("http://localhost:5173/dashboard");
   await mem.getByRole("heading", { name: /Welcome back, Mona/ }).waitFor({ timeout: 30000 });
   check("team", "team routes are gone (owner, 17 Nov)", (await api("member", "PATCH", "/v1/workspace", { name: "Hijack" })).status === 404 && (await api("owner", "POST", "/v1/workspace/invitations", { email: "x@y.pk", role: "member" })).status === 404);
   check("roles", "member cannot read the ledger or buy (API 403)", (await api("member", "GET", "/v1/billing/ledger?limit=5")).status === 403 && (await api("member", "POST", "/v1/billing/checkout", { kind: "topup", packId: "x" }, { "idempotency-key": `e2e-m-${label}` })).status === 403);
-  await mem.goto("http://localhost:5173/#/dashboard");
+  await mem.goto("http://localhost:5173/dashboard");
   await nav(mem, "Credits & billing");
   check("roles", "member's billing page offers no purchase controls", (await mem.getByRole("button", { name: /Choose a plan|Change plan|Buy/ }).count()) === 0);
   check("roles", "member can work with lists (create via API)", (await api("member", "POST", "/v1/lists", { name: "Member picks" })).status === 201);
@@ -731,11 +738,11 @@ this is not a creator!!`);
 
   // ── 10b. No teams (owner, 17 Nov): no invitation page; export and account deletion ──
   const own = await pageAs("owner");
-  await own.goto("http://localhost:5173/#/dashboard");
+  await own.goto("http://localhost:5173/dashboard");
   await own.getByRole("heading", { name: /Welcome back, Olivia/ }).waitFor({ timeout: 30000 });
   await menu(own, "Settings");
   const stranger = await pageAs("outsider");
-  await stranger.goto("http://localhost:5173/#/invite/abc");
+  await stranger.goto("http://localhost:5173/invite/abc");
   await stranger.waitForTimeout(1500);
   check("team", "there is no invitation page any more", !(await stranger.getByRole("button", { name: /^Join / }).isVisible().catch(() => false)));
   await stranger.context().close();
@@ -754,7 +761,7 @@ this is not a creator!!`);
   await own.context().close();
 
   const inv = await pageAs("invitee");
-  await inv.goto("http://localhost:5173/#/dashboard");
+  await inv.goto("http://localhost:5173/dashboard");
   await inv.getByRole("heading", { name: /Welcome back/ }).waitFor({ timeout: 30000 });
   await menu(inv, "Settings");
   await inv.getByRole("button", { name: "Privacy & data" }).click();
@@ -769,14 +776,14 @@ this is not a creator!!`);
   await inv.getByRole("status").filter({ hasText: "What was kept, and why:" }).getByRole("button", { name: "Sign out" }).click();
   await inv.waitForTimeout(1500);
   const sessionLeft = await inv.evaluate((k) => localStorage.getItem(k), `sb-${ref}-auth-token`);
-  check("privacy", "after deleting the account the person is signed out (session cleared, not on the dashboard)", sessionLeft === null && !inv.url().includes("#/dashboard"), inv.url());
+  check("privacy", "after deleting the account the person is signed out (session cleared, not on the dashboard)", sessionLeft === null && !new URL(inv.url()).pathname.startsWith("/dashboard"), inv.url());
   await inv.context().close();
 
   // ── 10c. Plans and entitlements (owner plan model 2026-10-16; payments and email are mocks) ──
   // The signed-out pricing page shows exactly the server catalogue (prices, credits, every feature cell).
   const catalog = await (await fetch("http://localhost:4000/v1/public/plans")).json();
   const pub = await pageAs(null);
-  await pub.goto("http://localhost:5173/#/");
+  await pub.goto("http://localhost:5173/");
   await pub.locator("[data-plan] [data-feature]").first().waitFor({ timeout: 30000 });
   const fmt = (n) => new Intl.NumberFormat("en-PK").format(n);
   const expectCell = (p, key) => {
@@ -808,7 +815,7 @@ this is not a creator!!`);
 
   // Starter (bought in section 7): at most 3 campaigns that are not archived; archiving frees a slot.
   const pl = await pageAs("owner");
-  await pl.goto("http://localhost:5173/#/dashboard");
+  await pl.goto("http://localhost:5173/dashboard");
   await pl.getByRole("heading", { name: /Welcome back, Olivia/ }).waitFor({ timeout: 30000 });
   check("plans", "the workspace is on Starter", (await api("owner", "GET", "/v1/billing/summary")).json.plan?.name === "Starter");
   const made = [];
@@ -862,14 +869,14 @@ this is not a creator!!`);
   check("profile", "the profile area has no menu or buttons (owner, 17 Nov)", (await p.getByRole("button", { name: "Account menu" }).count()) === 0);
   await p.getByRole("navigation", { name: "Main" }).locator("xpath=ancestor::aside").getByRole("button", { name: "Sign out" }).click().catch(() => {});
   await p.waitForTimeout(2500);
-  await p.goto("http://localhost:5173/#/dashboard");
+  await p.goto("http://localhost:5173/dashboard");
   await p.waitForTimeout(2500);
   check("auth", "after sign-out the dashboard is not reachable", /#\/(login|landing)?$|#\/login/.test(p.url()) || !(await p.getByRole("heading", { name: /Welcome back/ }).isVisible().catch(() => false)), p.url());
   await p.context().close();
 } else {
   // ── After restarting the API and worker: everything persisted and search still answers ──
   const p = await pageAs("owner");
-  await p.goto("http://localhost:5173/#/dashboard");
+  await p.goto("http://localhost:5173/dashboard");
   await p.getByRole("heading", { name: /Welcome back, Olivia/ }).waitFor({ timeout: 30000 });
   await nav(p, "Shortlists");
   await p.getByRole("button", { name: /Food shortlist/ }).first().click();
@@ -916,8 +923,8 @@ this is not a creator!!`);
   // ── Phone width (390 × 844): pages fit without sideways scrolling, navigation works, and axe passes ──
   const phone = { width: 390, height: 844 };
   const pub = await pageAs(null, phone);
-  for (const route of ["#/", "#/login", "#/signup", "#/forgot", "#/reset-password", "#/confirmed", "#/no-such-page", "#/remove-my-data", "#/free-trial", "#/terms", "#/privacy", "#/refunds", "#/creator-data"]) {
-    await pub.goto(`http://localhost:5173/${route}`);
+  for (const route of ["/", "/login", "/signup", "/forgot", "/reset-password", "/confirmed", "/no-such-page", "/remove-my-data", "/free-trial", "/terms", "/privacy", "/refunds", "/creator-data"]) {
+    await pub.goto(`http://localhost:5173${route}`);
     await pub.waitForTimeout(1500);
     const off = await widthOffenders(pub);
     check("phone", `${route} fits a 390 px screen`, off.length === 0, off.join(" | "));
@@ -929,8 +936,8 @@ this is not a creator!!`);
   for (const width of [768, 1280]) {
     const wp = await pageAs("owner", { width, height: 900 });
     const offenders = [];
-    for (const route of ["#/", "#/dashboard"]) {
-      await wp.goto(`http://localhost:5173/${route}`);
+    for (const route of ["/", "/dashboard"]) {
+      await wp.goto(`http://localhost:5173${route}`);
       await wp.waitForTimeout(2000);
       offenders.push(...(await widthOffenders(wp)).map((o) => `${route} ${o}`));
     }
@@ -938,7 +945,7 @@ this is not a creator!!`);
     await wp.context().close();
   }
   const m = await pageAs("owner", phone);
-  await m.goto("http://localhost:5173/#/dashboard");
+  await m.goto("http://localhost:5173/dashboard");
   await m.getByRole("heading", { name: /Welcome back, Olivia/ }).waitFor({ timeout: 30000 });
   check("phone", "dashboard fits a 390 px screen", (await widthOffenders(m)).length === 0, (await widthOffenders(m)).join(" | "));
   for (const name of ["Search & Discovery", "Shortlists", "Campaigns", "Billing"]) {

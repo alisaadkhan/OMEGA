@@ -7,6 +7,7 @@ import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { Card, Empty, errText, fmtAgo, fmtNum } from "./kit";
 import { ApiGrid } from "./ApiGrid";
 import { staffCreatorListSchema } from "./creatorTypes";
+import { navigate } from "../../lib/route";
 
 /**
  * Overview (owner design, 23 Nov): four counters, provider budgets, feature use, the live job stream and the catalogue
@@ -26,7 +27,7 @@ const ICON_BG: Record<Accent, string> = {
 // 700 shades: the 600s fail WCAG AA contrast for small text on white (found by the staff e2e a11y check, 24 Nov).
 const TEXT: Record<Accent, string> = { slate: "text-slate-600", rose: "text-rose-700", amber: "text-amber-700", cyan: "text-[#00687a]", indigo: "text-indigo-700", emerald: "text-emerald-700" };
 const BAR: Record<Accent, string> = { slate: "bg-[#0f172a]", rose: "bg-rose-500", amber: "bg-amber-500", cyan: "bg-[#06B6D4]", indigo: "bg-indigo-500", emerald: "bg-emerald-500" };
-const go = (view: string) => () => { window.location.hash = `#/${view}`; };
+const go = (view: string) => () => navigate(view);
 
 function Counter({ label, value, note, accent, icon, onOpen }: { label: string; value: string; note: string; accent: Accent; icon: ReactNode; onOpen: () => void }) {
   return (

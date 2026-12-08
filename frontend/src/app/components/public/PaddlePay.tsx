@@ -17,7 +17,7 @@ declare global {
 }
 
 const SCRIPT = "https://cdn.paddle.com/paddle/v2/paddle.js";
-const BACK = "/#/dashboard/billing";
+const BACK = "/dashboard/billing";
 
 function loadPaddle(): Promise<PaddleJs> {
   return new Promise((resolve, reject) => {

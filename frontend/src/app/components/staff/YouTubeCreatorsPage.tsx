@@ -256,7 +256,7 @@ function ChannelPanel({ c, canRefresh, onClose }: { c: Channel; canRefresh: bool
             <span className="min-w-0">
               <h2 className="truncate text-base font-bold text-slate-900">{c.name}</h2>
               <span className="block text-[12px] text-slate-500">@{c.handle} · {subs(c.subscribers)} subs</span>
-              <a href={`#checks?id=${c.creatorId}`} className="mt-0.5 inline-flex items-center gap-1 text-[12px] font-semibold text-[#00687a] hover:underline">Open in Creator Checks<ArrowRight aria-hidden className="h-3 w-3" /></a>
+              <a href={`/_omega_/checks?id=${c.creatorId}`} className="mt-0.5 inline-flex items-center gap-1 text-[12px] font-semibold text-[#00687a] hover:underline">Open in Creator Checks<ArrowRight aria-hidden className="h-3 w-3" /></a>
             </span>
           </span>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button>

@@ -45,7 +45,7 @@ const DOCS: Record<LegalDoc, Doc> = {
           </>
         ),
       },
-      { id: "cancellations", title: "Cancellations and Refunds", body: <p>You may cancel your subscription at any time from your account billing settings or through Paddle's customer portal at paddle.net. Cancellation stops future charges, and your workspace access continues until the end of your current paid billing period. Refunds are governed by our <A href="#/refunds">Refund Policy</A> and Paddle's Buyer Terms.</p> },
+      { id: "cancellations", title: "Cancellations and Refunds", body: <p>You may cancel your subscription at any time from your account billing settings or through Paddle's customer portal at paddle.net. Cancellation stops future charges, and your workspace access continues until the end of your current paid billing period. Refunds are governed by our <A href="/refunds">Refund Policy</A> and Paddle's Buyer Terms.</p> },
       {
         id: "acceptable-use",
         title: "Acceptable Use",
@@ -142,7 +142,7 @@ const DOCS: Record<LegalDoc, Doc> = {
               "Request deletion of your account and personal data.",
               "Object to or restrict certain types of data processing.",
             ]} />
-            <p>Creators featured in our public discovery catalogue may also contact us to update or request <A href="#/remove-my-data">removal of their public profile listing</A>.</p>
+            <p>Creators featured in our public discovery catalogue may also contact us to update or request <A href="/remove-my-data">removal of their public profile listing</A>.</p>
           </>
         ),
       },
@@ -153,7 +153,7 @@ const DOCS: Record<LegalDoc, Doc> = {
     sections: [
       { id: "creators", title: "If you are a creator", body: <p>MUSHIN lists creators from public profiles on Instagram, TikTok and YouTube: name, handle, public counts, bio and public contact details. It does not show creators who may be under 18.</p> },
       { id: "youtube", title: "Data from YouTube", body: <p>Data MUSHIN receives through the YouTube API is refreshed or deleted within 30 days.</p> },
-      { id: "removal", title: "Removal", body: <p>You can ask MUSHIN to remove your profile with the <A href="#/remove-my-data">removal form</A>. Your profile is hidden at once while the request is reviewed.</p> },
+      { id: "removal", title: "Removal", body: <p>You can ask MUSHIN to remove your profile with the <A href="/remove-my-data">removal form</A>. Your profile is hidden at once while the request is reviewed.</p> },
     ],
   },
 };
@@ -184,7 +184,7 @@ export function LegalPage({ doc, onBack }: { doc: LegalDoc; onBack: () => void }
     <div className="min-h-screen bg-[#F7F9FB] text-slate-700">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
-          <a href="#/" className="flex items-center gap-2 text-lg font-bold tracking-tight text-[#0A0F24]">
+          <a href="/" className="flex items-center gap-2 text-lg font-bold tracking-tight text-[#0A0F24]">
             <img src="/mushin-logo-64.png" alt="" className="h-7 w-7" />
             MUSHIN
           </a>
@@ -245,7 +245,7 @@ export function LegalPage({ doc, onBack }: { doc: LegalDoc; onBack: () => void }
             {related.map((r) => {
               const back = at >= 0 && ORDER.indexOf(r) < at;
               return (
-                <a key={r} href={`#/${r}`} className="group rounded-xl border border-slate-200 p-4 transition-colors hover:border-cyan-400 hover:bg-cyan-50/40">
+                <a key={r} href={`/${r}`} className="group rounded-xl border border-slate-200 p-4 transition-colors hover:border-cyan-400 hover:bg-cyan-50/40">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{at < 0 ? "Related policy" : back ? "Previous" : "Next"}</p>
                   <p className="mt-1 flex items-center gap-1.5 font-semibold text-[#0A0F24] group-hover:text-cyan-800">
                     {back && <ArrowLeft aria-hidden className="h-4 w-4" />}
@@ -264,7 +264,7 @@ export function LegalPage({ doc, onBack }: { doc: LegalDoc; onBack: () => void }
           <span>© {new Date().getFullYear()} MUSHIN. All rights reserved.</span>
           <nav aria-label="Legal documents" className="flex flex-wrap gap-x-5 gap-y-1">
             {(["terms", "refunds", "privacy", "creator-data"] as LegalDoc[]).map((x) => (
-              <a key={x} href={`#/${x}`} className="inline-flex min-h-[28px] items-center hover:text-slate-900">{x === "terms" ? "Terms" : x === "privacy" ? "Privacy" : TITLES[x]}</a>
+              <a key={x} href={`/${x}`} className="inline-flex min-h-[28px] items-center hover:text-slate-900">{x === "terms" ? "Terms" : x === "privacy" ? "Privacy" : TITLES[x]}</a>
             ))}
           </nav>
         </div>

@@ -35,7 +35,7 @@ export function LandingNav({ signedIn, onPrimary, onLogin }: { signedIn: boolean
   return (
     <header className={cn("sticky top-0 z-50 w-full border-b transition-[background-color,box-shadow,border-color] duration-300", scrolled ? "border-white/10 bg-navy/[0.97] shadow-[0_8px_30px_rgba(0,0,0,0.25)]" : "border-white/5 bg-navy/90")}>
       <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-6 sm:px-8">
-        <a href="#/" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }} aria-label="MUSHIN home">
+        <a href="/" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }} aria-label="MUSHIN home">
           <Brand />
         </a>
         <nav aria-label="Site" className="hidden items-center gap-8 text-sm font-medium text-slate-300 md:flex">

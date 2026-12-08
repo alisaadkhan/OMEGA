@@ -17,7 +17,7 @@ export const passwordChangedEmail = defineEmail<AuthEmailData>({
     badges: [{ text: "Security notice", tone: "warning" }],
     heading: "Your password was changed",
     paragraphs: [`The password of your MUSHIN account (${d.email}) was just changed.`],
-    button: { label: "Review account security", url: `${appUrl}/#/dashboard/settings` },
+    button: { label: "Review account security", url: `${appUrl}/dashboard/settings` },
     after: ["If you did not do this, reset your password straight away and contact MUSHIN support."],
     footer: REQUIRED,
   }),
