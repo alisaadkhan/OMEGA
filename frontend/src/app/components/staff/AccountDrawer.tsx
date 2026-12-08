@@ -240,7 +240,7 @@ function AccountDetails({ workspace, role }: { workspace: StaffWorkspace; role: 
                 {a.ledger.map((l) => (
                   <li key={l.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-2.5">
                     <span className="min-w-0 truncate text-slate-700">{l.note ?? `${l.kind}${l.action ? ` · ${l.action.replace(/_/g, " ")}` : ""}`}{l.byStaff ? " (staff)" : ""}</span>
-                    <span className="flex shrink-0 items-center gap-3"><span className="font-mono text-[10.5px] text-slate-400">{fmtAgo(l.createdAt)}</span><span className={`font-mono text-[11.5px] font-bold ${l.amount < 0 ? "text-rose-600" : "text-emerald-700"}`}>{l.amount > 0 ? "+" : ""}{fmtNum(l.amount)} cr</span></span>
+                    <span className="flex shrink-0 items-center gap-3"><span className="font-mono text-[10.5px] text-slate-500">{fmtAgo(l.createdAt)}</span><span className={`font-mono text-[11.5px] font-bold ${l.amount < 0 ? "text-rose-600" : "text-emerald-700"}`}>{l.amount > 0 ? "+" : ""}{fmtNum(l.amount)} cr</span></span>
                   </li>
                 ))}
               </ul>
