@@ -455,6 +455,7 @@ export function createCreatorsService(deps: CreatorsDeps) {
         revealed,
         revealCost,
         refreshCost: refreshCost[refreshActionFor(c.primaryPlatform)],
+        refreshCosts: { instagram: refreshCost.refresh_data, tiktok: refreshCost.refresh_tiktok, youtube: refreshCost.refresh_data },
         // Links can lead to a possible minor as directly as a contact can (SRS §5.5).
         // A WhatsApp link carries the phone number: listed only once the workspace has revealed the contacts.
         // Owner, 6 Dec: customers see only Instagram, TikTok and YouTube accounts, never websites or other links.

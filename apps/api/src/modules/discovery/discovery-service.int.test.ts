@@ -78,6 +78,17 @@ describe("starting jobs", () => {
     await expect(discovery.start(await customer(), { kind: "refresh", creatorId: id, confirmedCost: 50 })).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
+  it("refreshes one named account of a creator, not the main one (owner, 8 Dec)", async () => {
+    const c = await customer();
+    const id = await addCreator(db, { profiles: [{ platform: "instagram", handle: "main_acc" }, { platform: "tiktok", handle: "side_acc" }], primaryPlatform: "instagram" });
+    await ownerQuery(`update gcp.creator_profiles set last_scraped_at = now() - interval '2 days' where creator_id = '${id}' and platform = 'tiktok'`);
+    // The main account is fresh, so a plain refresh is "up to date"; the TikTok account is due and is the one read.
+    expect((await discovery.start(c, { kind: "refresh", creatorId: id, confirmedCost: 50 })).body).toMatchObject({ status: "up_to_date" });
+    const out = await discovery.start(c, { kind: "refresh", creatorId: id, platform: "tiktok", confirmedCost: 50 });
+    expect(out.body).toMatchObject({ status: "started", job: { kind: "refresh", creatorId: id, platform: "tiktok", handle: "side_acc" } });
+    await expect(discovery.start(c, { kind: "refresh", creatorId: id, platform: "youtube", confirmedCost: 50 })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
   it("treats creators customers cannot see (possible minors, removal requested) as not found on both paths", async () => {
     const c = await customer();
     const minor = await addCreator(db, { isMinor: true, profiles: [{ platform: "instagram", handle: "hidden_minor" }] });

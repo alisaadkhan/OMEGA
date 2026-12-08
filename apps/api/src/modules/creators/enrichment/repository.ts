@@ -48,12 +48,14 @@ export async function findProfileByUrl(tx: Tx, canonicalUrl: string): Promise<{ 
 export async function profileTarget(
   tx: Tx,
   creatorId: string,
+  /** One of the creator's accounts (owner, 8 Dec); without it the main account. */
+  platform?: CreatorPlatform,
 ): Promise<{ platform: CreatorPlatform; handle: string; canonicalUrl: string; lastScrapedAt: Date | null } | null> {
   const rows = await tx
     .select({ platform: creatorProfiles.platform, canonicalUrl: creatorProfiles.canonicalUrl, lastScrapedAt: creatorProfiles.lastScrapedAt, status: creators.status, primary: creators.primaryPlatform })
     .from(creatorProfiles)
     .innerJoin(creators, eq(creators.id, creatorProfiles.creatorId))
-    .where(eq(creatorProfiles.creatorId, creatorId))
+    .where(platform ? and(eq(creatorProfiles.creatorId, creatorId), eq(creatorProfiles.platform, platform)) : eq(creatorProfiles.creatorId, creatorId))
     .orderBy(sql`(${creatorProfiles.platform} = ${creators.primaryPlatform}) desc`, desc(creatorProfiles.followers))
     .limit(1);
   const r = rows[0];

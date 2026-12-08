@@ -69,7 +69,7 @@ export function createDiscoveryService(deps: DiscoveryDeps) {
         const segment = n.canonicalUrl.split("/").pop() ?? "";
         return { platform: n.platform, handle: segment.replace(/^@/, ""), canonicalUrl: n.canonicalUrl, creatorId: null, inputUrl: body.url };
       }
-      const t = await profileTarget(tx, body.creatorId);
+      const t = await profileTarget(tx, body.creatorId, body.platform);
       if (!t || !(await isVisibleCreator(tx, body.creatorId)) || (await lockedForWorkspace(tx, body.creatorId, now()))) throw new AppError("NOT_FOUND", "Creator not found");
       const settings = await getEnrichmentSettings(tx);
       if (t.lastScrapedAt && now().getTime() - t.lastScrapedAt.getTime() < settings.refreshMinAgeHours * 3_600_000) {
