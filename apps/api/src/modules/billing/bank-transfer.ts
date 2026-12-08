@@ -95,6 +95,8 @@ export function createBankTransfers(x: {
   }
 
   async function listMine(ctx: TenantContext): Promise<BankProof[]> {
+    // Payment history is billing data: owner or admin only, as for the ledger and invoices.
+    if (!BILLING_ROLES.has(ctx.role)) throw new AppError("FORBIDDEN", "Only the team owner or an admin can manage billing");
     const rows = await deps.db.withTenant(tenant(ctx), (tx) => tx.execute<ProofRow>(sql`${PROOF_SELECT} where p.workspace_id = ${ctx.workspaceId} order by p.created_at desc limit 20`));
     return [...rows].map(toApi);
   }
