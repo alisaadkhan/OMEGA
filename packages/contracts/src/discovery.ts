@@ -91,7 +91,8 @@ export type LiveEstimate = z.output<typeof liveEstimateSchema>;
 
 export const startDiscoveryJobSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("add_by_url"), url: z.string().trim().min(3).max(500), confirmedCost: z.number().int().min(1) }),
-  z.object({ kind: z.literal("refresh"), creatorId: z.uuid(), confirmedCost: z.number().int().min(1) }),
+  // platform (owner, 8 Dec): refresh that one of the creator's accounts; without it, the main account.
+  z.object({ kind: z.literal("refresh"), creatorId: z.uuid(), platform: creatorPlatformSchema.optional(), confirmedCost: z.number().int().min(1) }),
   z.object({ kind: z.literal("live"), estimateId: z.uuid() }),
 ]);
 export type StartDiscoveryJob = z.output<typeof startDiscoveryJobSchema>;

@@ -116,7 +116,8 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
   // The free trial has no Approach emails (owner's plan table, 7 Dec): the button says so instead of always refusing.
   const approachLocked = billing?.status === "trialing" ? "Approach is part of the paid plans, not the free trial." : null;
   const [campaignFor, setCampaignFor] = useState<DrawerCreator[] | null>(null);
-  const [approachOpen, setApproachOpen] = useState(false);
+  // Approach for this creator, or for another account of theirs that is a creator of its own (owner, 8 Dec).
+  const [approachFor, setApproachFor] = useState<{ id: string; name: string; cost: number } | null>(null);
   const [shortlistFor, setShortlistFor] = useState<DrawerCreator[] | null>(null);
   // Owner, 6 Dec: another account of this creator, opened beside this card.
   const [side, setSide] = useState<OpenedAccount | null>(null);
@@ -199,27 +200,32 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
                   {p.otherAccounts.length > 0 && <OtherAccountsRow creatorId={p.id} accounts={p.otherAccounts} onShow={setSide} />}
                   <Figures p={p} platform={shownPlatform} fallbackFollowers={creator.followersNum} />
                   {/* Owner, 6 Dec: no email, phone or link is shown; MUSHIN writes to the creator for the customer (Approach). */}
-                  <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-2">
-                    {canApproach && (
-                      <button onClick={() => setApproachOpen(true)} disabled={blocked !== null || approachLocked !== null} title={blocked ?? approachLocked ?? undefined} className="flex items-center justify-center gap-2 rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm font-semibold text-cyan-800 shadow-sm transition-colors hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-50">
-                        <Mail aria-hidden className="h-4 w-4" /> <span>Approach</span>
-                      </button>
-                    )}
-                    <button onClick={() => setShortlistFor([asDrawer(creator)])} disabled={blocked !== null} title={blocked ?? undefined} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:border-[#06B6D4]/60 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
-                      <Bookmark aria-hidden className="h-4 w-4 text-[#06B6D4]" /> <span>Shortlist</span>
-                    </button>
-                    <button onClick={() => setCampaignFor([asDrawer(creator)])} disabled={blocked !== null} title={blocked ?? undefined} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#0B112B] px-5 py-3 text-sm text-white shadow-md shadow-indigo-950/20 transition-all hover:bg-[#0F172A] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50">
-                      <Plus aria-hidden className="h-4 w-4 text-[#57dffe]" /> <span className="font-semibold">Add to Campaign</span>
-                    </button>
-                  </div>
+                  <CardActions
+                    canApproach={canApproach}
+                    blocked={blocked}
+                    approachLocked={approachLocked}
+                    onApproach={() => setApproachFor({ id: p.id, name: p.displayName, cost: p.revealCost })}
+                    onShortlist={() => setShortlistFor([asDrawer(creator)])}
+                    onCampaign={() => setCampaignFor([asDrawer(creator)])}
+                  />
                 </>
               ) : null}
             </DetailsCard>
-            {side && <SideAccount account={side} onClose={() => setSide(null)} />}
+            {side && (
+              <SideAccount
+                account={side}
+                mainId={p?.id ?? null}
+                approachLocked={approachLocked}
+                onClose={() => setSide(null)}
+                onApproach={setApproachFor}
+                onShortlist={(c) => setShortlistFor([c])}
+                onCampaign={(c) => setCampaignFor([c])}
+              />
+            )}
           </motion.div>
         )}
       </AnimatePresence>
-      {approachOpen && p && <ApproachDialog creator={{ id: p.id, name: p.displayName }} brand={me.data?.workspace.name ?? ""} cost={p.revealCost} onClose={() => setApproachOpen(false)} onSent={() => setApproachOpen(false)} onGoToCampaigns={onGoToCampaigns} />}
+      {approachFor && <ApproachDialog creator={{ id: approachFor.id, name: approachFor.name }} brand={me.data?.workspace.name ?? ""} cost={approachFor.cost} onClose={() => setApproachFor(null)} onSent={() => setApproachFor(null)} onGoToCampaigns={onGoToCampaigns} />}
       <ShortlistDrawer open={shortlistFor !== null} creators={shortlistFor ?? []} onClose={() => setShortlistFor(null)} />
       <CampaignDrawer open={campaignFor !== null} creators={campaignFor ?? []} onClose={() => setCampaignFor(null)} onGoToCampaigns={onGoToCampaigns} />
     </>
@@ -309,11 +315,67 @@ function Figures({ p, platform, fallbackFollowers = null }: { p: Profile; platfo
   );
 }
 
-/** Another account of the creator (owner, 6 Dec, "side by side"), shown with the same complete card (owner, 7 Dec). */
-function SideAccount({ account, onClose }: { account: OpenedAccount; onClose: () => void }) {
+/** The Approach / Shortlist / Add to Campaign buttons, the same on the main card and on another account's card. */
+function CardActions({ canApproach, blocked, approachLocked, onApproach, onShortlist, onCampaign }: { canApproach: boolean; blocked: string | null; approachLocked: string | null; onApproach: () => void; onShortlist: () => void; onCampaign: () => void }) {
+  return (
+        <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-2">
+          {canApproach && (
+            <button onClick={onApproach} disabled={blocked !== null || approachLocked !== null} title={blocked ?? approachLocked ?? undefined} className="flex items-center justify-center gap-2 rounded-xl border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm font-semibold text-cyan-800 shadow-sm transition-colors hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-50">
+              <Mail aria-hidden className="h-4 w-4" /> <span>Approach</span>
+            </button>
+          )}
+          <button onClick={onShortlist} disabled={blocked !== null} title={blocked ?? undefined} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:border-[#06B6D4]/60 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
+            <Bookmark aria-hidden className="h-4 w-4 text-[#06B6D4]" /> <span>Shortlist</span>
+          </button>
+          <button onClick={onCampaign} disabled={blocked !== null} title={blocked ?? undefined} className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#0B112B] px-5 py-3 text-sm text-white shadow-md shadow-indigo-950/20 transition-all hover:bg-[#0F172A] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50">
+            <Plus aria-hidden className="h-4 w-4 text-[#57dffe]" /> <span className="font-semibold">Add to Campaign</span>
+          </button>
+        </div>
+  );
+}
+
+/**
+ * Another account of the creator (owner, 6 Dec, "side by side"), shown with the same complete card (owner, 7 Dec): its own
+ * figures from its own reading, its own Refresh (owner, 8 Dec), and, when it is a creator of its own in MUSHIN, the same
+ * Approach / Shortlist / Add to Campaign buttons as the main card.
+ */
+function SideAccount({ account, mainId, approachLocked, onClose, onApproach, onShortlist, onCampaign }: {
+  account: OpenedAccount;
+  mainId: string | null;
+  approachLocked: string | null;
+  onClose: () => void;
+  onApproach: (c: { id: string; name: string; cost: number }) => void;
+  onShortlist: (c: DrawerCreator) => void;
+  onCampaign: (c: DrawerCreator) => void;
+}) {
   const q = useCreatorProfile(account.creatorId);
+  const start = useStartJob();
+  const jobs = useActiveJobs();
+  const confirm = useConfirm();
+  const toast = useToast();
+  const refreshLocked = providerActionsLockedText(useBillingSummary().data);
   const p = q.data;
   const prof = p?.profiles.find((x) => x.platform === account.platform) ?? p?.profiles[0];
+  const ownCreator = !!p && p.id !== mainId;
+  const blocked = p ? blockedReasonFor([p.eligibility]) : null;
+  const canApproach = !!p && !p.minorProtected && ["email_and_phone", "email_unverified", "email_verified"].includes(p.contactAvailability);
+  const cost = p ? (p.refreshCosts?.[account.platform] ?? p.refreshCost) : 0;
+  const refreshing = jobs.data?.jobs.find((j) => j.kind === "refresh" && j.creatorId === account.creatorId && isOpenJob(j)) ?? null;
+  const drawer = (x: Profile): DrawerCreator => ({ id: x.id, name: x.displayName, handle: prof?.handle ?? x.handle, avatar: prof?.avatarUrl ?? x.avatarUrl, city: x.city ?? null });
+
+  async function onRefresh() {
+    if (!p) return;
+    const ok = await confirm({ title: `Refresh this ${PLATFORM_LABEL[account.platform]} account for ${cost} credits?`, body: "MUSHIN reads this account's latest public numbers again. If it fails, the credits are returned." });
+    if (!ok) return;
+    start.mutate(
+      { kind: "refresh", creatorId: account.creatorId, platform: account.platform, confirmedCost: cost },
+      {
+        onSuccess: (r) => (r.status === "up_to_date" ? toast.info("Already up to date", `Updated ${relative(r.updatedAt)}. No credits used.`) : toast.success("Refresh started", "The account updates when it finishes.")),
+        onError: (err) => toast.error("Couldn't refresh this account", err instanceof Error ? err.message : undefined),
+      },
+    );
+  }
+
   return (
     <DetailsCard
       label={`${PLATFORM_LABEL[account.platform]} account`}
@@ -323,9 +385,39 @@ function SideAccount({ account, onClose }: { account: OpenedAccount; onClose: ()
       verified={prof?.verified ?? false}
       platform={account.platform}
       line={p ? detailsLine(p) : ""}
-      updated={p ? <span>Last updated {relative(p.lastScrapedAt)}</span> : undefined}
+      updated={
+        p ? (
+          <>
+            <span>{refreshing ? jobStatusText(refreshing) : `Last updated ${relative(p.lastScrapedAt)}`}</span>
+            {!refreshing && (
+              <>
+                <span>•</span>
+                <button onClick={() => void onRefresh()} disabled={start.isPending || refreshLocked !== null} title={refreshLocked ?? `Fetch this account's latest public data for ${cost} credits`} className="text-cyan-700 hover:underline disabled:cursor-not-allowed disabled:opacity-50">Refresh</button>
+              </>
+            )}
+          </>
+        ) : undefined
+      }
     >
-      {q.isPending ? <div className="flex flex-1 items-center justify-center py-12 text-sm text-slate-500">Loading…</div> : !p ? <p className="text-sm text-slate-500">This account has no figures yet.</p> : <Figures p={p} platform={account.platform} />}
+      {q.isPending ? (
+        <div className="flex flex-1 items-center justify-center py-12 text-sm text-slate-500">Loading…</div>
+      ) : !p ? (
+        <p className="text-sm text-slate-500">This account has no figures yet.</p>
+      ) : (
+        <>
+          <Figures p={p} platform={account.platform} />
+          {ownCreator && (
+            <CardActions
+              canApproach={canApproach}
+              blocked={blocked}
+              approachLocked={approachLocked}
+              onApproach={() => onApproach({ id: p.id, name: p.displayName, cost: p.revealCost })}
+              onShortlist={() => onShortlist(drawer(p))}
+              onCampaign={() => onCampaign(drawer(p))}
+            />
+          )}
+        </>
+      )}
     </DetailsCard>
   );
 }

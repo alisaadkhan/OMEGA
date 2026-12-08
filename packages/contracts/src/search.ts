@@ -346,6 +346,8 @@ export const creatorProfileSchema = z.object({
   revealed: z.boolean(),
   revealCost: z.number().int(),
   refreshCost: z.number().int(),
+  /** Refresh price of each of the creator's accounts (owner, 8 Dec: another account has its own Refresh). */
+  refreshCosts: z.object({ instagram: z.number().int(), tiktok: z.number().int(), youtube: z.number().int() }).optional(),
   linkedAccounts: z.array(z.object({ platform: z.enum(["instagram", "tiktok", "youtube", "website"]), url: z.string() })),
   /**
    * Every link from the bio and About sections plus the creator's own profiles, classified for icons (owner, 24 Nov):
