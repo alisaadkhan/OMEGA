@@ -161,3 +161,4 @@ export function parseEmailEvent(payload: unknown): EmailEvent {
 }
 export * from "./inbox";
 export * from "./html";
+export * from "./gmail-watch";

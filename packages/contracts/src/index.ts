@@ -26,3 +26,4 @@ export * from "./notifications";
 export * from "./engagement-score";
 export * from "./uploads";
 export * from "./approach";
+export * from "./email-templates";

@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createLogger } from "@mushin/core";
 import { providerPaused } from "@mushin/db";
 import { createTestDatabase, ownerQuery, resetTables } from "@mushin/db/testing";
-import { MockPayments } from "@mushin/integrations";
+import { MockPayments, MockEmailProvider } from "@mushin/integrations";
 import { createCustomerGuard } from "../../auth/customer-guard";
 import { createCustomerTokenVerifier } from "../../auth/customer-token";
 import { MemoryRateLimiter } from "../../rate-limit/memory";
@@ -35,8 +35,10 @@ let testAlerts = 0;
 /** Fake YouTube refresher for staff "Refresh now": records the channel and, unless told to fail, marks it read now. */
 const ytRefreshes: string[] = [];
 let ytRefreshFails = false;
+const testMail = new MockEmailProvider();
 async function setup() {
   testAlerts = 0;
+  testMail.sent.length = 0;
   const payments = new MockPayments({ webhookSecret: "h".repeat(40), publicApiUrl: "http://api.test", deliver: async () => {} });
   const billing = createBillingService({ db, payments, cache: new MemoryAccessCache(), logger });
   const identity = createIdentityModule({ db, autoTrial: billing.startTrial });
@@ -55,6 +57,7 @@ async function setup() {
       createSupportModule({ service: createSupportService({ db }) }),
       createOpsModule({ db, requireStaff: staff.requireStaff }),
       createStaffOpsModule({ db, billing, requireStaff: staff.requireStaff, createStaffAccount: staff.createStaffAccount, now, alerts: { notifier: { sendTest: async () => void testAlerts++ }, channel: "webhook" },
+        emailPreview: { provider: testMail, from: "MUSHIN <team@mushin.pk>", appUrl: "http://app.test" },
         youtubeRefresher: async () => async (t) => {
           ytRefreshes.push(t.canonicalUrl);
           if (ytRefreshFails) throw new Error("YouTube quota used up for today");
@@ -75,13 +78,13 @@ async function setup() {
     const acct = await staff.createStaffAccount({ email, name: `${role} ${email.slice(-10, -9)}`, role });
     const { challengeToken } = (await call("POST", "/admin/v1/auth/login", {}, { email, password: acct.password })).json();
     const totp = { authorization: `Bearer ${(await call("POST", "/admin/v1/auth/totp", {}, { challengeToken, code: await generate({ secret: acct.totpSecret }) })).json().accessToken}` };
-    if (role === "support") return { id: acct.id, h: totp, totp };
+    if (role === "support") return { id: acct.id, email, h: totp, totp };
     const key = softwareKey();
     const reg = (await call("POST", "/admin/v1/security/keys/options", totp)).json().options;
     expect((await call("POST", "/admin/v1/security/keys", totp, { response: key.register(reg), nickname: "Key", enrolmentCode: acct.enrolmentCode })).statusCode).toBe(201);
     const auth = (await call("POST", "/admin/v1/security/step-up/options", totp)).json().options;
     const strong = { authorization: `Bearer ${(await call("POST", "/admin/v1/security/step-up", totp, { response: key.assert(auth) })).json().accessToken}` };
-    return { id: acct.id, h: strong, totp };
+    return { id: acct.id, email, h: strong, totp };
   };
   return { app, call, customer, signIn, billing };
 }
@@ -434,6 +437,28 @@ describe("operations controls", () => {
     expect(res.json()).toEqual({ sent: true, channel: "webhook" });
     expect(testAlerts).toBe(1);
     expect(await audit("ops.alerts.test_sent")).toEqual([expect.objectContaining({ staff_id: admin.id, metadata: { channel: "webhook" } })]);
+  });
+});
+
+describe("email preview (owner, 8 Dec)", () => {
+  it("lists and renders every email for Admins, and test-sends only to the signed-in staff member, audited", async () => {
+    const { call, signIn } = await setup();
+    const [support, admin] = [await signIn("support"), await signIn("admin")];
+    expect((await call("GET", "/admin/v1/emails", support.h)).statusCode).toBe(403);
+    const list = (await call("GET", "/admin/v1/emails", admin.h)).json().templates as { id: string; sentBy: string }[];
+    expect(list.length).toBeGreaterThan(30);
+    expect(list.map((t) => t.id)).toEqual(expect.arrayContaining(["trial_started", "plan_purchased", "payment_failed", "creator_approach", "auth_recovery", "staff_ticket"]));
+    for (const t of list) {
+      const p = (await call("GET", `/admin/v1/emails/${t.id}`, admin.h)).json();
+      expect(p.html).toContain("<!DOCTYPE html>");
+      expect(p.subject.length).toBeGreaterThan(0);
+    }
+    expect((await call("GET", "/admin/v1/emails/no_such_email", admin.h)).statusCode).toBe(404);
+    expect((await call("POST", "/admin/v1/emails/payment_failed/test", support.h, {})).statusCode).toBe(403);
+    const res = await call("POST", "/admin/v1/emails/payment_failed/test", admin.h, {});
+    expect(res.json()).toEqual({ sent: true, to: admin.email });
+    expect(testMail.sent).toEqual([expect.objectContaining({ to: admin.email, subject: "Your payment did not go through" })]);
+    expect(await audit("emails.test_sent")).toEqual([expect.objectContaining({ staff_id: admin.id, metadata: { template: "payment_failed" } })]);
   });
 });
 

@@ -3,11 +3,13 @@ import { sql } from "drizzle-orm";
 import { fillTemplate, type ApproachSummary, type ApproachThread, type MessageTemplate } from "@mushin/contracts";
 import { AppError, decryptSecret, type Logger, type TenantContext } from "@mushin/core";
 import type { Db, TenantTx } from "@mushin/db";
-import { renderEmailHtml, replyAddress, type EmailProvider, type ReplyInbox } from "@mushin/integrations";
+import { replyAddress, type EmailProvider, type ReplyInbox } from "@mushin/integrations";
 import type { BillingService } from "../billing/index";
 import { giveBackAllowance, takeAllowance } from "../billing/index";
 import { MAX_CAMPAIGN_CREATORS } from "../campaigns/index";
 import { ineligibleCreatorIds, ineligibleError, isVisibleCreator, lockedForWorkspace } from "../creators/index";
+import { creatorApproachEmail } from "../../email/templates/creator-approach";
+import { creatorTeamMessageEmail } from "../../email/templates/creator-team-message";
 
 /**
  * Approach (owner, 6 Dec). A customer writes to a creator through MUSHIN; MUSHIN sends it from its own mailbox with a
@@ -53,7 +55,7 @@ export function hideContacts(text: string): string {
 }
 
 export const approachSubject = (brand: string) => `${brand.trim() || "A brand"} wants to work with you`.slice(0, 200);
-export const APPROACH_INTRO = "On MUSHIN, a brand has chosen you to work with them. Read the email below and reply to it only.";
+export { APPROACH_INTRO } from "../../email/templates/creator-approach";
 
 export function createApproachService(deps: ApproachDeps) {
   const now = deps.now ?? (() => new Date());
@@ -64,10 +66,13 @@ export function createApproachService(deps: ApproachDeps) {
   let inboxAt = 0;
   let inboxRun: Promise<void> | null = null;
 
-  /** Reads new creator replies, at most once a minute per process, and files each in its conversation. */
-  async function syncInbox(): Promise<void> {
+  /**
+   * Reads new creator replies, at most once a minute per process, and files each in its conversation. A Gmail push
+   * (owner, 8 Dec) asks with a shorter gap, so a reply shows within seconds without reading the mailbox on every push.
+   */
+  async function syncInbox(o?: { minGapMs?: number }): Promise<void> {
     const inbox = deps.inbox;
-    if (!inbox || Date.now() - inboxAt < (deps.inboxEveryMs ?? INBOX_EVERY_MS)) return;
+    if (!inbox || Date.now() - inboxAt < (o?.minGapMs ?? deps.inboxEveryMs ?? INBOX_EVERY_MS)) return;
     inboxAt = Date.now();
     inboxRun ??= (async () => {
       try {
@@ -130,22 +135,12 @@ export function createApproachService(deps: ApproachDeps) {
     if (!result.ok) throw new AppError("PROVIDER_UNAVAILABLE", "The email could not be sent. Nothing was charged; try again.");
   }
 
-  /** The designed version of a brand's message (owner's creator email design, 6 Dec). No contact details either way. */
-  const brandHtml = (o: { brand: string; heading: string; body: string; hash: string; token: string; first: boolean }) =>
-    renderEmailHtml({
-      appUrl: deps.appUrl,
-      preheader: o.body.slice(0, 120),
-      badges: [{ text: `Sent through MUSHIN for ${o.brand}`, tone: "info" }],
-      heading: o.heading,
-      ...(o.first ? { paragraphs: [APPROACH_INTRO] } : {}),
-      quote: { label: `Message from ${o.brand}`, text: o.body },
-      note: `Reply to this email to answer ${o.brand}. MUSHIN passes your reply on; neither side sees the other's email address.`,
-      ...(deps.mailbox ? { button: { label: `Reply to ${o.brand}`, url: `mailto:${replyAddress(deps.mailbox, o.token)}`, tone: "accent" as const } } : {}),
-      footer: { lines: [`Sent through MUSHIN on behalf of ${o.brand}.`], unsubscribe: { label: "Stop receiving emails sent through MUSHIN", url: unsubscribeUrl(o.hash) } },
-    });
-
-  const footer = (brand: string, hash: string) =>
-    ["", "—", `Sent through MUSHIN on behalf of ${brand}. Reply to this email to answer them; MUSHIN passes your reply on.`, `To stop receiving emails sent through MUSHIN: ${unsubscribeUrl(hash)}`].join("\n");
+  /** A brand's message in the creator email design (apps/api/src/email/templates/creator-approach.ts). No contact details either way. */
+  const brandEmail = (o: { brand: string; subject: string; body: string; hash: string; token: string; first: boolean }) =>
+    creatorApproachEmail.render(
+      { brand: o.brand, subject: o.subject, body: o.body, first: o.first, unsubscribeUrl: unsubscribeUrl(o.hash), replyMailto: deps.mailbox ? `mailto:${replyAddress(deps.mailbox, o.token)}` : null },
+      deps.appUrl,
+    );
 
   async function summaries(tx: TenantTx, where: ReturnType<typeof sql>): Promise<ApproachSummary[]> {
     const rows = await tx.execute<{ campaign_id: string | null; campaign_name: string | null; id: string; creator_id: string; name: string | null; handle: string | null; platform: string | null; avatar_url: string | null; subject: string; status: "open" | "closed"; unread_replies: number; last_message_at: string; created_at: string; preview: string | null }>(sql`
@@ -273,10 +268,9 @@ export function createApproachService(deps: ApproachDeps) {
         const held = await deps.billing.engine.reserve(tx, ctx.workspaceId, { action: "reveal_contact", confirmedCost: input.confirmedCost, refType: "approach", refId: a.id }, actor(ctx));
         return { approachId: a.id, messageId: m?.id ?? "", to, token, subject, brand, reservationId: held.reservationId, joined };
       });
-      const text = [APPROACH_INTRO, "", `— Message from ${prepared.brand} —`, "", body, footer(prepared.brand, prepared.to.hash)].join("\n");
       try {
-        const html = brandHtml({ brand: prepared.brand, heading: prepared.subject, body, hash: prepared.to.hash, token: prepared.token, first: true });
-        await send({ messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: prepared.subject, text, html });
+        const mail = brandEmail({ brand: prepared.brand, subject: prepared.subject, body, hash: prepared.to.hash, token: prepared.token, first: true });
+        await send({ messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: mail.subject, text: mail.text, html: mail.html });
       } catch (err) {
         await deps.db.withTenant(tenant(ctx), async (tx) => {
           await deps.billing.engine.release(tx, ctx.workspaceId, prepared.reservationId, "Approach email could not be sent", actor(ctx));
@@ -305,22 +299,15 @@ export function createApproachService(deps: ApproachDeps) {
         return { value: decryptSecret(r.value_encrypted, deps.encryptionKey), hash: r.value_hash };
       });
       if (!to) throw new AppError("CONFLICT", "MUSHIN has no working email for this creator.", { reason: "no_email" });
+      const teamMail = creatorTeamMessageEmail.render({ subject, message, unsubscribeUrl: unsubscribeUrl(to.hash) }, deps.appUrl);
       const result = await deps.provider.send({
         sendId: `staff-approach:${creatorId}:${randomBytes(8).toString("hex")}`,
         from: deps.from,
         replyTo: deps.mailbox,
         to: to.value,
-        subject: subject.trim().slice(0, 200),
-        text: [message.trim(), "", "—", "Sent by the MUSHIN team.", `To stop receiving emails sent through MUSHIN: ${unsubscribeUrl(to.hash)}`].join("\n"),
-        html: renderEmailHtml({
-          appUrl: deps.appUrl,
-          preheader: message.trim().slice(0, 120),
-          badges: [{ text: "From the MUSHIN team", tone: "info" }],
-          heading: subject.trim().slice(0, 200),
-          paragraphs: [message.trim()],
-          note: "Reply to this email to answer the MUSHIN team.",
-          footer: { lines: ["Sent by the MUSHIN team."], unsubscribe: { label: "Stop receiving emails sent through MUSHIN", url: unsubscribeUrl(to.hash) } },
-        }),
+        subject: teamMail.subject,
+        text: teamMail.text,
+        html: teamMail.html,
         unsubscribeUrl: unsubscribeUrl(to.hash),
       });
       if (!result.ok) throw new AppError("PROVIDER_UNAVAILABLE", "The email could not be sent. Try again.");
@@ -349,7 +336,8 @@ export function createApproachService(deps: ApproachDeps) {
         return { messageId: m?.id ?? "", to, token: a.reply_token, subject: a.subject, brand: (ws?.name ?? "").trim() || "A brand" };
       });
       try {
-        await send({ messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: `Re: ${prepared.subject}`.slice(0, 200), text: [body, footer(prepared.brand, prepared.to.hash)].join("\n"), html: brandHtml({ brand: prepared.brand, heading: `${prepared.brand} wrote again`, body, hash: prepared.to.hash, token: prepared.token, first: false }) });
+        const mail = brandEmail({ brand: prepared.brand, subject: prepared.subject, body, hash: prepared.to.hash, token: prepared.token, first: false });
+        await send({ messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: mail.subject, text: mail.text, html: mail.html });
       } catch (err) {
         // A follow-up that could not be sent does not count towards the plan's Approach emails (audit 7 Dec).
         await giveBack(ctx);

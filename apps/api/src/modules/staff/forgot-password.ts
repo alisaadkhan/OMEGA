@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { AppError, decryptSecret, randomToken, sha256Hex, type Logger } from "@mushin/core";
 import type { Db } from "@mushin/db";
 import type { EmailProvider } from "@mushin/integrations";
-import { staffResetEmail } from "./emails";
+import { staffPasswordResetEmail } from "../../email/templates/staff-password-reset";
 import { hashPassword } from "./passwords";
 import * as repo from "./repository";
 import { LOCK_MINUTES, MAX_FAILURES } from "./service";
@@ -58,13 +58,13 @@ export function createStaffPasswordReset(o: { db: Db; encryptionKey: Buffer; mai
         if (target) o.logger?.warn("staff password reset requested but email is off (NOTIFY_EMAIL_MODE)");
         return;
       }
-      const mail = staffResetEmail({ appUrl: o.mail.appUrl, name: target.name, link: target.link ? `${o.mail.appUrl}/_omega_#reset?token=${token}` : null });
+      const mail = { ...staffPasswordResetEmail.render({ name: target.name, link: target.link ? `${o.mail.appUrl}/_omega_#reset?token=${token}` : null }, o.mail.appUrl), unsubscribeUrl: `${o.mail.appUrl}/_omega_#settings` };
       await o.mail.provider
         .send({
           sendId: `staff-password-reset:${sha256Hex(token).slice(0, 32)}`,
           from: o.mail.from,
           to: target.email,
-          subject: "[MUSHIN staff] Reset your password",
+          subject: mail.subject,
           unsubscribeUrl: mail.unsubscribeUrl,
           text: mail.text,
           html: mail.html,

@@ -1,10 +1,10 @@
 import { sql } from "drizzle-orm";
-import { trialReceivedEmail } from "./modules/trials/index";
+import { trialReceivedEmail } from "./email/templates/trial-received";
 import { createHmac } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createLogger, loadApiConfig, loadWorkerConfig } from "@mushin/core";
 import { createDatabase, createDbProviderCallSink, llmSpendSince, providerPaused, purgeExpiredRecords, recordAlertEvent, UNVERIFIED_TLS_WARNING, workerHeartbeatAgeSeconds } from "@mushin/db";
-import { createLlm, createObjectStorage, createProfileScraper, createPayments, createSearchIndex, ImapReplyInbox, MockEmailProvider, notifyEmailProvider, pausableLlm, ResendEmailProvider } from "@mushin/integrations";
+import { createLlm, renewGmailWatch, createObjectStorage, createProfileScraper, createPayments, createSearchIndex, ImapReplyInbox, MockEmailProvider, notifyEmailProvider, pausableLlm, ResendEmailProvider } from "@mushin/integrations";
 import { buildApp } from "./app";
 import { createSupabaseEmailVerification, createSupabaseIdentityDeletion, createSupabasePasswordSet, createSupabaseTwoStepStatus } from "./auth/auth-admin";
 import { createCustomerGuard } from "./auth/customer-guard";
@@ -21,6 +21,7 @@ import { createOpsModule } from "./modules/ops";
 import { createFeaturedModule } from "./modules/featured";
 import { createNotificationMailer, createNotificationsModule } from "./modules/notifications";
 import { createStaffMailer } from "./modules/staffops";
+import { createGmailPushModule } from "./modules/gmail/index";
 import { createCronModule } from "./modules/cron";
 import { createAttachments, createSupportModule, createSupportService } from "./modules/support";
 import { createAnalyticsModule, createAnalyticsService } from "./modules/analytics";
@@ -258,8 +259,8 @@ const app = await buildApp({
     createTrialsModule({ service: createTrialService({ db, startTrial: billing.startTrial, onTrialStarted: (id) => accessCache.invalidate(id) }), limiter, requireStaff: staff.requireStaff, humanCheck, onReceived: async (r) => {
       const provider = notifyEmailProvider(config.notifyEmail);
       if (!provider || config.notifyEmail.mode === "off") return;
-      const mail = trialReceivedEmail({ appUrl: config.appUrl });
-      await provider.send({ sendId: `trial-received:${r.email}:${new Date().toISOString().slice(0, 13)}`, from: config.notifyEmail.from, to: r.email, subject: "We got your MUSHIN trial request", text: mail.text, html: mail.html, unsubscribeUrl: config.appUrl })
+      const mail = trialReceivedEmail.render({}, config.appUrl);
+      await provider.send({ sendId: `trial-received:${r.email}:${new Date().toISOString().slice(0, 13)}`, from: config.notifyEmail.from, to: r.email, subject: mail.subject, text: mail.text, html: mail.html, unsubscribeUrl: config.appUrl })
         .then((x) => { if (!x.ok) logger.warn({ reason: x.reason }, "trial received email not sent"); })
         .catch((err: unknown) => logger.warn({ err }, "trial received email not sent"));
     } }),
@@ -296,11 +297,14 @@ const app = await buildApp({
         removalRequestEmails: () => createEraser({ db, storage: createObjectStorage(config.storage, logger), logger }).clearOldEmails(),
         supportAttachments: () => supportAttachments.purgeExpired(),
       },
+      ...(config.gmailWatch ? { renewGmailWatch: () => renewGmailWatch(config.gmailWatch as NonNullable<typeof config.gmailWatch>) } : {}),
       workerAvailable,
     })] : []),
+    // Instant Approach replies (owner, 8 Dec): Gmail → Pub/Sub → this webhook → the usual mailbox read.
+    ...(config.gmailPush ? [createGmailPushModule({ config: { ...config.gmailPush, mailbox: config.notifyEmail.mode === "smtp" ? config.notifyEmail.user : null }, onPush: () => approach.service.syncInbox({ minGapMs: 5_000 }), logger })] : []),
     createInsightsModule({ db, requireStaff: staff.requireStaff }),
     createFeaturedModule({ db }),
-    createStaffOpsModule({ db, billing, creators: staffCreators, youtubeRefresher, attachments: supportAttachments, requireStaff: staff.requireStaff, createStaffAccount: staff.createStaffAccount, alerts: { notifier: alertNotifier, channel: config.alertWebhookUrl ? "webhook" : "log" }, staffMailer, emailCreator: (id, subject, message) => approach.service.staffSend(id, subject, message) }),
+    createStaffOpsModule({ db, billing, creators: staffCreators, youtubeRefresher, attachments: supportAttachments, requireStaff: staff.requireStaff, createStaffAccount: staff.createStaffAccount, alerts: { notifier: alertNotifier, channel: config.alertWebhookUrl ? "webhook" : "log" }, staffMailer, emailCreator: (id, subject, message) => approach.service.staffSend(id, subject, message), emailPreview: config.notifyEmail.mode === "off" ? { provider: null, from: "", appUrl: config.appUrl } : { provider: notifyEmailProvider(config.notifyEmail), from: config.notifyEmail.from, appUrl: config.appUrl } }),
     createAudienceModule({ service: createAudienceService({ db, billing, sources: config.audienceSources }), limiter }),
   ],
   readiness,
