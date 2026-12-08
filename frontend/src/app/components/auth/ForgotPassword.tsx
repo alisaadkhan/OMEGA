@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "../ui/button";
 import { AuthAlert, AuthShell, CheckEmailState, FormField, StaggerItem } from "./AuthShell";
 import { useAuth } from "../../auth/AuthContext";
-import { useHumanCheckSlot } from "../../lib/turnstile";
+import { humanCheckLabel, useHumanCheckSlot, useHumanCheckState } from "../../lib/turnstile";
 
 type Props = { goLogin: () => void };
 
@@ -15,11 +15,15 @@ export function ForgotPassword({ goLogin }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const { requestPasswordReset } = useAuth();
   const humanCheck = useHumanCheckSlot("password_reset");
+  const checkLabel = humanCheckLabel(useHumanCheckState("password_reset"));
   const [error, setError] = useState<string | null>(null);
   const missing = touched && !email.trim();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    // No token, no request (owner, 8 Dec): the button says why; Enter or a re-enabled button cannot send it either.
+    if (checkLabel) return;
     setError(null);
     setTouched(true);
     if (!email.trim()) return;
@@ -69,8 +73,8 @@ export function ForgotPassword({ goLogin }: Props) {
           {error && <AuthAlert kind="error">{error}</AuthAlert>}
           <StaggerItem index={1}>
             <motion.div whileTap={{ scale: 0.98 }}>
-              <Button type="submit" disabled={submitting} className="group h-12 w-full rounded-full bg-[#131b2e] text-white shadow-md transition-all hover:-translate-y-px hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-cyan-400/50 disabled:opacity-50">
-                {submitting ? "Sending…" : "Send reset link"}
+              <Button type="submit" disabled={submitting || Boolean(checkLabel)} className="group h-12 w-full rounded-full bg-[#131b2e] text-white shadow-md transition-all hover:-translate-y-px hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-cyan-400/50 disabled:opacity-50">
+                {submitting ? "Sending…" : (checkLabel ?? "Send reset link")}
                 <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-0.5" />
               </Button>
             </motion.div>

@@ -8,6 +8,7 @@ import { Signup } from "./components/auth/Signup";
 import { ForgotPassword } from "./components/auth/ForgotPassword";
 import { ResetPassword } from "./components/auth/ResetPassword";
 import { EmailConfirmed } from "./components/auth/EmailConfirmed";
+import { ConfirmLink } from "./components/auth/ConfirmLink";
 import { AppErrorBoundary, NotFound, ServiceStatusBanner } from "./components/public/StatusScreens";
 import { FreeTrial } from "./components/public/FreeTrial";
 import { RemoveMyData } from "./components/public/RemoveMyData";
@@ -24,7 +25,7 @@ const Dashboard = lazy(() => import("./components/dashboard/Dashboard").then((m)
 const StaffPortal = lazy(() => import("./components/staff/StaffPortal").then((m) => ({ default: m.StaffPortal })));
 const Loading = () => <div className="flex min-h-screen items-center justify-center text-sm text-slate-500" role="status">Loading…</div>;
 
-type Route = "landing" | "dashboard" | "login" | "signup" | "forgot" | "reset-password" | "confirmed" | "not-found" | "remove-my-data" | "free-trial" | LegalDoc;
+type Route = "landing" | "dashboard" | "login" | "signup" | "forgot" | "reset-password" | "confirmed" | "confirm-link" | "not-found" | "remove-my-data" | "free-trial" | LegalDoc;
 const LEGAL_DOCS: readonly LegalDoc[] = ["terms", "privacy", "refunds", "creator-data"];
 
 /**
@@ -42,8 +43,8 @@ function useHashRoute(initial: Route): [Route, (r: Route) => void] {
     if (h === "forgot") return "forgot";
     if (h === "reset-password") return "reset-password";
     if (h === "confirmed") return "confirmed";
-    // An email link being checked (lib/supabase.ts confirmTokenLink) shows "Checking your link" until it moves on.
-    if (h.startsWith("auth/confirm")) return "confirmed";
+    // An email link (Supabase templates): checked when the person presses Continue (components/auth/ConfirmLink).
+    if (h.startsWith("auth/confirm")) return "confirm-link";
     // "dashboard/<page>" opens that dashboard page (links in notifications and emails).
     if (h === "dashboard" || h.startsWith("dashboard/")) return "dashboard";
     if (h === "remove-my-data") return "remove-my-data";
@@ -112,6 +113,12 @@ function Shell() {
         {route === "confirmed" && (
           <motion.div key="confirmed" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>
             <EmailConfirmed goDashboard={afterAuth} goLogin={() => setRoute("login")} />
+          </motion.div>
+        )}
+
+        {route === "confirm-link" && (
+          <motion.div key="confirm-link" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>
+            <ConfirmLink goForgot={() => setRoute("forgot")} goLogin={() => setRoute("login")} />
           </motion.div>
         )}
 

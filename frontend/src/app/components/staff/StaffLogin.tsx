@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, ArrowRight, Clock, Eye, EyeOff, Fingerprint, Info, Lock, Mail, ShieldCheck } from "lucide-react";
 import { useAdminAuth } from "../../admin/AdminAuthContext";
-import { useHumanCheckSlot } from "../../lib/turnstile";
+import { humanCheckLabel, useHumanCheckSlot, useHumanCheckState } from "../../lib/turnstile";
 import { keyErrorMessage, webauthnSupported } from "../../admin/webauthn";
 import { LogoMark } from "../landing/Logo";
 import { ForgotPasswordForm, ResetPasswordForm, resetTokenFromHash } from "./StaffPasswordReset";
@@ -53,9 +53,13 @@ export function StaffLogin({ onSuccess }: { onSuccess: () => void }) {
   const [challenge, setChallenge] = useState<string | null>(null);
   const paused = error !== null && /too many attempts/i.test(error);
   const humanCheck = useHumanCheckSlot("staff_sign_in");
+  const signInCheck = humanCheckLabel(useHumanCheckState("staff_sign_in"));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
+    // The password step needs a passed security check (owner, 8 Dec); the 6-digit code step has none.
+    if (!challenge && signInCheck) return;
     if (!challenge) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError("Enter your staff work email.");
       if (!password) return setError("Enter your password.");
@@ -164,8 +168,8 @@ export function StaffLogin({ onSuccess }: { onSuccess: () => void }) {
                 </div>
                 )}
                 {!challenge && <div ref={humanCheck} className="w-full empty:hidden" />}
-                <button type="submit" disabled={busy || paused} className="btn btn-primary w-full !py-3 !text-sm">
-                  {busy ? "Signing in…" : challenge ? <>Verify Code <ArrowRight className="h-4 w-4" /></> : <>Sign In <ArrowRight className="h-4 w-4" /></>}
+                <button type="submit" disabled={busy || paused || (!challenge && Boolean(signInCheck))} className="btn btn-primary w-full !py-3 !text-sm">
+                  {busy ? "Signing in…" : challenge ? <>Verify Code <ArrowRight className="h-4 w-4" /></> : signInCheck ?? <>Sign In <ArrowRight className="h-4 w-4" /></>}
                 </button>
                 {!challenge && webauthnSupported() && (
                   <>

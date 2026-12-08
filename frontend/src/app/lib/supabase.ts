@@ -75,45 +75,42 @@ export function linkResultFromUrl(): { error: string | null } {
 
 /**
  * Email links on MUSHIN's own address (owner, 8 Dec): the Supabase templates link to `#/auth/confirm?token_hash=…&type=…`
- * instead of Supabase's own verify address. This checks the token with Supabase (verifyOtp), which signs the person in
- * from any browser (PKCE links worked only in the browser that asked), removes the token from the address, then opens
- * the screen for that link: confirmed, set a new password, or settings. A bad or used link opens the screen that
- * explains it and offers a new one. Runs once per page load (React's double mount must not spend the one-use token twice).
+ * instead of Supabase's own verify address, and the token is checked with Supabase (verifyOtp), which works from any
+ * browser (PKCE links worked only in the browser that asked). The check runs only when the person presses Continue on
+ * that screen (security review, 8 Dec): opening someone else's link never signs this browser into their account
+ * unnoticed, and mail scanners that open links do not spend the one-use token. On success the token leaves the address
+ * and the screen for that link opens (confirmed, set a new password, or settings); a bad or used link is explained there.
  */
 const OTP_TYPES = ["email", "signup", "magiclink", "recovery", "email_change", "invite"] as const;
 type OtpType = (typeof OTP_TYPES)[number];
-let confirming: { link: string; result: Promise<{ error: string | null } | null> } | null = null;
-export function confirmTokenLink(): Promise<{ error: string | null } | null> {
-  if (typeof window === "undefined") return Promise.resolve(null);
+export type TokenLink = { tokenHash: string; type: OtpType; next: string | null };
+
+/** The email link in the address, or null (none, or not a link this app makes). */
+export function readTokenLink(): TokenLink | null {
+  if (typeof window === "undefined") return null;
   const m = /^#\/auth\/confirm\?(.*)$/.exec(window.location.hash);
-  // No link in the address: either none was opened, or a double mount's second run after the address was cleaned.
-  if (!m) return confirming?.result ?? Promise.resolve(null);
-  const link = m[1] ?? "";
-  if (confirming?.link === link) return confirming.result;
+  if (!m) return null;
+  const q = new URLSearchParams(m[1] ?? "");
+  const tokenHash = q.get("token_hash");
+  const type = q.get("type");
+  if (!tokenHash || !type || !(OTP_TYPES as readonly string[]).includes(type)) return null;
+  return { tokenHash, type: type as OtpType, next: q.get("next") };
+}
+
+let confirming: { tokenHash: string; result: Promise<{ error: string | null }> } | null = null;
+/** Checks the link (once per link, however often it is pressed) and, when it works, opens its screen. */
+export function confirmTokenLink(link: TokenLink): Promise<{ error: string | null }> {
+  if (confirming?.tokenHash === link.tokenHash) return confirming.result;
   const result = (async () => {
-    const q = new URLSearchParams(link);
-    const tokenHash = q.get("token_hash");
-    const type = q.get("type") as OtpType | null;
-    const next = q.get("next");
-    const screen = type === "recovery" ? "/reset-password" : type === "email_change" ? "/dashboard/settings" : "/confirmed";
-    const go = (route: string) => {
-      window.history.replaceState(null, "", `${window.location.pathname}#${route}`);
-      window.dispatchEvent(new HashChangeEvent("hashchange"));
-    };
-    const failed = "This link has expired or was already used. Request a new link to continue.";
-    if (!tokenHash || !type || !(OTP_TYPES as readonly string[]).includes(type)) {
-      go(screen === "/dashboard/settings" ? "/confirmed" : screen);
-      return { error: failed };
-    }
-    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
-    if (error) {
-      go(type === "recovery" ? "/reset-password" : "/confirmed");
-      return { error: failed };
-    }
+    const { error } = await supabase.auth.verifyOtp({ token_hash: link.tokenHash, type: link.type });
+    if (error) return { error: "This link has expired or was already used. Request a new link to continue." };
+    const screen = link.type === "recovery" ? "/reset-password" : link.type === "email_change" ? "/dashboard/settings" : "/confirmed";
     // Only a page of this app (never another site) may follow.
-    go(next && /^\/[a-z0-9/_-]*$/i.test(next) ? next : screen);
+    const route = link.next && /^\/[a-z0-9/_-]*$/i.test(link.next) ? link.next : screen;
+    window.history.replaceState(null, "", `${window.location.pathname}#${route}`);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
     return { error: null };
   })();
-  confirming = { link, result };
+  confirming = { tokenHash: link.tokenHash, result };
   return result;
 }
