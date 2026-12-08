@@ -14,6 +14,7 @@ import type { TenantTx } from "@mushin/db";
 import type { createCreditEngine } from "./engine";
 import type { BillingDeps } from "./deps";
 import * as repo from "./repository";
+import { isManual, isPaying } from "./subscription-status";
 
 /**
  * Pay by bank transfer (owner, 8 Dec). The customer pays MUSHIN's bank account and sends a photo of the receipt; staff
@@ -70,6 +71,11 @@ export function createBankTransfers(x: {
         if (!plan || !plan.active || !body.interval) throw new AppError("NOT_FOUND", "That plan is not available");
         if (body.interval === "year" && !(await repo.getSettings(tx)).annualBillingEnabled) {
           throw new AppError("VALIDATION_FAILED", "Annual billing is not available yet. Choose monthly billing.", { reason: "annual_billing_unavailable" });
+        }
+        // A plan paid by card changes through the card provider; a bank plan on top would charge twice (approval refuses it too).
+        const sub = await repo.getSubscription(tx, ctx.workspaceId);
+        if (sub && isPaying(sub) && !isManual(sub)) {
+          throw new AppError("CONFLICT", "Your plan is paid by card. Change it with Change Plan, or cancel it first and then pay by bank transfer.", { reason: "card_plan_active" });
         }
         price = { amountMinor: body.interval === "year" ? plan.displayYearlyMonthlyMinor * 12 : plan.displayMonthlyMinor, currency: plan.displayCurrency };
       } else {

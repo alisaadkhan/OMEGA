@@ -6,5 +6,5 @@ export const welcomeEmail = notificationEmail({
   name: "Welcome: free trial started",
   when: "Staff approve a free trial; the account's trial credits are ready.",
   look: { button: "Start discovering creators", tone: "accent" },
-  sample: { title: "Your free trial has started", body: "Your 7-day free trial is on, with 1,000 credits to search and discover creators.", link: "#/dashboard/search" },
+  sample: { title: "Your free trial has started", body: "Your 14-day free trial is on, with 1,000 credits to search and discover creators.", link: "#/dashboard/search" },
 });

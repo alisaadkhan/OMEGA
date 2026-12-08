@@ -165,11 +165,11 @@ describe("owner-approved activation", () => {
     const out = res.json() as { trialStartedAt: string; trialEndsAt: string; credits: number; request: { status: string; workspaceId: string; decidedBy: string } };
     expect(out.credits).toBe(1000);
     expect(out.request).toMatchObject({ status: "approved", workspaceId: c.workspaceId, decidedBy: "support person" });
-    expect(Date.parse(out.trialEndsAt) - Date.parse(out.trialStartedAt)).toBeGreaterThan(7 * DAY - 60_000);
-    expect(Date.parse(out.trialEndsAt) - Date.parse(out.trialStartedAt)).toBeLessThan(7 * DAY + 60_000);
+    expect(Date.parse(out.trialEndsAt) - Date.parse(out.trialStartedAt)).toBeGreaterThan(14 * DAY - 60_000);
+    expect(Date.parse(out.trialEndsAt) - Date.parse(out.trialStartedAt)).toBeLessThan(14 * DAY + 60_000);
     expect(await credits(c.workspaceId)).toBe(1000);
     const after = (await call("GET", "/v1/billing/summary", c.h)).json();
-    expect(after).toMatchObject({ awaitingTrial: false, status: "trialing", trialDaysLeft: 7, trialStartedAt: out.trialStartedAt, trialEndsAt: out.trialEndsAt, balance: { available: 1000 } });
+    expect(after).toMatchObject({ awaitingTrial: false, status: "trialing", trialDaysLeft: 14, trialStartedAt: out.trialStartedAt, trialEndsAt: out.trialEndsAt, balance: { available: 1000 } });
     const audit = await ownerQuery<{ target_id: string }>(`select target_id from staff.audit_log where action = 'trials.approved'`);
     expect(audit).toEqual([{ target_id: c.workspaceId }]);
 

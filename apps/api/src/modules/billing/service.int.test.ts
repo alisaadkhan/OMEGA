@@ -52,7 +52,7 @@ describe("summary and plans", () => {
     expect(await billing.summary(c)).toMatchObject({
       plan: null,
       status: "trialing",
-      trialDaysLeft: 7,
+      trialDaysLeft: 14,
       balance: { available: 200, reserved: 0, base: 200, meter: "normal" },
       canPurchase: true,
       lostAccess: [],

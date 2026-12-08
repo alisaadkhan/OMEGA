@@ -49,7 +49,7 @@ async function setup() {
   let n = 0;
   const send = (h: Record<string, string>, payload: Record<string, unknown>) =>
     app.inject({ method: "POST", url: "/v1/billing/bank-transfers", headers: { ...h, "idempotency-key": `bank-transfer-${++n}-${randomUUID()}` }, payload });
-  return { app, customer, keyed, send };
+  return { app, customer, keyed, send, billing };
 }
 
 describe("pay by bank transfer (owner, 8 Dec)", () => {
@@ -133,6 +133,24 @@ describe("pay by bank transfer (owner, 8 Dec)", () => {
     const topup = (await send(h, { kind: "topup", packId: pack?.id, imageType: "image/png", imageBase64: PNG })).json() as { id: string };
     await decide(topup.id, { decision: "approve" });
     expect((await app.inject({ method: "GET", url: "/v1/billing/summary", headers: h })).json().balance.available).toBe(credits1 + (pack?.credits ?? 0));
+  });
+
+  it("an account on a staff-given plan switches plan by bank transfer; a card-paid plan cannot be doubled", async () => {
+    const { app, customer, keyed, send, billing } = await setup();
+    const { h, ws } = await customer("switch@brand.pk");
+    await billing.grantComplimentaryPlan({ workspaceId: ws, planId: "explorer", months: 1 });
+    const ceo = await keyed("super_admin");
+    const sent = await send(h, { kind: "subscription", planId: "growth", interval: "month", imageType: "image/png", imageBase64: PNG });
+    expect(sent.statusCode).toBe(201);
+    expect((await app.inject({ method: "POST", url: `/admin/v1/ops/bank-transfers/${(sent.json() as { id: string }).id}/decision`, headers: ceo, payload: { decision: "approve" } })).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: "/v1/billing/summary", headers: h })).json()).toMatchObject({ plan: { id: "growth" }, bankTransfer: true });
+
+    // A plan paid by card (provider subscription) is changed there; a bank receipt on top is refused before paying.
+    const card = await customer("card@brand.pk");
+    await ownerQuery(`update wp.subscriptions set plan_id = 'explorer', status = 'active', billing_interval = 'month', paddle_subscription_id = 'sub_card_1', current_period_end = now() + interval '20 days' where workspace_id = '${card.ws}'`);
+    const refused = await send(card.h, { kind: "subscription", planId: "growth", interval: "month", imageType: "image/png", imageBase64: PNG });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error.details.reason).toBe("card_plan_active");
   });
 });
 
