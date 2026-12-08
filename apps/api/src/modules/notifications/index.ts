@@ -35,7 +35,7 @@ export function createNotificationMailer(d: { db: Db; provider: EmailProvider | 
       for (const r of rows) {
         const mail = customerNotificationEmail(r, d.appUrl);
         const result = await d.provider
-          .send({ sendId: `notification:${r.id}`, from: d.from, to: r.email, subject: mail.subject, text: mail.text, html: mail.html, unsubscribeUrl: mail.unsubscribeUrl })
+          .send({ sendId: `notification:${r.id}`, template: r.kind ? `notification.${r.kind}` : "notification", from: d.from, to: r.email, subject: mail.subject, text: mail.text, html: mail.html, unsubscribeUrl: mail.unsubscribeUrl })
           .catch((err: unknown) => ({ ok: false as const, reason: err instanceof Error ? err.message : "send failed", retryable: true }));
         if (result.ok) sent++;
         else {

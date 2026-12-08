@@ -18,6 +18,7 @@ import { createStaffModule, createStaffTokens, type StaffRole } from "../staff/i
 import { softwareKey, TEST_WEBAUTHN } from "../staff/test-fixtures";
 import { createSupportModule, createSupportService } from "../support/index";
 import { createStaffOpsModule } from "./index";
+import { withEmailLog } from "../../email/log";
 import { addCreator } from "../creators/test-fixtures";
 
 const db = createTestDatabase();
@@ -57,7 +58,7 @@ async function setup() {
       createSupportModule({ service: createSupportService({ db }) }),
       createOpsModule({ db, requireStaff: staff.requireStaff }),
       createStaffOpsModule({ db, billing, requireStaff: staff.requireStaff, createStaffAccount: staff.createStaffAccount, now, alerts: { notifier: { sendTest: async () => void testAlerts++ }, channel: "webhook" },
-        emailPreview: { provider: testMail, from: "MUSHIN <team@mushin.pk>", appUrl: "http://app.test" },
+        emailPreview: { provider: withEmailLog(testMail, db, logger), from: "MUSHIN <team@mushin.pk>", appUrl: "http://app.test" },
         youtubeRefresher: async () => async (t) => {
           ytRefreshes.push(t.canonicalUrl);
           if (ytRefreshFails) throw new Error("YouTube quota used up for today");
@@ -459,6 +460,17 @@ describe("email preview (owner, 8 Dec)", () => {
     expect(res.json()).toEqual({ sent: true, to: admin.email });
     expect(testMail.sent).toEqual([expect.objectContaining({ to: admin.email, subject: "Your payment did not go through" })]);
     expect(await audit("emails.test_sent")).toEqual([expect.objectContaining({ staff_id: admin.id, metadata: { template: "payment_failed" } })]);
+
+    // Every send is in the log (0132): sent with the provider id, failed with the reason; staff search it.
+    testMail.failNext = "domain not verified";
+    expect((await call("POST", "/admin/v1/emails/trial_started/test", admin.h, {})).statusCode).toBe(503);
+    expect((await call("GET", "/admin/v1/email-log", support.h)).statusCode).toBe(403);
+    const log = (await call("GET", `/admin/v1/email-log?q=${encodeURIComponent(admin.email)}`, admin.h)).json().entries as Record<string, unknown>[];
+    expect(log).toEqual([
+      expect.objectContaining({ template: "trial_started", recipient: admin.email, sender: "MUSHIN <team@mushin.pk>", status: "failed", provider: "test", providerMessageId: null, error: "domain not verified" }),
+      expect.objectContaining({ template: "payment_failed", subject: "Your payment did not go through", status: "sent", providerMessageId: expect.stringMatching(/^mock_/), error: null }),
+    ]);
+    expect((await call("GET", "/admin/v1/email-log?status=failed&q=nobody%25", admin.h)).json().entries).toEqual([]);
   });
 });
 

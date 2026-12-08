@@ -21,6 +21,7 @@ import { createOpsModule } from "./modules/ops";
 import { createFeaturedModule } from "./modules/featured";
 import { createNotificationMailer, createNotificationsModule } from "./modules/notifications";
 import { createStaffMailer } from "./modules/staffops";
+import { withEmailLog } from "./email/log";
 import { createGmailPushModule } from "./modules/gmail/index";
 import { createCronModule } from "./modules/cron";
 import { createAttachments, createSupportModule, createSupportService } from "./modules/support";
@@ -45,6 +46,8 @@ const config = loadApiConfig(process.env);
 const logger = createLogger({ level: config.logLevel, name: "api" });
 if (!config.databaseCaPem) logger.warn(UNVERIFIED_TLS_WARNING);
 const db = createDatabase(config.databaseUrl, { max: 10, applicationName: "mushin-api", caPem: config.databaseCaPem });
+// One notification email provider for the whole API; every send is recorded in staff.email_log (0132, owner 8 Dec).
+const notifyMail = withEmailLog(notifyEmailProvider(config.notifyEmail), db, logger);
 // Senders (owner, 8 Dec): customers get NOTIFY_EMAIL_FROM; staff alerts and creator emails may have their own.
 const notifyFrom = config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from;
 const staffFrom = notifyFrom && (config.emailSenders.staff ?? notifyFrom);
@@ -52,7 +55,7 @@ const creatorFrom = notifyFrom && (config.emailSenders.creators ?? notifyFrom);
 // Customer notification emails (0100): sent by the API itself, as production runs no background worker.
 const notificationMailer = createNotificationMailer({
   db,
-  provider: notifyEmailProvider(config.notifyEmail),
+  provider: notifyMail,
   from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from,
   appUrl: config.appUrl,
   logger,
@@ -62,7 +65,7 @@ const notificationMailer = createNotificationMailer({
 // alive) and by the daily cron as the retry.
 const staffMailer = createStaffMailer({
   db,
-  provider: notifyEmailProvider(config.notifyEmail),
+  provider: notifyMail,
   from: staffFrom,
   appUrl: config.appUrl,
   logger,
@@ -109,7 +112,7 @@ const capabilities = {
 };
 const billing = createBillingService({ db, payments, cache: accessCache, logger, capabilities, paymentsOpen: config.paymentsOpen });
 const emailProvider =
-  config.outreachEmail.mode === "resend" ? new ResendEmailProvider({ apiKey: config.outreachEmail.apiKey }) : config.outreachEmail.mode === "test" ? new MockEmailProvider() : null;
+  withEmailLog(config.outreachEmail.mode === "resend" ? new ResendEmailProvider({ apiKey: config.outreachEmail.apiKey }) : config.outreachEmail.mode === "test" ? new MockEmailProvider() : null, db, logger);
 const outreach = createOutreachModule({
   db,
   billing,
@@ -126,7 +129,7 @@ const outreach = createOutreachModule({
 const approach = createApproachModule({
   db,
   billing,
-  provider: notifyEmailProvider(config.notifyEmail),
+  provider: notifyMail,
   mailbox: config.notifyEmail.mode === "smtp" ? config.notifyEmail.user : null,
   from: creatorFrom,
   inbox: config.notifyEmail.mode === "smtp" ? new ImapReplyInbox({ host: config.notifyEmail.host.replace(/^smtp\./, "imap."), port: 993, user: config.notifyEmail.user, pass: config.notifyEmail.pass }) : null,
@@ -177,7 +180,7 @@ const identity = createIdentityModule({
 const humanCheck = createHumanCheck(process.env["TURNSTILE_SECRET_KEY"]?.trim() || null, fetch, {
   hostnames: (process.env["TURNSTILE_HOSTNAMES"] ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
 });
-const staff = createStaffModule({ humanCheck, db, tokens: createStaffTokens(config.staffJwtSecret), encryptionKey: config.dataEncryptionKey, webauthn: config.webauthn, logger, mail: { provider: notifyEmailProvider(config.notifyEmail), from: staffFrom, appUrl: config.appUrl } });
+const staff = createStaffModule({ humanCheck, db, tokens: createStaffTokens(config.staffJwtSecret), encryptionKey: config.dataEncryptionKey, webauthn: config.webauthn, logger, mail: { provider: notifyMail, from: staffFrom, appUrl: config.appUrl } });
 /**
  * The YouTube refresher for the daily cron and staff "Refresh now" (owner, 6 Dec): YouTube Data API only, never Apify;
  * only with YOUTUBE_API_CALLS=on and a key (the worker's settings, read when it runs).
@@ -193,7 +196,7 @@ const youtubeRefresher = process.env["YOUTUBE_API_CALLS"] === "on" && process.en
       return pipeline.refreshKnown;
     }
   : null;
-const removals = createRemovalService({ db, encryptionKey: config.dataEncryptionKey, audit: recordStaffAudit, mail: { provider: notifyEmailProvider(config.notifyEmail), from: creatorFrom, appUrl: config.appUrl, onError: (err) => logger.warn({ err }, "removal confirmation email not sent") } });
+const removals = createRemovalService({ db, encryptionKey: config.dataEncryptionKey, audit: recordStaffAudit, mail: { provider: notifyMail, from: creatorFrom, appUrl: config.appUrl, onError: (err) => logger.warn({ err }, "removal confirmation email not sent") } });
 // Staff creator changes reach search at once, and a staff removal is erased at once (no worker runs in production).
 // Best effort: the change is already saved and its outbox event carries it if this fails (a search index outage must not
 // turn a saved staff change into an error). Postgres search documents are written before Meilisearch.
@@ -262,7 +265,7 @@ const app = await buildApp({
     createActivityModule({ service: createActivityService({ db }) }),
     createSupportModule({ service: createSupportService({ db }), attachments: supportAttachments }),
     createTrialsModule({ service: createTrialService({ db, startTrial: billing.startTrial, onTrialStarted: (id) => accessCache.invalidate(id) }), limiter, requireStaff: staff.requireStaff, humanCheck, onReceived: async (r) => {
-      const provider = notifyEmailProvider(config.notifyEmail);
+      const provider = notifyMail;
       if (!provider || config.notifyEmail.mode === "off") return;
       const mail = trialReceivedEmail.render({}, config.appUrl);
       await provider.send({ sendId: `trial-received:${r.email}:${new Date().toISOString().slice(0, 13)}`, from: config.notifyEmail.from, to: r.email, subject: mail.subject, text: mail.text, html: mail.html, unsubscribeUrl: config.appUrl })
@@ -310,7 +313,7 @@ const app = await buildApp({
     ...(config.gmailPush ? [createGmailPushModule({ config: { ...config.gmailPush, mailbox: config.notifyEmail.mode === "smtp" ? config.notifyEmail.user : null }, onPush: () => approach.service.syncInbox({ minGapMs: 5_000 }), logger })] : []),
     createInsightsModule({ db, requireStaff: staff.requireStaff }),
     createFeaturedModule({ db }),
-    createStaffOpsModule({ db, billing, creators: staffCreators, youtubeRefresher, attachments: supportAttachments, requireStaff: staff.requireStaff, createStaffAccount: staff.createStaffAccount, alerts: { notifier: alertNotifier, channel: config.alertWebhookUrl ? "webhook" : "log" }, staffMailer, emailCreator: (id, subject, message) => approach.service.staffSend(id, subject, message), emailPreview: config.notifyEmail.mode === "off" ? { provider: null, from: "", appUrl: config.appUrl } : { provider: notifyEmailProvider(config.notifyEmail), from: config.notifyEmail.from, appUrl: config.appUrl } }),
+    createStaffOpsModule({ db, billing, creators: staffCreators, youtubeRefresher, attachments: supportAttachments, requireStaff: staff.requireStaff, createStaffAccount: staff.createStaffAccount, alerts: { notifier: alertNotifier, channel: config.alertWebhookUrl ? "webhook" : "log" }, staffMailer, emailCreator: (id, subject, message) => approach.service.staffSend(id, subject, message), emailPreview: config.notifyEmail.mode === "off" ? { provider: null, from: "", appUrl: config.appUrl } : { provider: notifyMail, from: config.notifyEmail.from, appUrl: config.appUrl } }),
     createAudienceModule({ service: createAudienceService({ db, billing, sources: config.audienceSources }), limiter }),
   ],
   readiness,

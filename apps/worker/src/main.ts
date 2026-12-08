@@ -1,5 +1,6 @@
 import { createLogger, loadWorkerConfig } from "@mushin/core";
 import { createNotificationMailer } from "../../api/src/modules/notifications/index";
+import { withEmailLog } from "../../api/src/email/log";
 import { createDatabase, createDbProviderCallSink, createDbProviderRunStore, createDbReservationLedger, llmSpendSince, providerPaused, recordAlertEvent, recordWorkerHeartbeat, UNVERIFIED_TLS_WARNING } from "@mushin/db";
 import { createApifyPool, createSharedSpendGuard, reconcileApifyRuns, createYouTubeAudienceSource, createLlm, pausableGuard, pausableLlm, createObjectStorage, RAW_PAYLOAD_BUCKET, createPayments, createProfileScraper, createSearchIndex, createSerperSearch, createYouTubeSearch, notifyEmailProvider } from "@mushin/integrations";
 import { createAudienceRunner } from "../../api/src/modules/audience/index";
@@ -92,7 +93,7 @@ await pipeline.ensureBuckets().catch((err: unknown) => logger.error({ err }, "co
 // Customer notification emails (0100): the same sender as the API, nudged by each notify.* event.
 const notifyDeps = createNotificationMailer({
   db,
-  provider: notifyEmailProvider(config.notifyEmail),
+  provider: withEmailLog(notifyEmailProvider(config.notifyEmail), db, logger),
   from: config.notifyEmail.mode === "off" ? "" : config.notifyEmail.from,
   appUrl: config.appUrl,
   logger,

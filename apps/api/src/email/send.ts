@@ -17,7 +17,7 @@ export async function sendMushinEmail<D>(
   if (!provider) return { ok: false, reason: "email is off", retryable: false };
   try {
     const mail = template.render(data, o.appUrl);
-    const r = await provider.send({ sendId: o.sendId, from: o.from, to, subject: mail.subject, text: mail.text, html: mail.html, unsubscribeUrl: o.unsubscribeUrl ?? o.appUrl, ...(o.replyTo ? { replyTo: o.replyTo } : {}) });
+    const r = await provider.send({ sendId: o.sendId, template: template.id, from: o.from, to, subject: mail.subject, text: mail.text, html: mail.html, unsubscribeUrl: o.unsubscribeUrl ?? o.appUrl, ...(o.replyTo ? { replyTo: o.replyTo } : {}) });
     if (!r.ok) o.log?.({ template: template.id, sendId: o.sendId, reason: r.reason }, "email not sent");
     return r.ok ? { ok: true, messageId: r.messageId } : { ok: false, reason: r.reason, retryable: r.retryable };
   } catch (err) {
