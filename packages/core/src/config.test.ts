@@ -28,6 +28,14 @@ describe("loadApiConfig", () => {
     expect(() => loadApiConfig({ ...valid, NOTIFY_EMAIL_MODE: "smtp", SMTP_USER: "mushin.app@gmail.com" })).toThrow(ConfigError);
   });
 
+  it("sends replies to NOTIFY_EMAIL_REPLY_TO when set (owner, 8 Dec), and refuses one that is not an address", () => {
+    const c = loadApiConfig({ ...valid, NOTIFY_EMAIL_MODE: "resend", RESEND_API_KEY: "re_test", NOTIFY_EMAIL_FROM: "MUSHIN <hello@mail.mushiniq.com>", NOTIFY_EMAIL_REPLY_TO: "saad@mushiniq.com" });
+    expect(c.notifyEmail).toEqual({ mode: "resend", from: "MUSHIN <hello@mail.mushiniq.com>", apiKey: "re_test", replyTo: "saad@mushiniq.com" });
+    expect(() => loadApiConfig({ ...valid, NOTIFY_EMAIL_REPLY_TO: "not an address" })).toThrow(ConfigError);
+    expect(c.emailSenders).toEqual({ staff: null, creators: null });
+    expect(loadApiConfig({ ...valid, NOTIFY_EMAIL_FROM_STAFF: "MUSHIN Alerts <alerts@mail.mushiniq.com>", NOTIFY_EMAIL_FROM_CREATORS: "MUSHIN Outreach <outreach@mail.mushiniq.com>" }).emailSenders).toEqual({ staff: "MUSHIN Alerts <alerts@mail.mushiniq.com>", creators: "MUSHIN Outreach <outreach@mail.mushiniq.com>" });
+  });
+
   it("parses a valid environment", () => {
     const c = loadApiConfig(valid);
     expect(c.port).toBe(4000);

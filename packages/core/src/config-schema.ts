@@ -240,6 +240,12 @@ export const apiSchema = sharedObject
     SMTP_USER: z.string().min(3).optional(),
     SMTP_PASS: z.string().min(1).optional(),
     NOTIFY_EMAIL_FROM: z.string().min(3).max(200).optional(),
+    // Where replies to customer and staff emails go (owner, 8 Dec), e.g. saad@mushiniq.com; unset = the sender.
+    NOTIFY_EMAIL_REPLY_TO: z.string().trim().email().max(200).optional(),
+    // Senders by audience (owner, 8 Dec), e.g. "MUSHIN Alerts <alerts@mail.mushiniq.com>" for staff alerts and
+    // "MUSHIN Outreach <outreach@mail.mushiniq.com>" for creators; unset = NOTIFY_EMAIL_FROM.
+    NOTIFY_EMAIL_FROM_STAFF: z.string().min(3).max(200).optional(),
+    NOTIFY_EMAIL_FROM_CREATORS: z.string().min(3).max(200).optional(),
     RESEND_WEBHOOK_SECRET: z.string().regex(/^whsec_[A-Za-z0-9+/=]+$/, "must be the whsec_ signing secret").optional(),
     OUTREACH_EMAIL_SENDS_AUTHORIZED: z.enum(["yes", "no"]).default("no"),
     // The sender's postal address shown in every outreach email footer (commercial email rules require a physical
@@ -377,6 +383,8 @@ export const workerSchema = sharedObject
     SMTP_USER: z.string().min(3).optional(),
     SMTP_PASS: z.string().min(1).optional(),
     NOTIFY_EMAIL_FROM: z.string().min(3).max(200).optional(),
+    // Where replies to customer and staff emails go (owner, 8 Dec), e.g. saad@mushiniq.com; unset = the sender.
+    NOTIFY_EMAIL_REPLY_TO: z.string().trim().email().max(200).optional(),
     RESEND_API_KEY: z.string().min(1).optional(),
   })
   .superRefine((v, ctx) => {

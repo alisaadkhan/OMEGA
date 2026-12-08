@@ -6,7 +6,7 @@ import type { Session } from "@supabase/auth-js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { meResponseSchema, type MeResponse } from "@mushin/contracts";
 import { apiRequest } from "../api/client";
-import { linkResultFromUrl, rememberEmailLink, supabase } from "../lib/supabase";
+import { confirmTokenLink, linkResultFromUrl, rememberEmailLink, supabase } from "../lib/supabase";
 import { humanToken } from "../lib/turnstile";
 import { clearSessionNotice, markSessionExpired } from "../api/session";
 
@@ -73,11 +73,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // getSession waits for the client's own code exchange from the URL; only then is the code removed from it.
-    void supabase.auth.getSession().then(({ data }) => {
-      const { error } = linkResultFromUrl();
+    // An email link to #/auth/confirm is checked first, so no screen shows "signed out" while it is.
+    void confirmTokenLink().then((link) => supabase.auth.getSession().then(({ data }) => {
+      const { error } = link ?? linkResultFromUrl();
       if (error) setLinkError(error); // kept: a second run (StrictMode) finds the address already cleaned
       setSession(data.session);
-    });
+    }));
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       // A recovery link always ends on the set-new-password screen, wherever the redirect landed.
       if (event === "PASSWORD_RECOVERY") window.location.hash = "/reset-password";

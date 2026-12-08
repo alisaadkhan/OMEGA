@@ -117,10 +117,11 @@ export class SmtpEmailProvider implements EmailProvider {
 
 /** The notification email provider for a configuration (null when emails are off). */
 export function notifyEmailProvider(c: NotifyEmailConfig): EmailProvider | null {
-  if (c.mode === "resend") return new ResendEmailProvider({ apiKey: c.apiKey });
-  if (c.mode === "smtp") return new SmtpEmailProvider(c);
-  if (c.mode === "test") return new MockEmailProvider();
-  return null;
+  if (c.mode === "off") return null;
+  const p: EmailProvider = c.mode === "resend" ? new ResendEmailProvider({ apiKey: c.apiKey }) : c.mode === "smtp" ? new SmtpEmailProvider(c) : new MockEmailProvider();
+  const replyTo = c.replyTo;
+  // A configured reply-to (owner, 8 Dec) applies to every email that does not name its own.
+  return replyTo ? { mode: p.mode, send: (email) => p.send(email.replyTo ? email : { ...email, replyTo }) } : p;
 }
 
 export const EMAIL_WEBHOOK_TOLERANCE_SECONDS = 300;
