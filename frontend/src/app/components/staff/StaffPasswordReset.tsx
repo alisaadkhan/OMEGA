@@ -9,11 +9,20 @@ const field =
   "w-full rounded-2xl border border-slate-200 bg-[#F8FAFC] py-2.5 pl-10 pr-4 text-sm font-medium text-slate-900 placeholder:text-slate-400 transition-all focus:border-[#06B6D4] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#06B6D4]/20";
 const errText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong. Try again.");
 
-/** The token in a reset link (#reset?token=…), or null. */
+/**
+ * The token in a staff reset link, or null. The link is /_omega_/reset#token=…: after the "#" the token never reaches a
+ * server, a log or a Referer (security review, 8 Dec). It is read once and removed from the address at once.
+ */
+let heldToken: string | null = null;
 export function resetTokenFromHash(): string | null {
-  // The staff reset link: /_omega_/reset?token=… (clean addresses, 8 Dec).
-  const token = routePath() === "reset" ? routeQuery().get("token") : null;
-  return token && /^[A-Za-z0-9_-]{20,100}$/.test(token) ? token : null;
+  if (routePath() !== "reset") return null;
+  const m = /^#token=([A-Za-z0-9_-]{20,100})$/.exec(window.location.hash);
+  const token = m?.[1] ?? routeQuery().get("token");
+  if (token && /^[A-Za-z0-9_-]{20,100}$/.test(token)) {
+    heldToken = token;
+    window.history.replaceState(null, "", window.location.pathname);
+  }
+  return heldToken;
 }
 
 function Header({ title, body }: { title: string; body: string }) {
