@@ -6,6 +6,7 @@ import { adminRequest } from "../../admin/adminApi";
 import { useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { Empty, errText } from "./kit";
+import { SentEmails } from "./SentEmails";
 
 const AUDIENCE: Record<EmailTemplateSummary["audience"], string> = { customer: "Customers", creator: "Creators", staff: "Staff", visitor: "Visitors" };
 
@@ -91,6 +92,7 @@ export function EmailsPage() {
           )}
         </div>
       )}
+      <SentEmails />
     </div>
   );
 }

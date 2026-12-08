@@ -21,6 +21,8 @@ export type OutboundEmail = {
   html?: string;
   /** One-click unsubscribe (RFC 8058 List-Unsubscribe headers). */
   unsubscribeUrl: string;
+  /** Which email this is, for the send log (owner, 8 Dec); unset = the part of sendId before the first ":". */
+  template?: string;
 };
 export type SendResult = { ok: true; messageId: string } | { ok: false; reason: string; retryable: boolean };
 

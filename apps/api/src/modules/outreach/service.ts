@@ -161,7 +161,7 @@ export function createOutreachEmailService(deps: OutreachDeps) {
     if (claimed.fresh && claimed.to && claimed.c) {
       // The same rendering as the preview: transparent sender, replies to the person, footer with address and opt-out.
       const email = renderEmail({ c: claimed.c, recipient: claimed.to, subject: row.subject, body: row.body, from: deps.from, postalAddress: deps.postalAddress ?? null, unsubscribeUrl: unsubscribeUrl(row.recipientHash) });
-      const result = await provider.send({ sendId: row.id, from: email.from, replyTo: email.replyTo, to: email.to, subject: email.subject, text: email.text, unsubscribeUrl: unsubscribeUrl(row.recipientHash) });
+      const result = await provider.send({ sendId: row.id, template: "outreach", from: email.from, replyTo: email.replyTo, to: email.to, subject: email.subject, text: email.text, unsubscribeUrl: unsubscribeUrl(row.recipientHash) });
       const patch = result.ok
         ? { status: "accepted" as const, providerMessageId: result.messageId, statusAt: now() }
         : { status: "failed" as const, failureReason: result.reason, statusAt: now() };

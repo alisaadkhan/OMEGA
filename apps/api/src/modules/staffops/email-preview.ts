@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { emailTemplateListSchema, emailTemplatePreviewSchema, emailTestResultSchema } from "@mushin/contracts";
+import { emailLogQuerySchema, emailLogSchema, type EmailLogEntry, emailTemplateListSchema, emailTemplatePreviewSchema, emailTestResultSchema } from "@mushin/contracts";
 import { AppError } from "@mushin/core";
 import type { Db } from "@mushin/db";
 import type { EmailProvider } from "@mushin/integrations";
@@ -41,6 +41,21 @@ export function registerEmailPreviewRoutes(
       templates: EMAIL_TEMPLATES.map((t) => ({ id: t.id, name: t.name, audience: t.audience, sentBy: t.sentBy, when: t.when, subject: t.render(t.sample, appUrl).subject, supabase: t.supabase ?? null })),
     }),
   );
+
+  // Sent emails, newest first (0132): search by recipient, subject or template; filter sent or failed.
+  app.get("/admin/v1/email-log", { preHandler: o.r("ops.emails.read") }, async (req, reply) => {
+    const q = parseInput(emailLogQuerySchema, req.query);
+    const like = q.q ? `%${q.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
+    const rows = await o.db.withSystem((tx) =>
+      tx.execute<EmailLogEntry>(sql`select id::int id, to_char(created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') "createdAt", template, recipient, sender, subject, status, provider,
+          provider_message_id "providerMessageId", error
+        from staff.email_log
+        where (${q.status ?? null}::text is null or status = ${q.status ?? null})
+          and (${like}::text is null or recipient ilike ${like} or subject ilike ${like} or template ilike ${like})
+        order by created_at desc, id desc limit ${q.limit}`),
+    );
+    return sendOk(reply, emailLogSchema, { entries: [...rows] });
+  });
 
   app.get("/admin/v1/emails/:id", { preHandler: o.r("ops.emails.read") }, async (req, reply) => {
     const t = find(parseInput(idParam, req.params).id);
