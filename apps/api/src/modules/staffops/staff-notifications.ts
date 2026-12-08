@@ -18,7 +18,7 @@ import type { StaffAction, StaffPrincipal } from "../staff/index";
 export function staffAlertEmail(r: { name: string | null; title: string; body: string; link: string | null; kind: string | null }, appUrl: string) {
   // One file per kind in apps/api/src/email/templates/staff-alert-*.ts (owner, 8 Dec).
   const mail = staffAlertTemplate(r.kind).render(r, appUrl);
-  return { subject: mail.subject, text: mail.text, html: mail.html, unsubscribeUrl: `${appUrl}/_omega_#settings` };
+  return { subject: mail.subject, text: mail.text, html: mail.html, unsubscribeUrl: `${appUrl}/_omega_/settings` };
 }
 
 export type StaffMailer = { drain: (limit?: number) => Promise<{ sent: number; failed: number }> };

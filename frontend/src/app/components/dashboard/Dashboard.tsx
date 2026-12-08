@@ -25,10 +25,11 @@ import { useCampaigns } from "../../api/campaigns";
 import { CreatorProfilePanel, type Creator } from "./CreatorProfilePanel";
 import { REACH_OUT_EVENT, type ReachOut } from "../../lib/reach-out";
 import { useMarkNotificationsRead, useNotifications } from "../../api/notifications";
+import { routePath } from "../../lib/route";
 
-/** The page named in a "#/dashboard/<page>" link (notification emails and the bell). */
-export function viewFromHash(hash = typeof window === "undefined" ? "" : window.location.hash): DashView | null {
-  const m = /^#\/dashboard\/([a-z]+)/.exec(hash);
+/** The page named in a "/dashboard/<page>" address (notification emails and the bell). */
+export function viewFromHash(path = routePath()): DashView | null {
+  const m = /^dashboard\/([a-z]+)/.exec(path);
   return m && (DASH_VIEWS as readonly string[]).includes(m[1] as string) ? (m[1] as DashView) : null;
 }
 
@@ -117,7 +118,7 @@ export function Dashboard({ onExit }: { onExit: () => void }) {
     if (value !== "success" && value !== "failed") return;
     setCheckoutResult(value);
     setView("billing");
-    window.history.replaceState(null, "", `${window.location.pathname}${window.location.hash}`);
+    window.history.replaceState(null, "", window.location.pathname);
   }, []);
 
   return (

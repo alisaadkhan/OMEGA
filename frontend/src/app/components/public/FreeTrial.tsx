@@ -137,7 +137,7 @@ export function FreeTrial({ accountEmail, checking, onExit, onLogin, onSignup }:
             <button type="submit" disabled={state === "sending" || !consent} className="w-full rounded-md bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-800 disabled:opacity-50" style={{ fontWeight: 500 }}>
               {state === "sending" ? "Sending…" : "Request your free trial"}
             </button>
-            <p className="text-[11px] text-slate-500">See our <a href="#/privacy" className="underline">Privacy notice</a>.</p>
+            <p className="text-[11px] text-slate-500">See our <a href="/privacy" className="underline">Privacy notice</a>.</p>
           </form>
         )}
       </div>

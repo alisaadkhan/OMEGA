@@ -8,6 +8,7 @@ import { PlatformIcon } from "../dashboard/PlatformIcon";
 import { CreatorInspector } from "./CreatorInspector";
 import { Empty, errText, fmtNum } from "./kit";
 import { FILTER_HELP, FILTER_LABEL, FILTERS, REVIEW_FILTERS, TABS, problemLabel, REPORT_REASON, TRASH_DAYS, fmtFollowers, staffCreatorListSchema, trashDaysLeft, type Filter, type StaffCreator } from "./creatorTypes";
+import { navigate, routeQuery } from "../../lib/route";
 
 const PAGE = 50;
 const GAP_LABEL: Record<string, string> = { gap_niche: "Niche not identified", gap_city: "City not known", gap_contact: "Not reachable (no email or phone)", gap_assessment: "Not assessed yet" };
@@ -29,9 +30,9 @@ function note(c: StaffCreator): string {
  * Creator Checks (owner design, 22 Nov): every creator MUSHIN holds, reported ones first and highlighted, with a queue
  * filter per kind of check and a search; the selected creator opens in the editor on the right.
  */
-/** "#checks?q=handle&filter=all" opens one creator (a Reported profiles link, owner 25 Nov). */
+/** "/_omega_/checks?q=handle&filter=all" opens one creator (a Reported profiles link, owner 25 Nov). */
 function fromHash(): { q: string; filter: Filter | null; id: string | null } {
-  const p = new URLSearchParams(window.location.hash.split("?")[1] ?? "");
+  const p = routeQuery();
   const f = p.get("filter");
   const id = p.get("id");
   return { q: (p.get("q") ?? "").slice(0, 100), filter: (FILTERS as readonly string[]).includes(f ?? "") ? (f as Filter) : null, id: id && /^[0-9a-f-]{36}$/i.test(id) ? id : null };
@@ -95,7 +96,7 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
         {only && (
           <div className="flex items-center justify-between gap-2 rounded-xl bg-cyan-50 px-3 py-2 text-xs text-cyan-900 ring-1 ring-cyan-200">
             <span>Showing the creator you opened from Reported Profiles.</span>
-            <button type="button" onClick={() => { setOnly(null); setSelected(null); window.history.replaceState(null, "", "#/checks"); }} className="btn btn-outline btn-sm">Show all creators</button>
+            <button type="button" onClick={() => { setOnly(null); setSelected(null); navigate("checks", { replace: true }); }} className="btn btn-outline btn-sm">Show all creators</button>
           </div>
         )}
         {/* Owner, 30 Nov: reported creators stand out on every tab, one click away. */}

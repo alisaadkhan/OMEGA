@@ -5,6 +5,7 @@ import { AlertTriangle, Bell, CheckCheck, ClipboardList, Clock, CreditCard, Flag
 import { staffAlertsSchema, staffNotificationListSchema, type StaffNotification } from "@mushin/contracts";
 import { adminRequest } from "../../admin/adminApi";
 import { fmtAgo } from "./kit";
+import { navigate } from "../../lib/route";
 
 const ICON: Record<StaffNotification["kind"], { icon: typeof Bell; tone: string }> = {
   new_user: { icon: UserPlus, tone: "bg-cyan-100 text-cyan-800" },
@@ -58,7 +59,7 @@ export function NotificationBell({ onOverview }: { onOverview: () => void }) {
   const openOne = (n: StaffNotification) => {
     if (!n.read) read.mutate([n.id]);
     setOpen(false);
-    if (n.link) window.location.hash = n.link;
+    if (n.link) navigate(n.link);
   };
   const unread = list.data?.unread ?? 0;
   const shown = tab === "unread" ? items.filter((n) => !n.read) : items;

@@ -197,8 +197,8 @@ function LandingCta({ onTrial, onPrimary }: { onTrial: () => void; onPrimary: ()
 function LandingFooter() {
   const cols: { t: string; l: { label: string; href?: string; id?: string; strong?: boolean }[] }[] = [
     { t: "Product", l: [{ label: "Search & Discovery", id: "discovery" }, { label: "Evidence & Signals", id: "capabilities" }, { label: "Campaigns", id: "capabilities" }, { label: "Pricing", id: "pricing" }] },
-    { t: "Account", l: [{ label: "Client Sign In", href: "#/login" }, { label: "Create an account", href: "#/signup" }, { label: "Free trial", href: "#/free-trial" }] },
-    { t: "Creators", l: [{ label: "Creator Data Notice", href: "#/creator-data" }, { label: "Remove my data", href: "#/remove-my-data", strong: true }, { label: "Terms of Service", href: "#/terms" }, { label: "Privacy Policy", href: "#/privacy" }] },
+    { t: "Account", l: [{ label: "Client Sign In", href: "/login" }, { label: "Create an account", href: "/signup" }, { label: "Free trial", href: "/free-trial" }] },
+    { t: "Creators", l: [{ label: "Creator Data Notice", href: "/creator-data" }, { label: "Remove my data", href: "/remove-my-data", strong: true }, { label: "Terms of Service", href: "/terms" }, { label: "Privacy Policy", href: "/privacy" }] },
   ];
   return (
     <footer id="compliance" className="mt-24 w-full border-t border-white/10 pt-14">
@@ -228,9 +228,9 @@ function LandingFooter() {
       <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-white/5 pt-6 text-xs text-slate-400 sm:flex-row">
         <p>© {new Date().getFullYear()} MUSHIN. All rights reserved.</p>
         <div className="flex items-center gap-4">
-          <a href="#/refunds" className="hover:text-white">Refund Policy</a>
+          <a href="/refunds" className="hover:text-white">Refund Policy</a>
           <span>•</span>
-          <a href="#/privacy" className="hover:text-white">Privacy</a>
+          <a href="/privacy" className="hover:text-white">Privacy</a>
         </div>
       </div>
     </footer>

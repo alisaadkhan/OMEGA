@@ -3,6 +3,7 @@ import { supabase } from "../lib/supabase";
 import { ApiError, readApiResponse } from "./http";
 import { markSessionExpired } from "./session";
 import { dropInaccessibleWorkspace, selectedWorkspace } from "./workspace";
+import { navigate } from "../lib/route";
 
 export { ApiError };
 
@@ -65,7 +66,7 @@ async function guardWorkspace(res: Response, selected: string | null): Promise<v
     // Mandatory email verification (0089): the API serves nothing before the Auth server confirms the address.
     if (body?.error?.details?.reason === "email_not_verified") {
       void supabase.auth.signOut({ scope: "local" });
-      window.location.hash = "/login";
+      navigate("login");
       throw new ApiError("FORBIDDEN", "Please confirm your email address first: open the link we sent you, then sign in again.", 403, res.headers.get("x-request-id"));
     }
   }

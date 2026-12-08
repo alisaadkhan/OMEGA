@@ -3,15 +3,17 @@ import { AlertCircle, ArrowLeft, CheckCircle2, KeyRound, Lock, Mail, ShieldCheck
 import { z } from "zod";
 import { adminRequest } from "../../admin/adminApi";
 import { humanToken, useHumanCheckSlot } from "../../lib/turnstile";
+import { routePath, routeQuery } from "../../lib/route";
 
 const field =
   "w-full rounded-2xl border border-slate-200 bg-[#F8FAFC] py-2.5 pl-10 pr-4 text-sm font-medium text-slate-900 placeholder:text-slate-400 transition-all focus:border-[#06B6D4] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#06B6D4]/20";
 const errText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong. Try again.");
 
 /** The token in a reset link (#reset?token=…), or null. */
-export function resetTokenFromHash(hash: string): string | null {
-  const m = /^#\/?reset\?token=([A-Za-z0-9_-]{20,100})$/.exec(hash);
-  return m?.[1] ?? null;
+export function resetTokenFromHash(): string | null {
+  // The staff reset link: /_omega_/reset?token=… (clean addresses, 8 Dec).
+  const token = routePath() === "reset" ? routeQuery().get("token") : null;
+  return token && /^[A-Za-z0-9_-]{20,100}$/.test(token) ? token : null;
 }
 
 function Header({ title, body }: { title: string; body: string }) {

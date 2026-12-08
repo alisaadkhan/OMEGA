@@ -22,7 +22,7 @@ function Screen({ icon, title, body, children }: { icon: ReactNode; title: strin
 
 const buttonClass = "inline-flex min-h-[44px] items-center rounded-md px-4 text-sm";
 
-/** Unknown `#/…` route. */
+/** Unknown route. */
 export function NotFound({ onHome, onSignIn }: { onHome: () => void; onSignIn: () => void }) {
   return (
     <Screen icon={<Compass className="h-5 w-5" />} title="Page not found" body="This address does not match a page in MUSHIN. The link may be mistyped or out of date.">
@@ -50,7 +50,7 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, { faile
     return (
       <Screen icon={<AlertTriangle className="h-5 w-5" />} title="This page could not be shown" body="Something went wrong while drawing this page. Nothing you saved was lost. Reload to try again; if it happens again, contact support and say which page you were on.">
         <button onClick={() => window.location.reload()} className={`${buttonClass} bg-slate-900 text-white`} style={{ fontWeight: 600 }}>Reload</button>
-        <button onClick={() => { window.location.hash = ""; window.location.reload(); }} className={`${buttonClass} border border-slate-200 text-slate-700 hover:bg-slate-50`}>Go to the home page</button>
+        <button onClick={() => window.location.assign("/")} className={`${buttonClass} border border-slate-200 text-slate-700 hover:bg-slate-50`}>Go to the home page</button>
       </Screen>
     );
   }

@@ -12,7 +12,7 @@ const COPY = {
 } as const;
 
 /**
- * Where MUSHIN's email links land (`#/auth/confirm`, owner 8 Dec). The link is checked only when the person presses the
+ * Where MUSHIN's email links land (`/auth/confirm`, owner 8 Dec). The link is checked only when the person presses the
  * button (lib/supabase.ts confirmTokenLink), so nobody is signed into an account from a link they did not mean to use.
  */
 export function ConfirmLink({ goForgot, goLogin }: { goForgot: () => void; goLogin: () => void }) {

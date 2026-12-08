@@ -43,7 +43,7 @@ export function AuthShell({
             className="overflow-hidden rounded-3xl bg-white px-6 pt-9 shadow-2xl sm:px-10"
           >
             <div className="flex flex-col items-center text-center">
-              <motion.a href="#/" aria-label="MUSHIN home" initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 300, damping: 18, delay: 0.1 }} className="flex items-center gap-2">
+              <motion.a href="/" aria-label="MUSHIN home" initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 300, damping: 18, delay: 0.1 }} className="flex items-center gap-2">
                 {/* Owner, 30 Nov: the same MUSHIN mark as everywhere else, not a generic icon. */}
                 <LogoMark size={36} />
                 <span className="text-2xl font-semibold tracking-tight text-black">MUSHIN</span>

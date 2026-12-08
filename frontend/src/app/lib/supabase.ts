@@ -1,4 +1,5 @@
 import { AuthClient } from "@supabase/auth-js";
+import { navigate, routePath, routeQuery } from "./route";
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
@@ -14,8 +15,7 @@ if (!url || !key) {
  * the same `apikey`/Bearer headers and the same storage key `sb-<project ref>-auth-token`.
  *
  * PKCE flow (audit UX-02): email links (sign-up confirmation, password recovery) come back with `?code=` in the query
- * string, which the client exchanges for a session. The implicit flow put tokens in the URL fragment, which collided with
- * the `#/` router and left recovery links on a broken page.
+ * string, which the client exchanges for a session (clean addresses since 8 Dec: /reset-password?code=…).
  */
 const base = new URL(url.endsWith("/") ? url : `${url}/`);
 export const supabase = {
@@ -44,14 +44,14 @@ export function rememberEmailLink(kind: "signup" | "recovery") {
 }
 function emailLinkRoute(): string {
   try {
-    return localStorage.getItem(LINK_KIND_KEY) === "signup" ? "#/confirmed" : "#/reset-password";
+    return localStorage.getItem(LINK_KIND_KEY) === "signup" ? "confirmed" : "reset-password";
   } catch {
-    return "#/reset-password";
+    return "reset-password";
   }
 }
 
 /**
- * Removes the one-time code or error from the address bar once the client has read it, keeping the `#/` route. A link
+ * Removes the one-time code or error from the address bar once the client has read it, keeping the route. A link
  * that failed (expired, already used) comes back with the error in the fragment instead (`#error=…`), which replaces the
  * route; that case is sent to the screen that explains it and offers a new link.
  */
@@ -61,20 +61,19 @@ export function linkResultFromUrl(): { error: string | null } {
   const fragment = window.location.hash.replace(/^#/, "");
   if (/^(error|error_code|error_description)=/.test(fragment)) {
     const error = new URLSearchParams(fragment).get("error_description");
-    // No reload (the error is in the query string too): rewrite the address, then tell the router.
-    window.history.replaceState(null, "", `${window.location.pathname}${emailLinkRoute()}`);
-    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    // No reload (the error is in the query string too): open the screen that explains it.
+    navigate(emailLinkRoute(), { replace: true });
     return { error: message(error) };
   }
   const q = new URLSearchParams(window.location.search);
   if (!q.has("code") && !q.has("error") && !q.has("error_description")) return { error: null };
   const error = q.has("error") || q.has("error_description") ? message(q.get("error_description")) : null;
-  window.history.replaceState(null, "", `${window.location.pathname}${window.location.hash}`);
+  window.history.replaceState(null, "", window.location.pathname);
   return { error };
 }
 
 /**
- * Email links on MUSHIN's own address (owner, 8 Dec): the Supabase templates link to `#/auth/confirm?token_hash=…&type=…`
+ * Email links on MUSHIN's own address (owner, 8 Dec): the Supabase templates link to `/auth/confirm?token_hash=…&type=…`
  * instead of Supabase's own verify address, and the token is checked with Supabase (verifyOtp), which works from any
  * browser (PKCE links worked only in the browser that asked). The check runs only when the person presses Continue on
  * that screen (security review, 8 Dec): opening someone else's link never signs this browser into their account
@@ -88,9 +87,8 @@ export type TokenLink = { tokenHash: string; type: OtpType; next: string | null 
 /** The email link in the address, or null (none, or not a link this app makes). */
 export function readTokenLink(): TokenLink | null {
   if (typeof window === "undefined") return null;
-  const m = /^#\/auth\/confirm\?(.*)$/.exec(window.location.hash);
-  if (!m) return null;
-  const q = new URLSearchParams(m[1] ?? "");
+  if (routePath() !== "auth/confirm") return null;
+  const q = routeQuery();
   const tokenHash = q.get("token_hash");
   const type = q.get("type");
   if (!tokenHash || !type || !(OTP_TYPES as readonly string[]).includes(type)) return null;
@@ -107,8 +105,7 @@ export function confirmTokenLink(link: TokenLink): Promise<{ error: string | nul
     const screen = link.type === "recovery" ? "/reset-password" : link.type === "email_change" ? "/dashboard/settings" : "/confirmed";
     // Only a page of this app (never another site) may follow.
     const route = link.next && /^\/[a-z0-9/_-]*$/i.test(link.next) ? link.next : screen;
-    window.history.replaceState(null, "", `${window.location.pathname}#${route}`);
-    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    navigate(route, { replace: true });
     return { error: null };
   })();
   confirming = { tokenHash: link.tokenHash, result };

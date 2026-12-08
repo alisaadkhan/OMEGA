@@ -1,7 +1,7 @@
 /* global process, console, fetch, setTimeout, URL -- Node script */
 // Password recovery in a real browser against the LOCAL Supabase stack (audit UX-02): the "Forgot password" form, the
 // recovery email caught by the local Mailpit, the link opened in the same browser (PKCE code exchange), the new password
-// saved on #/reset-password, and the link refused when used again. Nothing leaves this machine.
+// saved on /reset-password, and the link refused when used again. Nothing leaves this machine.
 //   Needs: `supabase start`, and the frontend on :5175 built against the local stack (see recovery-check.sh).
 import { execSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -51,7 +51,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 try {
   const context = await browser.newContext();
   const page = await context.newPage();
-  await page.goto(`${APP}/#/forgot`);
+  await page.goto(`${APP}/forgot`);
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Send reset link" }).click();
   await page.getByText("Check your inbox").waitFor({ timeout: 15_000 });
@@ -60,12 +60,12 @@ try {
   const link = await recoveryLink();
   check("the recovery email reaches the local mailbox with a link", Boolean(link));
   const redirect = link ? new URL(link).searchParams.get("redirect_to") : null;
-  check("the link returns to the set-new-password route", redirect === `${APP}/#/reset-password`, String(redirect));
+  check("the link returns to the set-new-password route", redirect === `${APP}/reset-password`, String(redirect));
 
   await page.goto(link);
   await page.getByText("Set a new password").waitFor({ timeout: 15_000 });
   const landed = new URL(page.url());
-  check("following the link signs the person in on #/reset-password, with the one-time code removed from the address", landed.hash === "#/reset-password" && !landed.search.includes("code="), page.url().replace(/code=[^&#]+/, "code=…"));
+  check("following the link signs the person in on /reset-password, with the one-time code removed from the address", landed.pathname === "/reset-password" && !landed.search.includes("code="), page.url().replace(/code=[^&#]+/, "code=…"));
 
   await page.getByLabel("New password", { exact: true }).fill(newPassword);
   await page.getByLabel("Repeat the new password").fill(`${newPassword}x`);

@@ -5,7 +5,8 @@ import { z } from "zod";
 import { isStaffPath } from "../components/staff/path";
 import { passkeySignIn } from "./webauthn";
 import { humanToken } from "../lib/turnstile";
-import { announceSignOut, onSignOutAnnounced, onTabShown } from "../lib/auth-sync";
+import { announceSignOut, onSignOutAnnounced } from "../lib/auth-sync";
+import { onRouteChange } from "../lib/route";
 
 export type AdminRole = "support" | "admin" | "super_admin";
 export type AdminUser = { id: string; name: string; email: string; role: AdminRole };
@@ -44,31 +45,21 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
         .catch(() => setStatus("signedOut"));
     };
     restore();
-    window.addEventListener("hashchange", restore);
-    return () => window.removeEventListener("hashchange", restore);
+    return onRouteChange(restore);
   }, []);
 
-  // Staff sign-out reaches every open console tab at once (owner, 8 Dec); a console tab shown again re-checks its session.
-  useEffect(() => {
-    const drop = () => {
-      setAdminToken(null);
-      setAdmin(null);
-      setStatus("signedOut");
-    };
-    const stopSync = onSignOutAnnounced((msg) => {
-      if (msg.type === "STAFF_LOGOUT") drop();
-    });
-    const stopShown = onTabShown(() => {
-      if (status !== "signedIn") return;
-      void refreshAdminSession().then((s) => {
-        if (!s) drop();
-      }).catch(() => undefined);
-    });
-    return () => {
-      stopSync();
-      stopShown();
-    };
-  }, [status]);
+  // Staff sign-out reaches every open console tab at once (owner, 8 Dec). No extra session check when a tab is shown:
+  // the refresh call counts against the sign-in rate limit, and a session ended elsewhere fails its next request anyway.
+  useEffect(
+    () =>
+      onSignOutAnnounced((msg) => {
+        if (msg.type !== "STAFF_LOGOUT") return;
+        setAdminToken(null);
+        setAdmin(null);
+        setStatus("signedOut");
+      }),
+    [],
+  );
 
   // Access tokens last 15 minutes: refresh a minute early while signed in.
   useEffect(() => {

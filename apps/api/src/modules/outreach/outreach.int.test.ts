@@ -98,7 +98,7 @@ describe("outreach email: sending and the allowance", () => {
     expect(again.id).toBe(first.id);
     expect(provider.sent).toHaveLength(1);
     expect(provider.sent[0]).toMatchObject({ to: "sana@example.com", sendId: first.id });
-    expect(provider.sent[0]?.text).toMatch(/Would you like to work with us[\s\S]*https:\/\/app\.mushin\.test\/#\/unsubscribe\/[0-9a-f]{64}\.[0-9a-f]{32}/);
+    expect(provider.sent[0]?.text).toMatch(/Would you like to work with us[\s\S]*https:\/\/app\.mushin\.test\/unsubscribe\?t=[0-9a-f]{64}\.[0-9a-f]{32}/);
     expect((await service().usage(s.ctx)).used).toBe(1);
     // The address itself is never stored with the send.
     expect(JSON.stringify(await ownerQuery(`select * from wp.outreach_emails`))).not.toContain("sana@example.com");
@@ -177,7 +177,7 @@ describe("outreach email: provider webhooks, suppression and unsubscribe", () =>
   it("unsubscribes through the signed link only", async () => {
     const s = await setup();
     await service().send(s.ctx, s.campaignId, s.creatorId, email(s.contactId), key());
-    const link = provider.sent[0]?.text.match(/unsubscribe\/([0-9a-f]{64}\.[0-9a-f]{32})/)?.[1] ?? "";
+    const link = provider.sent[0]?.text.match(/unsubscribe\?t=([0-9a-f]{64}\.[0-9a-f]{32})/)?.[1] ?? "";
     await expect(service().unsubscribe(`${link.slice(0, -1)}0`)).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
     await service().unsubscribe(link);
     expect(await ownerQuery(`select reason from platform.email_suppressions`)).toEqual([{ reason: "unsubscribed" }]);
@@ -219,7 +219,7 @@ describe("outreach email: draft, preview, recipients and sender identity (2026-1
     expect(p.from).toMatch(/^".+ via MUSHIN" <outreach@roster\.test>$/);
     expect(p.text).toContain("on behalf of Shan Foods through MUSHIN");
     expect(p.text).toContain("Roster, 1 Test Road, Lahore, Pakistan");
-    expect(p.text).toContain("To stop receiving emails sent through MUSHIN: https://app.mushin.test/#/unsubscribe/");
+    expect(p.text).toContain("To stop receiving emails sent through MUSHIN: https://app.mushin.test/unsubscribe?t=");
     expect(p.warnings.join(" ")).toContain("has not been checked");
     expect(provider.sent).toEqual([]);
     await svc().send(s.ctx, s.campaignId, s.creatorId, { ...input, confirm: true }, key());

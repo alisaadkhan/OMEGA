@@ -157,14 +157,14 @@ function FlagCard({ flag, canDecide, canEdit }: { flag: CreatorFlag; canDecide: 
         </div>
       </div>
       {flag.resolution && <p className="mt-3 text-[12px] text-slate-600">Decision: {flag.resolution}</p>}
-      {!canDecide && <a href={`#checks?id=${flag.creatorId}`} className="btn btn-outline btn-sm mt-3">Open in Creator Checks</a>}
+      {!canDecide && <a href={`/_omega_/checks?id=${flag.creatorId}`} className="btn btn-outline btn-sm mt-3">Open in Creator Checks</a>}
 
       {canDecide && (
         <div className="mt-4 flex flex-col gap-2 lg:flex-row lg:items-center">
           <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Note (optional), e.g. Checked recent posts; Dubai geotags verified" aria-label={`Note for ${flag.displayName}`} className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[13px] focus:border-cyan-600 focus:bg-white focus:outline-none" />
           <div className="flex flex-wrap items-center gap-2">
             {canEdit && <button type="button" onClick={() => setEditing((v) => !v)} aria-expanded={editing} className="btn btn-outline btn-sm"><Pencil className="h-3.5 w-3.5" />{editing ? "Close editor" : "Edit creator"}</button>}
-            <a href={`#checks?id=${flag.creatorId}`} className="btn btn-outline btn-sm">Open in Creator Checks</a>
+            <a href={`/_omega_/checks?id=${flag.creatorId}`} className="btn btn-outline btn-sm">Open in Creator Checks</a>
             <button type="button" disabled={busy} onClick={() => decide.mutate("resolve")} className="btn btn-outline btn-sm"><Check className="h-3.5 w-3.5" />Mark fixed</button>
             <span className="inline-flex items-center overflow-hidden rounded-xl bg-[#131b2e]">
               <label htmlFor={`exclude-${flag.id}`} className="sr-only">Hide as</label>

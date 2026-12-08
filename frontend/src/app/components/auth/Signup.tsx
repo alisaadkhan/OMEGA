@@ -142,8 +142,8 @@ export function Signup({ onSuccess, goLogin, goForgot }: Props) {
           <label className={`flex items-start gap-2.5 rounded-xl text-xs text-slate-600 ${missing.agreed ? "ring-1 ring-rose-500 p-2" : ""}`}>
             <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#131b2e]" aria-describedby="legal-draft-note" />
             <span>
-              I accept the <a href="#/terms" target="_blank" rel="noreferrer" className="font-medium text-slate-900 underline">Terms of Service</a> and the{" "}
-              <a href="#/privacy" target="_blank" rel="noreferrer" className="font-medium text-slate-900 underline">Privacy Policy</a>.
+              I accept the <a href="/terms" target="_blank" rel="noreferrer" className="font-medium text-slate-900 underline">Terms of Service</a> and the{" "}
+              <a href="/privacy" target="_blank" rel="noreferrer" className="font-medium text-slate-900 underline">Privacy Policy</a>.
               <span id="legal-draft-note" className="block text-slate-500">These are drafts pending legal review (version {LEGAL_VERSION}).</span>
             </span>
           </label>

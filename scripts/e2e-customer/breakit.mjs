@@ -84,7 +84,7 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
 // ── WEL: first-run welcome card (design 2026-10-27): shown to an empty workspace, hidden once it has work, dismissal kept ──
 {
   const fresh = await pageAs("outsider", undefined, { welcome: true });
-  await fresh.goto("http://localhost:5173/#/dashboard");
+  await fresh.goto("http://localhost:5173/dashboard");
   await fresh.getByRole("heading", { name: /Welcome back/ }).waitFor({ timeout: 15000 });
   const card = fresh.getByRole("dialog", { name: "Welcome to MUSHIN" });
   // A new user sees the Terms dialog first; the welcome card waits until they are accepted (never two dialogs stacked).
@@ -106,7 +106,7 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
   check("WEL-2", "a dismissed welcome card stays dismissed after reloading", shown && !(await card.isVisible().catch(() => false)));
   await fresh.context().close();
   const busy = await pageAs("owner", undefined, { welcome: true });
-  await busy.goto("http://localhost:5173/#/dashboard");
+  await busy.goto("http://localhost:5173/dashboard");
   await busy.getByRole("heading", { name: /Welcome back/ }).waitFor({ timeout: 15000 });
   await busy.waitForTimeout(1500);
   check("WEL-3", "a workspace with lists or campaigns does not see the welcome card", !(await busy.getByRole("dialog", { name: "Welcome to MUSHIN" }).isVisible().catch(() => false)));
@@ -157,7 +157,7 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
 // ── FEE / TA: the search fee before the click; the monthly testing allowance on the Billing page ──
 {
   const p = await pageAs("owner");
-  await p.goto("http://localhost:5173/#/dashboard");
+  await p.goto("http://localhost:5173/dashboard");
   await nav(p, "Search & Discovery");
   await p.getByPlaceholder(/Find Pakistani creators/).waitFor({ timeout: 15000 });
   // Owner, 22 Nov: the search page no longer carries the fee note (the price is confirmed when a search is charged).
@@ -169,7 +169,7 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
   const grants = ws ? sql(`select count(*) from wp.credit_ledger where workspace_id = '${ws}' and kind = 'grant' and source_ref like 'testing:%'`) : "";
   check("TA-1", "a new account's first workspace shows 500 monthly testing credits, renewing at 00:00 PKT on the 1st, granted once", ta?.monthlyCredits === 500 && /T19:00:00\.000Z$/.test(ta?.renewsAt ?? "") && grants === "1", `${JSON.stringify(ta)} grants=${grants}`);
   const b = await pageAs("outsider");
-  await b.goto("http://localhost:5173/#/dashboard");
+  await b.goto("http://localhost:5173/dashboard");
   await nav(b, "Credits & billing");
   check("TA-2", "the Billing page shows the testing credits left and when they renew", /Testing credits: [\d,]+ of 500 left this month/.test(await b.getByTestId("testing-allowance").innerText({ timeout: 15000 }).catch(() => "")));
   await b.context().close();
@@ -178,7 +178,7 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
 // ── BT: pay by bank transfer (owner, 8 Dec): QR and account details, a receipt photo, then "waiting for review" ──
 {
   const b = await pageAs("outsider");
-  await b.goto("http://localhost:5173/#/dashboard");
+  await b.goto("http://localhost:5173/dashboard");
   await nav(b, "Credits & billing");
   const byBank = b.getByRole("button", { name: "Pay by bank transfer" });
   await (await byBank.isVisible({ timeout: 10000 }).catch(() => false) ? byBank : b.getByRole("button", { name: "Choose a Plan" })).click().catch(() => {});
@@ -203,7 +203,7 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
 // ── REV: "Leave a review" was removed from every page (owner, 29 Nov) ──
 {
   const p = await pageAs("owner");
-  await p.goto("http://localhost:5173/#/dashboard");
+  await p.goto("http://localhost:5173/dashboard");
   const seen = [];
   // The dashboard (where the review form used to sit) first, then the other pages through the sidebar.
   await p.getByRole("heading", { name: /Welcome back/ }).first().waitFor({ timeout: 30000 }).catch(() => {});
@@ -219,7 +219,7 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
 // ── OUT: the campaign Outreach page was removed (owner, 29 Nov) ──
 {
   const p = await pageAs("owner");
-  await p.goto(`http://localhost:5173/#/dashboard`);
+  await p.goto(`http://localhost:5173/dashboard`);
   await nav(p, "Campaigns");
   await p.getByRole("button", { name: /Breakit campaign/ }).first().click();
   await p.getByRole("heading", { name: "Breakit campaign" }).waitFor();
@@ -248,7 +248,7 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
   check("SEC-8", "SQL injection text in search is treated as text", [200, 402, 409].includes(inj.status) && sql(`select count(*) > 0 from gcp.creators`) === "t", inj.status);
   const xssName = await api("owner", "POST", "/v1/campaigns", { name: `<img src=x onerror="window.__xss=1">`, client: "", status: "draft", platform: null, objective: "", notes: "", budgetMinor: null, startDate: null, endDate: null });
   const p = await pageAs("owner");
-  await p.goto(`http://localhost:5173/#/dashboard`);
+  await p.goto(`http://localhost:5173/dashboard`);
   await nav(p, "Campaigns");
   await p.waitForTimeout(1000);
   check("SEC-9", "a campaign name with HTML is shown as text and never runs", xssName.status === 201 && (await p.evaluate(() => globalThis.__xss)) === undefined && (await p.getByText('<img src=x onerror="window.__xss=1">').count()) > 0);
@@ -259,7 +259,7 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
 {
   const ws = sql(`select m.workspace_id from wp.workspace_members m join wp.users u on u.id = m.user_id where u.email = '${ids.owner.email}' and m.role = 'owner' limit 1`);
   const p = await pageAs("owner");
-  await p.goto(`http://localhost:5173/#/dashboard`);
+  await p.goto(`http://localhost:5173/dashboard`);
   await nav(p, "Shortlists");
   check("UPL-0", "Shortlists no longer offers Import creators", (await p.getByRole("button", { name: "Import creators" }).count()) === 0);
   await nav(p, "Search & Discovery");
@@ -294,7 +294,7 @@ not a creator!`);
   const p = await pageAs("owner");
   const interpretCalls = [];
   p.on("request", (r) => { if (r.url().includes("/v1/search/interpret")) interpretCalls.push(r.url()); });
-  await p.goto(`http://localhost:5173/#/dashboard`);
+  await p.goto(`http://localhost:5173/dashboard`);
   await nav(p, "Search & Discovery");
   const input = p.getByPlaceholder(/Find Pakistani creators/);
   await input.fill("food creators in Lahore");
@@ -336,7 +336,7 @@ not a creator!`);
   const before = (await api("outsider", "GET", "/v1/billing/summary")).json;
   if (plan && before?.status !== "active") {
     const p = await pageAs("outsider");
-    await p.goto("http://localhost:5173/#/dashboard");
+    await p.goto("http://localhost:5173/dashboard");
     await nav(p, "Credits & billing");
     await p.getByRole("button", { name: "Choose a plan" }).last().click();
     await p.getByRole("button", { name: `Choose ${plan.name}` }).click();
@@ -370,7 +370,7 @@ not a creator!`);
       const r = shapes[shape];
       await route.fulfill({ status: r.status, contentType: "application/json", body: JSON.stringify(r.body) });
     });
-    await p.goto("http://localhost:5173/#/signup");
+    await p.goto("http://localhost:5173/signup");
     await p.getByLabel("Full name").fill("Sana Test");
     await p.getByLabel("Work email").fill(email);
     await p.getByLabel("Password").fill("A-long-passphrase-2026");

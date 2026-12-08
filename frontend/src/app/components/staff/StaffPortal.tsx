@@ -21,15 +21,12 @@ import { StaffShell } from "./StaffShell";
 import { SubscriptionsPage } from "./SubscriptionsPage";
 import { StatsPage } from "./StatsPage";
 import { UsersPage } from "./UsersPage";
+import { navigate, onRouteChange, routePath } from "../../lib/route";
 
 export function StaffPortal() {
   const { admin, status, signOut } = useAdminAuth();
-  const [view, setView] = useState<StaffView | null>(() => viewFromHash(window.location.hash));
-  useEffect(() => {
-    const onHash = () => setView(viewFromHash(window.location.hash));
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  const [view, setView] = useState<StaffView | null>(() => viewFromHash(routePath()));
+  useEffect(() => onRouteChange(() => setView(viewFromHash(routePath()))), []);
   const qc = useQueryClient();
   // Pages open instantly after their first load: staff data stays fresh for a minute and in memory for 15, and the main
   // pages load in the background right after sign-in (every call crosses Pakistan to the Seoul servers, ~0.4 s each).
@@ -61,7 +58,7 @@ export function StaffPortal() {
   const allowed = (v: StaffView | null) => (v && ALL_VIEWS.find((i) => i.id === v)?.roles.includes(role) ? v : null);
   const current = allowed(view) ?? home;
   const go = (v: StaffView) => {
-    window.location.hash = `/${v}`;
+    navigate(v);
     setView(v);
     window.scrollTo(0, 0);
   };

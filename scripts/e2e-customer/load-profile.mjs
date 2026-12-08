@@ -12,7 +12,7 @@ const NETWORKS = {
   "slow 4G": { download: (1.6 * 1024 * 1024) / 8, upload: (750 * 1024) / 8, latency: 150 },
   "fast 3G": { download: (1.5 * 1024 * 1024) / 8 / 1.5, upload: (750 * 1024) / 8, latency: 562.5 },
 };
-const PAGES = { landing: "/", login: "/#/login", signup: "/#/signup" };
+const PAGES = { landing: "/", login: "/login", signup: "/signup" };
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: false, args: ["--headless=new"] /* Chrome 132+ has no --headless=old, which playwright-core 1.48 asks for */ });
 for (const [netName, net] of Object.entries(NETWORKS)) {

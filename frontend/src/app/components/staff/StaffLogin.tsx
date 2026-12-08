@@ -5,6 +5,7 @@ import { humanCheckLabel, useHumanCheckSlot, useHumanCheckState } from "../../li
 import { keyErrorMessage, webauthnSupported } from "../../admin/webauthn";
 import { LogoMark } from "../landing/Logo";
 import { ForgotPasswordForm, ResetPasswordForm, resetTokenFromHash } from "./StaffPasswordReset";
+import { onRouteChange } from "../../lib/route";
 
 /**
  * Staff sign-in at /_omega_ (owner design, 22 Nov). One form: work email, password and the 6-digit authenticator code.
@@ -36,12 +37,8 @@ function Backdrop() {
 
 export function StaffLogin({ onSuccess }: { onSuccess: () => void }) {
   const { startLogin, completeLogin, passkeyLogin } = useAdminAuth();
-  const [resetToken, setResetToken] = useState<string | null>(() => resetTokenFromHash(window.location.hash));
-  useEffect(() => {
-    const onHash = () => setResetToken(resetTokenFromHash(window.location.hash));
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  const [resetToken, setResetToken] = useState<string | null>(() => resetTokenFromHash());
+  useEffect(() => onRouteChange(() => setResetToken(resetTokenFromHash())), []);
   const [view, setView] = useState<"signin" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

@@ -17,7 +17,7 @@ import { parseInput, sendOk } from "../../http/validate";
 export function customerNotificationEmail(r: { name: string | null; title: string; body: string; link: string | null; kind: string | null }, appUrl: string) {
   // One file per kind in apps/api/src/email/templates/ (owner, 8 Dec).
   const mail = notificationTemplate(r.kind).render(r, appUrl);
-  return { subject: mail.subject, text: mail.text, html: mail.html, unsubscribeUrl: `${appUrl}/#/dashboard/settings` };
+  return { subject: mail.subject, text: mail.text, html: mail.html, unsubscribeUrl: `${appUrl}/dashboard/settings` };
 }
 
 export type NotificationMailer = { drain: (limit?: number) => Promise<{ sent: number; failed: number }> };

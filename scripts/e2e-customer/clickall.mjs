@@ -16,7 +16,7 @@ const [label = "clickall"] = process.argv.slice(2);
 const here = pathToFileURL(join(process.env.E2E_OUT ?? join(tmpdir(), "mushin-e2e"), "/"));
 const ids = JSON.parse(readFileSync(new URL("identities.json", here), "utf8"));
 const ref = process.env.E2E_SUPABASE_REF;
-const APP = "http://localhost:5173/#/dashboard";
+const APP = "http://localhost:5173/dashboard";
 const who = "owner";
 const session = { access_token: ids[who].token, token_type: "bearer", expires_in: ids[who].exp - Math.floor(Date.now() / 1000), expires_at: ids[who].exp, refresh_token: "e2e-local",
   user: { id: ids[who].sub, aud: "authenticated", role: "authenticated", email: ids[who].email, user_metadata: { full_name: ids[who].name }, app_metadata: {}, email_confirmed_at: new Date().toISOString(), created_at: new Date().toISOString() } };

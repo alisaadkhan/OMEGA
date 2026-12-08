@@ -38,7 +38,7 @@ export function createOutreachEmailService(deps: OutreachDeps) {
   const mode = (): OutreachUsage["mode"] => (deps.provider === null ? "off" : deps.provider.mode === "test" ? "test" : "live");
 
   const sign = (hash: string) => createHmac("sha256", deps.unsubscribeKey).update(`unsubscribe:${hash}`).digest("hex").slice(0, 32);
-  const unsubscribeUrl = (hash: string) => `${deps.appUrl}/#/unsubscribe/${hash}.${sign(hash)}`;
+  const unsubscribeUrl = (hash: string) => `${deps.appUrl}/unsubscribe?t=${hash}.${sign(hash)}`;
 
   async function limitFor(ctx: TenantContext): Promise<number | null> {
     return (await deps.billing.getAccess(ctx)).entitlements.outreachEmailsPerMonth;
