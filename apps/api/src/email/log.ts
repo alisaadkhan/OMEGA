@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import type { Logger } from "@mushin/core";
 import type { Db } from "@mushin/db";
 import type { EmailProvider, OutboundEmail, SendResult } from "@mushin/integrations";
+import { maskContact } from "../modules/creators/rules";
 
 const RETENTION_SWEEP_MS = 60 * 60_000;
 let lastSweep = 0;
@@ -10,6 +12,18 @@ let lastSweep = 0;
 export function emailLogTemplate(email: OutboundEmail): string {
   const t = email.template ?? email.sendId.split(":")[0] ?? "";
   return (t || "email").slice(0, 80);
+}
+
+/**
+ * Emails to creators and to people outside MUSHIN (removal requests, trial forms) keep only a masked address and a
+ * hashed send id in the log (security review, 8 Dec): creator contacts stay hidden from staff (6 Dec), and a removal
+ * request must not leave the address behind. Customer and staff addresses are kept as they are.
+ */
+const MASKED = new Set(["approach", "staff-approach", "outreach", "removal-done", "trial-received"]);
+export function emailLogParty(email: OutboundEmail): { recipient: string; sendId: string } {
+  const template = emailLogTemplate(email);
+  if (!MASKED.has(template)) return { recipient: email.to.slice(0, 320), sendId: email.sendId.slice(0, 300) };
+  return { recipient: maskContact("email", email.to), sendId: `${template}:${createHash("sha256").update(email.sendId).digest("hex").slice(0, 24)}` };
 }
 
 /**
@@ -40,8 +54,9 @@ export function withEmailLog<P extends EmailProvider>(provider: P | null, db: Db
   async function record(email: OutboundEmail, r: SendResult) {
     try {
       await db.withSystem(async (tx) => {
+        const who = emailLogParty(email);
         await tx.execute(sql`insert into staff.email_log (template, send_id, recipient, sender, subject, status, provider, provider_message_id, error)
-          values (${emailLogTemplate(email)}, ${email.sendId.slice(0, 300)}, ${email.to.slice(0, 320)}, ${email.from.slice(0, 200)}, ${email.subject.slice(0, 300)},
+          values (${emailLogTemplate(email)}, ${who.sendId}, ${who.recipient}, ${email.from.slice(0, 200)}, ${email.subject.slice(0, 300)},
             ${r.ok ? "sent" : "failed"}, ${p.mode}, ${r.ok ? r.messageId.slice(0, 300) : null}, ${r.ok ? null : r.reason.slice(0, 500)})`);
         if (Date.now() - lastSweep > RETENTION_SWEEP_MS) {
           lastSweep = Date.now();

@@ -1,0 +1,21 @@
+import { describe, expect, it } from "vitest";
+import { emailLogParty, emailLogTemplate } from "./log";
+
+const mail = (sendId: string, to: string, template?: string) => ({ sendId, to, from: "MUSHIN <hello@mail.mushiniq.com>", subject: "s", text: "t", unsubscribeUrl: "u", ...(template ? { template } : {}) });
+
+describe("email send log (0132)", () => {
+  it("names the template from the email or its sendId", () => {
+    expect(emailLogTemplate(mail("notification:abc", "a@b.pk", "notification.credits_low"))).toBe("notification.credits_low");
+    expect(emailLogTemplate(mail("staff-password-reset:123", "a@b.pk"))).toBe("staff-password-reset");
+  });
+  it("keeps customer addresses, but masks creators and outsiders and hashes their send id (security review, 8 Dec)", () => {
+    expect(emailLogParty(mail("notification:1", "owner@brand.pk"))).toEqual({ recipient: "owner@brand.pk", sendId: "notification:1" });
+    for (const id of ["approach:9", "staff-approach:c:1", "removal-done:7", "trial-received:visitor@x.pk:2026-12-08T10"]) {
+      const p = emailLogParty(mail(id, "creator.name@gmail.com"));
+      expect(p.recipient).toBe("c***@g***.com");
+      expect(p.sendId).not.toContain("@");
+      expect(p.sendId).not.toContain("creator");
+    }
+    expect(emailLogParty(mail("uuid-1", "creator@x.pk", "outreach")).recipient).toBe("c***@x***.pk");
+  });
+});

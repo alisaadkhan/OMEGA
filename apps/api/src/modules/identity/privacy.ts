@@ -90,6 +90,8 @@ export function createPrivacyService(deps: {
         throw new AppError("CONFLICT", r?.v.reason === "subscription_active" ? "Your account still has a paid subscription. Cancel it first (Billing)." : "Your account is shared with other people. Contact Support to delete it.", { reason: r?.v.reason ?? "refused" });
       }
       for (const id of r.v.erasedWorkspaces ?? []) await deps.onWorkspaceErased?.(id);
+      // The email send log (0132) forgets this address too.
+      await deps.db.withSystem((tx) => tx.execute(sql`delete from staff.email_log where lower(recipient) = lower(${identity.email})`));
       const identityGone = deps.deleteIdentity ? await deps.deleteIdentity(ctx.userId) : false;
       if (!identityGone) deps.onIdentityDeleteFailed?.(ctx.userId);
       return { deleted: true as const, retained: RETAINED, identityProviderAccount: identityGone ? ("deleted" as const) : ("not_deleted_requires_provider" as const) };
