@@ -33,6 +33,8 @@ export type CronDeps = {
    * removed; one failing does not stop the others.
    */
   purges?: Record<string, () => Promise<number>>;
+  /** Renews the Gmail watch for instant Approach replies (owner, 8 Dec); a watch lasts 7 days. Absent when not set up. */
+  renewGmailWatch?: () => Promise<{ ok: boolean; reason?: string }>;
   /** True while a worker process is running the schedules itself: the cron then does nothing. */
   workerAvailable: () => Promise<boolean>;
 };
@@ -123,8 +125,14 @@ export function createCronModule(d: CronDeps): AppModule {
             d.logger.error({ err, purge: name, entryPoint: "cron" }, "daily cron: retention clean-up failed");
           }
         }
-        d.logger.info({ entryPoint: "cron", billing, youtubeRefresh, youtubeExpired, trashErased, alerts, notifications, purged }, "daily cron finished");
-        return reply.send({ billing, youtubeRefresh, youtubeExpired, trashErased, alerts, notifications, purged });
+        let gmailWatch: "renewed" | "failed" | "off" = "off";
+        if (d.renewGmailWatch) {
+          const w = await d.renewGmailWatch().catch((err: unknown) => ({ ok: false, reason: err instanceof Error ? err.message : "failed" }));
+          gmailWatch = w.ok ? "renewed" : "failed";
+          if (!w.ok) d.logger.warn({ entryPoint: "cron", reason: w.reason }, "gmail watch not renewed");
+        }
+        d.logger.info({ entryPoint: "cron", billing, youtubeRefresh, youtubeExpired, trashErased, alerts, notifications, gmailWatch, purged }, "daily cron finished");
+        return reply.send({ billing, youtubeRefresh, youtubeExpired, trashErased, alerts, notifications, gmailWatch, purged });
       });
     },
   };

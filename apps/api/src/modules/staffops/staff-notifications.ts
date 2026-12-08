@@ -4,7 +4,8 @@ import type { PreHandler } from "../../http/types";
 import { staffNotificationEmailSchema, staffNotificationListSchema, staffNotificationPrefsSchema, staffNotificationReadSchema, type StaffNotification } from "@mushin/contracts";
 import type { Logger } from "@mushin/core";
 import type { Db } from "@mushin/db";
-import { renderEmailHtml, type EmailBadge, type EmailProvider } from "@mushin/integrations";
+import type { EmailProvider } from "@mushin/integrations";
+import { staffAlertTemplate } from "../../email/registry";
 import { parseInput, sendOk } from "../../http/validate";
 import type { StaffAction, StaffPrincipal } from "../staff/index";
 
@@ -13,34 +14,11 @@ import type { StaffAction, StaffPrincipal } from "../staff/index";
  * trial form, ticket, profile report, creator auto-hidden); this shows them in the console bell and emails each staff
  * member who keeps email on. Support sees tickets only.
  */
-/** Button and badge per staff alert kind (owner's staff email designs, 6 Dec). */
-const STAFF_LOOK: Record<string, { button: string; badge?: EmailBadge; quote?: string }> = {
-  new_user: { button: "Open in Users" },
-  subscription: { button: "View the account" },
-  trial_request: { button: "Review the trial request" },
-  ticket: { button: "Reply in Support", quote: "Customer message" },
-  profile_report: { button: "Review in Creator Checks", badge: { text: "Reported profile", tone: "danger" } },
-  creator_review: { button: "Inspect the creator", badge: { text: "Auto-hidden · needs review", tone: "danger" } },
-  payment_failed: { button: "Open the subscriptions", badge: { text: "Payment failed", tone: "danger" } },
-  youtube_clearing: { button: "Open YouTube Creators", badge: { text: "Day 27 of 30", tone: "warning" } },
-};
-
 /** Plain text and designed HTML for one staff alert email. */
 export function staffAlertEmail(r: { name: string | null; title: string; body: string; link: string | null; kind: string | null }, appUrl: string) {
-  const open = `${appUrl}/_omega_${r.link ?? ""}`;
-  const settings = `${appUrl}/_omega_#settings`;
-  const look = STAFF_LOOK[r.kind ?? ""] ?? { button: "Open the staff console" };
-  const text = [`Hello${r.name ? ` ${r.name}` : ""},`, "", r.title, ...(r.body ? ["", r.body] : []), "", `${look.button}: ${open}`, "", "Turn these emails off in the console under Settings."].join("\n");
-  const html = renderEmailHtml({
-    appUrl,
-    preheader: r.body || r.title,
-    badges: [{ text: "Staff alert" }, ...(look.badge ? [look.badge] : [])],
-    heading: r.title,
-    ...(r.body ? (look.quote ? { quote: { label: look.quote, text: r.body } } : { note: r.body }) : {}),
-    button: { label: look.button, url: open },
-    footer: { settingsUrl: settings },
-  });
-  return { text, html, unsubscribeUrl: settings };
+  // One file per kind in apps/api/src/email/templates/staff-alert-*.ts (owner, 8 Dec).
+  const mail = staffAlertTemplate(r.kind).render(r, appUrl);
+  return { subject: mail.subject, text: mail.text, html: mail.html, unsubscribeUrl: `${appUrl}/_omega_#settings` };
 }
 
 export type StaffMailer = { drain: (limit?: number) => Promise<{ sent: number; failed: number }> };
@@ -63,7 +41,7 @@ export function createStaffMailer(d: { db: Db; provider: EmailProvider | null; f
           sendId: `staff-notification:${r.notification_id}:${r.staff_id}`,
           from: d.from,
           to: r.email,
-          subject: `[MUSHIN staff] ${r.title}`,
+          subject: mail.subject,
           unsubscribeUrl: mail.unsubscribeUrl,
           text: mail.text,
           html: mail.html,

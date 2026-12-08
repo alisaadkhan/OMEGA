@@ -5,7 +5,8 @@ import type { StaffPrincipal } from "../../staff/index";
 import { cleanText } from "../enrichment/standardize";
 import { findIdByCanonicalUrl } from "../repository";
 import { maskContact, normalizeProfileUrl } from "../rules";
-import { renderEmailHtml, type EmailProvider } from "@mushin/integrations";
+import type { EmailProvider } from "@mushin/integrations";
+import { removalDoneEmail } from "../../../email/templates/removal-done";
 import * as repo from "./repository";
 
 type Audit = (tx: SystemTx, e: { staffId: string | null; action: string; metadata?: Record<string, unknown>; ip: string | null; requestId: string | null }) => Promise<void>;
@@ -18,25 +19,6 @@ type Meta = { ip: string | null; requestId: string | null };
 export type RemovalActor = Pick<StaffPrincipal, "staffId"> | { ownerCli: { operator: string; reason: string } };
 const actorStaffId = (a: RemovalActor): string | null => ("staffId" in a ? a.staffId : null);
 const actorAudit = (a: RemovalActor): Record<string, unknown> => ("ownerCli" in a ? { channel: "owner-cli", operator: a.ownerCli.operator, reason: a.ownerCli.reason } : {});
-
-/** Confirmation to the person who asked (owner's creator email designs, 6 Dec). Sent once the request is approved. */
-export function removalDoneEmail(appUrl: string) {
-  return {
-    text: ["Hello,", "", "Your data removal request was processed: your public creator profile was removed from MUSHIN's catalogue.", "It will no longer appear in brand searches, shortlists or exports.", "", "If you have questions, reply to this email.", "", "MUSHIN"].join("\n"),
-    html: renderEmailHtml({
-      appUrl,
-      badges: [{ text: "Data removal", tone: "info" }],
-      heading: "Your data removal request was processed",
-      paragraphs: [
-        "Your public creator profile was removed from MUSHIN's discovery catalogue.",
-        "It will no longer appear in brand searches, shortlists or exports.",
-      ],
-      button: { label: "Visit MUSHIN", url: appUrl },
-      after: ["Questions? Reply to this email."],
-      footer: { lines: ["You get this email because you asked MUSHIN to remove your profile."] },
-    }),
-  };
-}
 
 export function createRemovalService(deps: { db: Db; encryptionKey: Buffer; audit: Audit; mail?: { provider: EmailProvider | null; from: string; appUrl: string; onError?: (err: unknown) => void } }) {
   /** Spec §7 steps 1–2. Valid input always gets the same answer, so the form cannot reveal who is in MUSHIN. */
@@ -96,10 +78,10 @@ export function createRemovalService(deps: { db: Db; encryptionKey: Buffer; audi
     });
     const mail = deps.mail;
     if (requester && mail?.provider && !requester.endsWith("@mushin.internal")) {
-      const m = removalDoneEmail(mail.appUrl);
+      const m = removalDoneEmail.render({}, mail.appUrl);
       // Awaited (audit 7 Dec): on Vercel the function may stop as soon as the answer is sent.
       await mail.provider
-        .send({ sendId: `removal-done:${id}`, from: mail.from, to: requester, subject: "Your data removal request was processed", text: m.text, html: m.html, unsubscribeUrl: mail.appUrl })
+        .send({ sendId: `removal-done:${id}`, from: mail.from, to: requester, subject: m.subject, text: m.text, html: m.html, unsubscribeUrl: mail.appUrl })
         .then((x) => { if (!x.ok) mail.onError?.(new Error(x.reason)); })
         .catch((err: unknown) => mail.onError?.(err));
     }

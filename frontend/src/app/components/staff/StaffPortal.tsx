@@ -5,6 +5,7 @@ import { adminRequest } from "../../admin/adminApi";
 import { useAdminAuth } from "../../admin/AdminAuthContext";
 import { ActivityLogPage } from "./ActivityLogPage";
 import { YouTubeCreatorsPage } from "./YouTubeCreatorsPage";
+import { EmailsPage } from "./EmailsPage";
 import { CreatorFlags } from "../admin/CreatorFlags";
 import { StaffTeamPage } from "./StaffTeamPage";
 import { StaffSecurity } from "../admin/StaffSecurity";
@@ -77,6 +78,7 @@ export function StaffPortal() {
       {current === "trials" && <TrialRequests role={role} />}
       {current === "stats" && <StatsPage role={role} />}
       {current === "activity" && <ActivityLogPage meName={admin.name ?? undefined} />}
+      {current === "emails" && <EmailsPage />}
       {current === "settings" && <SettingsPage admin={admin} security={<StaffSecurity />} />}
     </StaffShell>
   );

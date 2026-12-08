@@ -214,6 +214,15 @@ export const apiSchema = sharedObject
     // Daily maintenance without a worker host (audit 2026-11-17): Vercel Cron calls GET /v1/internal/cron/daily with
     // "Authorization: Bearer <CRON_SECRET>". Unset: the route does not exist.
     CRON_SECRET: z.string().min(32).optional(),
+    // Instant Approach replies (owner, 8 Dec): Gmail users.watch() → Google Cloud Pub/Sub → POST /webhooks/gmail.
+    // The push route exists only with both GMAIL_PUSH_* values (the push subscription's audience and its service
+    // account); the daily job renews the watch only with all four GMAIL_OAUTH_* / GMAIL_PUBSUB_TOPIC values (secrets).
+    GMAIL_PUSH_AUDIENCE: z.string().url().optional(),
+    GMAIL_PUSH_SERVICE_ACCOUNT: z.string().email().optional(),
+    GMAIL_PUBSUB_TOPIC: z.string().regex(new RegExp("^projects/[^/]+/topics/[^/]+$"), "GMAIL_PUBSUB_TOPIC looks like projects/<project>/topics/<topic>").optional(),
+    GMAIL_OAUTH_CLIENT_ID: z.string().min(1).optional(),
+    GMAIL_OAUTH_CLIENT_SECRET: z.string().min(1).optional(),
+    GMAIL_OAUTH_REFRESH_TOKEN: z.string().min(1).optional(),
     // Set by Vercel itself ("production" on the live deployment). Without Paddle there, payments stay closed (audit).
     VERCEL_ENV: z.string().optional(),
     // Outreach email (owner decision 2026-10-16): off by default. "test" records sends through a mock provider and

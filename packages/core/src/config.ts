@@ -181,6 +181,9 @@ export type ApiConfig = {
   paymentsOpen: boolean;
   /** Secret for the daily maintenance route (Vercel Cron); null = no route. */
   cronSecret: string | null;
+  /** Gmail push for Approach replies (owner, 8 Dec): the webhook's expected token, and the watch renewal; null = off. */
+  gmailPush: { audience: string; serviceAccount: string } | null;
+  gmailWatch: { clientId: string; clientSecret: string; refreshToken: string; topic: string } | null;
   /** Private file storage for support ticket attachments (0076); null when the service key is not set. */
   storage: StorageConfig;
 };
@@ -240,6 +243,11 @@ export function loadApiConfig(env: Env): ApiConfig {
     alertWebhookUrl: v.ALERT_WEBHOOK_URL ?? null,
     trustedProxies: trustedProxiesFrom(v.TRUSTED_PROXIES, v.VERCEL_ENV),
     cronSecret: v.CRON_SECRET ?? null,
+    gmailPush: v.GMAIL_PUSH_AUDIENCE && v.GMAIL_PUSH_SERVICE_ACCOUNT ? { audience: v.GMAIL_PUSH_AUDIENCE, serviceAccount: v.GMAIL_PUSH_SERVICE_ACCOUNT.toLowerCase() } : null,
+    gmailWatch:
+      v.GMAIL_OAUTH_CLIENT_ID && v.GMAIL_OAUTH_CLIENT_SECRET && v.GMAIL_OAUTH_REFRESH_TOKEN && v.GMAIL_PUBSUB_TOPIC
+        ? { clientId: v.GMAIL_OAUTH_CLIENT_ID, clientSecret: v.GMAIL_OAUTH_CLIENT_SECRET, refreshToken: v.GMAIL_OAUTH_REFRESH_TOKEN, topic: v.GMAIL_PUBSUB_TOPIC }
+        : null,
     paymentsOpen: paymentsFrom(v).mode === "paddle" || (v.VERCEL_ENV !== "production" && v.NODE_ENV !== "production"),
     authAdmin: v.SUPABASE_SERVICE_ROLE_KEY ? { url: v.SUPABASE_URL.replace(/\/+$/, ""), serviceKey: v.SUPABASE_SERVICE_ROLE_KEY } : null,
     storage: v.SUPABASE_SERVICE_ROLE_KEY ? { url: v.SUPABASE_URL.replace(/\/+$/, ""), serviceKey: v.SUPABASE_SERVICE_ROLE_KEY } : null,

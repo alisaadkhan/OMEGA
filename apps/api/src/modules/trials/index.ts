@@ -24,7 +24,6 @@ import type { StaffAction, StaffPrincipal } from "../staff/index";
 import type { TrialService } from "./service";
 
 export { createTrialService, type TrialService } from "./service";
-export { trialReceivedEmail } from "./emails";
 
 const idParams = z.object({ id: z.uuid() });
 const meta = (req: FastifyRequest) => ({ ip: req.ip ?? null, requestId: req.id });

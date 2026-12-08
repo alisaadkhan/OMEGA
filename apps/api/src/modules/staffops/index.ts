@@ -1,4 +1,6 @@
 import { registerYoutubeRoutes } from "./youtube";
+import { registerEmailPreviewRoutes } from "./email-preview";
+import type { EmailProvider } from "@mushin/integrations";
 import type { RefreshKnown } from "../creators/index";
 import { sql } from "drizzle-orm";
 import { registerStaffAvatarRoutes } from "./staff-avatar";
@@ -76,6 +78,8 @@ export function createStaffOpsModule(o: {
   alerts?: { notifier: Pick<AlertNotifier, "sendTest">; channel: "webhook" | "log" };
   /** Staff notification emails (0106), sent while the console is open and after every write request. */
   staffMailer?: StaffMailer;
+  /** Email preview and test send (owner, 8 Dec): the app's mail settings, or null when email is off. */
+  emailPreview?: { provider: EmailProvider | null; from: string; appUrl: string } | null;
   /** Staff email a creator from Creator Checks (owner, 6 Dec), through the Approach mailbox. */
   emailCreator?: (creatorId: string, subject: string, message: string) => Promise<{ sent: true }>;
   /**
@@ -237,6 +241,7 @@ export function createStaffOpsModule(o: {
     });
     if (editor) registerCreatorEditorRoutes(app, { editor, r, staffOf, meta });
     registerStaffNotificationRoutes(app, { db: o.db, r, staffOf, mailer: o.staffMailer });
+    registerEmailPreviewRoutes(app, { db: o.db, r, staffOf, meta, mail: o.emailPreview ?? null });
     registerYoutubeRoutes(app, { db: o.db, r, staffOf, refresher: o.youtubeRefresher ?? null, reindex });
     registerStaffAvatarRoutes(app, { db: o.db, r, staffOf });
     // Customer flags on creator profiles (owner directive 2026-11-15 §3, 0090).

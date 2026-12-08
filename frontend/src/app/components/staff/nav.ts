@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import { BarChart3, ClipboardList, CreditCard, Flag, LayoutGrid, LifeBuoy, Radar, Settings, Shield, ShieldCheck, UserCog, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, ClipboardList, CreditCard, Flag, LayoutGrid, LifeBuoy, Mail, Radar, Settings, Shield, ShieldCheck, UserCog, Users, type LucideIcon } from "lucide-react";
 import { creatorFlagListSchema, staffOverviewSchema } from "@mushin/contracts";
 import type { AdminRole } from "../../admin/AdminAuthContext";
 import { adminRequest } from "../../admin/adminApi";
@@ -9,7 +9,7 @@ import { adminRequest } from "../../admin/adminApi";
 export type StaffView =
   | "overview" | "users" | "subscriptions" | "tickets" | "scans"
   | "checks" | "reports"
-  | "stats" | "staff" | "trials" | "activity" | "settings";
+  | "stats" | "staff" | "trials" | "activity" | "emails" | "settings";
 
 const ALL: AdminRole[] = ["support", "admin", "super_admin"];
 const ADMINS: AdminRole[] = ["admin", "super_admin"];
@@ -42,6 +42,8 @@ export const NAV: { group: string; items: NavItem[] }[] = [
       { id: "trials", label: "Trials", icon: ClipboardList, roles: ALL },
       { id: "stats", label: "Stats & Usage", icon: BarChart3, roles: ALL },
       { id: "activity", label: "Activity Log", icon: Shield, roles: ADMINS },
+      // Every email, previewed and test-sent to yourself (owner, 8 Dec).
+      { id: "emails", label: "Emails", icon: Mail, roles: ADMINS },
       { id: "settings", label: "Settings", icon: Settings, roles: ALL },
     ],
   },

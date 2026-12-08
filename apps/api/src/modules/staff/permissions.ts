@@ -53,6 +53,9 @@ export const STAFF_PERMISSIONS = {
   // Staff "Refresh now" (6 Dec): YouTube API only, a per-staff daily cap, audited as youtube.channel.refreshed.
   "ops.youtube.refresh": ADMIN,
   "ops.alerts.test": ADMIN,
+  // Email preview and test send to oneself (owner, 8 Dec).
+  "ops.emails.read": ADMIN,
+  "ops.emails.test": ADMIN,
   "ops.providers.control": ADMIN,
   "ops.jobs.retry": ADMIN,
   "ops.jobs.cancel": ADMIN,

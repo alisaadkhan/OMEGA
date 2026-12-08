@@ -81,6 +81,7 @@ const TEXT: Record<string, string> = {
   "ops.provider.paused": "Paused an API",
   "ops.provider.resumed": "Resumed an API",
   "ops.alerts.test_sent": "Sent a test alert",
+  "emails.test_sent": "Sent themselves a test email",
 };
 export const words = (e: Event) => {
   const base = TEXT[e.action] ?? e.action.replace(/[._]/g, " ").replace(/^\w/, (c) => c.toUpperCase());
