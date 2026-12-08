@@ -26,7 +26,16 @@ for (const [role, p] of Object.entries(people)) {
 const dir = process.env.E2E_STAFF_OUT ?? join(tmpdir(), "mushin-e2e-staff");
 mkdirSync(dir, { recursive: true });
 writeFileSync(join(dir, "identities.json"), JSON.stringify(out));
+const confirmedAt = new Date(Date.now() - 86_400_000).toISOString();
 createServer((req, res) => {
+  // The API asks the Auth server whether a customer's email is confirmed before customer routes (the trial form needs a
+  // signed-in account since 7 Dec). Local stub: every person here is confirmed.
+  const admin = new RegExp("^/auth/v1/admin/users/([0-9a-f-]{36})$").exec(req.url ?? "");
+  if (admin) {
+    const p = Object.values(people).find((x) => x.sub === admin[1]);
+    res.writeHead(p ? 200 : 404, { "content-type": "application/json" });
+    return res.end(p ? JSON.stringify({ id: p.sub, email: p.email, email_confirmed_at: confirmedAt }) : "{}");
+  }
   if (req.url === "/jwks.json") {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ keys: [jwk] }));

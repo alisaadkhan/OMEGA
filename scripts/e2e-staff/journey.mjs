@@ -61,7 +61,7 @@ const serverErrors = [];
 const pageErrors = [];
 const coverageCards = {};
 // Owner, 30 Nov: Support sees Overview, Users, Tickets, Creator Checks, Reported Profiles, Trials, Stats and Settings.
-const ADMIN_ONLY = ["Subscriptions", "YouTube Creators", "Staff Team", "Activity Log"];
+const ADMIN_ONLY = ["Subscriptions", "YouTube Creators", "Staff Team", "Activity Log", "Emails"];
 const EVERYONE = ["Overview", "Users", "Tickets", "Creator Checks", "Reported Profiles", "Trials", "Stats & Usage", "Settings"];
 const nav = (p) => p.getByRole("navigation", { name: "Staff portal" });
 
@@ -184,10 +184,14 @@ for (const who of ["super1", "support"]) {
     const trashBtns = (await p.getByRole("button", { name: "Move to Trash" }).count()) > 0 && (await p.getByRole("button", { name: "Trash and Ban", exact: true }).count()) > 0;
     check("creators", "Creator Checks has a Trash filter and Move to Trash / Ban actions", trashPill && trashBtns, `pill=${trashPill} buttons=${trashBtns}`);
     const pages = p.getByRole("navigation", { name: "Creator pages" });
-    check("creators", "Creator Checks opens on Qualifies, with Not reachable and Doesn't qualify sub-pages", await pages.getByRole("button", { name: /^Qualifies/, pressed: true }).isVisible().catch(() => false) && await pages.getByRole("button", { name: /^Not reachable/ }).isVisible() && await pages.getByRole("button", { name: /^Doesn't qualify/ }).isVisible());
-    // Every category is a tab, named after what it holds (owner, 29 Nov).
-    const tabNames = await pages.getByRole("button").allInnerTexts().catch(() => []);
-    check("creators", "Creator Checks shows every category as a tab, including Reported by customers and Contact reported wrong", tabNames.length >= 13 && tabNames.some((t) => t.startsWith("Reported by customers")) && tabNames.some((t) => t.startsWith("Contact reported wrong")), tabNames.join(" | ").slice(0, 200));
+    // Owner, 7 Dec: fewer tabs. Opens on In search; Not approachable, No niche, Follower count, Doesn't qualify, Not a creator, Needs review, Trash.
+    check("creators", "Creator Checks opens on In search, with the owner's 8 tabs", await pages.getByRole("button", { name: /^In search/, pressed: true }).isVisible().catch(() => false) && (await Promise.all(["Not approachable", "No niche", "Follower count", "Doesn't qualify", "Not a creator", "Needs review", "Trash"].map((n) => pages.getByRole("button", { name: new RegExp(`^${n}`) }).first().isVisible().catch(() => false)))).every(Boolean));
+    // Smaller categories sit under Needs review as chips (owner, 7 Dec).
+    await pages.getByRole("button", { name: /^Needs review/ }).first().click().catch(() => {});
+    const review = p.getByRole("group", { name: "Needs review" });
+    await review.waitFor({ timeout: 10000 }).catch(() => {});
+    const tabNames = await review.getByRole("button").allInnerTexts().catch(() => []);
+    check("creators", "Needs review holds Reported by customers and Contact reported wrong",  tabNames.some((t) => t.startsWith("Reported by customers")) && tabNames.some((t) => t.startsWith("Contact reported wrong")), tabNames.join(" | ").slice(0, 200));
     // Reported Profiles' link opens that exact creator in Creator Checks (by id).
     await open("Reported Profiles");
     await p.getByRole("listitem", { name: "Report on E2E Flagged Shop" }).getByRole("link", { name: "Open in Creator Checks" }).click().catch(() => {});
