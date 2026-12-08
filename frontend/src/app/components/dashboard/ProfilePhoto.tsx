@@ -37,6 +37,8 @@ export function ProfilePhoto({ initials, shown, avatar }: { initials: string; sh
     try {
       const image = await squareJpeg(file);
       qc.setQueryData(["me"], await apiRequest("/v1/me/avatar", meResponseSchema, { method: "PUT", body: { image } }));
+      // The header reads ["me", userId] (QA 9 Dec: it kept the old photo until a reload).
+      void qc.invalidateQueries({ queryKey: ["me"] });
       toast.success("Profile photo saved");
     } catch (e) {
       toast.error("Couldn't save the photo", e instanceof Error ? e.message : undefined);
@@ -48,6 +50,8 @@ export function ProfilePhoto({ initials, shown, avatar }: { initials: string; sh
     setBusy(true);
     try {
       qc.setQueryData(["me"], await apiRequest("/v1/me/avatar", meResponseSchema, { method: "DELETE" }));
+      // The header reads ["me", userId] (QA 9 Dec: it kept the old photo until a reload).
+      void qc.invalidateQueries({ queryKey: ["me"] });
       toast.success("Profile photo removed");
     } catch (e) {
       toast.error("Couldn't remove the photo", e instanceof Error ? e.message : undefined);

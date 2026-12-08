@@ -33,6 +33,8 @@ describe("loadApiConfig", () => {
     expect(c.notifyEmail).toEqual({ mode: "resend", from: "MUSHIN <hello@mail.mushiniq.com>", apiKey: "re_test", replyTo: "saad@mushiniq.com" });
     expect(() => loadApiConfig({ ...valid, NOTIFY_EMAIL_REPLY_TO: "not an address" })).toThrow(ConfigError);
     expect(c.emailSenders).toEqual({ staff: null, creators: null });
+    // A web address pasted as a sender (live, 9 Dec) is ignored: those emails go from NOTIFY_EMAIL_FROM.
+    expect(loadApiConfig({ ...valid, NOTIFY_EMAIL_FROM_STAFF: "https://omega-api-kappa.vercel.app/", NOTIFY_EMAIL_FROM_CREATORS: "outreach@mail.mushiniq.com" }).emailSenders).toEqual({ staff: null, creators: "outreach@mail.mushiniq.com" });
     expect(loadApiConfig({ ...valid, NOTIFY_EMAIL_FROM_STAFF: "MUSHIN Alerts <alerts@mail.mushiniq.com>", NOTIFY_EMAIL_FROM_CREATORS: "MUSHIN Outreach <outreach@mail.mushiniq.com>" }).emailSenders).toEqual({ staff: "MUSHIN Alerts <alerts@mail.mushiniq.com>", creators: "MUSHIN Outreach <outreach@mail.mushiniq.com>" });
   });
 

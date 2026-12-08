@@ -22,7 +22,7 @@ function planFromMigration(id: CatalogPlan["id"]): CatalogPlan {
 const trialEntitlements: Entitlements = entitlementsSchema.parse(JSON.parse(/trial_entitlements = '([^']+)'/.exec(migration)![1]!));
 const costOf = (action: string) => Number(new RegExp(String.raw`set credits = (\d+), updated_at = now\(\) where action = '${action}'`).exec(migration)?.[1]);
 const off: BillingPlans["availability"] = { audienceDetails: false, outreachEmail: "off", export: true };
-const actionCosts = { search_existing: 50, find_new: costOf("find_new"), live_creator: costOf("live_creator"), reveal_contact: 5, refresh_data: 50, refresh_tiktok: 50, audience_estimate: 0, upload_creator: 200, open_account_small: 100, open_account_medium: 200, open_account_large: 300 };
+const actionCosts = { search_existing: 50, find_new: costOf("find_new"), live_creator: costOf("live_creator"), reveal_contact: 5, refresh_data: 50, refresh_tiktok: 50, audience_estimate: 0, upload_creator: 200, open_account_small: 100, open_account_medium: 200, open_account_large: 300, approach_small: 100, approach_medium: 250, approach_large: 500, approach_xlarge: 750 };
 const facts: PricingFacts = { availability: off, actionCosts, liveTiktokMinimum: TIKTOK_LIVE_MINIMUM_CREDITS };
 const rows = (e: Entitlements, period: "month" | "trial" = "month") => Object.fromEntries(planFeatures(e, facts, period).map((f) => [f.key, f.value]));
 

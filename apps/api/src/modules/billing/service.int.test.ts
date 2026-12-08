@@ -80,7 +80,7 @@ describe("summary and plans", () => {
     });
     expect(p.topupPacks.map((x) => x.credits)).toEqual([2500, 8000, 20000]);
     // Owner pricing (migrations 0027, 0123: live search 500 a run); audience estimates have no approved price and stay disabled.
-    expect(p.actionCosts).toEqual({ search_existing: 50, find_new: 500, live_creator: 10, reveal_contact: 5, refresh_data: 50, refresh_tiktok: 50, audience_estimate: 5, upload_creator: 200, open_account_small: 100, open_account_medium: 200, open_account_large: 300 });
+    expect(p.actionCosts).toEqual({ search_existing: 50, find_new: 500, live_creator: 10, reveal_contact: 5, refresh_data: 50, refresh_tiktok: 50, audience_estimate: 5, upload_creator: 200, open_account_small: 100, open_account_medium: 200, open_account_large: 300, approach_small: 100, approach_medium: 250, approach_large: 500, approach_xlarge: 750 });
   });
 });
 

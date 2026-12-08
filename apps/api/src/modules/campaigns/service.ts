@@ -1,4 +1,6 @@
+import { sql } from "drizzle-orm";
 import {
+  approachAction,
   searchFiltersSchema,
   type CampaignCreator,
   type CampaignDetail,
@@ -79,6 +81,12 @@ export function createCampaignsService(deps: CampaignsDeps) {
       const rows = await repo.members(tx, ctx.workspaceId, id);
       const cards = new Map((await rankCards(tx, rows.map((r) => r.creatorId), searchFiltersSchema.parse({}), now(), deps.sourcePolicy)).map((c) => [c.id, c]));
       const latest = await repo.latestOutreach(tx, ctx.workspaceId, id);
+      // Approach prices by size (owner, 9 Dec), from the same price list and the same rule as the charge itself.
+      const ids = rows.map((r) => r.creatorId);
+      const sizes = ids.length === 0 ? [] : await tx.execute<{ creator_id: string; followers: number | null }>(sql`
+        select creator_id, max(followers)::bigint followers from gcp.creator_profiles where creator_id = any(${`{${ids.join(",")}}`}::uuid[]) group by creator_id`);
+      const prices = new Map((await tx.execute<{ action: string; credits: number }>(sql`select action, credits from platform.credit_action_costs where action like 'approach%'`)).map((p) => [p.action, Number(p.credits)]));
+      const sizeOf = new Map(sizes.map((s) => [s.creator_id, Number(s.followers ?? 0)]));
       const creators: CampaignCreator[] = rows.flatMap((r) => {
         const card = cards.get(r.creatorId);
         if (!card) return []; // hidden since being added
@@ -100,6 +108,7 @@ export function createCampaignsService(deps: CampaignsDeps) {
           // Audit 7 Dec: no profile links on the roster. A creator's other accounts are opened, for a price, from their
           // profile; listing them here gave them away free (owner, 7 Dec: usernames and links stay hidden).
           bioLinks: [],
+          approachCost: prices.get(approachAction(sizeOf.get(r.creatorId) ?? 0)) ?? null,
         }];
       });
       return { ...summary, creators };

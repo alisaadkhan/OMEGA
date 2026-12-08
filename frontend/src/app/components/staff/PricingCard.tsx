@@ -19,6 +19,10 @@ const ACTION_LABEL: Record<string, string> = {
   open_account_small: "Open another account (creator under 100K)",
   open_account_medium: "Open another account (100K to 1M)",
   open_account_large: "Open another account (over 1M)",
+  approach_small: "Approach a creator (under 100K)",
+  approach_medium: "Approach a creator (100K to 500K)",
+  approach_large: "Approach a creator (500K to 1M)",
+  approach_xlarge: "Approach a creator (1M and over)",
 };
 const cell = "w-28 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-right font-mono text-[12.5px] tabular-nums focus:border-cyan-600 focus:outline-none disabled:bg-slate-50";
 

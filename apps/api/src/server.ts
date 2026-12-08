@@ -21,7 +21,7 @@ import { createOpsModule } from "./modules/ops";
 import { createFeaturedModule } from "./modules/featured";
 import { createNotificationMailer, createNotificationsModule } from "./modules/notifications";
 import { createStaffMailer } from "./modules/staffops";
-import { withEmailLog } from "./email/log";
+import { redirectedTo, withEmailLog } from "./email/log";
 import { createGmailPushModule } from "./modules/gmail/index";
 import { createCronModule } from "./modules/cron";
 import { createAttachments, createSupportModule, createSupportService } from "./modules/support";
@@ -111,8 +111,11 @@ const capabilities = {
   export: true,
 };
 const billing = createBillingService({ db, payments, cache: accessCache, logger, capabilities, paymentsOpen: config.paymentsOpen });
-const emailProvider =
-  withEmailLog(config.outreachEmail.mode === "resend" ? new ResendEmailProvider({ apiKey: config.outreachEmail.apiKey }) : config.outreachEmail.mode === "test" ? new MockEmailProvider() : null, db, logger);
+// Creator outreach email; in testing (APPROACH_TEST_RECIPIENT) it goes to the owner instead of the creator.
+const emailProvider = redirectedTo(
+  withEmailLog(config.outreachEmail.mode === "resend" ? new ResendEmailProvider({ apiKey: config.outreachEmail.apiKey }) : config.outreachEmail.mode === "test" ? new MockEmailProvider() : null, db, logger),
+  config.approachTestRecipient,
+);
 const outreach = createOutreachModule({
   db,
   billing,
@@ -138,6 +141,7 @@ const approach = createApproachModule({
   unsubscribeKey: createHmac("sha256", config.dataEncryptionKey).update("mushin:outreach-unsubscribe").digest(),
   appUrl: config.appUrl,
   logger,
+  testRecipient: config.approachTestRecipient,
 });
 const searchIndex = createSearchIndex(config.search, logger);
 const nativeSearch = createPostgresCatalogSearch(db);

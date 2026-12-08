@@ -14,11 +14,11 @@ const billing = createBillingService({ db, payments, cache: new MemoryAccessCach
 beforeEach(resetTables);
 afterAll(() => db.close());
 
-function setup(o: { failNext?: string } = {}) {
+function setup(o: { failNext?: string; testRecipient?: string } = {}) {
   const provider = new MockEmailProvider();
   if (o.failNext) provider.failNext = o.failNext;
   const inbox = new MockReplyInbox();
-  const service = createApproachService({ db, billing, provider, mailbox: "mushin.app@gmail.com", from: "MUSHIN <mushin.app@gmail.com>", inbox, encryptionKey: TEST_KEY, unsubscribeKey: Buffer.alloc(32, 3), appUrl: "https://app.test", logger, inboxEveryMs: 0 });
+  const service = createApproachService({ db, billing, provider, mailbox: "mushin.app@gmail.com", from: "MUSHIN <mushin.app@gmail.com>", inbox, testRecipient: o.testRecipient ?? null, encryptionKey: TEST_KEY, unsubscribeKey: Buffer.alloc(32, 3), appUrl: "https://app.test", logger, inboxEveryMs: 0 });
   return { provider, inbox, service };
 }
 async function customer(name = "Shan Foods"): Promise<TenantContext> {
@@ -38,7 +38,11 @@ async function campaignOf(c: TenantContext): Promise<string> {
 }
 const used = async (c: TenantContext) => Number((await ownerQuery<{ count: number }>(`select coalesce(sum(count), 0)::int count from wp.entitlement_usage where workspace_id = '${c.workspaceId}' and key = 'outreach_emails'`))[0]?.count);
 const balance = async (c: TenantContext) => (await billing.summary(c)).balance.available;
-const price = async () => Number((await ownerQuery<{ credits: number }>(`select credits from platform.credit_action_costs where action = 'reveal_contact'`))[0]?.credits);
+// Approach is priced by the creator's size (owner, 9 Dec): under 100K 100, to 500K 250, to 1M 500, 1M+ 750.
+const price = async (creatorId: string) =>
+  Number((await ownerQuery<{ credits: number }>(`select credits from platform.credit_action_costs where action = (
+    select case when coalesce(max(followers), 0) >= 1000000 then 'approach_xlarge' when coalesce(max(followers), 0) >= 500000 then 'approach_large'
+      when coalesce(max(followers), 0) >= 100000 then 'approach_medium' else 'approach_small' end from gcp.creator_profiles where creator_id = '${creatorId}')`))[0]?.credits);
 
 describe("Approach (owner, 6 Dec)", () => {
   it("sends from MUSHIN with the brand's subject and the intro line, never shows either side's address, and files the creator's reply", async () => {
@@ -46,9 +50,9 @@ describe("Approach (owner, 6 Dec)", () => {
     const c = await customer();
     const creatorId = await addCreator(db, { displayName: "Sana Bridal", contacts: [{ kind: "email", value: "sana@bridal.pk", trust: "unverified", source: "bio" }] });
     const before = await balance(c);
-    const thread = await service.start(c, { campaignId: await campaignOf(c), creatorId, message: "Hi Sana, we'd love you for our Eid campaign. Email me at boss@shanfoods.pk or call 0300 1234567.", confirmedCost: await price() });
+    const thread = await service.start(c, { campaignId: await campaignOf(c), creatorId, message: "Hi Sana, we'd love you for our Eid campaign. Email me at boss@shanfoods.pk or call 0300 1234567.", confirmedCost: await price(creatorId) });
 
-    expect(await balance(c)).toBe(before - (await price()));
+    expect(await balance(c)).toBe(before - (await price(creatorId)));
     const sent = provider.sent[0];
     expect(sent).toMatchObject({ to: "sana@bridal.pk", from: "MUSHIN <mushin.app@gmail.com>", subject: "Shan Foods wants to work with you" });
     expect(sent?.replyTo).toMatch(/^mushin\.app\+r_[a-z0-9]{20,40}@gmail\.com$/);
@@ -82,29 +86,29 @@ describe("Approach (owner, 6 Dec)", () => {
     const creatorId = await addCreator(db, { displayName: "Ali Eats", contacts: [{ kind: "email", value: "ali@eats.pk", trust: "unverified", source: "bio" }] });
     const ok = setup();
     const a = await customer("Brand A");
-    const t = await ok.service.start(a, { campaignId: await campaignOf(a), creatorId, message: "Hello Ali, we would like to work with you on a food campaign.", confirmedCost: await price() });
-    await expect(ok.service.start(a, { campaignId: await campaignOf(a), creatorId, message: "Hello again Ali, a second conversation please.", confirmedCost: await price() })).rejects.toMatchObject({ code: "CONFLICT" });
+    const t = await ok.service.start(a, { campaignId: await campaignOf(a), creatorId, message: "Hello Ali, we would like to work with you on a food campaign.", confirmedCost: await price(creatorId) });
+    await expect(ok.service.start(a, { campaignId: await campaignOf(a), creatorId, message: "Hello again Ali, a second conversation please.", confirmedCost: await price(creatorId) })).rejects.toMatchObject({ code: "CONFLICT" });
     const b = await customer("Brand B");
     await expect(ok.service.thread(b, t.id)).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(ok.service.reply(b, t.id, "hijack")).rejects.toMatchObject({ code: "NOT_FOUND" });
 
     const failing = setup({ failNext: "smtp refused" });
     const before = await balance(b);
-    await expect(failing.service.start(b, { campaignId: await campaignOf(b), creatorId, message: "Hello Ali, Brand B here with a campaign idea for you.", confirmedCost: await price() })).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
+    await expect(failing.service.start(b, { campaignId: await campaignOf(b), creatorId, message: "Hello Ali, Brand B here with a campaign idea for you.", confirmedCost: await price(creatorId) })).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
     expect(await balance(b)).toBe(before);
     // The failed one is closed, so the customer can try again.
-    await expect(ok.service.start(b, { campaignId: await campaignOf(b), creatorId, message: "Hello Ali, Brand B here with a campaign idea for you.", confirmedCost: await price() })).resolves.toMatchObject({ status: "open" });
+    await expect(ok.service.start(b, { campaignId: await campaignOf(b), creatorId, message: "Hello Ali, Brand B here with a campaign idea for you.", confirmedCost: await price(creatorId) })).resolves.toMatchObject({ status: "open" });
   });
 
   it("refuses creators without a working email and addresses that unsubscribed", async () => {
     const { service } = setup();
     const c = await customer();
     const none = await addCreator(db, { displayName: "No Mail", contacts: [] });
-    await expect(service.start(c, { campaignId: await campaignOf(c), creatorId: none, message: "Hello there, we would like to work with you.", confirmedCost: await price() })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(service.start(c, { campaignId: await campaignOf(c), creatorId: none, message: "Hello there, we would like to work with you.", confirmedCost: await price(none) })).rejects.toMatchObject({ code: "CONFLICT" });
     const gone = await addCreator(db, { displayName: "Unsubscribed", contacts: [{ kind: "email", value: "gone@away.pk", trust: "unverified", source: "bio" }] });
     const [h] = await ownerQuery<{ value_hash: string }>(`select value_hash from gcp.creator_contacts where creator_id = '${gone}'`);
     await ownerQuery(`insert into platform.email_suppressions (recipient_hash, reason) values ('${h?.value_hash}', 'unsubscribed')`);
-    await expect(service.start(c, { campaignId: await campaignOf(c), creatorId: gone, message: "Hello there, we would like to work with you.", confirmedCost: await price() })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(service.start(c, { campaignId: await campaignOf(c), creatorId: gone, message: "Hello there, we would like to work with you.", confirmedCost: await price(gone) })).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
   it("staff email a creator from Creator Checks through the platform mailbox; replies go to the mailbox", async () => {
@@ -127,7 +131,7 @@ describe("Approach (owner, 6 Dec)", () => {
     const c = await customer();
     const creatorId = await addCreator(db, { displayName: "Roster Pick", contacts: [{ kind: "email", value: "pick@roster.pk", trust: "unverified", source: "bio" }] });
     const campaignId = await campaignOf(c);
-    const t = await service.start(c, { creatorId, campaignId, message: "Hello, we would like you in our Eid campaign this month.", confirmedCost: await price() });
+    const t = await service.start(c, { creatorId, campaignId, message: "Hello, we would like you in our Eid campaign this month.", confirmedCost: await price(creatorId) });
     expect(t.campaign).toMatchObject({ id: campaignId, name: "Eid" });
     expect(await ownerQuery(`select stage from wp.campaign_creators where campaign_id = '${campaignId}' and creator_id = '${creatorId}'`)).toEqual([{ stage: "contacted" }]);
     expect((await service.list(c, campaignId)).map((a) => a.id)).toEqual([t.id]);
@@ -135,23 +139,23 @@ describe("Approach (owner, 6 Dec)", () => {
     // A creator the campaign rules refuse cannot be added by approaching them either.
     const minor = await addCreator(db, { displayName: "Too Young", contacts: [{ kind: "email", value: "young@x.pk", trust: "unverified", source: "bio" }] });
     await ownerQuery(`update gcp.creators set is_minor = true where id = '${minor}'`);
-    await expect(service.start(c, { creatorId: minor, campaignId, message: "Hello, we would like you in our Eid campaign this month.", confirmedCost: await price() })).rejects.toBeTruthy();
+    await expect(service.start(c, { creatorId: minor, campaignId, message: "Hello, we would like you in our Eid campaign this month.", confirmedCost: await price(minor) })).rejects.toBeTruthy();
     expect(await ownerQuery(`select 1 from wp.campaign_creators where creator_id = '${minor}'`)).toEqual([]);
     // Another account's campaign is refused.
     const other = await customer("Other");
-    await expect(service.start(other, { creatorId, campaignId, message: "Hello, we would like you in our Eid campaign this month.", confirmedCost: await price() })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(service.start(other, { creatorId, campaignId, message: "Hello, we would like you in our Eid campaign this month.", confirmedCost: await price(creatorId) })).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("an email that could not be sent does not use up the plan's Approach emails (audit 7 Dec)", async () => {
     const creatorId = await addCreator(db, { displayName: "Allowance", contacts: [{ kind: "email", value: "allow@x.pk", trust: "unverified", source: "bio" }] });
     const c = await customer();
     const failing = setup({ failNext: "smtp refused" });
-    await expect(failing.service.start(c, { creatorId, campaignId: await campaignOf(c), message: "Hello, a campaign idea for you this month.", confirmedCost: await price() })).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
+    await expect(failing.service.start(c, { creatorId, campaignId: await campaignOf(c), message: "Hello, a campaign idea for you this month.", confirmedCost: await price(creatorId) })).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
     expect(await used(c)).toBe(0);
     // The creator joined the roster only for that email, so leaves it again (security review 7 Dec).
     expect(await ownerQuery(`select 1 from wp.campaign_creators where creator_id = '${creatorId}'`)).toEqual([]);
     const ok = setup();
-    const t = await ok.service.start(c, { creatorId, campaignId: await campaignOf(c), message: "Hello, a campaign idea for you this month.", confirmedCost: await price() });
+    const t = await ok.service.start(c, { creatorId, campaignId: await campaignOf(c), message: "Hello, a campaign idea for you this month.", confirmedCost: await price(creatorId) });
     expect(await used(c)).toBe(1);
     const flaky = setup({ failNext: "smtp refused" });
     await expect(flaky.service.reply(c, t.id, "Following up on the brief.")).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
@@ -162,7 +166,7 @@ describe("Approach (owner, 6 Dec)", () => {
     const { inbox, provider, service } = setup();
     const c = await customer();
     const creatorId = await addCreator(db, { displayName: "Retry", contacts: [{ kind: "email", value: "retry@x.pk", trust: "unverified", source: "bio" }] });
-    const t = await service.start(c, { creatorId, campaignId: await campaignOf(c), message: "Hello, a campaign idea for you this month.", confirmedCost: await price() });
+    const t = await service.start(c, { creatorId, campaignId: await campaignOf(c), message: "Hello, a campaign idea for you this month.", confirmedCost: await price(creatorId) });
     const token = /\+r_([a-z0-9]+)@/.exec(provider.sent[0]?.replyTo ?? "")?.[1] ?? "";
     inbox.push({ token, messageId: "<r1@gmail>", body: "Interested!" });
     let failOnce = true;
@@ -193,10 +197,36 @@ describe("outreach templates (owner, 7 Dec)", () => {
     const { provider, service } = setup();
     const c = await customer();
     const creatorId = await addCreator(db, { displayName: "Sana Bridal", contacts: [{ kind: "email", value: "sana@bridal.pk", trust: "unverified", source: "bio" }] });
-    const thread = await service.start(c, { campaignId: await campaignOf(c), creatorId, message: "Hi {creator_name}, {brand} would love you for {campaign}. {unknown} stays.", confirmedCost: await price() });
+    const thread = await service.start(c, { campaignId: await campaignOf(c), creatorId, message: "Hi {creator_name}, {brand} would love you for {campaign}. {unknown} stays.", confirmedCost: await price(creatorId) });
     expect(provider.sent[0]?.text).toContain("Hi Sana Bridal, Shan Foods would love you for Eid. {unknown} stays.");
     expect(thread.messages[0]?.body).toBe("Hi Sana Bridal, Shan Foods would love you for Eid. {unknown} stays.");
     await service.reply(c, thread.id, "Thanks {creator_name}!");
     expect(provider.sent[1]?.text).toContain("Thanks Sana Bridal!");
+  });
+
+  it("charges by the creator's size (owner, 9 Dec: 100 to 750 credits) and refuses a stale price", async () => {
+    const { service } = setup();
+    const c = await customer();
+    const email = [{ kind: "email" as const, value: "big@creator.pk", trust: "unverified" as const, source: "bio" as const }];
+    const big = await addCreator(db, { displayName: "Big Creator", contacts: email, profiles: [{ followers: 150_000 }] });
+    expect(await price(big)).toBe(250);
+    await expect(service.start(c, { campaignId: await campaignOf(c), creatorId: big, message: "Hello, a campaign idea for you this month.", confirmedCost: 5 })).rejects.toMatchObject({ code: "CONFLICT" });
+    // (The test account holds 200 trial credits, so the charge itself is checked on a creator under 100K.)
+    const small = await addCreator(db, { displayName: "Small Creator", contacts: [{ kind: "email", value: "small@creator.pk", trust: "unverified", source: "bio" }] });
+    expect(await price(small)).toBe(100);
+    const before = await balance(c);
+    await service.start(c, { campaignId: await campaignOf(c), creatorId: small, message: "Hello, a campaign idea for you this month.", confirmedCost: 100 });
+    expect(await balance(c)).toBe(before - 100);
+  });
+
+  it("in testing, sends every creator email to the owner's address instead (owner, 9 Dec)", async () => {
+    const { provider, service } = setup({ testRecipient: "owner@test.pk" });
+    const c = await customer();
+    const creatorId = await addCreator(db, { displayName: "Sana Bridal", contacts: [{ kind: "email", value: "sana@bridal.pk", trust: "unverified", source: "bio" }] });
+    const t = await service.start(c, { campaignId: await campaignOf(c), creatorId, message: "Hello, a campaign idea for you this month.", confirmedCost: await price(creatorId) });
+    await service.reply(c, t.id, "And a follow-up for you.");
+    expect(provider.sent.map((m) => m.to)).toEqual(["owner@test.pk", "owner@test.pk"]);
+    expect(provider.sent[0]?.subject).toBe("[TEST, for Sana Bridal] Shan Foods wants to work with you");
+    expect(JSON.stringify(provider.sent)).not.toContain("sana@bridal.pk");
   });
 });

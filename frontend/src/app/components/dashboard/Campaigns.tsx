@@ -10,12 +10,13 @@ import { CampaignDetail } from "./CampaignDetail";
 import type { Creator } from "./CreatorProfilePanel";
 import { ErrorState } from "./states";
 import { EarlierConversations } from "./Approach";
+import type { ComposeTo } from "../../lib/reach-out";
 
 /**
  * Campaigns (owner design 2026-11-16): a hub of campaign cards and, per campaign, tabs for overview, creators,
  * pipeline, timeline, outreach, analytics and settings. Every figure comes from the campaign's own records.
  */
-export function Campaigns({ onOpenCreator, onGoToSearch, initialId = null }: { onOpenCreator: (c: Creator) => void; onGoToSearch: () => void; initialId?: string | null}) {
+export function Campaigns({ onOpenCreator, onGoToSearch, initialId = null, composeTo = null }: { onOpenCreator: (c: Creator) => void; onGoToSearch: () => void; initialId?: string | null; composeTo?: ComposeTo | null }) {
   const [openId, setOpenId] = useState<string | null>(initialId);
   useEffect(() => {
     setOpenId(initialId);
@@ -24,7 +25,7 @@ export function Campaigns({ onOpenCreator, onGoToSearch, initialId = null }: { o
     <AnimatePresence mode="wait">
       {openId ? (
         <motion.div key="detail" initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.3, ease: EASE }}>
-          <CampaignDetail key={openId} id={openId} onBack={() => setOpenId(null)} onOpenCreator={onOpenCreator} onGoToSearch={onGoToSearch} />
+          <CampaignDetail key={openId} id={openId} composeTo={openId === initialId ? composeTo : null} onBack={() => setOpenId(null)} onOpenCreator={onOpenCreator} onGoToSearch={onGoToSearch} />
         </motion.div>
       ) : (
         <motion.div key="hub" initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24 }} transition={{ duration: 0.3, ease: EASE }}>
@@ -279,7 +280,9 @@ function CampaignCard({ c, onOpen }: { c: CampaignSummary; onOpen: () => void })
         <div className="flex items-center justify-between text-[11px] font-semibold">
           <span className={c.budgetMinor ? "text-on" : "text-faint"}>{c.budgetMinor ? `${Math.round(pct)}% committed` : "No budget set"}</span>
           {c.budgetMinor ? (
-            <span className="text-ink-soft" title="Budget minus agreed creator fees">{shortRupees(Math.max(0, c.budgetMinor - c.agreedFeesMinor))} remaining</span>
+            c.agreedFeesMinor > c.budgetMinor
+              ? <span className="text-rose-700" title="Agreed creator fees are more than the budget">{shortRupees(c.agreedFeesMinor - c.budgetMinor)} over budget</span>
+              : <span className="text-ink-soft" title="Budget minus agreed creator fees">{shortRupees(c.budgetMinor - c.agreedFeesMinor)} remaining</span>
           ) : (
             <span className="flex items-center gap-1 text-ink-soft"><CalendarDays className="h-3 w-3" />{c.startDate ?? "No start"} → {c.endDate ?? "No end"}</span>
           )}

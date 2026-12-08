@@ -1,77 +1,108 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { meResponseSchema } from "@mushin/contracts";
-import { useCampaigns } from "../../api/campaigns";
+import { useAddToCampaign, useCampaigns, useCreateCampaign } from "../../api/campaigns";
 import { apiRequest } from "../../api/client";
-import { useActionCosts } from "../../api/billing";
-import { Mails, MessageSquare, Send, Trash2, X } from "lucide-react";
+import { Mails, MessageSquare, PenSquare, Plus, Send, Trash2, X } from "lucide-react";
 import { useApproaches, useApproachThread, useDeleteTemplate, useMessageTemplates, useReplyApproach, useSaveTemplate, useStartApproach } from "../../api/approach";
 import { useToast } from "../../lib/toast";
+import { nextUntitled, requestReachOut, type ComposeTo } from "../../lib/reach-out";
 import { ErrorState, LoadingBlock } from "./states";
 import { PlatformIcon } from "./PlatformIcon";
 
-const INTRO = "On MUSHIN, a brand has chosen you to work with them. Read the email below and reply to it only.";
 const when = (iso: string) => new Date(iso).toLocaleString("en-PK", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
 /**
- * Approach a creator (owner, 6 Dec): the customer writes a message; MUSHIN emails it to the creator from its own address
- * with the subject "<your brand> wants to work with you". Neither side sees the other's email address; email addresses
- * and phone numbers typed into the message are hidden before it is sent.
+ * Approach (owner, 9 Dec): pressing Approach adds the creator to a campaign (one of yours, or a new "Untitled N") and
+ * opens that campaign's Messages with a new email to them, like writing in a mailbox. With no campaign yet, "Untitled 1"
+ * is made for you. Nothing is charged here; the email is charged by the creator's size when it is sent.
  */
-export function ApproachDialog({ creator, brand, cost, campaignId: fixedCampaign = null, onClose, onSent, onGoToCampaigns }: { creator: { id: string; name: string }; brand: string; cost: number; campaignId?: string | null; onClose: () => void; onSent: (approachId: string) => void; onGoToCampaigns?: () => void }) {
+export function ApproachPicker({ creator, onClose }: { creator: ComposeTo; onClose: () => void }) {
   const toast = useToast();
-  const [message, setMessage] = useState("");
-  const start = useStartApproach();
-  // Owner, 7 Dec: every conversation belongs to a campaign; it shows under that campaign's Messages tab.
-  const campaigns = useCampaigns(creator.id, fixedCampaign === null);
-  const list = campaigns.data?.campaigns ?? [];
-  const [picked, setPicked] = useState<string | null>(null);
-  const campaignId = fixedCampaign ?? picked ?? list.find((k) => k.containsCreator)?.id ?? list[0]?.id ?? null;
-  const send = () => {
-    if (!campaignId) return;
-    start.mutate({ creatorId: creator.id, campaignId, message: message.trim(), confirmedCost: cost }, {
-      onSuccess: (t) => { toast.success(`Sent to ${creator.name}`, `Their reply will appear in ${t.campaign?.name ?? "the campaign"}, under Messages.`); onSent(t.id); },
-      onError: (e) => toast.error("Couldn't send", e instanceof Error ? e.message : undefined),
-    });
+  const campaigns = useCampaigns(creator.id);
+  const create = useCreateCampaign();
+  const add = useAddToCampaign();
+  const [busy, setBusy] = useState(false);
+  const list = (campaigns.data?.campaigns ?? []).filter((k) => k.archivedAt === null && k.status !== "archived");
+  const fresh = nextUntitled((campaigns.data?.campaigns ?? []).map((k) => k.name));
+  const go = async (target: { id: string; has: boolean } | "new") => {
+    setBusy(true);
+    try {
+      const campaignId = target === "new" ? (await create.mutateAsync({ name: fresh })).id : target.id;
+      if (target === "new" || !target.has) await add.mutateAsync({ id: campaignId, creatorIds: [creator.id] });
+      onClose();
+      requestReachOut({ campaignId, creatorId: creator.id, compose: creator });
+    } catch (e) {
+      toast.error("Couldn't open the conversation", e instanceof Error ? e.message : undefined);
+      setBusy(false);
+    }
   };
-  const noCampaign = fixedCampaign === null && campaigns.isSuccess && list.length === 0;
+  // No campaign yet: make "Untitled 1" and go straight to writing.
+  const auto = campaigns.isSuccess && list.length === 0;
+  useEffect(() => {
+    if (auto && !busy) void go("new");
+  }, [auto]);
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4" role="presentation" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={`Approach ${creator.name}`} onClick={(e) => e.stopPropagation()} className="w-full max-w-lg rounded-2xl bg-white shadow-xl">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4" role="presentation" onClick={busy ? undefined : onClose}>
+      <div role="dialog" aria-modal="true" aria-label={`Approach ${creator.name}`} onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-2xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
           <h2 className="text-[15px] font-semibold text-slate-900">Approach {creator.name}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+          <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button>
         </div>
-        <div className="space-y-3 px-5 py-4 text-[12.5px]">
-          <div className="rounded-xl bg-slate-50 p-3 text-slate-600 ring-1 ring-slate-200">
-            <div><span className="font-semibold text-slate-800">Subject:</span> {brand || "Your brand"} wants to work with you</div>
-            <div className="mt-1 italic">{INTRO}</div>
-          </div>
-          {fixedCampaign === null && (noCampaign ? (
-            <p role="status" className="rounded-xl bg-amber-50 px-3 py-2.5 text-amber-900 ring-1 ring-amber-200">
-              Conversations live in campaigns. Make a campaign first{onGoToCampaigns ? <>: <button type="button" onClick={onGoToCampaigns} className="font-semibold underline">go to Campaigns</button></> : "."}
-            </p>
-          ) : (
-            <label className="block space-y-1.5">
-              <span className="font-semibold text-slate-800">Campaign</span>
-              <select value={campaignId ?? ""} onChange={(e) => setPicked(e.target.value)} aria-label="Campaign" className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] focus:border-cyan-300 focus:outline-none focus:ring-2 focus:ring-cyan-100">
-                {list.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
-              </select>
-            </label>
-          ))}
-          <TemplateBar message={message} onPick={setMessage} />
-          <label className="block space-y-1.5">
-            <span className="font-semibold text-slate-800">Your message</span>
-            <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={7} maxLength={5000} placeholder="Introduce your brand, the campaign and what you would like from them." className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[13px] focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-100" />
-          </label>
-          <p className="text-[11.5px] text-slate-500">{"{creator_name}"}, {"{brand}"} and {"{campaign}"} are filled in when it is sent. MUSHIN sends it from its own address. The creator never sees your email and you never see theirs; email addresses and phone numbers in messages are hidden. Their replies appear in Messages.</p>
+        <div className="px-3 py-3 text-[13px]">
+          <p className="px-2 pb-2 text-xs text-slate-600">Which campaign is this for?</p>
+          {campaigns.isPending || auto ? <LoadingBlock lines={3} /> : campaigns.isError ? <ErrorState onRetry={() => void campaigns.refetch()} /> : (
+            <ul className="max-h-72 space-y-0.5 overflow-y-auto">
+              {list.map((k) => (
+                <li key={k.id}>
+                  <button type="button" disabled={busy} onClick={() => void go({ id: k.id, has: k.containsCreator === true })} className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left hover:bg-slate-50 disabled:opacity-60">
+                    <span className="truncate font-medium text-slate-900">{k.name}</span>
+                    {k.containsCreator && <span className="shrink-0 text-[11px] text-emerald-700">Already in it</span>}
+                  </button>
+                </li>
+              ))}
+              <li>
+                <button type="button" disabled={busy} onClick={() => void go("new")} className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left font-semibold text-cyan-800 hover:bg-cyan-50 disabled:opacity-60">
+                  <Plus className="h-4 w-4" />New campaign ({fresh})
+                </button>
+              </li>
+            </ul>
+          )}
         </div>
-        <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-5 py-3">
-          <span className="text-xs text-slate-600">{cost} credits, only if the email goes out. Replies are free.</span>
-          <button type="button" onClick={send} disabled={start.isPending || message.trim().length < 20 || !campaignId} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />{start.isPending ? "Sending…" : `Send for ${cost} credits`}</button>
-        </div>
+        <p className="border-t border-slate-100 px-5 py-3 text-[11.5px] text-slate-500">Sending costs {creator.cost} credits, only if the email goes out.</p>
       </div>
     </div>
+  );
+}
+
+/** A new email to a creator, written like in a mailbox (owner, 9 Dec). It becomes the conversation once sent. */
+function Compose({ campaignId, to, onSent, onCancel }: { campaignId: string; to: ComposeTo; onSent: (approachId: string) => void; onCancel: () => void }) {
+  const toast = useToast();
+  const start = useStartApproach();
+  const me = useQuery({ queryKey: ["me"], queryFn: () => apiRequest("/v1/me", meResponseSchema) });
+  const [message, setMessage] = useState("");
+  const brand = me.data?.workspace.name ?? "";
+  const send = () =>
+    start.mutate({ creatorId: to.id, campaignId, message: message.trim(), confirmedCost: to.cost }, {
+      onSuccess: (t) => { toast.success(`Sent to ${to.name}`); onSent(t.id); },
+      onError: (e) => toast.error("Couldn't send", e instanceof Error ? e.message : undefined),
+    });
+  return (
+    <section aria-label={`New message to ${to.name}`} className="flex max-h-[70vh] flex-col rounded-2xl border border-slate-200 bg-white">
+      <div className="space-y-1.5 border-b border-slate-100 px-4 py-3 text-[13px]">
+        <div className="flex items-center gap-2"><span className="w-14 text-xs text-slate-500">To</span><span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-900">{to.name}</span></div>
+        <div className="flex items-center gap-2"><span className="w-14 text-xs text-slate-500">Subject</span><span className="text-slate-800">{brand || "Your brand"} wants to work with you</span></div>
+      </div>
+      <div className="flex-1 space-y-3 overflow-y-auto p-4 text-[12.5px]">
+        <TemplateBar message={message} onPick={setMessage} />
+        <textarea aria-label="Message" autoFocus value={message} onChange={(e) => setMessage(e.target.value)} rows={9} maxLength={5000} placeholder={`Hi ${to.name}, …`} className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[13px] focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-100" />
+        <p className="text-[11px] text-slate-500">{"{creator_name}"}, {"{brand}"} and {"{campaign}"} are filled in. Email addresses and phone numbers are hidden on both sides.</p>
+      </div>
+      <div className="flex items-center justify-between gap-2 border-t border-slate-100 p-3">
+        <button type="button" onClick={onCancel} className="text-xs text-slate-500 hover:underline">Discard</button>
+        <button type="button" onClick={send} disabled={start.isPending || message.trim().length < 20} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />{start.isPending ? "Sending…" : `Send · ${to.cost} credits`}</button>
+      </div>
+    </section>
   );
 }
 
@@ -79,12 +110,16 @@ export function ApproachDialog({ creator, brand, cost, campaignId: fixedCampaign
  * A campaign's conversations with creators and their replies (owner, 7 Dec: "every message or email sent will show up in
  * respective campaigns"). campaignId "none" lists older conversations sent before they belonged to a campaign.
  */
-export function CampaignMessages({ campaignId, openId = null, embedded = false, roster = [], campaignName = "" }: { campaignId: string; openId?: string | null; embedded?: boolean; roster?: { id: string; name: string }[]; campaignName?: string }) {
+export function CampaignMessages({ campaignId, openId = null, embedded = false, roster = [], campaignName = "", composeTo = null }: { campaignId: string; openId?: string | null; embedded?: boolean; roster?: { id: string; name: string; cost?: number | null }[]; campaignName?: string; composeTo?: ComposeTo | null }) {
   const list = useApproaches(campaignId);
   const [selected, setSelected] = useState<string | null>(openId);
   const [bulkOpen, setBulkOpen] = useState(false);
+  // A new email from Approach (owner, 9 Dec); an open conversation with the creator is continued instead.
+  const [draft, setDraft] = useState<ComposeTo | null>(composeTo);
   const items = list.data?.approaches ?? [];
-  const current = selected ?? items[0]?.id ?? null;
+  const existing = draft ? items.find((a) => a.creator.id === draft.id && a.status === "open") : undefined;
+  const composing = draft !== null && list.isSuccess && !existing;
+  const current = existing?.id ?? selected ?? items[0]?.id ?? null;
   return (
     <div className="space-y-4">
       {!embedded && (
@@ -100,7 +135,7 @@ export function CampaignMessages({ campaignId, openId = null, embedded = false, 
       )}
       {bulkOpen && <BulkApproachDialog campaignId={campaignId} campaignName={campaignName} creators={roster.filter((r) => !items.some((a) => a.creator.id === r.id && a.status === "open"))} onClose={() => setBulkOpen(false)} />}
       {list.data?.sending === "off" && <p role="status" className="rounded-xl bg-amber-50 px-4 py-2.5 text-xs text-amber-900 ring-1 ring-amber-200">Sending emails is not switched on yet, so new messages cannot go out.</p>}
-      {list.isPending ? <LoadingBlock lines={5} /> : list.isError ? <ErrorState body={list.error instanceof Error ? list.error.message : undefined} onRetry={() => void list.refetch()} /> : items.length === 0 ? (
+      {list.isPending ? <LoadingBlock lines={5} /> : list.isError ? <ErrorState body={list.error instanceof Error ? list.error.message : undefined} onRetry={() => void list.refetch()} /> : items.length === 0 && !composing ? (
         <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white p-10 text-center">
           <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-50 text-cyan-700"><MessageSquare className="h-6 w-6" /></span>
           <div className="font-semibold text-slate-900">No conversations yet</div>
@@ -109,9 +144,20 @@ export function CampaignMessages({ campaignId, openId = null, embedded = false, 
       ) : (
         <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
           <ul aria-label="Conversations" className="max-h-[70vh] divide-y divide-slate-100 overflow-y-auto rounded-2xl border border-slate-200 bg-white">
+            {composing && draft && (
+              <li>
+                <div aria-current="true" className="flex items-start gap-3 bg-cyan-50/60 p-3.5">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cyan-100 text-cyan-800"><PenSquare className="h-4 w-4" /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-semibold text-slate-900">{draft.name}</span>
+                    <span className="mt-0.5 block text-xs text-cyan-800">New message</span>
+                  </span>
+                </div>
+              </li>
+            )}
             {items.map((a) => (
               <li key={a.id}>
-                <button type="button" onClick={() => setSelected(a.id)} aria-current={current === a.id ? "true" : undefined} className={`flex w-full items-start gap-3 p-3.5 text-left transition-colors ${current === a.id ? "bg-cyan-50/60" : "hover:bg-slate-50"}`}>
+                <button type="button" onClick={() => { setDraft(null); setSelected(a.id); }} aria-current={!composing && current === a.id ? "true" : undefined} className={`flex w-full items-start gap-3 p-3.5 text-left transition-colors ${!composing && current === a.id ? "bg-cyan-50/60" : "hover:bg-slate-50"}`}>
                   {a.creator.avatarUrl ? <img src={a.creator.avatarUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" /> : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-600">{a.creator.name.slice(0, 2).toUpperCase()}</span>}
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5"><span className="truncate text-[13px] font-semibold text-slate-900">{a.creator.name}</span>{a.creator.platform && (a.creator.platform === "instagram" || a.creator.platform === "tiktok" || a.creator.platform === "youtube") && <PlatformIcon platform={a.creator.platform} className="h-3.5 w-3.5 shrink-0" />}</span>
@@ -123,7 +169,7 @@ export function CampaignMessages({ campaignId, openId = null, embedded = false, 
               </li>
             ))}
           </ul>
-          {current ? <Thread id={current} /> : null}
+          {composing && draft ? <Compose campaignId={campaignId} to={draft} onSent={(id) => { setDraft(null); setSelected(id); }} onCancel={() => setDraft(null)} /> : current ? <Thread id={current} /> : null}
         </div>
       )}
     </div>
@@ -219,17 +265,18 @@ type BulkResult = "sent" | "skipped" | string;
  * {creator_name}, {brand} and {campaign} filled in for each creator; each email is its own conversation and charge.
  * Sent one after another, so a failure stops nothing but that creator; the hourly limit stops the rest.
  */
-function BulkApproachDialog({ campaignId, campaignName, creators, onClose }: { campaignId: string; campaignName: string; creators: { id: string; name: string }[]; onClose: () => void }) {
+function BulkApproachDialog({ campaignId, campaignName, creators, onClose }: { campaignId: string; campaignName: string; creators: { id: string; name: string; cost?: number | null }[]; onClose: () => void }) {
   const toast = useToast();
   const start = useStartApproach();
-  const costs = useActionCosts();
   const me = useQuery({ queryKey: ["me"], queryFn: () => apiRequest("/v1/me", meResponseSchema) });
-  const cost = costs?.reveal_contact ?? null;
   const [message, setMessage] = useState("");
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(creators.map((c) => c.id)));
   const [results, setResults] = useState<Record<string, BulkResult>>({});
   const [running, setRunning] = useState(false);
   const picked = creators.filter((c) => chosen.has(c.id));
+  // Each creator's price by size (owner, 9 Dec: 100 to 750 credits), from the campaign's roster.
+  const total = picked.reduce((n, c) => n + (c.cost ?? 0), 0);
+  const cost = picked.every((c) => typeof c.cost === "number") ? total : null;
   const brand = me.data?.workspace.name ?? "";
   const done = Object.keys(results).length;
   const sentCount = Object.values(results).filter((r) => r === "sent").length;
@@ -243,7 +290,7 @@ function BulkApproachDialog({ campaignId, campaignName, creators, onClose }: { c
     for (const c of picked) {
       if (stopped) { setResults((r) => ({ ...r, [c.id]: "skipped" })); continue; }
       try {
-        await start.mutateAsync({ creatorId: c.id, campaignId, message: message.trim(), confirmedCost: cost });
+        await start.mutateAsync({ creatorId: c.id, campaignId, message: message.trim(), confirmedCost: c.cost ?? 0 });
         sent += 1;
         setResults((r) => ({ ...r, [c.id]: "sent" }));
       } catch (e) {
@@ -287,8 +334,8 @@ function BulkApproachDialog({ campaignId, campaignName, creators, onClose }: { c
           </div>
         </div>
         <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-5 py-3">
-          <span className="text-xs text-slate-600">{running ? `Sending ${done + 1} of ${picked.length}…` : done > 0 ? `${sentCount} sent` : cost === null ? "Loading the price…" : `${cost} credits each, only for emails that go out. Replies are free.`}</span>
-          <button type="button" onClick={() => void run()} disabled={running || cost === null || picked.length === 0 || message.trim().length < 20} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />{running ? "Sending…" : cost === null ? "Send" : `Send to ${picked.length} for up to ${picked.length * cost} credits`}</button>
+          <span className="text-xs text-slate-600">{running ? `Sending ${done + 1} of ${picked.length}…` : done > 0 ? `${sentCount} sent` : cost === null ? "Loading the price…" : "Each creator is priced by size, only for emails that go out. Replies are free."}</span>
+          <button type="button" onClick={() => void run()} disabled={running || cost === null || picked.length === 0 || message.trim().length < 20} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />{running ? "Sending…" : cost === null ? "Send" : `Send to ${picked.length} for up to ${cost} credits`}</button>
         </div>
       </div>
     </div>

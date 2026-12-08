@@ -431,6 +431,12 @@ if (phase === "main") {
   let list = (await api("owner", "GET", "/v1/lists")).json.lists.find((l) => l.name === "Food shortlist");
   check("lists", "two creators saved by selecting them in the results", list?.count === 2);
   await nav(p, "Shortlists");
+  // QA 9 Dec: the address follows the page (it stayed on the first page's address), and Back returns to the last page.
+  check("routes", "a sidebar page changes the address to /dashboard/lists", new URL(p.url()).pathname === "/dashboard/lists", p.url());
+  await p.goBack();
+  await p.waitForTimeout(800);
+  check("routes", "Back from Shortlists shows the previous page and its address", new URL(p.url()).pathname !== "/dashboard/lists" && !(await mainText(p)).startsWith("Shortlists"), p.url());
+  await nav(p, "Shortlists");
   await p.getByRole("button", { name: /Food shortlist/ }).first().click();
   await p.getByText(`@${FX.main}`).first().waitFor();
   // Redesign 2026-11-16: the note opens in a side panel with an explicit Save Note button.

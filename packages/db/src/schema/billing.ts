@@ -54,7 +54,7 @@ export const topupPacks = platform.table("topup_packs", {
 });
 
 export const creditActionCosts = platform.table("credit_action_costs", {
-  action: text("action", { enum: ["search_existing", "find_new", "live_creator", "reveal_contact", "refresh_data", "refresh_tiktok", "audience_estimate", "upload_creator", "open_account_small", "open_account_medium", "open_account_large"] }).primaryKey(),
+  action: text("action", { enum: ["search_existing", "find_new", "live_creator", "reveal_contact", "refresh_data", "refresh_tiktok", "audience_estimate", "upload_creator", "open_account_small", "open_account_medium", "open_account_large", "approach_small", "approach_medium", "approach_large", "approach_xlarge"] }).primaryKey(),
   credits: integer("credits").notNull(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
@@ -117,7 +117,7 @@ export const billingSchedule = platform.table(
 const statusEnum = ["trialing", "active", "past_due", "canceled", "expired"] as const;
 const intervalEnum = ["month", "year"] as const;
 const planEnum = ["explorer", "growth", "scale"] as const;
-const actionEnum = ["search_existing", "find_new", "live_creator", "reveal_contact", "refresh_data", "refresh_tiktok", "audience_estimate", "upload_creator", "open_account_small", "open_account_medium", "open_account_large"] as const;
+const actionEnum = ["search_existing", "find_new", "live_creator", "reveal_contact", "refresh_data", "refresh_tiktok", "audience_estimate", "upload_creator", "open_account_small", "open_account_medium", "open_account_large", "approach_small", "approach_medium", "approach_large", "approach_xlarge"] as const;
 
 export const subscriptions = wp.table("subscriptions", {
   workspaceId: uuid("workspace_id").primaryKey(),

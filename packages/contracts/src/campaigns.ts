@@ -103,6 +103,8 @@ export const campaignCreatorSchema = z.object({
   lastOutreach: outreachEventSchema.nullable(),
   /** The creator's profiles and bio/About links, drawn as icons (owner, 25 Nov). */
   bioLinks: z.array(bioLinkSchema).default([]),
+  /** What emailing this creator through Approach costs, by their size (owner, 9 Dec: 100 to 750 credits). */
+  approachCost: z.number().int().nonnegative().nullable().default(null),
 });
 export type CampaignCreator = z.output<typeof campaignCreatorSchema>;
 export const campaignDetailSchema = campaignSummarySchema.extend({ creators: z.array(campaignCreatorSchema) });

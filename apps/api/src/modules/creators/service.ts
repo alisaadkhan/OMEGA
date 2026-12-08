@@ -12,7 +12,7 @@ import {
   type SearchResponse,
   type EligibilityCoverage,
 } from "@mushin/contracts";
-import { accountOpenAction } from "@mushin/contracts";
+import { accountOpenAction, approachAction } from "@mushin/contracts";
 import { AppError, decryptSecret, type Logger, type TenantContext } from "@mushin/core";
 import { and, eq, sql } from "drizzle-orm";
 import { contactReveals, writeOutbox, type Db, type TenantTx } from "@mushin/db";
@@ -67,7 +67,7 @@ export function createCreatorsService(deps: CreatorsDeps) {
   const now = deps.now ?? (() => new Date());
   const policy = deps.sourcePolicy ?? DEFAULT_SOURCE_POLICY;
   const tenant = (ctx: TenantContext) => ({ userId: ctx.userId, workspaceId: ctx.workspaceId });
-  let cached: { at: number; settings: repo.SearchSettings; niches: string[]; revealCost: number; refreshCost: Record<"refresh_data" | "refresh_tiktok", number>; openCost: Record<ReturnType<typeof accountOpenAction>, number> } | null = null;
+  let cached: { at: number; settings: repo.SearchSettings; niches: string[]; revealCost: number; refreshCost: Record<"refresh_data" | "refresh_tiktok", number>; openCost: Record<ReturnType<typeof accountOpenAction>, number>; approachCost: Record<ReturnType<typeof approachAction>, number> } | null = null;
 
   /** Search settings, the niche list and the reveal and refresh prices change rarely; reading them once a minute keeps search to one database query. */
   async function config(ctx: TenantContext) {
@@ -85,6 +85,12 @@ export function createCreatorsService(deps: CreatorsDeps) {
         open_account_small: await deps.billing.actionCost(ctx, "open_account_small"),
         open_account_medium: await deps.billing.actionCost(ctx, "open_account_medium"),
         open_account_large: await deps.billing.actionCost(ctx, "open_account_large"),
+      },
+      approachCost: {
+        approach_small: await deps.billing.actionCost(ctx, "approach_small"),
+        approach_medium: await deps.billing.actionCost(ctx, "approach_medium"),
+        approach_large: await deps.billing.actionCost(ctx, "approach_large"),
+        approach_xlarge: await deps.billing.actionCost(ctx, "approach_xlarge"),
       },
     };
     return cached;
@@ -342,7 +348,7 @@ export function createCreatorsService(deps: CreatorsDeps) {
 
   async function profile(ctx: TenantContext, id: string): Promise<CreatorProfile> {
     const t = now();
-    const { settings, revealCost, refreshCost, openCost } = await config(ctx);
+    const { settings, revealCost, refreshCost, openCost, approachCost } = await config(ctx);
     const workerUp = deps.workerAvailable ? await deps.workerAvailable() : true;
     const shown = await deps.db.withTenant(tenant(ctx), async (tx) => {
       const c = await repo.getCreator(tx, id);
@@ -453,7 +459,8 @@ export function createCreatorsService(deps: CreatorsDeps) {
         contactAvailability: contactAvailability(contacts, { collabRoute: !isMinorProtected(c) && hasCollabRoute(profiles.map((x) => maskBioContacts(x.bio ?? ""))) }),
         eligibility: profileEligibilityView(c, profiles, t),
         revealed,
-        revealCost,
+        // The Approach price for this creator's size (owner, 9 Dec); the old paid reveal keeps its own price.
+        revealCost: legacy ? revealCost : approachCost[approachAction(Math.max(0, ...profiles.map((x) => x.followers ?? 0)))],
         refreshCost: refreshCost[refreshActionFor(c.primaryPlatform)],
         refreshCosts: { instagram: refreshCost.refresh_data, tiktok: refreshCost.refresh_tiktok, youtube: refreshCost.refresh_data },
         // Links can lead to a possible minor as directly as a contact can (SRS §5.5).

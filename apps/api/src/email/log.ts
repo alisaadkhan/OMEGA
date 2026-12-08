@@ -73,3 +73,13 @@ export function withEmailLog<P extends EmailProvider>(provider: P | null, db: Db
     }
   }
 }
+
+/**
+ * Testing (owner, 9 Dec: "do not email them, just email me"): every email through this provider goes to `address`
+ * instead, with the intended recipient's place taken in the subject. Null address = unchanged.
+ */
+export function redirectedTo<P extends EmailProvider>(provider: P | null, address: string | null): P | null {
+  if (!provider || !address) return provider;
+  const p: P = provider;
+  return { mode: p.mode, send: (email) => p.send({ ...email, to: address, subject: `[TEST, for a creator] ${email.subject}`.slice(0, 250) }) } as P;
+}

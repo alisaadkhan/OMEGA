@@ -81,7 +81,7 @@ describe("job wording", () => {
 });
 
 describe("live runs", () => {
-  const costs = { search_existing: 50, find_new: 50, live_creator: 10, reveal_contact: 5, refresh_data: 50, refresh_tiktok: 50, audience_estimate: 5, upload_creator: 200, open_account_small: 100, open_account_medium: 200, open_account_large: 300 };
+  const costs = { search_existing: 50, find_new: 50, live_creator: 10, reveal_contact: 5, refresh_data: 50, refresh_tiktok: 50, audience_estimate: 5, upload_creator: 200, open_account_small: 100, open_account_medium: 200, open_account_large: 300, approach_small: 100, approach_medium: 250, approach_large: 500, approach_xlarge: 750 };
   const L = {
     search: { text: "bridal makeup", filters: { niches: [], creatorCity: "Lahore", verifiedOnly: false, hasContact: false, freshOnly: false } }, maxNew: 10, found: 0, new: 0, known: 0, maxCost: 312, creditsCharged: 0,
     progress: { serpResultsSeen: 0, profileCandidates: 0, afterDedupe: 0, snippetGatePass: 0, ambiguousCandidates: 0, extractedProfiles: 0, validIndividualCreators: 0, qualifiedCreators: 0, persistedResults: 0, billableCreators: 0 },
