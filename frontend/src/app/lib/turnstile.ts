@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 /**
  * Cloudflare Turnstile (owner, 7 Dec): a fresh one-use token for each sign-up, sign-in, password email, free-trial and
@@ -46,6 +46,32 @@ const SITE_KEY = ((import.meta.env.VITE_TURNSTILE_SITE_KEY ?? import.meta.env.VI
 type Slot = { token: string | null; waiting: { resolve: (t: string) => void; reject: (e: Error) => void }[]; renew: () => void };
 const slots = new Map<string, Slot>();
 
+/**
+ * Where each form's check stands, for its button (owner, 8 Dec): "verifying" (wait), "ready" (a token is waiting),
+ * "failed" (error, expired or still running after 10 s: the Retry button shows). "off" without a site key (local, tests).
+ */
+export type HumanCheckState = "off" | "verifying" | "ready" | "failed";
+const states = new Map<string, HumanCheckState>();
+const listeners = new Set<() => void>();
+function setCheckState(action: string, state: HumanCheckState | null) {
+  if (state === null) states.delete(action);
+  else states.set(action, state);
+  for (const l of listeners) l();
+}
+/** The state of the check for `action` (its form's useHumanCheckSlot box). */
+export function useHumanCheckState(action: string, siteKey = SITE_KEY): HumanCheckState {
+  const subscribe = (l: () => void) => {
+    listeners.add(l);
+    return () => listeners.delete(l);
+  };
+  const state = useSyncExternalStore(subscribe, () => states.get(action) ?? "verifying");
+  return siteKey ? state : "off";
+}
+/** A button label while the check is not ready, or null when the form can be sent. */
+export function humanCheckLabel(state: HumanCheckState): string | null {
+  return state === "verifying" ? "Verifying security check..." : state === "failed" ? "Complete security check to continue" : null;
+}
+
 /** How long "Verifying..." may run before the form offers a retry (a click-to-verify challenge pauses this). */
 const STUCK_MS = 10_000;
 const TIMED_OUT = "Security check timed out — click to retry";
@@ -81,6 +107,7 @@ export function useHumanCheckSlot(action: string, siteKey = SITE_KEY) {
       notice.replaceChildren();
     };
     const show = (text: string, retryable = true) => {
+      setCheckState(action, "failed");
       clearTimeout(timer);
       const msg = document.createElement("span");
       msg.textContent = text;
@@ -96,6 +123,7 @@ export function useHumanCheckSlot(action: string, siteKey = SITE_KEY) {
       notice.style.display = "flex";
     };
     const watch = () => {
+      setCheckState(action, "verifying");
       clearTimeout(timer);
       timer = setTimeout(() => {
         if (!gone && !slot.token) show(TIMED_OUT);
@@ -125,7 +153,10 @@ export function useHumanCheckSlot(action: string, siteKey = SITE_KEY) {
             if (next) {
               next.resolve(token);
               slot.renew(); // ready for the next attempt
-            } else slot.token = token;
+            } else {
+              slot.token = token;
+              setCheckState(action, "ready");
+            }
           },
           "error-callback": (code?: string) => {
             const c = String(code ?? "");
@@ -158,6 +189,7 @@ export function useHumanCheckSlot(action: string, siteKey = SITE_KEY) {
         if (gone) return;
         slot.token = null;
         hide();
+        setCheckState(action, "verifying");
         if (ts && id) {
           ts.reset(id);
           watch();
@@ -170,7 +202,10 @@ export function useHumanCheckSlot(action: string, siteKey = SITE_KEY) {
       gone = true;
       clearTimeout(timer);
       fail();
-      if (slots.get(action) === slot) slots.delete(action);
+      if (slots.get(action) === slot) {
+        slots.delete(action);
+        setCheckState(action, null);
+      }
       if (ts && id) ts.remove(id);
       box.remove();
       notice.remove();

@@ -6,9 +6,10 @@ import type { Session } from "@supabase/auth-js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { meResponseSchema, type MeResponse } from "@mushin/contracts";
 import { apiRequest } from "../api/client";
-import { confirmTokenLink, linkResultFromUrl, rememberEmailLink, supabase } from "../lib/supabase";
+import { linkResultFromUrl, rememberEmailLink, supabase } from "../lib/supabase";
 import { humanToken } from "../lib/turnstile";
 import { clearSessionNotice, markSessionExpired } from "../api/session";
+import { announceSignOut, onSignOutAnnounced, onTabShown, signedOutOnPurpose } from "../lib/auth-sync";
 
 // Set while the person signs out on purpose, so that sign-out is not reported as an expired session.
 let signingOut = false;
@@ -73,21 +74,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // getSession waits for the client's own code exchange from the URL; only then is the code removed from it.
-    // An email link to #/auth/confirm is checked first, so no screen shows "signed out" while it is.
-    void confirmTokenLink().then((link) => supabase.auth.getSession().then(({ data }) => {
-      const { error } = link ?? linkResultFromUrl();
+    void supabase.auth.getSession().then(({ data }) => {
+      const { error } = linkResultFromUrl();
       if (error) setLinkError(error); // kept: a second run (StrictMode) finds the address already cleaned
       setSession(data.session);
-    }));
+    });
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       // A recovery link always ends on the set-new-password screen, wherever the redirect landed.
       if (event === "PASSWORD_RECOVERY") window.location.hash = "/reset-password";
       // A session that ends without the person signing out (refresh token expired or revoked) is an expiry (AUTH-08).
-      if (event === "SIGNED_OUT" && !signingOut) markSessionExpired();
+      // A sign-out in another tab is not an expiry either (owner, 8 Dec: all tabs sign out together).
+      if (event === "SIGNED_OUT" && !signingOut && !signedOutOnPurpose()) markSessionExpired();
       setSession(next);
       if (!next) queryClient.removeQueries({ queryKey: ["me"] });
     });
-    return () => data.subscription.unsubscribe();
+    // Every open tab signs out together (owner, 8 Dec): another tab's Log out clears this one at once, and a tab shown
+    // again re-checks its session with the server, so one ended meanwhile (revoked, signed out elsewhere) leaves too.
+    const dropSession = () => {
+      queryClient.clear();
+      forgetSearch();
+      setSession(null);
+    };
+    const stopSync = onSignOutAnnounced((msg) => {
+      if (msg.type !== "LOGOUT") return;
+      signingOut = true;
+      void supabase.auth.signOut({ scope: "local" }).finally(() => { signingOut = false; });
+      dropSession();
+    });
+    const stopShown = onTabShown(() => {
+      void supabase.auth.getSession().then(({ data: s }) => {
+        if (!s.session) return;
+        return supabase.auth.getUser().then(({ error }) => {
+          // Only a definite "no such session" (401/403) signs out; being offline does not.
+          if (error && (error.status === 401 || error.status === 403)) void supabase.auth.signOut({ scope: "local" }).finally(dropSession);
+        });
+      });
+    });
+    return () => {
+      data.subscription.unsubscribe();
+      stopSync();
+      stopShown();
+    };
   }, [queryClient]);
 
   const me = useQuery({
@@ -140,6 +167,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       queryClient.clear();
       forgetSearch();
+      announceSignOut({ type: "LOGOUT" });
     },
     async resendConfirmation(email) {
       rememberEmailLink("signup");
