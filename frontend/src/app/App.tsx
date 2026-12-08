@@ -70,12 +70,20 @@ function useHashRoute(initial: Route): [Route, (r: Route) => void] {
   return [route, push];
 }
 
+const AFTER_AUTH_KEY = "mushin.afterAuth";
+
 function Shell() {
   const { user, status } = useAuth();
   const [route, setRoute] = useHashRoute("landing");
 
   const goPrimary = () => setRoute(user ? "dashboard" : "signup");
-  const afterAuth = () => setRoute("dashboard");
+  // Owner, 7 Dec: every form needs a signed-in account. A visitor sent to sign in from the trial form comes back to it.
+  const afterAuth = () => {
+    const back = localStorage.getItem(AFTER_AUTH_KEY);
+    localStorage.removeItem(AFTER_AUTH_KEY);
+    setRoute(back === "free-trial" ? "free-trial" : "dashboard");
+  };
+  const signInFor = (r: "login" | "signup") => { localStorage.setItem(AFTER_AUTH_KEY, "free-trial"); setRoute(r); };
 
 
   // Session-problem handling: the dashboard needs a signed-in user.
@@ -126,7 +134,7 @@ function Shell() {
 
         {route === "free-trial" && (
           <motion.div key="free-trial" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>
-            <FreeTrial onExit={() => setRoute("landing")} onSignup={() => setRoute("signup")} />
+            <FreeTrial accountEmail={user?.email ?? null} checking={status === "loading"} onExit={() => setRoute(user ? "dashboard" : "landing")} onLogin={() => signInFor("login")} onSignup={() => signInFor("signup")} />
           </motion.div>
         )}
 

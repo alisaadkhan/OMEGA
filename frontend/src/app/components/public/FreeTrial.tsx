@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Phone } from "lucide-react";
 import { TRIAL_CONSENT_TEXT, trialReceivedSchema } from "@mushin/contracts";
-import { readApiResponse } from "../../api/http";
+import { apiRequest } from "../../api/client";
 import { humanToken, useHumanCheckSlot } from "../../lib/turnstile";
 import { LogoMark } from "../landing/Logo";
 import { useTrialTerms } from "../../api/public-plans";
@@ -23,11 +23,14 @@ const WINDOWS = [
   ["anytime", "Any time"],
 ] as const;
 
-/** Mandate v4 Phase 3: "Call us for a free trial", or ask for a call back. No sign-in. */
-export function FreeTrial({ onExit, onSignup }: { onExit: () => void; onSignup: () => void }) {
+/**
+ * Mandate v4 Phase 3: "Call us for a free trial", or ask for a call back. Owner, 7 Dec: the form needs a signed-in
+ * account, and the request is made for that account's email (the one the trial is activated on).
+ */
+export function FreeTrial({ accountEmail, checking, onExit, onLogin, onSignup }: { accountEmail: string | null; checking: boolean; onExit: () => void; onLogin: () => void; onSignup: () => void }) {
   const { days, credits } = useTrialTerms();
   const phone = trialPhone();
-  const [f, setF] = useState({ contactName: "", businessName: "", email: "", phone: "", callbackWindow: "anytime", useCase: "" });
+  const [f, setF] = useState({ contactName: "", businessName: "", phone: "", callbackWindow: "anytime", useCase: "" });
   const [consent, setConsent] = useState(false);
   const [website, setWebsite] = useState(""); // bot trap, hidden from people
   const humanCheck = useHumanCheckSlot("free_trial");
@@ -40,22 +43,20 @@ export function FreeTrial({ onExit, onSignup }: { onExit: () => void; onSignup: 
     setError(null);
     setState("sending");
     try {
-      const res = await fetch("/api/v1/public/trial-requests", {
+      await apiRequest("/v1/public/trial-requests", trialReceivedSchema, {
         method: "POST",
-        headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({
+        body: {
           contactName: f.contactName.trim() || undefined,
           businessName: f.businessName.trim() || undefined,
-          email: f.email.trim() || undefined,
+          email: accountEmail ?? undefined,
           phone: f.phone.trim() || undefined,
           callbackWindow: f.callbackWindow,
           useCase: f.useCase.trim() || undefined,
           consent,
           website,
           captchaToken: await humanToken("free_trial"),
-        }),
+        },
       });
-      await readApiResponse(res, trialReceivedSchema);
       setState("done");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -71,7 +72,7 @@ export function FreeTrial({ onExit, onSignup }: { onExit: () => void; onSignup: 
         <button onClick={onExit} className="mb-4 flex items-center gap-2 text-xs text-slate-500 hover:text-slate-800"><LogoMark size={20} /> Back to mushin.io</button>
         <h1 className="text-slate-900" style={{ fontSize: 20, fontWeight: 600 }}>Get a free {days} trial</h1>
         <p className="mt-2 text-sm text-slate-600">
-          Leave your business email and our team activates your {days} trial with {credits}. No card is needed and
+          Send the form and our team activates your {days} trial with {credits} on your account. No card is needed and
           nothing is charged when the trial ends.
         </p>
         {phone && (
@@ -82,15 +83,25 @@ export function FreeTrial({ onExit, onSignup }: { onExit: () => void; onSignup: 
         {state === "done" ? (
           <div className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" role="status">
             <p style={{ fontWeight: 600 }}>Thanks, we've received your request.</p>
-            <p className="mt-1">We'll email you (or call, if you gave a number). To save time, create your MUSHIN account now with the same email; your trial is activated on it after the call.</p>
-            <button onClick={onSignup} className="mt-3 rounded-md bg-slate-900 px-3 py-1.5 text-xs text-white hover:bg-slate-800" style={{ fontWeight: 600 }}>Create your account</button>
+            <p className="mt-1">We'll email you at {accountEmail} (or call, if you gave a number). Your trial is activated on this account after the call.</p>
+          </div>
+        ) : checking ? (
+          <p className="mt-5 text-sm text-slate-500" role="status">Checking your sign-in…</p>
+        ) : !accountEmail ? (
+          <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+            <p style={{ fontWeight: 600 }}>Sign in to request your trial</p>
+            <p className="mt-1">The trial is activated on your MUSHIN account, so sign in or create one first. You come back to this form afterwards.</p>
+            <div className="mt-3 flex gap-2">
+              <button onClick={onLogin} className="rounded-md bg-slate-900 px-3 py-1.5 text-xs text-white hover:bg-slate-800" style={{ fontWeight: 600 }}>Sign in</button>
+              <button onClick={onSignup} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-800 hover:bg-slate-100" style={{ fontWeight: 600 }}>Create an account</button>
+            </div>
           </div>
         ) : (
           <form onSubmit={submit} className="mt-5 space-y-3 text-sm" aria-label="Request your free trial">
             <h2 className="text-slate-900" style={{ fontSize: 15, fontWeight: 600 }}>{phone ? "Can't call now? Leave your email" : "Request your free trial"}</h2>
             <div>
-              <label className={label} style={{ fontWeight: 600 }} htmlFor="ft-email">Business email</label>
-              <input id="ft-email" type="email" required maxLength={254} value={f.email} onChange={set("email")} autoComplete="email" placeholder="name@brand.com" className={input} />
+              <label className={label} style={{ fontWeight: 600 }} htmlFor="ft-email">Your account email</label>
+              <input id="ft-email" type="email" readOnly value={accountEmail} className={`${input} bg-slate-50 text-slate-600`} />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
@@ -123,7 +134,7 @@ export function FreeTrial({ onExit, onSignup }: { onExit: () => void; onSignup: 
             </label>
             <div ref={humanCheck} className="w-full empty:hidden" />
             {error && <p className="text-xs text-red-600" role="alert">{error}</p>}
-            <button type="submit" disabled={state === "sending" || !consent || !f.email.trim()} className="w-full rounded-md bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-800 disabled:opacity-50" style={{ fontWeight: 500 }}>
+            <button type="submit" disabled={state === "sending" || !consent} className="w-full rounded-md bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-800 disabled:opacity-50" style={{ fontWeight: 500 }}>
               {state === "sending" ? "Sending…" : "Request your free trial"}
             </button>
             <p className="text-[11px] text-slate-500">See our <a href="#/privacy" className="underline">Privacy notice</a>.</p>

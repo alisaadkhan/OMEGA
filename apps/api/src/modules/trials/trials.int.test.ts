@@ -53,8 +53,15 @@ async function setup(o: { callbackLimit?: number; humanCheck?: HumanCheck } = {}
     ],
   });
   const call = (method: "GET" | "POST", url: string, headers: H, payload?: object) => app.inject(payload === undefined ? { method, url, headers } : { method, url, headers, payload });
+  // One account per email, so a trial request and a later approval find the same person.
+  const subs = new Map<string, string>();
+  const tokenFor = async (email: string) => {
+    const key = email.toLowerCase();
+    if (!subs.has(key)) subs.set(key, randomUUID());
+    return { authorization: `Bearer ${await iss.sign({ sub: subs.get(key) as string, email: key, fullName: "Ayesha Khan" })}` };
+  };
   const customer = async (email: string) => {
-    const h = { authorization: `Bearer ${await iss.sign({ sub: randomUUID(), email, fullName: "Ayesha Khan" })}` };
+    const h = await tokenFor(email);
     const me = (await call("GET", "/v1/me", h)).json() as { workspace: { id: string } };
     return { h, workspaceId: me.workspace.id };
   };
@@ -70,31 +77,33 @@ async function setup(o: { callbackLimit?: number; humanCheck?: HumanCheck } = {}
     const auth = (await call("POST", "/admin/v1/security/step-up/options", totp)).json().options;
     return { h: { authorization: `Bearer ${(await call("POST", "/admin/v1/security/step-up", totp, { response: key.assert(auth) })).json().accessToken}` }, totp };
   };
-  const submit = async (body: object = valid) => call("POST", "/v1/public/trial-requests", {}, body);
+  // Owner, 7 Dec: the form needs a signed-in account; by default the body's email names whose account sends it.
+  const submit = async (body: object = valid, as?: string | null) => {
+    const email = as === undefined ? ((body as { email?: unknown }).email as string | undefined) ?? valid.email : as;
+    return call("POST", "/v1/public/trial-requests", email === null ? {} : await tokenFor(email), body);
+  };
   const requestId = async () => (await ownerQuery<{ id: string }>(`select id from platform.trial_requests order by created_at desc limit 1`))[0]?.id ?? "";
   const credits = async (ws: string) => Number((await ownerQuery<{ n: string }>(`select coalesce(sum(remaining), 0) n from wp.credit_lots where workspace_id = '${ws}'`))[0]?.n ?? 0);
   return { call, customer, signIn, submit, requestId, credits };
 }
 
 describe("public callback request", () => {
-  it("is stored with the server's consent wording and gives the visitor no access", async () => {
-    const { call, submit } = await setup();
-    const res = await submit();
+  it("needs a signed-in account (owner, 7 Dec) and is stored for that account's email with the server's consent wording", async () => {
+    const { submit } = await setup();
+    expect((await submit(valid, null)).statusCode).toBe(401);
+    expect((await ownerQuery(`select 1 from platform.trial_requests`)).length).toBe(0);
+    // The body cannot name someone else's email: the request is made for the signed-in account.
+    const res = await submit({ ...valid, email: "someone.else@other.pk" }, "ayesha@lahorebakes.pk");
     expect(res.statusCode).toBe(202);
     expect(res.json()).toEqual({ received: true });
     const rows = await ownerQuery<{ email: string; consent_text: string; status: string; workspace_id: string | null }>(`select email, consent_text, status, workspace_id from platform.trial_requests`);
     expect(rows).toEqual([{ email: "ayesha@lahorebakes.pk", consent_text: TRIAL_CONSENT_TEXT, status: "new", workspace_id: null }]);
-    expect((await call("GET", "/v1/me", {})).statusCode).toBe(401);
-    expect((await ownerQuery(`select 1 from wp.workspaces`)).length).toBe(0);
   });
 
   it("rejects invalid, oversized and unexpected input; drops honeypot and repeated submissions silently", async () => {
     const { submit } = await setup();
     for (const bad of [
       { ...valid, consent: false },
-      { ...valid, email: undefined, phone: undefined },
-      { ...valid, email: undefined }, // owner, 30 Nov: the email is the one required contact
-      { ...valid, email: "not-an-email" },
       { ...valid, phone: "call me maybe" },
       { ...valid, callbackWindow: "midnight" },
       { ...valid, contactName: "x".repeat(121) },
@@ -181,7 +190,8 @@ describe("owner-approved activation", () => {
     const a = await requestId();
     await submit({ ...valid, email: "bilal2@shop.pk", phone: undefined });
     const b = await requestId();
-    await submit({ ...valid, email: "nobody@shop.pk", phone: undefined });
+    // Staff can still name an email no account uses (nobody@ never signed in) and are refused.
+    await submit({ ...valid, phone: undefined }, "bilal3@shop.pk");
     const nobody = await requestId();
     const owner = await signIn("super_admin");
     const results = await Promise.all([a, b].map((id) => call("POST", `/admin/v1/trial-requests/${id}/approve`, owner.h, { accountEmail: "bilal@shop.pk" })));

@@ -195,7 +195,7 @@ if (phase === "main") {
     await d.context().close();
   }
 
-  // ── 0b. Founder-assisted trial (mandate v4 Phase 3): public call/callback page, no sign-in, no invented number ──
+  // ── 0b. Founder-assisted trial (mandate v4 Phase 3): call/callback page, no invented number; owner, 7 Dec: the form needs sign-in ──
   {
     const t = await pageAs(null);
     await t.goto("http://localhost:5173/#/");
@@ -204,16 +204,22 @@ if (phase === "main") {
     await t.getByRole("heading", { name: /Get a free \d+-day trial/ }).waitFor({ timeout: 15000 });
     check("trial", "the landing page's trial button opens the free-trial page", t.url().endsWith("#/free-trial"));
     check("trial", "without a configured business number no phone number or call link is shown", (await t.locator('a[href^="tel:"]').count()) === 0);
+    check("trial", "signed out, the page asks to sign in and shows no form", (await t.getByRole("form", { name: "Request your free trial" }).count()) === 0 && await t.getByRole("button", { name: "Sign in" }).isVisible());
+    await t.context().close();
+  }
+  {
+    const t = await pageAs("outsider");
+    await t.goto("http://localhost:5173/#/free-trial");
     const form = t.getByRole("form", { name: "Request your free trial" });
-    // Owner, 30 Nov: a business email is all that is needed; name and business are optional.
-    await form.getByLabel("Business email").fill("caller@e2e-bakery.test");
+    await form.waitFor({ timeout: 15000 });
+    check("trial", "signed in, the form uses the account's email and it cannot be changed", (await form.getByLabel("Your account email").inputValue()) === ids.outsider.email && await form.getByLabel("Your account email").evaluate((e) => e.readOnly));
     const send = form.getByRole("button", { name: "Request your free trial" });
     check("trial", "the request cannot be sent before agreeing to be contacted", await send.isDisabled());
     await form.getByRole("checkbox").check();
     await send.click();
     await t.getByText("Thanks, we've received your request.").waitFor({ timeout: 15000 }).catch(() => {});
-    check("trial", "an email-only trial request shows a clear confirmation", await t.getByText("Thanks, we've received your request.").isVisible());
-    check("trial", "the request is stored as new with the server's consent wording", sql(`select status || '|' || (consent_text like 'I agree that MUSHIN may contact me%') from platform.trial_requests where email = 'caller@e2e-bakery.test'`) === "new|true");
+    check("trial", "a signed-in trial request shows a clear confirmation", await t.getByText("Thanks, we've received your request.").isVisible());
+    check("trial", "the request is stored as new with the server's consent wording", sql(`select status || '|' || (consent_text like 'I agree that MUSHIN may contact me%') from platform.trial_requests where email = '${ids.outsider.email.toLowerCase()}'`) === "new|true");
     const found = await axeFindings(t);
     check("a11y", "Free-trial page: no serious or critical WCAG 2.2 A/AA issues", found.length === 0, found.join(" | "));
     await t.context().close();

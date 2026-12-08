@@ -53,8 +53,9 @@ async function apiToken(who) {
   return (await totp.json()).accessToken;
 }
 
-// A free-trial form as a visitor sends it from the website (Trials "Open form" and the bell use it).
-await fetch(`${API}/v1/public/trial-requests`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "owner@e2e-trial-brand.pk", businessName: "E2E Trial Brand", callbackWindow: "evening", useCase: "Find food creators in Lahore", consent: true, captchaToken: "XXXX.DUMMY.TOKEN.XXXX" }) }).catch(() => {});
+// A free-trial form as a signed-in customer sends it from the website (Trials "Open form" and the bell use it).
+const trialToken = JSON.parse(readFileSync(join(out, "identities.json"), "utf8")).trial.token;
+await fetch(`${API}/v1/public/trial-requests`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${trialToken}` }, body: JSON.stringify({ email: "owner@e2e-trial-brand.pk", businessName: "E2E Trial Brand", callbackWindow: "evening", useCase: "Find food creators in Lahore", consent: true, captchaToken: "XXXX.DUMMY.TOKEN.XXXX" }) }).catch(() => {});
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: false, args: ["--headless=new"] /* Chrome 132+ has no --headless=old, which playwright-core 1.48 asks for */ });
 const serverErrors = [];
 const pageErrors = [];
