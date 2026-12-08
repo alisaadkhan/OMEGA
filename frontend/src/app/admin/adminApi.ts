@@ -57,3 +57,11 @@ export async function adminRequest<S extends z.ZodType>(path: string, schema: S 
   }
   return readApiResponse(res, schema);
 }
+
+/** A staff-only file (a receipt photo) as an object URL for an <img>; the caller revokes it. */
+export async function adminBlobUrl(path: string): Promise<string> {
+  let res = await send(path, {}, accessToken);
+  if (res.status === 401 && (await refreshAdminSession())) res = await send(path, {}, accessToken);
+  if (!res.ok) throw new ApiError("NOT_FOUND", "Could not load the image.", res.status, null);
+  return URL.createObjectURL(await res.blob());
+}

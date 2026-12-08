@@ -5,9 +5,10 @@ import { writeOutbox, type TenantTx } from "@mushin/db";
 import { isMockPayments, type PriceRef, type SubscriptionRef } from "@mushin/integrations";
 import type { Access } from "./access-cache";
 import { createCreditEngine, type SpendRequest } from "./engine";
+import { createBankTransfers } from "./bank-transfer";
 import { createBillingJobs } from "./jobs";
 import { createBillingWebhooks } from "./webhooks";
-import { COMP_REF_PREFIX, downgradeDue, isComp, isPaying } from "./subscription-status";
+import { COMP_REF_PREFIX, downgradeDue, isBank, isComp, isManual, isPaying } from "./subscription-status";
 import * as repo from "./repository";
 import { NO_ENTITLEMENTS, resolveLimits, toEntitlements } from "./limits";
 import { classifyChange, daysLeft, decodeCursor, effectiveStatus, encodeCursor, karachiMonth, lostAccessFor, spendScope, TESTING_ACTIONS } from "./rules";
@@ -80,7 +81,7 @@ export function createBillingService(deps: BillingDeps) {
       return {
         plan: plan ? { id: plan.id, name: plan.name, monthlyCredits: plan.monthlyCredits } : null,
         // A complimentary plan is not billed: no interval is shown, so it never reads as a yearly purchase.
-        interval: plan && !isComp(sub) ? (sub?.billingInterval ?? null) : null,
+        interval: plan && !isManual(sub) ? (sub?.billingInterval ?? null) : null,
         status: b.status ?? "expired",
         currentPeriodEnd: plan ? (sub?.currentPeriodEnd?.toISOString() ?? null) : null,
         trialStartedAt: sub?.trialEndsAt ? sub.createdAt.toISOString() : null,
@@ -89,6 +90,7 @@ export function createBillingService(deps: BillingDeps) {
         awaitingTrial: sub === null,
         cancelAtPeriodEnd: sub?.cancelAtPeriodEnd ?? false,
         complimentary: plan !== null && isComp(sub),
+        bankTransfer: plan !== null && isBank(sub),
         scheduledChange: sub?.scheduledPlanId && sub.scheduledInterval ? { planId: sub.scheduledPlanId, interval: sub.scheduledInterval } : null,
         balance: { available: b.available, reserved: b.reserved, base: b.base, meter: b.meter },
         canPurchase: BILLING_ROLES.has(ctx.role),
@@ -153,6 +155,7 @@ export function createBillingService(deps: BillingDeps) {
         open_account_large: cost("open_account_large"),
       },
       annualBilling: settings.annualBillingEnabled,
+      cardPayments: deps.paymentsOpen !== false,
       trial: { days: settings.trialDays, credits: settings.trialCredits, entitlements: settings.trialEntitlements ? toEntitlements(settings.trialEntitlements) : NO_ENTITLEMENTS },
       liveTiktokMinimum: TIKTOK_LIVE_MINIMUM_CREDITS,
       availability: deps.capabilities ?? CAPABILITIES_OFF,
@@ -301,6 +304,7 @@ export function createBillingService(deps: BillingDeps) {
       if (!sub || !isPaying(sub) || !sub.planId || !sub.billingInterval) {
         throw new AppError("CONFLICT", "There is no active subscription to change. Choose a plan instead.");
       }
+      if (isBank(sub)) throw new AppError("CONFLICT", "This plan was paid by bank transfer. To change it, pay for the new plan by bank transfer.", { reason: "bank_transfer_plan" });
       if (sub.cancelAtPeriodEnd) throw new AppError("CONFLICT", "Your subscription is set to end at the end of this period.");
       if (sub.billingInterval !== "year") refuseUnapprovedAnnual(await repo.getSettings(tx), req.interval);
       const current = await repo.getPlan(tx, sub.planId);
@@ -329,6 +333,7 @@ export function createBillingService(deps: BillingDeps) {
     const ref = await deps.db.withTenant(tenant(c), async (tx) => {
       const sub = await repo.getSubscription(tx, c.workspaceId);
       if (!sub || !isPaying(sub) || !sub.planId) throw new AppError("CONFLICT", "There is no active subscription to cancel.");
+      if (isBank(sub)) throw new AppError("CONFLICT", "This plan was paid by bank transfer and simply ends on its end date. Nothing renews automatically.", { reason: "bank_transfer_plan" });
       if (sub.cancelAtPeriodEnd) throw new AppError("CONFLICT", "Your subscription is already set to end.");
       const plan = await repo.getPlan(tx, sub.planId);
       if (!plan) throw new AppError("NOT_FOUND", "That plan is not available");
@@ -347,7 +352,8 @@ export function createBillingService(deps: BillingDeps) {
   // Each job reads the due-work index (platform) to find workspaces, then works inside one workspace at a time
   // and records that workspace's next due time (SRS §2.5).
 
-  const { runJob, grantComplimentaryPlan } = createBillingJobs({ deps, engine, now, notify, subscriptionRef, priceForPlan });
+  const { runJob, grantComplimentaryPlan, applyManualPlan } = createBillingJobs({ deps, engine, now, notify, subscriptionRef, priceForPlan });
+  const bankTransfer = createBankTransfers({ deps, engine, applyManualPlan });
 
   // ── mock checkout pages ─────────────────────────────────────────────────
   async function mockCheckout(workspaceId: string, checkoutId: string): Promise<repo.CheckoutRow | null> {
@@ -396,6 +402,8 @@ export function createBillingService(deps: BillingDeps) {
     applyEvent,
     runJob,
     grantComplimentaryPlan,
+    applyManualPlan,
+    bankTransfer,
     mockCheckout,
     completeMockCheckout,
     reserve: (ctx: TenantContext, req: SpendRequest) => deps.db.withTenant(tenant(ctx), (tx) => engine.reserve(tx, ctx.workspaceId, req, actorOf(ctx))),

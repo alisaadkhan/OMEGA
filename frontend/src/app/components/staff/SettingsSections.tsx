@@ -129,6 +129,7 @@ const KINDS: { kind: z.infer<typeof staffNotificationPrefsSchema>["muted"][numbe
   { kind: "profile_report", title: "Reported profiles", body: "A customer reports a creator as wrong." },
   { kind: "creator_review", title: "Creators to check", body: "A creator is hidden automatically or needs a check." },
   { kind: "payment_failed", title: "Failed payments", body: "A customer's payment did not go through." },
+  { kind: "payment_proof", title: "Bank transfer receipts", body: "A customer sent a receipt to review." },
   { kind: "youtube_clearing", title: "YouTube channels clearing soon", body: "YouTube channels reach day 27 of the 30-day limit." },
 ];
 

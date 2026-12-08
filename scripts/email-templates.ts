@@ -17,7 +17,7 @@ mkdirSync(out, { recursive: true });
 
 for (const t of EMAIL_TEMPLATES) {
   if (t.sentBy !== "supabase" || !t.supabase) continue;
-  const html = (t.render as (d: AuthEmailData, appUrl: string) => { html: string })(vars, SITE)
+  const html = (t.render as unknown as (d: AuthEmailData, appUrl: string) => { html: string })(vars, SITE)
     .html.replaceAll(vars.link, "{{ .ConfirmationURL }}")
     .replaceAll(SITE, "{{ .SiteURL }}")
     .replaceAll(vars.token, "{{ .Token }}")

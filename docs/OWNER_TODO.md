@@ -1,10 +1,11 @@
 # Owner to-do list
 
 Things only you (the owner / CEO) can do or decide. Claude reminds you of these and keeps this file up to date.
-Last updated: 7 Dec 2026.
+Last updated: 8 Dec 2026.
 
 ## Do soon
 
+- [ ] **Bank transfer payments and the Outreach page (built 8 Dec, local only).** Customers see your HBL QR and account details on Billing, pay, and attach the receipt photo. You get a bell alert and an email naming who sent it and for what; open Subscriptions → Bank transfer receipts, look at the photo and press Approve (needs your hardware key) or Reject with a reason. The customer is emailed either way. Admins see receipts but only you decide. Top-ups by bank are included; the trial cannot buy top-ups (same as card). New page Team & Logs → Outreach shows every creator approached, by whom, the messages and replies. **To go live:** say "push" (database migration 0130 is applied to live first, after a backup).
 - [ ] **Instant Approach replies with Gmail push (built 8 Dec, off until you set it up).** Without it, replies still arrive when someone opens Approach and in the daily job. With your app Gmail signed in at console.cloud.google.com:
   1. Create a project (e.g. `mushin-mail`). Enable **Gmail API** and **Cloud Pub/Sub API**.
   2. Pub/Sub → Topics → Create topic `gmail-replies`. On the topic, Permissions → Add principal `gmail-api-push@system.gserviceaccount.com` with role **Pub/Sub Publisher**.

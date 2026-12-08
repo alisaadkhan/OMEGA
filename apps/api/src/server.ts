@@ -65,7 +65,7 @@ const staffMailer = createStaffMailer({
 });
 let staffMailAt = 0;
 /** Writes that create a staff notification someone should hear about now. */
-const STAFF_MAIL_NOW = /(?:^|\/)v1\/(?:public\/trial-requests|support\/tickets(?:\/[^/]+\/messages)?)$/;
+const STAFF_MAIL_NOW = /(?:^|\/)v1\/(?:public\/trial-requests|support\/tickets(?:\/[^/]+\/messages)?|billing\/bank-transfers)$/;
 const staffMailHook = async (req: { method: string }) => {
   if (req.method === "GET" || req.method === "OPTIONS" || Date.now() - staffMailAt < 20_000) return;
   staffMailAt = Date.now();

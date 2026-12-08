@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  bankProofListSchema,
+  bankProofSchema,
   billingPlansSchema,
   billingSummarySchema,
   checkoutResponseSchema,
   invoicesResponseSchema,
   ledgerPageSchema,
   planChangeResponseSchema,
+  type BankTransferSubmit,
   type CheckoutRequest,
   type CreditAction,
   type PlanChangeRequest,
@@ -64,6 +67,19 @@ export function useStartCheckout() {
     onSuccess: ({ url }) => window.location.assign(url),
     // A refused checkout (e.g. a plan became active meanwhile) means this screen's billing data is out of date.
     onError: () => qc.invalidateQueries({ queryKey: keys.all }),
+  });
+}
+
+/** Receipts this account sent for bank transfers (owner, 8 Dec), newest first. */
+export function useBankTransfers(enabled: boolean) {
+  return useQuery({ queryKey: ["billing", "bank-transfers"], queryFn: () => apiRequest("/v1/billing/bank-transfers", bankProofListSchema), enabled, refetchInterval: 60_000 });
+}
+
+export function useSubmitBankTransfer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (req: BankTransferSubmit) => apiRequest("/v1/billing/bank-transfers", bankProofSchema, { method: "POST", body: req, idempotencyKey: crypto.randomUUID() }),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.all }),
   });
 }
 

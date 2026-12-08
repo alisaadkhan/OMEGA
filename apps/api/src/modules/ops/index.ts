@@ -27,6 +27,7 @@ import { createActivityService } from "../activity/index";
 import { recordStaffAudit, type StaffAction, type StaffPrincipal } from "../staff/index";
 import type { BillingService } from "../billing/index";
 import { registerAccountRoutes } from "./accounts";
+import { registerBankOutreachRoutes } from "./bank-outreach";
 import type { SetPassword } from "../../auth/auth-admin";
 import { registerIntegrationRoutes } from "./integrations";
 import { registerPricingRoutes } from "./pricing";
@@ -44,7 +45,7 @@ export const maskEmail = (email: string) => {
  * Staff operations (canonical spec pages 20–23). Reads go through the platform.staff_* security-definer functions,
  * which return redacted projections across workspaces; views of one workspace's data and every write are audited.
  */
-export function createOpsModule(o: { db: Db; requireStaff: (action: StaffAction) => PreHandler; billing?: Pick<BillingService, "engine" | "grantComplimentaryPlan">; now?: () => Date; sendNotifications?: () => Promise<unknown>; setCustomerPassword?: SetPassword | null }): AppModule {
+export function createOpsModule(o: { db: Db; requireStaff: (action: StaffAction) => PreHandler; billing?: Pick<BillingService, "engine" | "grantComplimentaryPlan" | "bankTransfer">; now?: () => Date; sendNotifications?: () => Promise<unknown>; setCustomerPassword?: SetPassword | null }): AppModule {
   const now = o.now ?? (() => new Date());
   const activity = createActivityService({ db: o.db });
   // The functions return JSON; it is validated against the response contract before it leaves the API.
@@ -58,6 +59,7 @@ export function createOpsModule(o: { db: Db; requireStaff: (action: StaffAction)
 
   function register(app: FastifyInstance) {
     if (o.billing) registerAccountRoutes(app, { db: o.db, requireStaff: o.requireStaff, billing: o.billing, now, setPassword: o.setCustomerPassword ?? null });
+    if (o.billing) registerBankOutreachRoutes(app, { db: o.db, requireStaff: o.requireStaff, billing: o.billing, sendNotifications: o.sendNotifications ?? null });
     registerIntegrationRoutes(app, { requireStaff: o.requireStaff, db: o.db });
     registerPricingRoutes(app, { db: o.db, requireStaff: o.requireStaff });
     registerHealthRoutes(app, { db: o.db, requireStaff: o.requireStaff });

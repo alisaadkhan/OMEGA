@@ -149,7 +149,7 @@ export const staffActionCostSchema = z.object({ credits: z.number().int().min(0)
 /** Staff bell (owner, 25 Nov): new users, subscriptions, trial forms, tickets, profile reports, creators to review. */
 export const staffNotificationSchema = z.object({
   id: z.uuid(),
-  kind: z.enum(["new_user", "subscription", "trial_request", "ticket", "profile_report", "creator_review", "payment_failed", "youtube_clearing"]),
+  kind: z.enum(["new_user", "subscription", "trial_request", "ticket", "profile_report", "creator_review", "payment_failed", "youtube_clearing", "payment_proof"]),
   title: z.string(),
   body: z.string(),
   /** Console page to open, e.g. "#tickets". */

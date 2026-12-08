@@ -56,12 +56,15 @@ async function apiToken(who) {
 // A free-trial form as a signed-in customer sends it from the website (Trials "Open form" and the bell use it).
 const trialToken = JSON.parse(readFileSync(join(out, "identities.json"), "utf8")).trial.token;
 await fetch(`${API}/v1/public/trial-requests`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${trialToken}` }, body: JSON.stringify({ email: "owner@e2e-trial-brand.pk", businessName: "E2E Trial Brand", callbackWindow: "evening", useCase: "Find food creators in Lahore", consent: true, captchaToken: "XXXX.DUMMY.TOKEN.XXXX" }) }).catch(() => {});
+// A bank transfer receipt (owner, 8 Dec), sent the way the Billing page sends it, for Subscriptions to show.
+const receiptPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const receiptSent = await fetch(`${API}/v1/billing/bank-transfers`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${trialToken}`, "idempotency-key": `e2e-receipt-${Date.now()}` }, body: JSON.stringify({ kind: "subscription", planId: "growth", interval: "month", imageType: "image/png", imageBase64: receiptPng, payerReference: "E2E-TRX-1" }) }).then((r) => r.status, () => 0);
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: false, args: ["--headless=new"] /* Chrome 132+ has no --headless=old, which playwright-core 1.48 asks for */ });
 const serverErrors = [];
 const pageErrors = [];
 const coverageCards = {};
 // Owner, 30 Nov: Support sees Overview, Users, Tickets, Creator Checks, Reported Profiles, Trials, Stats and Settings.
-const ADMIN_ONLY = ["Subscriptions", "YouTube Creators", "Staff Team", "Activity Log", "Emails"];
+const ADMIN_ONLY = ["Subscriptions", "YouTube Creators", "Staff Team", "Activity Log", "Outreach", "Emails"];
 const EVERYONE = ["Overview", "Users", "Tickets", "Creator Checks", "Reported Profiles", "Trials", "Stats & Usage", "Settings"];
 const nav = (p) => p.getByRole("navigation", { name: "Staff portal" });
 
@@ -158,6 +161,20 @@ for (const who of ["super1", "support"]) {
     await inspector.getByRole("button", { name: "Done" }).click().catch(() => {});
     await open("Subscriptions");
     check("users", "Subscriptions shows the plan distribution from the database", await p.getByRole("region", { name: "Plan distribution" }).isVisible().catch(() => false));
+    // Owner, 8 Dec: the receipt a customer sent is listed with who sent it, and its photo opens.
+    const receipts = p.getByRole("region", { name: "Bank transfer receipts" });
+    await receipts.getByText("Waiting").first().waitFor({ timeout: 15000 }).catch(() => {});
+    const receiptRow = (await receipts.innerText().catch(() => "")).replace(/\s+/g, " ");
+    await receipts.getByRole("row").nth(1).click().catch(() => {});
+    const receiptDrawer = p.getByRole("dialog", { name: /./ });
+    await receiptDrawer.getByRole("img", { name: "Receipt the customer sent" }).waitFor({ timeout: 15000 }).catch(() => {});
+    const receiptImg = await receiptDrawer.getByRole("img", { name: "Receipt the customer sent" }).evaluate((i) => i.complete && i.naturalWidth > 0).catch(() => false);
+    const receiptText = (await receiptDrawer.innerText().catch(() => "")).replace(/\s+/g, " ");
+    check("users", "Subscriptions lists a customer's bank transfer receipt (who sent it, plan, amount) and opens its photo with Approve and Reject", receiptSent === 201 && /Growth/.test(receiptRow) && /@/.test(receiptRow) && receiptImg && /E2E-TRX-1/.test(receiptText) && /Approve and grant/.test(receiptText), `sent ${receiptSent}; ${receiptRow.slice(0, 160)}`);
+    await receiptDrawer.getByRole("button", { name: "Close" }).click().catch(() => {});
+    // Owner, 8 Dec: the Outreach log page opens for Admins and the CEO.
+    await open("Outreach");
+    check("users", "Outreach opens with its totals and the log", await p.getByRole("heading", { name: "Outreach" }).isVisible().catch(() => false) && await p.getByRole("region", { name: "Outreach log" }).isVisible().catch(() => false));
     // Owner, 1 Dec: "Mark all as read" really clears the console bell (it used to fail on the empty 204 reply).
     const bell = p.getByRole("button", { name: /^Notifications/ });
     await bell.click();

@@ -3,11 +3,13 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, BarChart3, FileText, Lock, Mail, Plus, PlusCircle, Radio, RefreshCw, Search, ShoppingBag, SlidersHorizontal, Upload, Zap } from "lucide-react";
 import { Alert, Button, Card, CountUp, EASE, PageHeader, Pill, Progress, Segmented } from "../../ui/kit";
 import { PlanPicker } from "./PlanPicker";
+import { BankTransferDialog, BankTransferStatus, type BankTarget } from "./BankTransfer";
 import type { BillingInterval, CreditAction, PlanId } from "@mushin/contracts";
 import { COPY } from "../../lib/copy";
 import { useConfirm } from "../../lib/toast";
 import { formatTrialDate } from "../../api/trial";
 import {
+  useBankTransfers,
   useBillingPlans,
   useBillingSummary,
   useCancelSubscription,
@@ -69,10 +71,19 @@ export function Billing({ checkoutResult }: { checkoutResult?: "success" | "fail
   const billingInterval: BillingInterval = annual ? chosenInterval : "month";
   const [showPlans, setShowPlans] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // Bank transfer (owner, 8 Dec): the way to pay while card checkout is not open, or when the customer prefers it.
+  const [bankTarget, setBankTarget] = useState<BankTarget | null>(null);
+  const [preferBank, setPreferBank] = useState(false);
+  const bankProofs = useBankTransfers(canManage);
 
   const s = summary.data;
   const hasPlan = Boolean(s?.plan);
   const trialing = s?.status === "trialing";
+  const cardsOpen = plans.data?.cardPayments !== false;
+  const bankPlan = Boolean(s?.bankTransfer);
+  // A plan paid by card changes through the card provider; bank is for no plan yet, or renewing a bank-paid one.
+  const planByBank = (!hasPlan || bankPlan) && (!cardsOpen || preferBank || bankPlan);
+  const topupByBank = !cardsOpen || preferBank || bankPlan;
 
   // After the hosted checkout returns, the payment webhook is applied by the worker, which can take tens of
   // seconds on a slow connection. Until the plan shows up, keep refreshing and hold the plan buttons: a click
@@ -142,7 +153,7 @@ export function Billing({ checkoutResult }: { checkoutResult?: "success" | "fail
   const used = allowance ? Math.max(0, allowance - Math.min(available, allowance)) : 0;
   const pct = allowance ? (used / allowance) * 100 : 0;
   const renews = s?.currentPeriodEnd ?? s?.testingAllowance?.renewsAt ?? s?.trialEndsAt ?? null;
-  const planLabel = s?.plan ? (s.complimentary ? `${s.plan.name} · Complimentary` : s.plan.name) : trialing ? "Free trial" : "No active plan";
+  const planLabel = s?.plan ? (s.complimentary ? `${s.plan.name} · Complimentary` : s.bankTransfer ? `${s.plan.name} · Bank transfer` : s.plan.name) : trialing ? "Free trial" : "No active plan";
   const planPrice = s?.plan ? plans.data?.plans.find((x) => x.id === s.plan!.id) : undefined;
 
   async function onCancel() {
@@ -235,11 +246,12 @@ export function Billing({ checkoutResult }: { checkoutResult?: "success" | "fail
             <div className="mt-6 flex flex-wrap items-center justify-between gap-2 pt-5">
               {canManage && !s?.complimentary ? (
                 <div className="flex gap-2">
-                  <Button variant="soft" icon={SlidersHorizontal} onClick={() => setShowPlans(true)} disabled={busy}>{hasPlan ? "Change Plan" : "Choose a Plan"}</Button>
+                  <Button variant="soft" icon={SlidersHorizontal} onClick={() => setShowPlans(true)} disabled={busy}>{bankPlan ? "Renew or change plan" : hasPlan ? "Change Plan" : "Choose a Plan"}</Button>
+                  {cardsOpen && !hasPlan && <Button variant="ghost" disabled={busy} onClick={() => { setPreferBank(true); setShowPlans(true); }}>Pay by bank transfer</Button>}
                   {hasPlan && !s?.cancelAtPeriodEnd && <Button variant="ghost" disabled={busy} onClick={() => void onCancel()} className="text-danger">Cancel subscription</Button>}
                 </div>
               ) : <span className="text-xs text-ink-soft">Plan changes are made by the account owner or an admin.</span>}
-              <span className="text-[10px] font-semibold tracking-wide text-ink-soft">Payments use the secure checkout; MUSHIN never stores cards.</span>
+              <span className="text-[10px] font-semibold tracking-wide text-ink-soft">{cardsOpen ? "Payments use the secure checkout; MUSHIN never stores cards." : "Pay by bank transfer; our team confirms each payment."}</span>
             </div>
           </Card>
         </motion.div>
@@ -247,19 +259,23 @@ export function Billing({ checkoutResult }: { checkoutResult?: "success" | "fail
 
       <PlanPicker
         open={showPlans && canManage && !!plans.data}
-        onClose={() => setShowPlans(false)}
+        onClose={() => { setShowPlans(false); setPreferBank(false); }}
         plans={plans.data}
         currentPlanId={s?.plan?.id ?? null}
         currentInterval={s?.interval ?? null}
-        hasPlan={hasPlan}
+        hasPlan={hasPlan && !bankPlan}
         trialing={trialing}
         annual={annual}
         interval={billingInterval}
         setInterval={setBillingInterval}
         busy={busy}
-        onChoose={(id) => { setShowPlans(false); choosePlan(id); }}
-        onTopup={(packId) => checkout.mutate({ kind: "topup", packId })}
+        onChoose={(id) => { setShowPlans(false); if (planByBank) setBankTarget({ kind: "subscription", planId: id, interval: billingInterval }); else choosePlan(id); }}
+        bank={planByBank || topupByBank}
+        onTopup={(packId) => { setShowPlans(false); if (topupByBank) setBankTarget({ kind: "topup", packId }); else checkout.mutate({ kind: "topup", packId }); }}
       />
+      <BankTransferDialog target={bankTarget} plans={plans.data} onClose={() => { setBankTarget(null); setPreferBank(false); }} />
+
+      {canManage && <BankTransferStatus proofs={bankProofs.data?.proofs ?? []} />}
 
       <div className="flex items-start gap-2.5 rounded-xl bg-cyan-pale/25 px-4 py-3 text-xs text-teal-deep ring-1 ring-cyan-soft/30">
         <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />

@@ -13,6 +13,7 @@ const summary = (over: Partial<BillingSummary> = {}, meter: BillingSummary["bala
   awaitingTrial: false,
   cancelAtPeriodEnd: false,
   complimentary: false,
+  bankTransfer: false,
   scheduledChange: null,
   balance: { available: 200, reserved: 0, base: 200, meter },
   canPurchase: true,

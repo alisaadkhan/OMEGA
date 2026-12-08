@@ -79,7 +79,7 @@ const camp = await api("owner", "POST", "/v1/campaigns", { name: "Breakit campai
 const campaignId = camp.json?.id;
 const creatorId = sql(`select p.creator_id from gcp.creator_profiles p where p.handle = '${FX.main}' limit 1`);
 await api("owner", "POST", `/v1/campaigns/${campaignId}/creators`, { creatorIds: [creatorId] });
-check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId) && sql(`select count(*) from wp.campaign_creators where campaign_id = '${campaignId}'`) === "1", camp.status);
+check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId) && sql(`select count(*) from wp.campaign_creators where campaign_id = '${campaignId}'`) === "1", `${camp.status} ${camp.text.slice(0, 200)}`);
 
 // ── WEL: first-run welcome card (design 2026-10-27): shown to an empty workspace, hidden once it has work, dismissal kept ──
 {
@@ -172,6 +172,31 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
   await b.goto("http://localhost:5173/#/dashboard");
   await nav(b, "Credits & billing");
   check("TA-2", "the Billing page shows the testing credits left and when they renew", /Testing credits: [\d,]+ of 500 left this month/.test(await b.getByTestId("testing-allowance").innerText({ timeout: 15000 }).catch(() => "")));
+  await b.context().close();
+}
+
+// ── BT: pay by bank transfer (owner, 8 Dec): QR and account details, a receipt photo, then "waiting for review" ──
+{
+  const b = await pageAs("outsider");
+  await b.goto("http://localhost:5173/#/dashboard");
+  await nav(b, "Credits & billing");
+  const byBank = b.getByRole("button", { name: "Pay by bank transfer" });
+  await (await byBank.isVisible({ timeout: 10000 }).catch(() => false) ? byBank : b.getByRole("button", { name: "Choose a Plan" })).click().catch(() => {});
+  await b.getByRole("dialog", { name: "Plans and credit top-ups" }).getByRole("button", { name: /^Choose (?!a Plan)/ }).first().click({ timeout: 15000 }).catch(() => {});
+  const dialog = b.getByRole("dialog", { name: "Pay by bank transfer" });
+  await dialog.getByText("PK32HABB0002257900829903").waitFor({ timeout: 15000 }).catch(() => {});
+  const qrLoaded = await dialog.getByRole("img", { name: /HBL QR code/ }).evaluate((i) => i.complete && i.naturalWidth > 100).catch(() => false);
+  const details = (await dialog.innerText().catch(() => "")).replace(/\s+/g, " ");
+  if (!qrLoaded) await b.screenshot({ path: join(tmpdir(), "mushin-e2e-bt1.png") }).catch(() => {});
+  check("BT-1", "the bank transfer dialog shows the HBL QR, account title, number, IBAN and the amount to send", qrLoaded && /Ali Saad Khan/.test(details) && /02257900829903/.test(details) && /Amount to send/i.test(details), details.slice(0, 200));
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: png }).catch(() => {});
+  await dialog.getByRole("button", { name: "Send receipt" }).click().catch(() => {});
+  const received = await dialog.getByText(/Receipt received/).waitFor({ timeout: 15000 }).then(() => true, () => false);
+  await dialog.getByRole("button", { name: "Done" }).click().catch(() => {});
+  const waiting = await b.getByTestId("bank-transfers").getByText("Waiting for review").isVisible({ timeout: 10000 }).catch(() => false);
+  const stored = (await api("outsider", "GET", "/v1/billing/bank-transfers")).json?.proofs ?? [];
+  check("BT-2", "sending a receipt photo stores it as pending and Billing shows it waiting for review", received && waiting && stored.length === 1 && stored[0].status === "pending", JSON.stringify(stored).slice(0, 200));
   await b.context().close();
 }
 

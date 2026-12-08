@@ -6,7 +6,7 @@ import { isMockPayments, type PriceRef, type SubscriptionRef } from "@mushin/int
 import type { createCreditEngine } from "./engine";
 import * as repo from "./repository";
 import { addMonths } from "./rules";
-import { COMP_REF_PREFIX, downgradeDue, isComp, isPaying, minDate } from "./subscription-status";
+import { BANK_REF_PREFIX, COMP_REF_PREFIX, downgradeDue, isBank, isManual, isPaying, minDate } from "./subscription-status";
 import type { BillingDeps } from "./deps";
 
 /**
@@ -140,7 +140,7 @@ export function createBillingJobs(x: {
       case "comp_period_end":
         await deps.db.withWorkspace(workspaceId, async (tx) => {
           const sub = await repo.getSubscription(tx, workspaceId, { forUpdate: true });
-          if (!sub || !isComp(sub) || !isPaying(sub) || !sub.currentPeriodEnd) return repo.setNextDue(tx, workspaceId, job, null);
+          if (!sub || !isManual(sub) || !isPaying(sub) || !sub.currentPeriodEnd) return repo.setNextDue(tx, workspaceId, job, null);
           if (sub.currentPeriodEnd.getTime() > t.getTime()) return repo.setNextDue(tx, workspaceId, job, sub.currentPeriodEnd);
           // The comp period is over: the plan ends as a provider cancellation would end it; its monthly credits end too.
           await engine.endLots(tx, workspaceId, "monthly");
@@ -179,14 +179,33 @@ export function createBillingJobs(x: {
    * comp_period_end job ends the plan. A workspace that already pays through the provider is refused.
    */
   async function grantComplimentaryPlan(input: { workspaceId: string; planId: PlanId; months: number }): Promise<{ ref: string; planId: string; periodStart: Date; periodEnd: Date; monthlyCredits: number }> {
+    const result = await deps.db.withWorkspace(input.workspaceId, (tx) => applyManualPlan(tx, { ...input, source: "comp" }));
+    await deps.cache.invalidate(input.workspaceId);
+    return result;
+  }
+
+  /**
+   * A plan MUSHIN sets without the payment provider, inside the caller's transaction: "comp" (given free) or "bank" (paid
+   * by bank transfer, owner 8 Dec). Both end at their period end and are never sent to the provider. Paying by bank again
+   * for the same plan while it runs extends it, keeping this month's credits; any other change starts the new plan now.
+   */
+  async function applyManualPlan(tx: TenantTx, input: { workspaceId: string; planId: PlanId; months: number; source: "comp" | "bank" }): Promise<{ ref: string; planId: string; periodStart: Date; periodEnd: Date; monthlyCredits: number }> {
     if (!Number.isInteger(input.months) || input.months < 1 || input.months > 24) throw new AppError("VALIDATION_FAILED", "months must be a whole number from 1 to 24");
     const t = now();
-    const result = await deps.db.withWorkspace(input.workspaceId, async (tx) => {
+    {
       const plan = await repo.getPlan(tx, input.planId);
       if (!plan || !plan.active) throw new AppError("NOT_FOUND", "That plan is not available");
       const sub = await repo.getSubscription(tx, input.workspaceId, { forUpdate: true });
-      if (sub && isPaying(sub) && !isComp(sub)) throw new AppError("CONFLICT", "This team already pays for a plan through the payment provider; a complimentary plan would double it.");
-      const ref = `${COMP_REF_PREFIX}${randomUUID()}`;
+      if (sub && isPaying(sub) && !isManual(sub)) throw new AppError("CONFLICT", `This team already pays for a plan through the payment provider; ${input.source === "bank" ? "a bank transfer plan" : "a complimentary plan"} would double it.`);
+      if (input.source === "bank" && sub && isBank(sub) && isPaying(sub) && sub.planId === plan.id && sub.currentPeriodEnd && sub.currentPeriodEnd.getTime() > t.getTime()) {
+        const periodEnd = addMonths(sub.currentPeriodEnd, input.months);
+        const nextGrant = sub.nextCreditGrantAt ?? sub.currentPeriodEnd;
+        await repo.updateSubscription(tx, input.workspaceId, { currentPeriodEnd: periodEnd, nextCreditGrantAt: nextGrant });
+        await repo.scheduleJob(tx, input.workspaceId, "monthly_grants", nextGrant);
+        await repo.scheduleJob(tx, input.workspaceId, "comp_period_end", periodEnd);
+        return { ref: sub.paddleSubscriptionId ?? "", planId: plan.id, periodStart: sub.currentPeriodStart ?? t, periodEnd, monthlyCredits: plan.monthlyCredits };
+      }
+      const ref = `${input.source === "bank" ? BANK_REF_PREFIX : COMP_REF_PREFIX}${randomUUID()}`;
       const periodEnd = addMonths(t, input.months);
       const creditEnd = minDate(addMonths(t, 1), periodEnd);
       await engine.endLots(tx, input.workspaceId, "monthly");
@@ -209,14 +228,12 @@ export function createBillingJobs(x: {
         amount: plan.monthlyCredits,
         expiresAt: creditEnd,
         sourceRef: `monthly:${ref}:${t.toISOString()}:${plan.id}:year`,
-        note: `${plan.name} monthly credits (complimentary)`,
+        note: `${plan.name} monthly credits${input.source === "bank" ? "" : " (complimentary)"}`,
       });
       if (creditEnd.getTime() < periodEnd.getTime()) await repo.scheduleJob(tx, input.workspaceId, "monthly_grants", creditEnd);
       await repo.scheduleJob(tx, input.workspaceId, "comp_period_end", periodEnd);
       return { ref, planId: plan.id, periodStart: t, periodEnd, monthlyCredits: plan.monthlyCredits };
-    });
-    await deps.cache.invalidate(input.workspaceId);
-    return result;
+    }
   }
 
   async function runJob(job: repo.BillingJob): Promise<{ processed: number }> {
@@ -235,5 +252,5 @@ export function createBillingJobs(x: {
     return { processed: workspaceIds.length };
   }
 
-  return { runJob, grantComplimentaryPlan };
+  return { runJob, grantComplimentaryPlan, applyManualPlan };
 }
