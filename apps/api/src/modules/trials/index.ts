@@ -45,10 +45,14 @@ export const TRIAL_ANSWER_MS = 2_000;
 export function createTrialsModule(o: { service: TrialService; limiter: RateLimiter; requireStaff: (action: StaffAction) => PreHandler; onReceived?: (r: { email: string; name: string }) => Promise<void> | void; humanCheck?: HumanCheck }): AppModule {
   function register(app: FastifyInstance, guards: { customer: PreHandler }) {
     const r = o.requireStaff;
-    app.post("/v1/public/trial-requests", { bodyLimit: 8_192 }, async (req, reply) => {
+    // Owner, 7 Dec: every form needs a signed-in account. The request is made for the signed-in account's email (the
+    // account the trial is activated on), whatever email the body names.
+    app.post("/v1/public/trial-requests", { preHandler: guards.customer, bodyLimit: 8_192 }, async (req, reply) => {
       const limited = await o.limiter.limit("callback", req.ip);
       if (!limited.allowed) throw rateLimitError(limited.retryAfterSeconds);
-      const input = parseInput(trialRequestCreateSchema, o.humanCheck ? await o.humanCheck(req.body, req.ip ?? null, "free_trial") : req.body);
+      tenantOf(req);
+      const body = o.humanCheck ? await o.humanCheck(req.body, req.ip ?? null, "free_trial") : req.body;
+      const input = parseInput(trialRequestCreateSchema, { ...(body && typeof body === "object" ? body : {}), email: req.customer?.email });
       // "We got your request" email (owner's designs, 6 Dec): only for a newly stored request, once per contact window.
       // The answer comes at a fixed time on every path (new, repeat), so it never shows whether this contact asked
       // before; the email is awaited within that time so Vercel does not stop it (security review 7 Dec).

@@ -15,7 +15,6 @@ const PUBLIC = new Set([
   "GET /v1/public/creators/showcase", // landing page row: customer-visible creators only, no id or contact flag, cached
   "POST /v1/public/removal-requests", // rate-limited by IP, answers the same whether or not a creator matched
   "POST /v1/public/email-unsubscribe", // signed unsubscribe token
-  "POST /v1/public/trial-requests", // rate-limited per address, small body
   "POST /admin/v1/auth/login", // staff sign-in itself
   "POST /admin/v1/auth/totp",
   // Staff forgot password (6 Dec): before sign-in by nature; strict auth rate limit, two-factor code required to finish.

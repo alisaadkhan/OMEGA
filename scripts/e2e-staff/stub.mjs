@@ -13,6 +13,8 @@ const people = {
   owner: { sub: "a1111111-1111-4111-8111-111111111111", email: "olivia@team.test", name: "Olivia Owner", verified: true },
   invitee: { sub: "a2222222-2222-4222-8222-222222222222", email: "sara@team.test", name: "Sara Invitee", verified: true },
   stranger: { sub: "a3333333-3333-4333-8333-333333333333", email: "mallory@team.test", name: "Mallory Stranger", verified: true },
+  // Owner, 7 Dec: the free-trial form needs a signed-in account; this one sends the journey's trial request.
+  trial: { sub: "a4444444-4444-4444-8444-444444444444", email: "owner@e2e-trial-brand.pk", name: "Trial Brand Owner", verified: true },
 };
 const exp = Math.floor(Date.now() / 1000) + 10 * 3600;
 const out = {};
