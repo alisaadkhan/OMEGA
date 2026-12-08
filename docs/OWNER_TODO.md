@@ -5,6 +5,14 @@ Last updated: 7 Dec 2026.
 
 ## Do soon
 
+- [ ] **Instant Approach replies with Gmail push (built 8 Dec, off until you set it up).** Without it, replies still arrive when someone opens Approach and in the daily job. With your app Gmail signed in at console.cloud.google.com:
+  1. Create a project (e.g. `mushin-mail`). Enable **Gmail API** and **Cloud Pub/Sub API**.
+  2. Pub/Sub → Topics → Create topic `gmail-replies`. On the topic, Permissions → Add principal `gmail-api-push@system.gserviceaccount.com` with role **Pub/Sub Publisher**.
+  3. IAM → Service accounts → Create `gmail-push` (no roles needed). Copy its email.
+  4. Pub/Sub → Subscriptions → Create: topic `gmail-replies`, delivery **Push**, endpoint `https://<your site>/api/webhooks/gmail`, tick **Enable authentication**, service account `gmail-push`, audience = the same endpoint URL.
+  5. APIs & Services → OAuth consent screen (External, add your app Gmail as test user, then **Publish** so the token does not expire after 7 days) → Credentials → Create OAuth client (Desktop). Then get a refresh token for scope `https://www.googleapis.com/auth/gmail.readonly` (Claude can walk you through the one-time sign-in).
+  6. On Vercel set: `GMAIL_PUSH_AUDIENCE` (the endpoint URL), `GMAIL_PUSH_SERVICE_ACCOUNT` (the gmail-push email), `GMAIL_PUBSUB_TOPIC` (`projects/<project-id>/topics/gmail-replies`), `GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET`, `GMAIL_OAUTH_REFRESH_TOKEN`. Redeploy. The daily job starts the watch and renews it (Gmail watches last 7 days). Free at MUSHIN's volume.
+- [ ] **Check every email in the console:** /_omega_ → Emails (Admins and CEO). Each one shows with sample details; "Send me a test" sends it to your own staff address.
 - [x] **7 Dec evening work is live** (pushed 065000b; database 0124 to 0129 applied after backup `backups/live-before-0124-0128-20261207.dump`; live has 129). Messages in campaigns, Your creators page, search 50 to 200 credits, outreach templates and Email creators, fewer Creator Checks tabs, audit fixes.
 - [ ] **Outreach emails need your Gmail on Vercel** (see "Emails" below): without `SMTP_USER` and `SMTP_PASS` the Email creators and Approach buttons say sending is not switched on.
 - [ ] **Supabase sends sign-up and reset emails itself:** paste the templates (below), and set your Gmail under Supabase → Authentication → SMTP Settings. Supabase's own sender allows only a few emails an hour.
