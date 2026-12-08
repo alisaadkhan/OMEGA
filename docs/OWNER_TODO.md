@@ -69,6 +69,9 @@ Last updated: 7 Dec 2026.
 
 ## Done
 
+- [x] 8 Dec: payments now apply on live without a worker. Before, a Paddle payment would have been recorded but never given its plan or credits. Fixed, tested and pushed (7ecdc23). Still run one real checkout and refund before opening payments.
+- [x] 8 Dec: as-built documentation and feasibility report written in the sibling folder `MUSHIN_AS_BUILT_DOCUMENTATION_2026-12-08` (not in the repo). Open items found there: trial length (0123 says 7 days / 1,000 credits, earlier decision said 14 days / 2,500), live-search price (flat 500 or 500 + 10 per creator), seat and export plan limits not enforced, error tracking (#20), backup keys (#22).
+
 - [x] 1 Dec: backup including logins, database updates 0109–0111, and the 30 Nov customer + admin-panel work pushed live (a1af977).
 
 - [x] 30 Nov: live backup, database updates 0107 + 0108, staff console and customer clean-up pushed.
