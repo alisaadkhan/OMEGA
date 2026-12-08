@@ -58,7 +58,7 @@ export function createStaffPasswordReset(o: { db: Db; encryptionKey: Buffer; mai
         if (target) o.logger?.warn("staff password reset requested but email is off (NOTIFY_EMAIL_MODE)");
         return;
       }
-      const mail = { ...staffPasswordResetEmail.render({ name: target.name, link: target.link ? `${o.mail.appUrl}/_omega_/reset?token=${token}` : null }, o.mail.appUrl), unsubscribeUrl: `${o.mail.appUrl}/_omega_#settings` };
+      const mail = { ...staffPasswordResetEmail.render({ name: target.name, link: target.link ? `${o.mail.appUrl}/_omega_/reset#token=${token}` : null }, o.mail.appUrl), unsubscribeUrl: `${o.mail.appUrl}/_omega_#settings` };
       await o.mail.provider
         .send({
           sendId: `staff-password-reset:${sha256Hex(token).slice(0, 32)}`,

@@ -11,7 +11,7 @@ export const staffPasswordResetEmail = defineEmail<StaffPasswordResetData>({
   name: "Staff: reset your password",
   audience: "staff",
   when: "A staff member uses Forgot password on the console sign-in page.",
-  sample: { name: "Sana", link: "https://mushin.site/_omega_/reset?token=sample" },
+  sample: { name: "Sana", link: "https://mushin.site/_omega_/reset#token=sample" },
   subject: () => "[MUSHIN staff] Reset your password",
   text: (d) =>
     (d.link

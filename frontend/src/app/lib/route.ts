@@ -49,6 +49,10 @@ export const cleanLink = (link: string) => `/${link.replace(/^#?\/*/, "")}`;
 export function upgradeLegacyAddress() {
   const { pathname, search, hash } = window.location;
   const staff = isStaff(pathname);
+  // A staff reset link keeps its token after the "#" (/_omega_/reset#token=…); an old one (#reset?token=…) moves there.
+  if (staff && hash.startsWith("#token=")) return;
+  const old = /^#\/?reset\?token=([A-Za-z0-9_-]{20,100})$/.exec(hash);
+  if (staff && old) return void window.history.replaceState(null, "", `${STAFF_BASE}/reset#token=${old[1]}`);
   const m = staff ? /^#\/?([a-z][^#]*)$/i.exec(hash) : /^#\/([^#]*)$/.exec(hash);
   if (!m) return;
   const [path = "", query = ""] = (m[1] ?? "").split("?");
