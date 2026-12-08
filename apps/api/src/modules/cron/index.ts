@@ -10,6 +10,8 @@ export type CronDeps = {
   secret: string;
   logger: Logger;
   runBillingJob: (job: BillingJob) => Promise<{ processed: number }>;
+  /** Applies payment webhooks still waiting (no worker; 8 Dec), before the billing jobs. */
+  processWebhooks?: () => Promise<{ processed: number; failed: number }>;
   /** Clears YouTube API data older than 30 days (YouTube API rules) and returns the creators changed. */
   expireYoutube: () => Promise<string[]>;
   /**
@@ -59,6 +61,14 @@ export function createCronModule(d: CronDeps): AppModule {
         if (!sameSecret(req.headers.authorization, d.secret)) return reply.status(404).send();
         if (await d.workerAvailable()) return reply.send({ skipped: "worker_running" });
         const billing: Record<string, number | string> = {};
+        if (d.processWebhooks) {
+          try {
+            const w = await d.processWebhooks();
+            billing["webhooks"] = w.failed ? `${w.processed} applied, ${w.failed} failed` : w.processed;
+          } catch {
+            billing["webhooks"] = "failed";
+          }
+        }
         for (const job of DAILY_BILLING_JOBS) {
           try {
             billing[job] = (await d.runBillingJob(job)).processed;

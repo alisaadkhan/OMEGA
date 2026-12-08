@@ -18,12 +18,20 @@ export type { BillingJob } from "./repository";
 export type CheckoutConfig = { environment: "sandbox" | "production"; clientToken: string };
 const checkoutConfigSchema = z.object({ checkout: z.object({ environment: z.enum(["sandbox", "production"]), clientToken: z.string() }).nullable() });
 
-export function createBillingModule(o: { service: BillingService; payments: Payments; appUrl: string; paymentsOpen?: boolean; checkout?: CheckoutConfig | null }): AppModule {
+export function createBillingModule(o: {
+  service: BillingService;
+  payments: Payments;
+  appUrl: string;
+  paymentsOpen?: boolean;
+  checkout?: CheckoutConfig | null;
+  /** True when payment webhooks must be applied in the request (no worker running; live, 8 Dec). */
+  applyWebhooksInline?: () => Promise<boolean>;
+}): AppModule {
   return {
     name: "billing",
     register(app, guards) {
       const open = o.paymentsOpen ?? true;
-      registerBillingRoutes(app, guards, o.service, o.payments, open);
+      registerBillingRoutes(app, guards, o.service, o.payments, open, o.applyWebhooksInline);
       // The /pay page (Paddle's default payment link) opens Paddle.js with these. Both values are public by design.
       app.get("/v1/public/checkout-config", async (_req, reply) => {
         void reply.header("cache-control", "public, max-age=300");

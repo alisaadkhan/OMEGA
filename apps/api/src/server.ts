@@ -243,6 +243,7 @@ const app = await buildApp({
       payments,
       appUrl: config.appUrl,
       paymentsOpen: config.paymentsOpen,
+      applyWebhooksInline: async () => !(await workerAvailable()),
       checkout: config.payments.mode === "paddle" && config.payments.clientToken ? { environment: config.payments.environment, clientToken: config.payments.clientToken } : null,
     }),
     createCreatorsModule({ service: creators, limiter, removals, requireStaff: staff.requireStaff, humanCheck }),
@@ -271,6 +272,7 @@ const app = await buildApp({
       secret: config.cronSecret,
       logger,
       runBillingJob: billing.runJob,
+      processWebhooks: () => billing.processPendingWebhooks(100),
       // Owner, 6 Dec: the daily YouTube refresh runs on live too (no worker there). YouTube API only, never Apify; only with
       // YOUTUBE_API_CALLS=on and a key (the worker's settings, read when the job runs). Stops starting channels after 200 s
       // so the request ends in time; what is left is due again tomorrow (ten tries before day 30).
