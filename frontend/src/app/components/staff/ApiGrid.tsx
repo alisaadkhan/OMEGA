@@ -117,7 +117,7 @@ function Inspector({ k, state, onClose }: { k: StaffApiKey; state: State; onClos
                     {calls.data.calls.map((c, i) => (
                       <tr key={`${c.at}-${i}`}>
                         <td className="px-4 py-2.5 font-semibold text-slate-800">{c.account?.name ?? "MUSHIN (catalogue or system)"}{c.userEmail && <div className="truncate text-[11px] font-normal text-slate-500">{c.userEmail}</div>}</td>
-                        <td className="px-4 py-2.5 text-slate-700">{OPERATION[c.operation] ?? c.operation.replace(/_/g, " ")}{c.job?.search ? <div className="truncate text-[11px] text-slate-500">Search: “{c.job.search}”</div> : c.job?.target ? <div className="truncate text-[11px] text-slate-500">{c.job.target}</div> : null}{c.model && <div className="truncate font-mono text-[10.5px] text-slate-400">{c.model}</div>}</td>
+                        <td className="px-4 py-2.5 text-slate-700">{OPERATION[c.operation] ?? c.operation.replace(/_/g, " ")}{c.job?.search ? <div className="truncate text-[11px] text-slate-500">Search: “{c.job.search}”</div> : c.job?.target ? <div className="truncate text-[11px] text-slate-500">{c.job.target}</div> : null}{c.model && <div className="truncate font-mono text-[10.5px] text-slate-500">{c.model}</div>}</td>
                         <td className={`px-4 py-2.5 ${c.status === "ok" ? "text-emerald-700" : "text-rose-700"}`}>{c.status === "ok" ? "OK" : ERROR[c.errorCode ?? ""] ?? c.errorCode ?? "Error"}</td>
                         <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono text-[11px] text-slate-500">{fmtWhen(c.at)}</td>
                       </tr>
