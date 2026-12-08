@@ -341,7 +341,7 @@ export function createBillingService(deps: BillingDeps) {
     return { change: "cancel", effective: "period_end" };
   }
 
-  const { recordWebhook, processStoredWebhook, applyEvent } = createBillingWebhooks({ deps, engine, now, notify });
+  const { recordWebhook, processStoredWebhook, processPendingWebhooks, applyEvent } = createBillingWebhooks({ deps, engine, now, notify });
 
   // ── jobs ─────────────────────────────────────────────────────────────────
   // Each job reads the due-work index (platform) to find workspaces, then works inside one workspace at a time
@@ -392,6 +392,7 @@ export function createBillingService(deps: BillingDeps) {
     requestCancel,
     recordWebhook,
     processStoredWebhook,
+    processPendingWebhooks,
     applyEvent,
     runJob,
     grantComplimentaryPlan,

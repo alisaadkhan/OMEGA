@@ -21,7 +21,7 @@ afterAll(() => db.close());
 const roomy = () =>
   new MemoryRateLimiter({ ip: { limit: 1000, windowSeconds: 60 }, user: { limit: 1000, windowSeconds: 60 }, auth: { limit: 1000, windowSeconds: 60 }, ai: { limit: 1000, windowSeconds: 60 }, lookup: { limit: 1000, windowSeconds: 60 }, jobs: { limit: 1000, windowSeconds: 3600 }, workspaceJobs: { limit: 100_000, windowSeconds: 3600 }, callback: { limit: 1000, windowSeconds: 3600 } });
 
-async function setup() {
+async function setup(o: { noWorker?: boolean } = {}) {
   const target: { app?: FastifyInstance } = {};
   const payments = new MockPayments({
     webhookSecret: SECRET,
@@ -42,7 +42,7 @@ async function setup() {
       customer: createCustomerGuard({ verify: createCustomerTokenVerifier(iss), resolveTenant: identity.resolveTenant, limiter: roomy() }),
       idempotent: platform.requireIdempotencyKey,
     },
-    modules: [platform.module, identity.module, createBillingModule({ service: billing, payments, appUrl: "http://localhost:5173" })],
+    modules: [platform.module, identity.module, createBillingModule({ service: billing, payments, appUrl: "http://localhost:5173", ...(o.noWorker ? { applyWebhooksInline: async () => true } : {}) })],
   });
   target.app = app;
   const token = await iss.sign({ sub: randomUUID(), email: "owner@mushin.pk", fullName: "Owner" });
@@ -97,6 +97,21 @@ describe("billing API", () => {
       payload: "",
     });
     expect(again.statusCode).toBe(409);
+  });
+
+  it("without a worker (live, 8 Dec) a paid checkout gives its plan from the webhook itself, once", async () => {
+    const { app, billing, auth } = await setup({ noWorker: true });
+    await app.inject({ method: "GET", url: "/v1/billing/summary", headers: auth });
+    const checkout = await app.inject({ method: "POST", url: "/v1/billing/checkout", headers: { ...auth, "idempotency-key": "checkout-inline-1" }, payload: { kind: "subscription", planId: "growth", interval: "month" } });
+    const path = new URL((checkout.json() as { url: string }).url).pathname;
+    expect((await app.inject({ method: "POST", url: `${path}/pay`, headers: { "content-type": "application/x-www-form-urlencoded" }, payload: "" })).statusCode).toBe(303);
+    // No processWebhooks() here: the route applied them.
+    expect((await app.inject({ method: "GET", url: "/v1/billing/summary", headers: auth })).json()).toMatchObject({ status: "active", plan: { id: "growth" }, balance: { available: 15_200 } });
+    const pending = await ownerQuery<{ n: number }>(`select count(*)::int n from platform.webhook_events where processed_at is null`);
+    expect(pending[0]?.n).toBe(0);
+    // The daily job finds nothing left, and applying again changes nothing.
+    expect(await billing.processPendingWebhooks(100)).toEqual({ processed: 0, failed: 0 });
+    expect((await app.inject({ method: "GET", url: "/v1/billing/summary", headers: auth })).json()).toMatchObject({ balance: { available: 15_200 } });
   });
 
   it("returns ledger history and rejects a bad cursor", async () => {

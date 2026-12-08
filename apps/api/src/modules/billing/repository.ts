@@ -393,6 +393,18 @@ export async function getWebhookEvent(tx: SystemTx, id: string) {
   return rows[0] ?? null;
 }
 
+/**
+ * Stored webhooks not yet applied (live without a worker, 8 Dec), oldest first. `first` comes first whatever its age;
+ * others must be at least a minute old, so a delivery another request is applying right now is not taken twice.
+ */
+export async function pendingWebhooks(tx: SystemTx, limit: number, first?: string): Promise<string[]> {
+  const rows = await tx.execute<{ id: string }>(sql`
+    select id from platform.webhook_events
+    where processed_at is null and (id = ${first ?? null}::uuid or received_at < now() - interval '1 minute')
+    order by (id = ${first ?? null}::uuid) desc nulls last, received_at limit ${limit}`);
+  return rows.map((r) => r.id);
+}
+
 export async function markWebhook(tx: SystemTx, id: string, error: string | null): Promise<void> {
   await tx
     .update(webhookEvents)

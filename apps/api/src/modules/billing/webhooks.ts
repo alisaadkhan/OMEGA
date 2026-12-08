@@ -20,16 +20,17 @@ export function createBillingWebhooks(x: {
 }) {
   const { deps, engine, now, notify } = x;
 
-  async function recordWebhook(event: PaymentEvent, rawBody: string, requestId: string): Promise<void> {
+  /** Stores the delivery once and queues it for the worker; returns the stored id, or null for a repeat delivery. */
+  async function recordWebhook(event: PaymentEvent, rawBody: string, requestId: string): Promise<string | null> {
     const payload = JSON.parse(rawBody) as unknown;
-    await deps.db.withSystem(async (tx) => {
+    return deps.db.withSystem(async (tx) => {
       const id = await repo.insertWebhookEvent(tx, {
         provider: "paddle",
         providerEventId: event.eventId,
         eventType: event.kind === "ignored" ? event.eventType : event.kind,
         payload,
       });
-      if (!id) return; // duplicate delivery
+      if (!id) return null; // duplicate delivery
       await writeOutbox(tx, {
         eventType: "billing.webhook_received",
         aggregateType: "webhook_event",
@@ -38,7 +39,28 @@ export function createBillingWebhooks(x: {
         payload: { webhookEventId: id },
         requestId,
       });
+      return id;
     });
+  }
+
+  /**
+   * Applies stored webhooks no one has applied yet (owner, 8 Dec): live runs no worker, so without this a payment would be
+   * recorded but never grant its plan or credits. Called by the webhook route when no worker is running and by the daily
+   * job. Each event is applied once (processed_at); a failing one is kept with its error and tried again next time.
+   */
+  async function processPendingWebhooks(limit = 50, first?: string): Promise<{ processed: number; failed: number }> {
+    const ids = await deps.db.withSystem((tx) => repo.pendingWebhooks(tx, limit, first));
+    let processed = 0;
+    let failed = 0;
+    for (const id of ids) {
+      try {
+        await processStoredWebhook(id);
+        processed++;
+      } catch {
+        failed++;
+      }
+    }
+    return { processed, failed };
   }
 
   async function processStoredWebhook(webhookEventId: string): Promise<void> {
@@ -234,5 +256,5 @@ export function createBillingWebhooks(x: {
     await deps.cache.invalidate(e.workspaceId);
   }
 
-  return { recordWebhook, processStoredWebhook, applyEvent };
+  return { recordWebhook, processStoredWebhook, processPendingWebhooks, applyEvent };
 }

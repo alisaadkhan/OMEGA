@@ -22,7 +22,7 @@ import type { BillingService } from "./service";
  * Checkout and plan changes answer "not open yet" instead of reaching the mock provider, which would grant a paid plan
  * without a payment.
  */
-export function registerBillingRoutes(app: FastifyInstance, guards: Guards, service: BillingService, payments: Payments, paymentsOpen = true): void {
+export function registerBillingRoutes(app: FastifyInstance, guards: Guards, service: BillingService, payments: Payments, paymentsOpen = true, applyInline?: () => Promise<boolean>): void {
   const read = { preHandler: guards.customer };
   const notOpen = () => new AppError("PROVIDER_UNAVAILABLE", "Paid plans and credit top-ups aren't open yet. Contact Support to upgrade.", { reason: "payments_not_open" });
   const write = { preHandler: [guards.customer, guards.idempotent] };
@@ -76,7 +76,13 @@ export function registerBillingRoutes(app: FastifyInstance, guards: Guards, serv
         req.log.warn({ err }, "rejected a payment webhook");
         throw new AppError("UNAUTHENTICATED", "Invalid webhook signature");
       }
-      await service.recordWebhook(event, raw, req.id);
+      const id = await service.recordWebhook(event, raw, req.id);
+      // No worker (live, 8 Dec): apply it now, with any earlier one still waiting. A repeat delivery (Paddle retrying)
+      // also tries again. A failure stays stored for the next delivery or the daily job; Paddle still gets its 200.
+      if (applyInline && (await applyInline().catch(() => false))) {
+        const r = await service.processPendingWebhooks(20, id ?? undefined).catch(() => ({ processed: 0, failed: 1 }));
+        if (r.failed) req.log.warn({ ...r }, "payment webhook stored but not applied yet");
+      }
       return reply.status(200).send({ received: true });
     });
   });
