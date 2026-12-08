@@ -5,6 +5,7 @@ import { staffSubscriptionsSchema, type StaffSubscriptions } from "@mushin/contr
 import { adminRequest } from "../../admin/adminApi";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { PricingCard } from "./PricingCard";
+import { BankReceipts } from "./BankReceipts";
 import { Badge, Drawer, SearchInput, errText, fmtNum, fmtWhen, initials } from "./kit";
 
 const money = (minor: number, currency: string) => `${currency === "PKR" ? "Rs." : currency} ${fmtNum(Math.round(minor / 100))}`;
@@ -104,6 +105,8 @@ export function SubscriptionsPage({ canEditPricing }: { canEditPricing: boolean 
         </div>
       </div>
       {canEditPricing && pricing && <PricingCard canEdit />}
+      {/* Bank transfer receipts to review (owner, 8 Dec); only the CEO approves or rejects. */}
+      <BankReceipts canDecide={canEditPricing} />
 
       <div className="grid grid-cols-1 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm md:grid-cols-3 md:divide-x md:divide-slate-200/80">
         {[

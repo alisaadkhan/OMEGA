@@ -20,6 +20,8 @@ export function PlanPicker(p: {
   busy: boolean;
   onChoose: (id: PlanId) => void;
   onTopup: (packId: string) => void;
+  /** Paying by bank transfer (owner, 8 Dec): the PKR price is what is sent; no card charge in dollars. */
+  bank?: boolean;
 }) {
   const data = p.plans;
   return (
@@ -29,7 +31,7 @@ export function PlanPicker(p: {
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
             <div>
               <h2 className="text-2xl font-semibold tracking-tight text-on">{p.hasPlan ? "Change your plan" : "Choose a plan"}</h2>
-              <p className="mt-1 text-[13px] text-ink-soft">Upgrades start now. Downgrades start next billing period. Prices in US dollars.</p>
+              <p className="mt-1 text-[13px] text-ink-soft">{p.bank ? "You pay the price shown by bank transfer; our team turns it on once the receipt is checked." : "Upgrades start now. Downgrades start next billing period. Prices in US dollars."}</p>
             </div>
             {p.annual && <Segmented value={p.interval} onChange={p.setInterval} options={[{ id: "month", label: "Monthly" }, { id: "year", label: "Yearly" }]} />}
           </div>
@@ -45,7 +47,7 @@ export function PlanPicker(p: {
                     <div className="text-xs font-bold uppercase tracking-wider text-teal">{plan.name}</div>
                     <div className="mt-2 text-2xl font-bold tabular-nums text-on">{money(price)} <span className="text-xs font-normal text-ink-soft">/ month{p.interval === "year" ? ", billed yearly" : ""}</span></div>
                     <div className="mt-1 text-xs font-semibold text-teal">{plan.monthlyCredits.toLocaleString("en-US")} credits / month</div>
-                    <div className="text-[11px] text-ink-soft">Charged {money(p.interval === "month" ? plan.charge.monthly : plan.charge.yearly)}</div>
+                    {!p.bank && <div className="text-[11px] text-ink-soft">Charged {money(p.interval === "month" ? plan.charge.monthly : plan.charge.yearly)}</div>}
                     <ul className="mt-4 space-y-2 text-xs" aria-label={`What ${plan.name} includes`}>
                       {planFeatures(plan.entitlements, data).map((f) => (
                         <li key={f.key} className={cn("flex items-start gap-2", f.included ? "text-on" : "text-faint line-through decoration-faint/40")}>
@@ -70,7 +72,7 @@ export function PlanPicker(p: {
                 <motion.button key={k.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 + i * 0.05 }} disabled={p.busy || p.trialing} onClick={() => p.onTopup(k.id)} className="group flex items-center justify-between rounded-xl p-4 text-left ring-1 ring-surface-top transition-all hover:-translate-y-0.5 hover:shadow-md hover:ring-cyan disabled:pointer-events-none disabled:opacity-50">
                   <span>
                     <span className="block text-[15px] font-semibold text-on">{k.credits.toLocaleString("en-US")} credits</span>
-                    <span className="text-xs text-ink-soft">{money(k.display)} · charged {money(k.charge)}</span>
+                    <span className="text-xs text-ink-soft">{money(k.display)}{p.bank ? "" : ` · charged ${money(k.charge)}`}</span>
                   </span>
                   <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-pale/40 text-teal transition-transform group-hover:scale-110"><Zap className="h-4 w-4" /></span>
                 </motion.button>

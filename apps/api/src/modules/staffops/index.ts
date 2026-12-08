@@ -223,7 +223,7 @@ export function createStaffOpsModule(o: {
       const body = parseInput(z.object({ subject: z.string().trim().min(3).max(200), message: z.string().trim().min(10).max(5000) }), req.body);
       if (!o.emailCreator) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
       const out = await o.emailCreator(id, body.subject, body.message);
-      await o.db.withSystem((tx) => recordStaffAudit(tx, { staffId: staffOf(req).staffId, action: "catalogue.creator.emailed", targetType: "creator", targetId: id, metadata: { subject: body.subject }, ...meta(req) }));
+      await o.db.withSystem((tx) => recordStaffAudit(tx, { staffId: staffOf(req).staffId, action: "catalogue.creator.emailed", targetType: "creator", targetId: id, metadata: { subject: body.subject, message: body.message }, ...meta(req) }));
       return sendOk(reply, z.object({ sent: z.literal(true) }), out);
     });
 

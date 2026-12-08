@@ -81,6 +81,8 @@ export const billingSummarySchema = z.object({
   cancelAtPeriodEnd: z.boolean(),
   /** A complimentary plan (owner grant): an entitlement, not a purchase. No billing interval, no invoice, no payment. */
   complimentary: z.boolean(),
+  /** The plan was paid by bank transfer (owner, 8 Dec): it renews or changes by paying again, not through the provider. */
+  bankTransfer: z.boolean().default(false),
   scheduledChange: z.object({ planId: planIdSchema, interval: billingIntervalSchema }).nullable(),
   balance: z.object({
     available: z.number().int().nonnegative(),
@@ -122,6 +124,8 @@ export const billingPlansSchema = z.object({
   actionCosts: z.record(creditActionSchema, z.number().int().nonnegative()),
   /** False until the owner approves annual prices (OD-002): yearly prices are not offered and yearly checkout is refused. */
   annualBilling: z.boolean(),
+  /** Card checkout is open (the payment provider is live). When false, plans and top-ups are paid by bank transfer (owner, 8 Dec). */
+  cardPayments: z.boolean().default(true),
   /** Minimum charge of a successful Live Discovery run with TikTok in scope (see TIKTOK_LIVE_MINIMUM_CREDITS). */
   liveTiktokMinimum: z.number().int().positive(),
   availability: capabilitiesSchema,

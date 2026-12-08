@@ -63,6 +63,10 @@ export const STAFF_PERMISSIONS = {
   "staff.audit.read": ADMIN,
   // Subscription totals (owner, 22 Nov: staff Subscriptions page).
   "ops.subscriptions.read": ADMIN,
+  // Bank transfer receipts (owner, 8 Dec): Admins and the CEO see them; only the CEO approves or rejects (hardware key).
+  "billing.bank.read": ADMIN,
+  // Outreach log (owner, 8 Dec): every customer conversation with a creator and every staff email to one.
+  "ops.outreach.read": ADMIN,
   // Suspending or restoring a customer account (owner, 22 Nov), with a reason and the hardware key.
   "ops.account.suspend": ADMIN,
   "staff.list": ADMIN,
@@ -80,6 +84,7 @@ export const STAFF_PERMISSIONS = {
   "staff.manage": SUPER,
   // A complimentary plan for an account (owner, 22 Nov: "assign plan" on the Users page), with the hardware key.
   "billing.plan.grant": SUPER,
+  "billing.bank.decide": SUPER,
   // Plan credits, shown prices and action credit costs (owner, 22 Nov).
   "billing.pricing.manage": SUPER,
   // Trial feedback stays with the platform owners (owner decision 2026-10-19); approving moved to everyone on 30 Nov.

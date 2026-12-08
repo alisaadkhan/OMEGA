@@ -13,3 +13,8 @@ export const isPaying = (s: repo.SubscriptionRow | null) => s?.status === "activ
 /** A complimentary plan's subscription reference (never a payment provider's). */
 export const COMP_REF_PREFIX = "comp:";
 export const isComp = (s: repo.SubscriptionRow | null) => Boolean(s?.paddleSubscriptionId?.startsWith(COMP_REF_PREFIX));
+/** A plan paid by bank transfer and approved by staff (owner, 8 Dec): paid, but never the payment provider's. */
+export const BANK_REF_PREFIX = "bank:";
+export const isBank = (s: repo.SubscriptionRow | null) => Boolean(s?.paddleSubscriptionId?.startsWith(BANK_REF_PREFIX));
+/** Set by MUSHIN, not the provider (complimentary or bank transfer): it ends at its period end and is never sent to the provider. */
+export const isManual = (s: repo.SubscriptionRow | null) => isComp(s) || isBank(s);

@@ -1,5 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import {
+  bankProofListSchema,
+  bankProofSchema,
+  bankTransferSubmitSchema,
   billingPlansSchema,
   billingSummarySchema,
   checkoutRequestSchema,
@@ -28,6 +31,11 @@ export function registerBillingRoutes(app: FastifyInstance, guards: Guards, serv
   const write = { preHandler: [guards.customer, guards.idempotent] };
 
   app.get("/v1/billing/summary", read, async (req, reply) => sendOk(reply, billingSummarySchema, await service.summary(tenantOf(req))));
+  // Pay by bank transfer (owner, 8 Dec): open even while card payments are not; staff approve each receipt.
+  app.get("/v1/billing/bank-transfers", read, async (req, reply) => sendOk(reply, bankProofListSchema, { proofs: await service.bankTransfer.listMine(tenantOf(req)) }));
+  app.post("/v1/billing/bank-transfers", { preHandler: write.preHandler, bodyLimit: 3_700_000 }, async (req, reply) =>
+    sendOk(reply, bankProofSchema, await service.bankTransfer.submit(tenantOf(req), parseInput(bankTransferSubmitSchema, req.body)), 201),
+  );
   app.get("/v1/billing/plans", read, async (req, reply) => sendOk(reply, billingPlansSchema, await service.plans(tenantOf(req))));
   // The pricing page for signed-out visitors: the same catalogue, nothing per workspace or person, so a short shared
   // cache is safe (a plan change reaches every visitor within five minutes).

@@ -15,6 +15,7 @@ const ICON: Record<StaffNotification["kind"], { icon: typeof Bell; tone: string 
   creator_review: { icon: ShieldAlert, tone: "bg-amber-100 text-amber-900" },
   payment_failed: { icon: XCircle, tone: "bg-rose-100 text-rose-800" },
   youtube_clearing: { icon: Clock, tone: "bg-amber-100 text-amber-900" },
+  payment_proof: { icon: CreditCard, tone: "bg-teal-100 text-teal-800" },
 };
 
 /**
