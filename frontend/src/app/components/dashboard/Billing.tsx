@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { collapseHolds } from "../../lib/ledger-rows";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, BarChart3, FileText, Lock, Mail, Plus, PlusCircle, Radio, RefreshCw, Search, ShoppingBag, SlidersHorizontal, Upload, Zap } from "lucide-react";
 import { Alert, Button, Card, CountUp, EASE, PageHeader, Pill, Progress, Segmented } from "../../ui/kit";
@@ -37,6 +38,10 @@ const ACTION_META: Record<CreditAction, { label: string; icon: typeof Search; to
   open_account_small: { label: "Opened another account", icon: Upload, tone: "bg-cyan-50 text-cyan-700" },
   open_account_medium: { label: "Opened another account", icon: Upload, tone: "bg-cyan-50 text-cyan-700" },
   open_account_large: { label: "Opened another account", icon: Upload, tone: "bg-cyan-50 text-cyan-700" },
+  approach_small: { label: "Approach email", icon: Mail, tone: "bg-emerald-50 text-emerald-700" },
+  approach_medium: { label: "Approach email", icon: Mail, tone: "bg-emerald-50 text-emerald-700" },
+  approach_large: { label: "Approach email", icon: Mail, tone: "bg-emerald-50 text-emerald-700" },
+  approach_xlarge: { label: "Approach email", icon: Mail, tone: "bg-emerald-50 text-emerald-700" },
 };
 
 const KIND_LABEL = {
@@ -45,7 +50,7 @@ const KIND_LABEL = {
   refund: "Refund",
   expire: "Credits expired",
   adjust: "Adjustment",
-  reserve: "Credits reserved",
+  reserve: "Credits on hold",
   release: "Reservation released",
 } as const;
 
@@ -293,7 +298,7 @@ const USAGE_KINDS = new Set(["spend", "reserve", "release", "expire"]);
 
 function TransactionHistory({ entries, invoices }: { entries: NonNullable<ReturnType<typeof useLedger>["data"]>["entries"] | null; invoices: NonNullable<ReturnType<typeof useInvoices>["data"]>["invoices"] }) {
   const [filter, setFilter] = useState<"all" | "usage" | "purchases" | "invoices">("all");
-  const rows = (entries ?? []).filter((e) => filter === "all" || (filter === "usage" ? USAGE_KINDS.has(e.kind) : !USAGE_KINDS.has(e.kind)));
+  const rows = collapseHolds(entries ?? []).filter((e) => filter === "all" || (filter === "usage" ? USAGE_KINDS.has(e.kind) : !USAGE_KINDS.has(e.kind)));
   return (
     <Card className="flex flex-col space-y-5 p-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

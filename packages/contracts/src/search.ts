@@ -244,6 +244,13 @@ export type OtherAccount = z.infer<typeof otherAccountSchema>;
 export const accountOpenAction = (followers: number | null): "open_account_small" | "open_account_medium" | "open_account_large" =>
   (followers ?? 0) >= 1_000_000 ? "open_account_large" : (followers ?? 0) >= 100_000 ? "open_account_medium" : "open_account_small";
 
+/** Approach price band by the creator's largest following (owner, 9 Dec: 100 to 750 credits by size). */
+export type ApproachAction = "approach_small" | "approach_medium" | "approach_large" | "approach_xlarge";
+export const approachAction = (followers: number | null): ApproachAction => {
+  const f = followers ?? 0;
+  return f >= 1_000_000 ? "approach_xlarge" : f >= 500_000 ? "approach_large" : f >= 100_000 ? "approach_medium" : "approach_small";
+};
+
 export const creatorProfileSchema = z.object({
   otherAccounts: z.array(otherAccountSchema).default([]),
   id: z.uuid(),

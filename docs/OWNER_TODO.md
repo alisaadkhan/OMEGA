@@ -1,9 +1,16 @@
 # Owner to-do list
 
 Things only you (the owner / CEO) can do or decide. Claude reminds you of these and keeps this file up to date.
-Last updated: 8 Dec 2026.
+Last updated: 9 Dec 2026.
 
 ## Do soon
+
+- [ ] **Fix the staff email sender on Vercel (found 9 Dec, urgent).** Every staff email on live failed with "validation_error": the sender ("From") shown in Emails → Sent emails is `https://omega-api-kappa.vercel.app/`, a web address. One of `NOTIFY_EMAIL_FROM_STAFF` (most likely), `NOTIFY_EMAIL_FROM` or `NOTIFY_EMAIL_FROM_CREATORS` holds the site address. Set it to an email address such as `MUSHIN Alerts <alerts@mail.mushiniq.com>`, or delete it. Redeploy. From the next push, a sender that is not an email address is ignored and the main sender is used instead, but if `NOTIFY_EMAIL_FROM` itself is wrong, no email can go out until it is fixed.
+- [ ] **Add a passkey to your CEO account (9 Dec).** Every change in the console (plans, prices, test emails, approvals) asks for a passkey check, and your account has none, so those buttons fail. Console → Settings → Password & key → add a passkey on your phone or laptop. Only you can do this.
+- [ ] **Approach testing mode (built 9 Dec, not pushed).** On Vercel set `APPROACH_TEST_RECIPIENT=alisaad75878@gmail.com`: every email meant for a creator (Approach, follow-ups, staff messages to creators, Email creators) then goes to you, with "[TEST, for <creator>]" in the subject. Remove it to email creators for real. Until it is set, a pushed build emails real creators.
+- [ ] **New Approach (built 9 Dec, not pushed; database update 0133).** Approach asks which campaign (or makes "Untitled N"), adds the creator, and opens that campaign's Messages with a new email addressed to them, like a mailbox. Price by the creator's size: under 100K followers 100 credits, 100K to 500K 250, 500K to 1M 500, 1M and over 750 (I picked these bands; change them in Subscriptions → Edit plans & credit costs). Replies are free. Say "push" to send it live with 0133.
+- [ ] **Put your own profile photo back (9 Dec).** Testing the photo upload replaced it with a blue square: Settings → Personal profile → Change photo.
+- [ ] **Live search (scraping) cannot finish on live:** there is no worker running for the live site, so a Find New Creators run would stay queued with its credits on hold. I did not start one. Decide whether to run a worker (it needs a host that stays on) before testing live search.
 
 - [x] **Bank transfer payments and the Outreach page (LIVE 8 Dec, database update 0130 applied after a backup).** Customers see your HBL QR and account details on Billing, pay, and attach the receipt photo. You get a bell alert and an email naming who sent it and for what; open Subscriptions → Bank transfer receipts, look at the photo and press Approve (needs your hardware key) or Reject with a reason. The customer is emailed either way. Admins see receipts but only you decide. Top-ups by bank are included; the trial cannot buy top-ups (same as card). New page Team & Logs → Outreach shows every creator approached, by whom, the messages and replies.
 - [ ] **Instant Approach replies with Gmail push (built 8 Dec, off until you set it up).** Without it, replies still arrive when someone opens Approach and in the daily job. With your app Gmail signed in at console.cloud.google.com:

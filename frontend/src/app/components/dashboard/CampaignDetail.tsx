@@ -12,6 +12,7 @@ import { PipelineTab, RosterTab, TimelineTab } from "./CampaignRoster";
 import type { Creator } from "./CreatorProfilePanel";
 import { ErrorState } from "./states";
 import { CampaignMessages } from "./Approach";
+import type { ComposeTo } from "../../lib/reach-out";
 
 type Tab = "overview" | "creators" | "pipeline" | "timeline" | "messages" | "analytics" | "settings";
 const TABS: { id: Tab; label: string }[] = [
@@ -24,9 +25,9 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "settings", label: "Settings" },
 ];
 
-export function CampaignDetail({ id, onBack, onOpenCreator, onGoToSearch }: { id: string; onBack: () => void; onOpenCreator: (c: Creator) => void; onGoToSearch: () => void }) {
+export function CampaignDetail({ id, onBack, onOpenCreator, onGoToSearch, composeTo = null }: { id: string; onBack: () => void; onOpenCreator: (c: Creator) => void; onGoToSearch: () => void; composeTo?: ComposeTo | null }) {
   const campaign = useCampaign(id);
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>(composeTo ? "messages" : "overview");
   if (campaign.isPending) return <div className="space-y-4"><Skeleton className="h-20" /><Skeleton className="h-10" /><Skeleton className="h-72" /></div>;
   if (campaign.isError) return <ErrorState body={campaign.error instanceof Error ? campaign.error.message : undefined} onRetry={() => void campaign.refetch()} />;
   const c = campaign.data;
@@ -73,7 +74,7 @@ export function CampaignDetail({ id, onBack, onOpenCreator, onGoToSearch }: { id
           {tab === "creators" && <RosterTab c={c} onOpenCreator={onOpenCreator} onGoToSearch={onGoToSearch} />}
           {tab === "pipeline" && <PipelineTab c={c} onOpenCreator={onOpenCreator} onGoToSearch={onGoToSearch} />}
           {tab === "timeline" && <TimelineTab c={c} onOpenCreator={onOpenCreator} />}
-          {tab === "messages" && <CampaignMessages campaignId={c.id} embedded campaignName={c.name} roster={c.creators.map((r) => ({ id: r.creator.id, name: r.creator.displayName }))} />}
+          {tab === "messages" && <CampaignMessages campaignId={c.id} embedded campaignName={c.name} composeTo={composeTo} roster={c.creators.map((r) => ({ id: r.creator.id, name: r.creator.displayName, cost: r.approachCost }))} />}
           {tab === "analytics" && <AnalyticsTab c={c} />}
           {tab === "settings" && <SettingsTab c={c} onDeleted={onBack} />}
         </motion.div>
@@ -101,7 +102,9 @@ function BudgetCard({ c }: { c: Detail }) {
       </div>
       <div className="flex items-center justify-between pt-2 text-[13px] text-ink-soft">
         <span className="font-semibold text-on">{c.budgetMinor ? `${Math.round(pct)}% committed` : "Set a budget in Settings"}</span>
-        {c.budgetMinor !== null && <span>{shortRupees(Math.max(0, c.budgetMinor - c.agreedFeesMinor))} remaining</span>}
+        {c.budgetMinor !== null && (c.agreedFeesMinor > c.budgetMinor
+          ? <span className="font-semibold text-rose-700">{shortRupees(c.agreedFeesMinor - c.budgetMinor)} over budget</span>
+          : <span>{shortRupees(c.budgetMinor - c.agreedFeesMinor)} remaining</span>)}
       </div>
     </Card>
   );

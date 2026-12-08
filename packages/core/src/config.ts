@@ -14,6 +14,15 @@ export type NotifyEmailConfig =
 /** NOTIFY_EMAIL_REPLY_TO, when set: replies to MUSHIN emails go there instead of to the sending address. */
 const replyTo = (v: { NOTIFY_EMAIL_REPLY_TO?: string | undefined }) => (v.NOTIFY_EMAIL_REPLY_TO ? { replyTo: v.NOTIFY_EMAIL_REPLY_TO } : {});
 
+/**
+ * A sender is "name@domain" or "Name <name@domain>". Found 9 Dec: live had a web address in a sender setting, so every
+ * staff email was refused by Resend (validation_error). A per-audience sender that is not an address is ignored, and
+ * those emails go from NOTIFY_EMAIL_FROM instead.
+ */
+const SENDER = /^(?:[^<>@\s][^<>@]*\s*<[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+>|[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+)$/;
+export const isEmailSender = (v: string | undefined | null): v is string => !!v && SENDER.test(v.trim());
+const sender = (v: string | undefined) => (isEmailSender(v) ? v.trim() : null);
+
 export type { LlmValues } from "./config-schema";
 
 export type LogLevel = "fatal" | "error" | "warn" | "info" | "debug" | "trace" | "silent";
@@ -173,6 +182,8 @@ export type ApiConfig = {
   notifyEmail: NotifyEmailConfig;
   /** Senders for staff alerts and creator emails (null = the notification sender). */
   emailSenders: { staff: string | null; creators: string | null };
+  /** When set, emails meant for creators go here instead (testing, owner 9 Dec). */
+  approachTestRecipient: string | null;
   /** Incoming-webhook URL for alerts (audit OPS-03); null = logged only. */
   alertWebhookUrl: string | null;
   /** Proxies trusted for X-Forwarded-For (audit SEC-05); empty = none. */
@@ -239,7 +250,8 @@ export function loadApiConfig(env: Env): ApiConfig {
         : v.NOTIFY_EMAIL_MODE === "test"
           ? { mode: "test", from: v.NOTIFY_EMAIL_FROM ?? "MUSHIN test <notify@test.mushin.invalid>" }
           : { mode: "off" },
-    emailSenders: { staff: v.NOTIFY_EMAIL_FROM_STAFF ?? null, creators: v.NOTIFY_EMAIL_FROM_CREATORS ?? null },
+    emailSenders: { staff: sender(v.NOTIFY_EMAIL_FROM_STAFF), creators: sender(v.NOTIFY_EMAIL_FROM_CREATORS) },
+    approachTestRecipient: v.APPROACH_TEST_RECIPIENT ?? null,
     outreachEmail:
       v.OUTREACH_EMAIL_MODE === "resend" && v.RESEND_API_KEY && v.RESEND_WEBHOOK_SECRET && v.OUTREACH_EMAIL_FROM && v.OUTREACH_POSTAL_ADDRESS
         ? { mode: "resend", from: v.OUTREACH_EMAIL_FROM, apiKey: v.RESEND_API_KEY, webhookSecret: v.RESEND_WEBHOOK_SECRET, postalAddress: v.OUTREACH_POSTAL_ADDRESS }

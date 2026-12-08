@@ -1,6 +1,6 @@
 import { randomBytes, createHmac } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { fillTemplate, type ApproachSummary, type ApproachThread, type MessageTemplate } from "@mushin/contracts";
+import { approachAction, fillTemplate, type ApproachSummary, type ApproachThread, type MessageTemplate } from "@mushin/contracts";
 import { AppError, decryptSecret, type Logger, type TenantContext } from "@mushin/core";
 import type { Db, TenantTx } from "@mushin/db";
 import { replyAddress, type EmailProvider, type ReplyInbox } from "@mushin/integrations";
@@ -32,6 +32,11 @@ export type ApproachDeps = {
   appUrl: string;
   logger: Logger;
   now?: () => Date;
+  /**
+   * Testing (owner, 9 Dec: "do not email them, just email me"): when set, every email meant for a creator (Approach,
+   * replies, staff messages) goes to this address instead, with the creator's name in the subject. Unset = creators.
+   */
+  testRecipient?: string | null;
   /** How often the inbox may be read (default once a minute); tests read it every time. */
   inboxEveryMs?: number;
 };
@@ -122,10 +127,15 @@ export function createApproachService(deps: ApproachDeps) {
   /** An email that could not be sent does not count (audit 7 Dec). The API role may only raise usage, so the worker role lowers it. */
   const giveBack = (ctx: TenantContext) => deps.db.withWorkspace(ctx.workspaceId, (tx) => giveBackAllowance(tx, ctx.workspaceId, "outreachEmailsPerMonth", now()));
 
-  async function send(o: { messageId: string; to: string; hash: string; token: string; subject: string; text: string; html?: string }) {
+  /** The address an email for a creator really goes to, and its subject (test mode sends it to the owner instead). */
+  const deliver = (to: string, subject: string, creator: string) =>
+    deps.testRecipient ? { to: deps.testRecipient, subject: `[TEST, for ${creator}] ${subject}`.slice(0, 250) } : { to, subject };
+
+  async function send(o: { messageId: string; to: string; hash: string; token: string; subject: string; text: string; html?: string; creator: string }) {
     if (!deps.provider || !deps.mailbox) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
+    const d = deliver(o.to, o.subject, o.creator);
     const result = await deps.provider
-      .send({ sendId: `approach:${o.messageId}`, from: deps.from, replyTo: replyAddress(deps.mailbox, o.token), to: o.to, subject: o.subject, text: o.text, ...(o.html ? { html: o.html } : {}), unsubscribeUrl: unsubscribeUrl(o.hash) })
+      .send({ sendId: `approach:${o.messageId}`, from: deps.from, replyTo: replyAddress(deps.mailbox, o.token), to: d.to, subject: d.subject, text: o.text, ...(o.html ? { html: o.html } : {}), unsubscribeUrl: unsubscribeUrl(o.hash) })
       .catch((err: unknown) => ({ ok: false as const, reason: err instanceof Error ? err.message : "send failed", retryable: true }));
     await deps.db.withSystem((tx) =>
       tx.execute(result.ok
@@ -239,11 +249,17 @@ export function createApproachService(deps: ApproachDeps) {
         if (!(await isVisibleCreator(tx, input.creatorId)) || (await lockedForWorkspace(tx, input.creatorId, now()))) throw new AppError("NOT_FOUND", "Creator not found");
         const to = await recipient(tx, input.creatorId);
         if (!to) throw new AppError("CONFLICT", "MUSHIN has no working email for this creator yet.", { reason: "no_email" });
+        // Priced by the creator's size (owner, 9 Dec: 100 to 750 credits); the page must show the current price.
+        const [size] = await tx.execute<{ followers: number | null }>(sql`select max(followers)::bigint followers from gcp.creator_profiles where creator_id = ${input.creatorId}`);
+        const action = approachAction(Number(size?.followers ?? 0));
+        const price = (await deps.billing.engine.costs(tx, [action]))[action] ?? 0;
+        if (input.confirmedCost !== price) throw new AppError("CONFLICT", `Approaching this creator costs ${price} credits. Check the price and try again.`, { reason: "price_changed", cost: price });
         await guardSend(tx, ctx, to.hash);
         const [ws] = await tx.execute<{ name: string }>(sql`select name from wp.workspaces where id = ${ctx.workspaceId}`);
         const brand = (ws?.name ?? "").trim() || "A brand";
+        const name = await creatorName(tx, input.creatorId);
         // Template fields (owner, 7 Dec), filled before contact details are hidden.
-        body = hideContacts(fillTemplate(input.message, { creator_name: await creatorName(tx, input.creatorId), brand, campaign: campaign.name }));
+        body = hideContacts(fillTemplate(input.message, { creator_name: name, brand, campaign: campaign.name }));
         const token = randomBytes(15).toString("hex");
         const subject = approachSubject(brand);
         const [a] = await tx.execute<{ id: string }>(sql`
@@ -265,12 +281,12 @@ export function createApproachService(deps: ApproachDeps) {
         const [m] = await tx.execute<{ id: string }>(sql`
           insert into wp.approach_messages (approach_id, workspace_id, direction, sent_by, body, status) values (${a.id}, ${ctx.workspaceId}, 'out', ${ctx.userId}, ${body}, 'requested') returning id`);
         // Held now, taken only once the email is accepted; released (and the conversation closed) if it cannot be sent.
-        const held = await deps.billing.engine.reserve(tx, ctx.workspaceId, { action: "reveal_contact", confirmedCost: input.confirmedCost, refType: "approach", refId: a.id }, actor(ctx));
-        return { approachId: a.id, messageId: m?.id ?? "", to, token, subject, brand, reservationId: held.reservationId, joined };
+        const held = await deps.billing.engine.reserve(tx, ctx.workspaceId, { action, confirmedCost: price, refType: "approach", refId: a.id }, actor(ctx));
+        return { approachId: a.id, messageId: m?.id ?? "", to, token, subject, brand, reservationId: held.reservationId, joined, name };
       });
       try {
         const mail = brandEmail({ brand: prepared.brand, subject: prepared.subject, body, hash: prepared.to.hash, token: prepared.token, first: true });
-        await send({ messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: mail.subject, text: mail.text, html: mail.html });
+        await send({ messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: mail.subject, text: mail.text, html: mail.html, creator: prepared.name });
       } catch (err) {
         await deps.db.withTenant(tenant(ctx), async (tx) => {
           await deps.billing.engine.release(tx, ctx.workspaceId, prepared.reservationId, "Approach email could not be sent", actor(ctx));
@@ -300,12 +316,14 @@ export function createApproachService(deps: ApproachDeps) {
       });
       if (!to) throw new AppError("CONFLICT", "MUSHIN has no working email for this creator.", { reason: "no_email" });
       const teamMail = creatorTeamMessageEmail.render({ subject, message, unsubscribeUrl: unsubscribeUrl(to.hash) }, deps.appUrl);
+      const name = await deps.db.withSystem((tx) => creatorName(tx as unknown as TenantTx, creatorId));
+      const d = deliver(to.value, teamMail.subject, name);
       const result = await deps.provider.send({
         sendId: `staff-approach:${creatorId}:${randomBytes(8).toString("hex")}`,
         from: deps.from,
         replyTo: deps.mailbox,
-        to: to.value,
-        subject: teamMail.subject,
+        to: d.to,
+        subject: d.subject,
         text: teamMail.text,
         html: teamMail.html,
         unsubscribeUrl: unsubscribeUrl(to.hash),
@@ -329,15 +347,16 @@ export function createApproachService(deps: ApproachDeps) {
         if (!to) throw new AppError("CONFLICT", "MUSHIN no longer has a working email for this creator.", { reason: "no_email" });
         await guardSend(tx, ctx, to.hash);
         const [ws] = await tx.execute<{ name: string }>(sql`select name from wp.workspaces where id = ${ctx.workspaceId}`);
-        body = hideContacts(fillTemplate(message, { creator_name: await creatorName(tx, a.creator_id), brand: (ws?.name ?? "").trim() || "A brand", campaign: a.campaign_name ?? "" }));
+        const name = await creatorName(tx, a.creator_id);
+        body = hideContacts(fillTemplate(message, { creator_name: name, brand: (ws?.name ?? "").trim() || "A brand", campaign: a.campaign_name ?? "" }));
         const [m] = await tx.execute<{ id: string }>(sql`
           insert into wp.approach_messages (approach_id, workspace_id, direction, sent_by, body, status) values (${a.id}, ${ctx.workspaceId}, 'out', ${ctx.userId}, ${body}, 'requested') returning id`);
         await tx.execute(sql`update wp.approaches set last_message_at = now() where id = ${a.id}`);
-        return { messageId: m?.id ?? "", to, token: a.reply_token, subject: a.subject, brand: (ws?.name ?? "").trim() || "A brand" };
+        return { messageId: m?.id ?? "", to, token: a.reply_token, subject: a.subject, brand: (ws?.name ?? "").trim() || "A brand", name };
       });
       try {
         const mail = brandEmail({ brand: prepared.brand, subject: prepared.subject, body, hash: prepared.to.hash, token: prepared.token, first: false });
-        await send({ messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: mail.subject, text: mail.text, html: mail.html });
+        await send({ messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: mail.subject, text: mail.text, html: mail.html, creator: prepared.name });
       } catch (err) {
         // A follow-up that could not be sent does not count towards the plan's Approach emails (audit 7 Dec).
         await giveBack(ctx);

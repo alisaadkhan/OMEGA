@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { meResponseSchema } from "@mushin/contracts";
 import { apiRequest } from "../../api/client";
@@ -23,7 +23,7 @@ import { useCredits } from "../../../app/lib/credits";
 import { useLists } from "../../api/lists";
 import { useCampaigns } from "../../api/campaigns";
 import { CreatorProfilePanel, type Creator } from "./CreatorProfilePanel";
-import { REACH_OUT_EVENT, type ReachOut } from "../../lib/reach-out";
+import { REACH_OUT_EVENT, type ComposeTo, type ReachOut } from "../../lib/reach-out";
 import { useMarkNotificationsRead, useNotifications } from "../../api/notifications";
 import { routePath } from "../../lib/route";
 
@@ -39,6 +39,25 @@ export function Dashboard({ onExit }: { onExit: () => void }) {
   useEffect(() => {
     rememberCurrentView(view);
   }, [view]);
+  // The address names the page (QA 9 Dec: it stayed /dashboard/campaigns whatever was open, so a reload or a shared
+  // link opened the wrong page). Each page change is a browser history step, so Back and Forward move between pages.
+  const firstView = useRef(true);
+  useEffect(() => {
+    const target = view === "overview" ? "dashboard" : `dashboard/${view}`;
+    const first = firstView.current;
+    firstView.current = false;
+    if (routePath() === target || routePath().startsWith(`${target}/`)) return;
+    // The first page only corrects the address (no extra Back step); a later change is a new step, without old query text.
+    if (first) window.history.replaceState(null, "", `/${target}${window.location.search}`);
+    else window.history.pushState(null, "", `/${target}`);
+  }, [view]);
+  useEffect(() => {
+    const back = () => {
+      if (routePath().startsWith("dashboard")) setView(viewFromHash() ?? "overview");
+    };
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
   // Opening a page marks its notifications read, which clears its sidebar badge (owner, 26 Nov).
   const pageUnread = useNotifications().data?.unreadByView[view] ?? 0;
   const markRead = useMarkNotificationsRead();
@@ -62,12 +81,16 @@ export function Dashboard({ onExit }: { onExit: () => void }) {
   const credits = useCredits();
   const [omniCreator, setOmniCreator] = useState<Creator | null>(null);
   const [openCampaignId, setOpenCampaignId] = useState<string | null>(null);
+  // Approach (owner, 9 Dec) opens the campaign's Messages with a new email to the creator.
+  const [composeTo, setComposeTo] = useState<ComposeTo | null>(null);
   // Reach out on any creator profile opens that campaign (owner, 22 Nov; its Outreach page was removed 29 Nov).
   useEffect(() => {
     const on = (e: Event) => {
-      const { campaignId } = (e as CustomEvent<ReachOut>).detail;
+      const { campaignId, compose } = (e as CustomEvent<ReachOut>).detail;
       setOmniCreator(null);
+      setComposeTo(compose ?? null);
       setOpenCampaignId(campaignId);
+      setNavKey((k) => k + 1);
       setView("campaigns");
     };
     window.addEventListener(REACH_OUT_EVENT, on);
@@ -159,7 +182,7 @@ export function Dashboard({ onExit }: { onExit: () => void }) {
               {view === "search" && <SearchModule liveJobId={liveJobId} onGoToCampaigns={() => setView("campaigns")} />}
               {view === "lists" && <Lists key={navKey} onOpenCreator={setOmniCreator} onGoToSearch={() => setView("search")} />}
               {/* Messages moved into each campaign (owner, 7 Dec); old #/dashboard/messages links open Campaigns. */}
-              {(view === "campaigns" || view === "messages") && <Campaigns key={navKey} initialId={openCampaignId} onOpenCreator={setOmniCreator} onGoToSearch={() => setView("search")} />}
+              {(view === "campaigns" || view === "messages") && <Campaigns key={navKey} initialId={openCampaignId} composeTo={composeTo} onOpenCreator={setOmniCreator} onGoToSearch={() => setView("search")} />}
               {view === "settings" && <Settings key={settingsTab} initialTab={settingsTab} onOpenSupport={() => setView("support")} onOpenBilling={() => setView("billing")} />}
               {view === "billing" && <Billing checkoutResult={checkoutResult} />}
               {view === "support" && <Support />}

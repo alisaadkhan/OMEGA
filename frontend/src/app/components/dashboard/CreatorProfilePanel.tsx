@@ -18,7 +18,7 @@ import { ShortlistDrawer, type DrawerCreator } from "./ShortlistDrawer";
 import { PLATFORM_LABEL, PlatformIcon } from "./PlatformIcon";
 import { VerifiedBadge } from "./VerifiedBadge";
 import { meResponseSchema, type BioLink } from "@mushin/contracts";
-import { ApproachDialog } from "./Approach";
+import { ApproachPicker } from "./Approach";
 import { OtherAccountsRow, type OpenedAccount } from "./LinkedAccounts";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "../../api/client";
@@ -98,11 +98,7 @@ export function consistency(evidence: { signal: string; detail: string }[], prof
  * contact and the two main actions. Every value is the creator's own data; a value MUSHIN does not have shows "—".
  * Closes on Escape or a click outside.
  */
-/** The next free "Untitled N" campaign name: one more than the highest number already used. */
-export function nextUntitled(names: string[]): string {
-  const used = names.map((n) => /^Untitled (\d+)$/.exec(n.trim())?.[1]).filter((x): x is string => x !== undefined).map(Number);
-  return `Untitled ${used.length ? Math.max(...used) + 1 : 1}`;
-}
+export { nextUntitled } from "../../lib/reach-out";
 
 export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { creator: Creator | null; onClose: () => void; onCompare?: (c: Creator) => void; onGoToCampaigns?: () => void; sourceMode?: "db_search" | "live_discovery" }) {
   const id = creator?.id ?? null;
@@ -225,7 +221,7 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
           </motion.div>
         )}
       </AnimatePresence>
-      {approachFor && <ApproachDialog creator={{ id: approachFor.id, name: approachFor.name }} brand={me.data?.workspace.name ?? ""} cost={approachFor.cost} onClose={() => setApproachFor(null)} onSent={() => setApproachFor(null)} onGoToCampaigns={onGoToCampaigns} />}
+      {approachFor && <ApproachPicker creator={approachFor} onClose={() => setApproachFor(null)} />}
       <ShortlistDrawer open={shortlistFor !== null} creators={shortlistFor ?? []} onClose={() => setShortlistFor(null)} />
       <CampaignDrawer open={campaignFor !== null} creators={campaignFor ?? []} onClose={() => setCampaignFor(null)} onGoToCampaigns={onGoToCampaigns} />
     </>
