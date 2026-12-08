@@ -66,6 +66,11 @@ describe("pay by bank transfer (owner, 8 Dec)", () => {
     expect(proof).toMatchObject({ status: "pending", amountMinor: Number(growth?.m), currency: growth?.c.trim() });
     // One receipt waits at a time.
     expect((await send(h, { kind: "subscription", planId: "growth", interval: "month", imageType: "image/png", imageBase64: PNG })).statusCode).toBe(409);
+    // The account sees its receipts; a plain team member does not (billing data, like the ledger).
+    expect((await app.inject({ method: "GET", url: "/v1/billing/bank-transfers", headers: h })).json().proofs).toHaveLength(1);
+    await ownerQuery(`update wp.workspace_members set role = 'member' where workspace_id = '${ws}'`);
+    expect((await app.inject({ method: "GET", url: "/v1/billing/bank-transfers", headers: h })).statusCode).toBe(403);
+    await ownerQuery(`update wp.workspace_members set role = 'owner' where workspace_id = '${ws}'`);
     // Admins and the CEO are told.
     const alerts = await ownerQuery<{ body: string }>(`select body from staff.notifications where kind = 'payment_proof'`);
     expect(alerts).toHaveLength(1);
