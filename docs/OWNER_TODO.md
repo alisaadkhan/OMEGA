@@ -5,7 +5,7 @@ Last updated: 8 Dec 2026.
 
 ## Do soon
 
-- [ ] **Bank transfer payments and the Outreach page (built 8 Dec, local only).** Customers see your HBL QR and account details on Billing, pay, and attach the receipt photo. You get a bell alert and an email naming who sent it and for what; open Subscriptions → Bank transfer receipts, look at the photo and press Approve (needs your hardware key) or Reject with a reason. The customer is emailed either way. Admins see receipts but only you decide. Top-ups by bank are included; the trial cannot buy top-ups (same as card). New page Team & Logs → Outreach shows every creator approached, by whom, the messages and replies. **To go live:** say "push" (database migration 0130 is applied to live first, after a backup).
+- [x] **Bank transfer payments and the Outreach page (LIVE 8 Dec, database update 0130 applied after a backup).** Customers see your HBL QR and account details on Billing, pay, and attach the receipt photo. You get a bell alert and an email naming who sent it and for what; open Subscriptions → Bank transfer receipts, look at the photo and press Approve (needs your hardware key) or Reject with a reason. The customer is emailed either way. Admins see receipts but only you decide. Top-ups by bank are included; the trial cannot buy top-ups (same as card). New page Team & Logs → Outreach shows every creator approached, by whom, the messages and replies.
 - [ ] **Instant Approach replies with Gmail push (built 8 Dec, off until you set it up).** Without it, replies still arrive when someone opens Approach and in the daily job. With your app Gmail signed in at console.cloud.google.com:
   1. Create a project (e.g. `mushin-mail`). Enable **Gmail API** and **Cloud Pub/Sub API**.
   2. Pub/Sub → Topics → Create topic `gmail-replies`. On the topic, Permissions → Add principal `gmail-api-push@system.gserviceaccount.com` with role **Pub/Sub Publisher**.
@@ -71,7 +71,7 @@ Last updated: 8 Dec 2026.
 ## Done
 
 - [x] 8 Dec: payments now apply on live without a worker. Before, a Paddle payment would have been recorded but never given its plan or credits. Fixed, tested and pushed (7ecdc23). Still run one real checkout and refund before opening payments.
-- [x] 8 Dec: as-built documentation and feasibility report written in the sibling folder `MUSHIN_AS_BUILT_DOCUMENTATION_2026-12-08` (not in the repo). Open items found there: trial length (0123 says 7 days / 1,000 credits, earlier decision said 14 days / 2,500), live-search price (flat 500 or 500 + 10 per creator), seat and export plan limits not enforced, error tracking (#20), backup keys (#22).
+- [x] 8 Dec: as-built documentation and feasibility report written in the sibling folder `MUSHIN_AS_BUILT_DOCUMENTATION_2026-12-08` (not in the repo). Open items found there: trial length (0123 says 7 days / 1,000 credits, earlier decision said 14 days / 2,500), live-search price (flat 500 or 500 + 10 per creator), seat and export plan limits not enforced, error tracking (#20), backup keys (#22). **Decided 8 Dec:** trial 14 days / 1,000 credits (database update 0131); live search stays 500 + 10 per creator found; no team invites or exports, so seat and export limits stay unused (nothing on the plan cards promises them).
 
 - [x] 1 Dec: backup including logins, database updates 0109–0111, and the 30 Nov customer + admin-panel work pushed live (a1af977).
 

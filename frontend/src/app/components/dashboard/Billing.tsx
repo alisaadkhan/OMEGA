@@ -81,8 +81,10 @@ export function Billing({ checkoutResult }: { checkoutResult?: "success" | "fail
   const trialing = s?.status === "trialing";
   const cardsOpen = plans.data?.cardPayments !== false;
   const bankPlan = Boolean(s?.bankTransfer);
-  // A plan paid by card changes through the card provider; bank is for no plan yet, or renewing a bank-paid one.
-  const planByBank = (!hasPlan || bankPlan) && (!cardsOpen || preferBank || bankPlan);
+  // A plan given by staff or paid by bank has nothing to change at the card provider: renew or switch by bank transfer.
+  const manualPlan = hasPlan && (bankPlan || Boolean(s?.complimentary));
+  // A card-paid plan changes through the card provider while cards are open; with cards closed every choice is by bank.
+  const planByBank = !cardsOpen || manualPlan || (!hasPlan && preferBank);
   const topupByBank = !cardsOpen || preferBank || bankPlan;
 
   // After the hosted checkout returns, the payment webhook is applied by the worker, which can take tens of
@@ -246,7 +248,7 @@ export function Billing({ checkoutResult }: { checkoutResult?: "success" | "fail
             <div className="mt-6 flex flex-wrap items-center justify-between gap-2 pt-5">
               {canManage && !s?.complimentary ? (
                 <div className="flex gap-2">
-                  <Button variant="soft" icon={SlidersHorizontal} onClick={() => setShowPlans(true)} disabled={busy}>{bankPlan ? "Renew or change plan" : hasPlan ? "Change Plan" : "Choose a Plan"}</Button>
+                  <Button variant="soft" icon={SlidersHorizontal} onClick={() => setShowPlans(true)} disabled={busy}>{manualPlan ? "Renew or change plan" : hasPlan ? "Change Plan" : "Choose a Plan"}</Button>
                   {cardsOpen && !hasPlan && <Button variant="ghost" disabled={busy} onClick={() => { setPreferBank(true); setShowPlans(true); }}>Pay by bank transfer</Button>}
                   {hasPlan && !s?.cancelAtPeriodEnd && <Button variant="ghost" disabled={busy} onClick={() => void onCancel()} className="text-danger">Cancel subscription</Button>}
                 </div>
@@ -263,7 +265,7 @@ export function Billing({ checkoutResult }: { checkoutResult?: "success" | "fail
         plans={plans.data}
         currentPlanId={s?.plan?.id ?? null}
         currentInterval={s?.interval ?? null}
-        hasPlan={hasPlan && !bankPlan}
+        hasPlan={hasPlan && !manualPlan}
         trialing={trialing}
         annual={annual}
         interval={billingInterval}

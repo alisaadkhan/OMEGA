@@ -61,7 +61,7 @@ describe("plan catalogue (owner's plan table, 7 Dec)", () => {
       { id: "scale", name: "Agency", credits: 45000, monthly: usd(24900), annual: usd(19900), e: { campaignLimit: null, listLimit: null, listMemberLimit: 500, outreachEmailsPerMonth: 500, liveRunLimit: null, uploadLimit: null, seatLimit: 10, exportRowsPerMonth: null, audienceViewsPerMonth: null, export: true } },
     ]);
     expect(p.topupPacks.map((x) => [x.id, x.credits, x.display.amountMinor])).toEqual([["boost", 2500, 1900], ["campaign", 8000, 4900], ["agency", 20000, 9900]]);
-    expect(p.trial).toEqual({ days: 7, credits: 200, entitlements: { campaignLimit: 1, listLimit: 2, listMemberLimit: 15, outreachEmailsPerMonth: 0, liveRunLimit: 1, uploadLimit: 2, seatLimit: 1, exportRowsPerMonth: 0, audienceViewsPerMonth: 0, export: false } }); // credits: the test fixture
+    expect(p.trial).toEqual({ days: 14, credits: 200, entitlements: { campaignLimit: 1, listLimit: 2, listMemberLimit: 15, outreachEmailsPerMonth: 0, liveRunLimit: 1, uploadLimit: 2, seatLimit: 1, exportRowsPerMonth: 0, audienceViewsPerMonth: 0, export: false } }); // credits: the test fixture
     expect(p.availability).toEqual(capabilities);
     // The signed-out pricing page reads the same catalogue.
     expect(await billing.publicPlans()).toEqual(p);
