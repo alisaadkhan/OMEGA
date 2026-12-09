@@ -248,6 +248,11 @@ export const apiSchema = sharedObject
     NOTIFY_EMAIL_FROM_CREATORS: z.string().min(3).max(200).optional(),
     // Testing (owner, 9 Dec): every email meant for a creator goes to this address instead. Unset = the creator.
     APPROACH_TEST_RECIPIENT: z.string().trim().email().max(200).optional(),
+    // Approach replies (owner, 9 Dec): emails to creators go out through Resend, and creators reply to this Gmail inbox
+    // (an app password; the password is a secret), which MUSHIN reads to show replies in the app. Both or neither.
+    APPROACH_MAILBOX_USER: z.string().trim().email().max(200).optional(),
+    APPROACH_MAILBOX_PASS: z.string().min(1).optional(),
+    APPROACH_IMAP_HOST: z.string().min(1).default("imap.gmail.com"),
     RESEND_WEBHOOK_SECRET: z.string().regex(/^whsec_[A-Za-z0-9+/=]+$/, "must be the whsec_ signing secret").optional(),
     OUTREACH_EMAIL_SENDS_AUTHORIZED: z.enum(["yes", "no"]).default("no"),
     // The sender's postal address shown in every outreach email footer (commercial email rules require a physical

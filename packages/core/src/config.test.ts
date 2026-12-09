@@ -36,6 +36,10 @@ describe("loadApiConfig", () => {
     // A web address pasted as a sender (live, 9 Dec) is ignored: those emails go from NOTIFY_EMAIL_FROM.
     expect(loadApiConfig({ ...valid, NOTIFY_EMAIL_FROM_STAFF: "https://omega-api-kappa.vercel.app/", NOTIFY_EMAIL_FROM_CREATORS: "outreach@mail.mushiniq.com" }).emailSenders).toEqual({ staff: null, creators: "outreach@mail.mushiniq.com" });
     expect(loadApiConfig({ ...valid, NOTIFY_EMAIL_FROM_STAFF: "MUSHIN Alerts <alerts@mail.mushiniq.com>", NOTIFY_EMAIL_FROM_CREATORS: "MUSHIN Outreach <outreach@mail.mushiniq.com>" }).emailSenders).toEqual({ staff: "MUSHIN Alerts <alerts@mail.mushiniq.com>", creators: "MUSHIN Outreach <outreach@mail.mushiniq.com>" });
+    // Approach replies inbox (owner, 9 Dec): both values or nothing; Gmail's IMAP host by default.
+    expect(loadApiConfig(valid).approachMailbox).toBeNull();
+    expect(loadApiConfig({ ...valid, APPROACH_MAILBOX_USER: "replies@gmail.com" }).approachMailbox).toBeNull();
+    expect(loadApiConfig({ ...valid, APPROACH_MAILBOX_USER: "replies@gmail.com", APPROACH_MAILBOX_PASS: "app-pass" }).approachMailbox).toEqual({ user: "replies@gmail.com", pass: "app-pass", imapHost: "imap.gmail.com" });
   });
 
   it("parses a valid environment", () => {
