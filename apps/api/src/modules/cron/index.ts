@@ -4,7 +4,8 @@ import type { AppModule } from "../../http/types";
 import type { BillingJob } from "../billing/index";
 
 /** The billing jobs that keep accounts right over time: credits granted, held credits released, lots and trials ended. */
-const DAILY_BILLING_JOBS: readonly BillingJob[] = ["release_abandoned", "expire_lots", "end_trials", "trial_notices", "monthly_grants", "scheduled_changes", "comp_period_end", "reconcile"];
+// testing_allowance added 9 Dec: without a worker the monthly testing credits (0061) were never granted on live.
+const DAILY_BILLING_JOBS: readonly BillingJob[] = ["release_abandoned", "expire_lots", "end_trials", "trial_notices", "monthly_grants", "testing_allowance", "scheduled_changes", "comp_period_end", "reconcile"];
 
 export type CronDeps = {
   secret: string;
