@@ -23,7 +23,9 @@ const sql = postgres(url, { max: 1, ssl: caPem ? { ca: caPem } : url.includes("l
 const UNTIL = new Date(values.until);
 const MIN = 60_000;
 const DAY = 86_400_000;
+/** Listed prices; a search charges a random whole number from SEARCH_MIN up to its listed price, as the app does (0127). */
 const COST = { search_existing: 200, reveal_contact: 5 } as const;
+const SEARCH_MIN = 50;
 
 /** What each business looks for, its campaigns, and how much of its credits it uses (fictional, like the personas). */
 const PLAN: Record<string, { niches: string[]; platform: "instagram" | "tiktok" | "youtube" | "mixed"; campaigns: string[]; lists: string[]; client?: string; searches: number; reveals: number }> = {
@@ -111,13 +113,12 @@ try {
       const lots = (await tx<{ id: string; remaining: number; created_at: Date; expires_at: Date | null }[]>`
         select id, remaining, created_at, expires_at from wp.credit_lots where workspace_id = ${acct.ws} and remaining > 0`).map<Lot>((l) => ({ id: l.id, remaining: l.remaining, from: l.created_at, to: l.expires_at }));
       /** One charge, as the billing engine writes it: a committed reservation, reserve and spend lines, lots lowered. */
-      const spend = async (action: keyof typeof COST, at: Date, refType: string, refId: string): Promise<string | null> => {
-        const amount = COST[action];
+      const spend = async (action: keyof typeof COST, at: Date, refType: string, refId: string, amount: number = COST[action]): Promise<string | null> => {
         const valid = lots.filter((l) => l.from <= at && (!l.to || l.to > at) && l.remaining > 0).sort((a, b) => (a.to?.getTime() ?? Infinity) - (b.to?.getTime() ?? Infinity));
         if (valid.reduce((s, l) => s + l.remaining, 0) < amount) return null;
         const rid = randomUUID();
         await tx`insert into wp.credit_reservations (id, workspace_id, amount, action, confirmed_cost, status, expires_at, ref_type, ref_id, committed_at, spend_scope, created_at, updated_at)
-          values (${rid}, ${acct.ws}, ${amount}, ${action}, ${amount}, 'committed', ${new Date(at.getTime() + 15 * MIN)}, ${refType}, ${refId}, ${at}, 'all', ${at}, ${at})`;
+          values (${rid}, ${acct.ws}, ${amount}, ${action}, ${COST[action]}, 'committed', ${new Date(at.getTime() + 15 * MIN)}, ${refType}, ${refId}, ${at}, 'all', ${at}, ${at})`;
         await tx`insert into wp.credit_ledger (workspace_id, amount, kind, action, reservation_id, actor_user_id, created_at) values (${acct.ws}, ${amount}, 'reserve', ${action}, ${rid}, ${acct.user_id}, ${at})`;
         let left: number = amount;
         for (const l of valid) {
@@ -162,9 +163,10 @@ try {
         const hits = pool.filter((c) => c.niche === niche && c.followers >= minFollowers);
         const results = hits.length > 0 ? hits : pool.filter((c) => c.niche === niche);
         const searchId = randomUUID();
-        if (!(await spend("search_existing", at, "catalog_search", searchId))) continue;
+        const price = r.int(SEARCH_MIN, COST.search_existing);
+        if (!(await spend("search_existing", at, "catalog_search", searchId, price))) continue;
         const hash = r.hex();
-        await tx`insert into wp.catalog_search_charges (id, workspace_id, user_id, search_hash, credits, charged_at) values (${searchId}, ${acct.ws}, ${acct.user_id}, ${hash}, ${COST.search_existing}, ${at})`;
+        await tx`insert into wp.catalog_search_charges (id, workspace_id, user_id, search_hash, credits, charged_at) values (${searchId}, ${acct.ws}, ${acct.user_id}, ${hash}, ${price}, ${at})`;
         const hasText = r.next() < 0.4;
         await tx`insert into wp.search_events (workspace_id, user_id, backend, results, complete, charged, has_text, filter_count, niches, platform, min_followers, max_followers, created_at)
           values (${acct.ws}, ${acct.user_id}, 'postgres', ${Math.min(results.length, r.int(18, 60))}, true, true, ${hasText}, ${r.int(2, 4)}, ${[niche]}, ${plan.platform === "mixed" ? null : plan.platform}, ${minFollowers}, ${null}, ${at})`;
