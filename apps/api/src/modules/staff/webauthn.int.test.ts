@@ -128,11 +128,12 @@ describe("hardware-key (WebAuthn) step-up for privileged staff actions", () => {
     expect((await stepUp(admin.auth, key)).statusCode).toBe(200); // the real key still works
   });
 
-  it("a second key needs the password again; the last key cannot be removed; a key from another origin is refused", async () => {
+  it("a second key needs the password and a key-proven session; the last key cannot be removed; another origin is refused", async () => {
     const admin = await signIn("admin");
     const first = softwareKey();
     await enrol(admin.auth, first);
     expect((await call("POST", "/admin/v1/security/keys/options", admin.auth, {})).statusCode).toBe(400);
+    expect((await call("POST", "/admin/v1/security/keys/options", admin.auth, { password: admin.password })).json().error.details).toMatchObject({ reason: "hardware_key_required" });
     const strong = bearer(await stepUp(admin.auth, first));
     passwords.set(strong.authorization, admin.password);
     const second = softwareKey();
