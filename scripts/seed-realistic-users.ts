@@ -12,7 +12,7 @@
  * ledger is append-only, so its entries keep today's date; accounts, trials, the plan and the payment carry theirs.
  * Real accounts are never read or changed: everything is keyed by the demo address.
  *
- *   DATABASE_URL=… node --import tsx scripts/seed-realistic-users.ts [--apply] [--remove] [--ca prod-ca-2021.crt]
+ *   DATABASE_URL=… node --import tsx scripts/seed-realistic-users.ts [--apply] [--remove] [--ca prod-ca-2021.crt] [--set-role postgres]
  * Dry run by default. Run it again: users that already exist are skipped. --remove erases every demo workspace and user.
  */
 import { createHash } from "node:crypto";
@@ -21,6 +21,7 @@ import { parseArgs } from "node:util";
 import postgres from "postgres";
 import { createLogger } from "@mushin/core";
 import { LEGAL_VERSION } from "@mushin/contracts";
+import { sql } from "drizzle-orm";
 import { createDatabase, createDbProviderCallSink } from "@mushin/db";
 import { createPayments } from "@mushin/integrations";
 import { createBillingService, noAccessCache } from "../apps/api/src/modules/billing/index";
@@ -61,11 +62,17 @@ export function avatarOf(p: Persona): string {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { apply: { type: "boolean", default: false }, remove: { type: "boolean", default: false }, ca: { type: "string" } } });
+  const { values } = parseArgs({ options: { apply: { type: "boolean", default: false }, remove: { type: "boolean", default: false }, ca: { type: "string" }, "set-role": { type: "string" } } });
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("Set DATABASE_URL");
   const caPem = values.ca ? readFileSync(values.ca, "utf8") : null;
   const owner = postgres(url, { max: 1, ssl: caPem ? { ca: caPem } : url.includes("localhost") ? false : "require", onnotice: () => {} });
+  // A temporary login (Supabase CLI) owns nothing: --set-role postgres switches this one session (max 1 connection).
+  const setRole = values["set-role"];
+  if (setRole) {
+    if (!/^[a-z_]+$/.test(setRole)) throw new Error("--set-role must be a plain role name");
+    await owner.unsafe(`set role ${setRole}`);
+  }
   const logger = createLogger({ level: "warn", name: "seed-demo-users" });
   const db = createDatabase(url, { max: 2, applicationName: "mushin-seed-demo-users", caPem });
   let clock = new Date();
@@ -112,6 +119,8 @@ async function main() {
       await db.withTenant({ userId, workspaceId }, async (tx) => {
         await identity.lockUser(tx, userId);
         await identity.upsertUser(tx, { id: userId, email, displayName: `${p.first} ${p.last}` });
+        // Email off before anything is raised for them: notices for the trial, plan and payment are never emailed.
+        await tx.execute(sql`update wp.users set preferences = coalesce(preferences, '{}'::jsonb) || '{"emailNotifications": false}'::jsonb where id = ${userId}`);
         await identity.insertWorkspace(tx, { id: workspaceId, name: p.company, ownerUserId: userId });
         await identity.insertMember(tx, { workspaceId, userId, role: "owner" });
         if (await identity.claimTrial(tx, userId)) await billing.startTrial(tx, workspaceId);
@@ -144,6 +153,7 @@ async function main() {
           await tx`update wp.payments set created_at = ${paidAt}, updated_at = ${paidAt} where workspace_id = ${workspaceId}`;
           await tx`update wp.credit_lots set created_at = ${paidAt}, updated_at = ${paidAt} where workspace_id = ${workspaceId} and source = 'monthly'`;
         }
+        await tx`update wp.notifications set email_status = 'skipped' where user_id = ${userId} and email_status in ('pending', 'sending')`;
         // Staff alerts the sign-up and plan raised: not sent for demo users (staff would be emailed about them).
         await tx`delete from staff.notifications where created_at > now() - interval '1 hour' and (body like ${`%${email}%`} or title like ${`%${email}%`} or body like ${`%${p.company}%`} or title like ${`%${p.company}%`})`;
       });
