@@ -264,7 +264,7 @@ export function loadApiConfig(env: Env): ApiConfig {
           : { mode: "off" },
     emailSenders: { staff: sender(v.NOTIFY_EMAIL_FROM_STAFF), creators: sender(v.NOTIFY_EMAIL_FROM_CREATORS) },
     approachTestRecipient: v.APPROACH_TEST_RECIPIENT ?? null,
-    approachMailbox: v.APPROACH_MAILBOX_USER && z.email().safeParse(v.APPROACH_MAILBOX_USER).success && v.APPROACH_MAILBOX_PASS ? { user: v.APPROACH_MAILBOX_USER, pass: v.APPROACH_MAILBOX_PASS, imapHost: v.APPROACH_IMAP_HOST } : null,
+    approachMailbox: v.APPROACH_MAILBOX_USER && z.email().safeParse(v.APPROACH_MAILBOX_USER).success && v.APPROACH_MAILBOX_PASS ? { user: v.APPROACH_MAILBOX_USER, pass: v.APPROACH_MAILBOX_PASS.replace(/\s+/g, ""), imapHost: v.APPROACH_IMAP_HOST } : null,
     outreachEmail:
       v.OUTREACH_EMAIL_MODE === "resend" && v.RESEND_API_KEY && v.RESEND_WEBHOOK_SECRET && v.OUTREACH_EMAIL_FROM && v.OUTREACH_POSTAL_ADDRESS
         ? { mode: "resend", from: v.OUTREACH_EMAIL_FROM, apiKey: v.RESEND_API_KEY, webhookSecret: v.RESEND_WEBHOOK_SECRET, postalAddress: v.OUTREACH_POSTAL_ADDRESS }
