@@ -4,7 +4,7 @@ import { createHmac } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createLogger, loadApiConfig, loadWorkerConfig } from "@mushin/core";
 import { createDatabase, createDbProviderCallSink, llmSpendSince, providerPaused, purgeExpiredRecords, recordAlertEvent, UNVERIFIED_TLS_WARNING, workerHeartbeatAgeSeconds } from "@mushin/db";
-import { createLlm, renewGmailWatch, createObjectStorage, createProfileScraper, createPayments, createSearchIndex, ImapReplyInbox, MockEmailProvider, notifyEmailProvider, pausableLlm, ResendEmailProvider } from "@mushin/integrations";
+import { createLlm, renewGmailWatch, createObjectStorage, createProfileScraper, createPayments, createSearchIndex, MockEmailProvider, notifyEmailProvider, pausableLlm, ResendEmailProvider } from "@mushin/integrations";
 import { buildApp } from "./app";
 import { createSupabaseEmailVerification, createSupabaseIdentityDeletion, createSupabasePasswordSet, createSupabaseTwoStepStatus } from "./auth/auth-admin";
 import { createCustomerGuard } from "./auth/customer-guard";
@@ -31,7 +31,7 @@ import { createIdentityModule } from "./modules/identity";
 import { createImportsModule, createImportsService } from "./modules/imports";
 import { createListsModule, createListsService } from "./modules/lists";
 import { createOutreachModule } from "./modules/outreach";
-import { createApproachFiles, createApproachModule } from "./modules/approach";
+import { approachReplyInbox, createApproachFiles, createApproachModule } from "./modules/approach";
 import { createPlatformModule } from "./modules/platform";
 import { createStaffModule, createStaffTokens, recordStaffAudit } from "./modules/staff";
 import { createAlertNotifier, createLogSender, createStaffActions, createStaffOpsModule, createWebhookSender } from "./modules/staffops";
@@ -138,12 +138,7 @@ const approach = createApproachModule({
   // With Gmail (SMTP) the sending mailbox takes the replies; with Resend (owner, 9 Dec) a separate Gmail inbox does.
   mailbox: config.notifyEmail.mode === "smtp" ? config.notifyEmail.user : (config.approachMailbox?.user ?? null),
   from: creatorFrom,
-  inbox:
-    config.notifyEmail.mode === "smtp"
-      ? new ImapReplyInbox({ host: config.notifyEmail.host.replace(/^smtp\./, "imap."), port: 993, user: config.notifyEmail.user, pass: config.notifyEmail.pass })
-      : config.approachMailbox
-        ? new ImapReplyInbox({ host: config.approachMailbox.imapHost, port: 993, user: config.approachMailbox.user, pass: config.approachMailbox.pass })
-        : null,
+  inbox: approachReplyInbox(config),
   encryptionKey: config.dataEncryptionKey,
   // Same key as outreach, so the one unsubscribe page covers both.
   unsubscribeKey: createHmac("sha256", config.dataEncryptionKey).update("mushin:outreach-unsubscribe").digest(),

@@ -4,7 +4,7 @@ import { APPROACH_MAX_FILE_BYTES, APPROACH_MAX_FILES, type ApproachFile } from "
 import { AppError, type TenantContext } from "@mushin/core";
 import type { Db, TenantTx } from "@mushin/db";
 import type { EmailAttachment, ObjectStorage } from "@mushin/integrations";
-import { ATTACHMENT_TYPES, basicScanner, EXTENSIONS, sniffType, type AttachmentScanner, type AttachmentType } from "../support/attachments";
+import { ATTACHMENT_TYPES, basicScanner, EXTENSIONS, sniffType, type AttachmentScanner, type AttachmentType } from "../support/index";
 
 /**
  * Approach attachments (owner, 9 Dec; migration 0137). The same checks as support attachments: the browser uploads
