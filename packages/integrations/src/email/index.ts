@@ -77,9 +77,12 @@ export class ResendEmailProvider implements EmailProvider {
     } catch {
       return { ok: false, reason: "provider_unreachable", retryable: true };
     }
-    const body = (await res.json().catch(() => null)) as { id?: unknown; name?: unknown } | null;
+    const body = (await res.json().catch(() => null)) as { id?: unknown; name?: unknown; message?: unknown } | null;
     if (res.ok && typeof body?.id === "string") return { ok: true, messageId: body.id };
-    return { ok: false, reason: typeof body?.name === "string" ? body.name.slice(0, 80) : `http_${res.status}`, retryable: res.status === 429 || res.status >= 500 };
+    // Resend's own sentence says what to fix ("The x domain is not verified", "Invalid `from` field"), so it is kept.
+    const name = typeof body?.name === "string" ? body.name.slice(0, 80) : `http_${res.status}`;
+    const message = typeof body?.message === "string" ? `: ${body.message.replace(/\s+/g, " ").slice(0, 300)}` : "";
+    return { ok: false, reason: `${name}${message}`, retryable: res.status === 429 || res.status >= 500 };
   }
 }
 
