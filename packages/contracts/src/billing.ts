@@ -122,6 +122,8 @@ export const billingPlansSchema = z.object({
     }),
   ),
   actionCosts: z.record(creditActionSchema, z.number().int().nonnegative()),
+  /** A catalogue search costs a random whole number from this up to actionCosts.search_existing (0127). */
+  searchMinCredits: z.number().int().nonnegative().optional(),
   /** False until the owner approves annual prices (OD-002): yearly prices are not offered and yearly checkout is refused. */
   annualBilling: z.boolean(),
   /** Card checkout is open (the payment provider is live). When false, plans and top-ups are paid by bank transfer (owner, 8 Dec). */

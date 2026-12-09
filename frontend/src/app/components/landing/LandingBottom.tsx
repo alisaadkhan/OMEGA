@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, CheckCircle2, Lock, Phone, Plus, X } from "lucide-react";
-import { usePublicPlans, useTrialTerms } from "../../api/public-plans";
+import { usePublicPlans, useSearchPrice, useTrialTerms } from "../../api/public-plans";
 import { annualSaving, money, PLAN_COPY, planFeatures, type CatalogPlan, type PlanFeature, type PricingFacts, type Trial } from "../../lib/plans";
 import { EASE, Reveal } from "../../ui/kit";
 import { cn } from "../ui/utils";
@@ -128,13 +128,14 @@ function PlanCard({ plan, facts, index, yearly, onPrimary }: { plan: CatalogPlan
 const FAQS = [
   { q: "How is a creator's location checked?", a: "MUSHIN only treats a creator as Pakistan-based when there is evidence on the profile, such as a stated location, location tags or a public record, and shows that evidence with its source. It never decides where someone lives from their name, language or appearance." },
   { q: "Which platforms are supported?", a: "Instagram, TikTok and YouTube. Every figure shows when it was observed, and you can refresh a creator's data on demand. YouTube data comes from the official YouTube API." },
-  { q: "How do monthly credits work?", a: "Each plan includes monthly credits that reset every billing period, and you can buy top-up credits that never expire. Credits pay for searches, finding new creators, data refreshes and contact reveals. A search of creators already in MUSHIN costs 50 to 200 credits (the exact amount is in your credit history); every other action shows its price before you confirm." },
+  { q: "How do monthly credits work?", a: "Each plan includes monthly credits that reset every billing period, and you can buy top-up credits that never expire. Credits pay for searches, finding new creators, data refreshes and contact reveals. A search of creators already in MUSHIN costs {searchPrice} (the exact amount is in your credit history); every other action shows its price before you confirm." },
   { q: "What is the IQ score?", a: "A score from 0 to 100 for how well a creator fits your search and how well their content performs. It weighs how closely their niche and content match what you typed, how close they are to your filters, and their engagement rate. It is an estimate to help you sort, not a verdict." },
   { q: "Can creators request removal of their profile?", a: "Yes. Any creator can use the Remove my data page to ask for their profile and contact information to be removed, and the request is reviewed by our team." },
 ];
 
 function LandingFaq() {
   const [open, setOpen] = useState<number | null>(0);
+  const searchPrice = useSearchPrice();
   return (
     <div id="faq" className="mt-24 w-full max-w-3xl scroll-mt-24">
       <Reveal className="mb-10 text-center">
@@ -154,7 +155,7 @@ function LandingFaq() {
                 <AnimatePresence initial={false}>
                   {on && (
                     <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.28, ease: EASE }}>
-                      <p className="border-t border-white/5 px-6 pb-4 pt-3 text-xs leading-relaxed text-slate-300 sm:text-sm">{f.a}</p>
+                      <p className="border-t border-white/5 px-6 pb-4 pt-3 text-xs leading-relaxed text-slate-300 sm:text-sm">{f.a.replace("{searchPrice}", searchPrice)}</p>
                     </motion.div>
                   )}
                 </AnimatePresence>

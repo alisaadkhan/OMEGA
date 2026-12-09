@@ -21,7 +21,7 @@ export const staffAccountSchema = z.object({
       monthlyCredits: count.nullable(),
     })
     .nullable(),
-  credits: z.object({ available: z.number().int(), reserved: count, spent30d: count, granted30d: count }),
+  credits: z.object({ available: z.number().int(), reserved: count, spentThisMonth: count, grantedThisMonth: count }),
   /** Newest first, at most 25 rows of the workspace's credit ledger (holds and releases left out). */
   ledger: z.array(z.object({ id: z.uuid(), kind: z.string(), action: z.string().nullable(), amount: z.number().int(), note: z.string().nullable(), byStaff: z.boolean(), createdAt: iso })),
   members: z.array(z.object({ userId: z.uuid().optional(), name: z.string().nullable(), email: z.string(), role: z.string(), joinedAt: iso, avatarUrl: z.string().nullable().default(null) })),
