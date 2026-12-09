@@ -10,21 +10,17 @@ import { createStaffPasswordReset } from "./forgot-password";
 import type { AppModule } from "../../http/types";
 import type { StaffAction } from "./permissions";
 import { createRequireStaff, metaOf, registerStaffRoutes } from "./routes";
-import { registerSecurityRoutes } from "./security-routes";
 import { createStaffService } from "./service";
 import type { StaffRole, StaffTokens } from "./tokens";
-import { createWebAuthn, type WebAuthnConfig } from "./webauthn";
 
 export { createStaffTokens } from "./tokens";
 export type { StaffAction, StaffRole };
 export { APPROVAL_RULES, can, type ApprovalAction } from "./permissions";
 
-/** `webauthn`: relying party id, name and the exact origins the admin console is served from (from APP_URL). */
-export function createStaffModule(o: { db: Db; tokens: StaffTokens; encryptionKey: Buffer; webauthn: WebAuthnConfig; mail?: { provider: EmailProvider | null; from: string; appUrl: string }; logger?: Logger; now?: () => Date; humanCheck?: HumanCheck }) {
+export function createStaffModule(o: { db: Db; tokens: StaffTokens; encryptionKey: Buffer; mail?: { provider: EmailProvider | null; from: string; appUrl: string }; logger?: Logger; now?: () => Date; humanCheck?: HumanCheck }) {
   const service = createStaffService(o);
   const reset = createStaffPasswordReset({ db: o.db, encryptionKey: o.encryptionKey, mail: o.mail ?? null, ...(o.logger ? { logger: o.logger } : {}), ...(o.now ? { now: o.now } : {}) });
-  const webauthn = createWebAuthn({ db: o.db, config: o.webauthn, ...(o.now ? { now: o.now } : {}) });
-  const requireStaff = createRequireStaff(o.tokens, service.isActive, service.hasStepUp);
+  const requireStaff = createRequireStaff(o.tokens, service.isActive);
   const module: AppModule = {
     name: "staff",
     register: (app) => {
@@ -44,7 +40,6 @@ export function createStaffModule(o: { db: Db; tokens: StaffTokens; encryptionKe
           })().catch((err: unknown) => o.logger?.warn({ err }, "staff password changed email not sent"));
         },
       });
-      registerSecurityRoutes(app, { webauthn, tokens: o.tokens, service, requireStaff, fakeKeySecret: o.encryptionKey });
       // Forgot password (owner, 6 Dec). Under /admin/v1/auth/, so the strict sign-in rate limit applies.
       const token = z.string().regex(/^[A-Za-z0-9_-]{20,100}$/, "This reset link is not valid.");
       app.post("/admin/v1/auth/password/forgot", async (req, reply) => {
@@ -63,7 +58,7 @@ export function createStaffModule(o: { db: Db; tokens: StaffTokens; encryptionKe
       });
     },
   };
-  return { module, requireStaff, createStaffAccount: service.createStaffAccount, bootstrapSuperAdmin: service.bootstrapSuperAdmin.bind(service), issueEnrolmentCode: service.issueEnrolmentCode };
+  return { module, requireStaff, createStaffAccount: service.createStaffAccount, bootstrapSuperAdmin: service.bootstrapSuperAdmin.bind(service) };
 }
 export { audit as recordStaffAudit } from "./repository";
 export { cookiePathFor } from "./routes";

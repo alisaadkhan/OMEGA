@@ -8,7 +8,7 @@ import { useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { TicketAttachments } from "../dashboard/TicketAttachments";
 import { AccountDrawer } from "../staff/AccountDrawer";
-import { errText, needsKey, useStepUp } from "./staff-ui";
+import { errText } from "./staff-ui";
 
 const STATUS = { open: "Open", in_progress: "In progress", waiting_on_customer: "Waiting on customer", resolved: "Resolved", closed: "Closed" } as const;
 type Status = keyof typeof STATUS;
@@ -115,16 +115,9 @@ function TicketPanel({ id, me, canAssignOthers, role }: { id: string; me: string
   /** One click: a reply (optional) and the status it leaves the request in. The customer is notified and emailed (0100). */
   const act = (status: Status, done: string, body?: string) =>
     update.mutate({ ...(body ? { body } : {}), status }, { onSuccess: () => { if (body) setText(""); toast.success(done); }, onError: (err) => toast.error("Couldn't update the request", err instanceof Error ? err.message : undefined) });
-  const step = useStepUp();
   const staff = useQuery({ queryKey: ["admin", "assignable"], queryFn: () => adminRequest("/admin/v1/staff/assignable", z.object({ staff: z.array(z.object({ id: z.uuid(), name: z.string() })) })), enabled: canAssignOthers });
   const assign = async (assigneeId: string | null) => {
-    const run = () => adminRequest(`/admin/v1/support/tickets/${id}/assignee`, staffTicketDetailSchema, { method: "PUT", body: { assigneeId } });
-    try {
-      await run();
-    } catch (err) {
-      if (needsKey(err) && (await step.confirm())) await run();
-      else throw err;
-    }
+    await adminRequest(`/admin/v1/support/tickets/${id}/assignee`, staffTicketDetailSchema, { method: "PUT", body: { assigneeId } });
     void qc.invalidateQueries({ queryKey: ["admin"] });
   };
   const setPriority = async (priority: Priority) => {

@@ -117,14 +117,6 @@ export async function countActiveSuperAdmins(tx: SystemTx): Promise<number> {
   return Number(rows[0]?.n ?? 0);
 }
 
-/** Audit SEC-02: a step-up counts only while its row is live and the key it was made with is still active. */
-export async function liveStepUp(tx: SystemTx, staffId: string, stepUpId: string, now: Date): Promise<boolean> {
-  const rows = await tx.execute<{ ok: number }>(sql`
-    select 1 as ok from staff.step_ups s join staff.webauthn_credentials k on k.id = s.credential_id
-    where s.id = ${stepUpId} and s.staff_id = ${staffId} and s.revoked_at is null and s.expires_at > ${now.toISOString()}::timestamptz and k.revoked_at is null`);
-  return rows.length === 1;
-}
-
 /** Two-factor setting (0094): turn it on with a proven secret, turn it off, or park a secret being set up. */
 export async function setTwoFactor(tx: SystemTx, id: string, patch: { totpEnabled?: boolean; totpSecretEncrypted?: string; totpPendingEncrypted?: string | null }): Promise<void> {
   await tx.update(staffUsers).set({ ...patch, updatedAt: new Date() }).where(eq(staffUsers.id, id));

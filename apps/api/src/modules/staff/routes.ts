@@ -19,7 +19,7 @@ import { AppError, sha256Hex } from "@mushin/core";
 import { bearerToken } from "../../http/bearer";
 import type { PreHandler } from "../../http/types";
 import { parseInput, sendOk } from "../../http/validate";
-import { can, HARDWARE_KEY_ACTIONS, NO_KEY_ACTIONS, type StaffAction } from "./permissions";
+import { can, TWO_FACTOR_ACTIONS, type StaffAction } from "./permissions";
 import { SESSION_DAYS, type RequestMeta, type StaffService } from "./service";
 import type { StaffPrincipal, StaffTokens } from "./tokens";
 
@@ -59,30 +59,22 @@ export function setRefreshCookie(reply: FastifyReply, token: string): void {
 
 /**
  * Staff authorization chain (staff spec §3): valid token → active staff account with the token's role (checked on every
- * request, so a suspension or role change applies at once) → role permits the action → hardware-key step-up when the
- * action needs it. Customer workspace roles never reach here.
+ * request, so a suspension or role change applies at once) → role permits the action. Passkeys were removed (owner,
+ * 9 Dec): no action asks for one. Customer workspace roles never reach here.
  */
 export function createRequireStaff(
   tokens: StaffTokens,
   isActive: (staffId: string, role: StaffPrincipal["role"]) => Promise<boolean>,
-  hasStepUp: (staffId: string, stepUpId: string) => Promise<boolean>,
 ) {
   return (action: StaffAction): PreHandler =>
     async (req) => {
       const token = bearerToken(req);
       if (!token) throw new AppError("UNAUTHENTICATED", "Admin authentication required");
       const principal = await tokens.verifyAccess(token);
-      // Both checks run at once (one round trip instead of two on every staff request, 22 Nov).
-      const [active, stepped] = await Promise.all([isActive(principal.staffId, principal.role), principal.stepUpId ? hasStepUp(principal.staffId, principal.stepUpId) : Promise.resolve(false)]);
-      if (!active) throw new AppError("UNAUTHENTICATED", "Your staff access has changed. Please sign in again.");
-      // The hardware-key factor comes only from a live step-up row on the server (audit SEC-02), never from the token.
-      if (stepped) principal.factors = [...principal.factors, "hwk"];
+      if (!(await isActive(principal.staffId, principal.role))) throw new AppError("UNAUTHENTICATED", "Your staff access has changed. Please sign in again.");
       if (!can(principal.role, action)) throw new AppError("FORBIDDEN", "You do not have permission to do this");
-      if (HARDWARE_KEY_ACTIONS.has(action) && !principal.factors.includes("hwk")) {
-        throw new AppError("FORBIDDEN", "This action needs your passkey. Confirm with it, then try again.", { reason: "hardware_key_required" });
-      }
-      // Without the key, Creator Checks changes still need a two-factor sign-in, never a password alone (security review).
-      if (NO_KEY_ACTIONS.has(action) && !principal.factors.includes("otp") && !principal.factors.includes("hwk")) {
+      // Creator Checks changes need a two-factor sign-in, never a password alone (security review, 26 Nov).
+      if (TWO_FACTOR_ACTIONS.has(action) && !principal.factors.includes("otp")) {
         throw new AppError("FORBIDDEN", "Turn on two-factor sign-in in Settings to change creators.", { reason: "two_factor_required" });
       }
       req.staff = principal;

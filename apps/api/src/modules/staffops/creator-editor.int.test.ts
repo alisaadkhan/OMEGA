@@ -14,7 +14,7 @@ import { addCreator, addIndexedCreator, TEST_KEY } from "../creators/test-fixtur
 import { createIdentityModule } from "../identity/index";
 import { createPlatformModule } from "../platform/index";
 import { createStaffModule, createStaffTokens, type StaffRole } from "../staff/index";
-import { steppedUpToken, TEST_WEBAUTHN } from "../staff/test-fixtures";
+import { staffToken } from "../staff/test-fixtures";
 import { createStaffOpsModule } from "./index";
 
 const db = createTestDatabase();
@@ -30,7 +30,7 @@ async function setup() {
   const big = { limit: 1000, windowSeconds: 60 };
   const limiter = new MemoryRateLimiter({ ip: big, user: big, auth: big, ai: big, lookup: big, jobs: big, workspaceJobs: big, callback: big });
   const tokens = createStaffTokens("s".repeat(48));
-  const staff = createStaffModule({ db, tokens, encryptionKey: TEST_KEY, webauthn: TEST_WEBAUTHN });
+  const staff = createStaffModule({ db, tokens, encryptionKey: TEST_KEY });
   const iss = await createTestIssuer();
   const reindexed: string[] = [];
   const removed: string[] = [];
@@ -51,7 +51,7 @@ async function setup() {
   });
   const as = async (role: StaffRole) => {
     const acct = await staff.createStaffAccount({ email: `${role}-${randomUUID().slice(0, 6)}@mushin.pk`, name: role, role });
-    return { authorization: `Bearer ${await steppedUpToken(db, tokens, acct.id, role)}` };
+    return { authorization: `Bearer ${await staffToken(tokens, acct.id, role)}` };
   };
   const customer = async () => {
     const h = { authorization: `Bearer ${await iss.sign({ sub: randomUUID(), email: `c-${randomUUID().slice(0, 6)}@brand.pk`, fullName: "Brand" })}` };

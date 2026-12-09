@@ -1,5 +1,5 @@
 /* global process, console, setTimeout, URL */
-// Visual check of the staff console (local only): signs in as the seeded CEO, confirms with Chrome's virtual passkey,
+// Visual check of the staff console (local only): signs in as the seeded CEO, then
 // then saves a full-page screenshot of every console section, and of each design file in LOOK_DESIGNS (optional), into
 // <E2E_STAFF_OUT>/look/. Used to compare the built pages with the owner's designs.  Usage: node look.mjs <label>
 import { readFileSync, readdirSync, mkdirSync } from "node:fs";
@@ -49,16 +49,6 @@ await p.getByRole("button", { name: "Verify Code", exact: true }).click();
 const nav = p.getByRole("navigation").first();
 await nav.waitFor({ timeout: 30000 });
 const open = async (name) => { await nav.getByRole("button", { name, exact: true }).click(); await p.waitForTimeout(2500); };
-const cdp = await ctx.newCDPSession(p);
-await cdp.send("WebAuthn.enable");
-await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "usb", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
-await open("Settings");
-await p.getByLabel("Your current password").fill(staff.super1.password).catch(() => {}); // owner, 9 Dec: password, then the device prompt
-await p.getByLabel("Name for the new passkey").fill("Look virtual key").catch(() => {});
-await p.getByRole("button", { name: "Add passkey" }).click().catch(() => {});
-await p.getByText("Look virtual key").first().waitFor({ timeout: 20000 }).catch(() => {});
-await p.getByRole("button", { name: "Confirm key" }).click().catch(() => {});
-await p.waitForTimeout(3000);
 
 const sections = (process.env.LOOK_SECTIONS ?? "").split(",").filter(Boolean);
 const names = sections.length ? sections : await nav.getByRole("button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label") || b.textContent?.trim() || "").filter(Boolean));

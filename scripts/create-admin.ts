@@ -49,7 +49,6 @@ try {
     console.log(`If you cannot scan it, enter this key manually: ${acct.totpSecret}\n`);
   } else console.log("Two-factor sign-in is off: sign in with this password, then turn it on in Settings > Two-factor sign-in.\n");
   // Audit SEC-07: hand this over separately from the password (in person or another channel); valid for 72 hours, once.
-  if (acct.enrolmentCode) console.log(`Security key enrolment code (one use, 72 hours; give it separately): ${acct.enrolmentCode}\n`);
 } finally {
   await db.close();
 }

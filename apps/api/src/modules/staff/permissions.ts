@@ -42,8 +42,7 @@ export const STAFF_PERMISSIONS = {
   "staff.notifications.read": ALL,
   // Their own profile photo (owner, 25 Nov).
   "staff.profile.manage": ALL,
-  // Admin (operations) and above. These require a hardware-key step-up (HARDWARE_KEY_ACTIONS).
-  "staff.webauthn.manage": ADMIN,
+  // Admin (operations) and above.
   "creators.removal.review": ADMIN,
   // Seeing the removal queue is viewing, so it needs no key (button sweep, 29 Nov); approving and rejecting still do.
   "creators.removal.read": ADMIN,
@@ -100,24 +99,11 @@ export type StaffAction = keyof typeof STAFF_PERMISSIONS;
 export const isViewOnly = (a: StaffAction): boolean => a.endsWith(".read") || a === "staff.list";
 
 /**
- * Admin and Super Admin actions need a WebAuthn hardware-key step-up in the current session (master pack DOC-029:
- * Support TOTP mandatory, Admin hardware key mandatory). TOTP alone is never treated as hardware-key compliance. The
- * exceptions are the enrolment itself on a TOTP session when no key is registered yet (handled in the WebAuthn
- * routes) and reading one's own security state.
+ * Creator Checks changes (owner, 26 Nov) need a sign-in with two-factor: editing, hiding, trashing and restoring creators,
+ * and deciding country, brand, age and customer reports. Admin or CEO only, and every change is audited. Passkeys were
+ * removed on 9 Dec (owner): no other action asks for more than the role.
  */
-/**
- * Creator Checks work without the hardware key (owner decision, 26 Nov: "remove the passkey" for creator checks):
- * editing, hiding, trashing and restoring creators, and deciding country, brand, age and customer reports. It is still
- * Admin or CEO only, behind sign-in with two-factor, and every change is audited. Nothing about customers, money or staff
- * is in here.
- */
-export const NO_KEY_ACTIONS: ReadonlySet<StaffAction> = new Set<StaffAction>(["catalogue.review.decide"]);
-
-export const HARDWARE_KEY_ACTIONS: ReadonlySet<StaffAction> = new Set(
-  (Object.keys(STAFF_PERMISSIONS) as StaffAction[]).filter(
-    (a) => !(STAFF_PERMISSIONS[a] as readonly string[]).includes("support") && a !== "staff.webauthn.manage" && !isViewOnly(a) && !NO_KEY_ACTIONS.has(a),
-  ),
-);
+export const TWO_FACTOR_ACTIONS: ReadonlySet<StaffAction> = new Set<StaffAction>(["catalogue.review.decide"]);
 
 /**
  * High-impact actions that need a second person (staff spec §2), who may request them, and whether the approver must be

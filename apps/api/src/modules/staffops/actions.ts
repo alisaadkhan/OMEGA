@@ -1,7 +1,7 @@
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { staffAlertsSchema, type pausableProviderSchema } from "@mushin/contracts";
 import { AppError } from "@mushin/core";
-import { discoveryJobs, providerControls, staffUsers, webauthnCredentials, writeOutbox, type Db, type SystemTx, type TenantTx } from "@mushin/db";
+import { discoveryJobs, providerControls, staffUsers, writeOutbox, type Db, type SystemTx, type TenantTx } from "@mushin/db";
 import type { z } from "zod";
 import { recordStaffAudit, type StaffPrincipal } from "../staff/index";
 
@@ -135,10 +135,10 @@ export function createStaffActions(deps: { db: Db; now?: () => Date }) {
     async directory() {
       return deps.db.withSystem(async (tx) => {
         const rows = await tx
-          .select({ id: staffUsers.id, name: staffUsers.name, email: staffUsers.email, role: staffUsers.role, status: staffUsers.status, lastLoginAt: staffUsers.lastLoginAt, createdAt: staffUsers.createdAt, keys: sql<number>`(select count(*)::int from ${webauthnCredentials} k where k.staff_id = ${staffUsers.id} and k.revoked_at is null)` })
+          .select({ id: staffUsers.id, name: staffUsers.name, email: staffUsers.email, role: staffUsers.role, status: staffUsers.status, lastLoginAt: staffUsers.lastLoginAt, createdAt: staffUsers.createdAt })
           .from(staffUsers)
           .orderBy(asc(staffUsers.name));
-        return rows.map((r) => ({ ...r, keys: Number(r.keys), lastLoginAt: r.lastLoginAt?.toISOString() ?? null, createdAt: r.createdAt.toISOString() }));
+        return rows.map((r) => ({ ...r, lastLoginAt: r.lastLoginAt?.toISOString() ?? null, createdAt: r.createdAt.toISOString() }));
       });
     },
 

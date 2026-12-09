@@ -9,7 +9,6 @@ import { YouTubeCreatorsPage } from "./YouTubeCreatorsPage";
 import { EmailsPage } from "./EmailsPage";
 import { CreatorFlags } from "../admin/CreatorFlags";
 import { StaffTeamPage } from "./StaffTeamPage";
-import { StaffSecurity } from "../admin/StaffSecurity";
 import { SupportQueue } from "../admin/SupportQueue";
 import { TrialRequests } from "../admin/TrialRequests";
 import { ALL_VIEWS, viewFromHash, type StaffView } from "./nav";
@@ -78,7 +77,7 @@ export function StaffPortal() {
       {current === "outreach" && <OutreachPage />}
       {current === "activity" && <ActivityLogPage meName={admin.name ?? undefined} />}
       {current === "emails" && <EmailsPage />}
-      {current === "settings" && <SettingsPage admin={admin} security={<StaffSecurity />} />}
+      {current === "settings" && <SettingsPage admin={admin} />}
     </StaffShell>
   );
 }

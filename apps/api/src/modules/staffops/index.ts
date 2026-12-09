@@ -181,8 +181,8 @@ export function createStaffOpsModule(o: {
       const { id } = parseInput(idParams, req.params);
       const { assigneeId } = parseInput(staffTicketAssignSchema, req.body);
       const p = staffOf(req);
-      // Assigning to someone else is the Admin capability, with its hardware-key step-up.
-      const others = can(p.role, "support.tickets.assign") && p.factors.includes("hwk");
+      // Assigning to someone else is the Admin capability.
+      const others = can(p.role, "support.tickets.assign");
       await actions.assignTicket(p, id, assigneeId, others, meta(req));
       return sendOk(reply, staffTicketDetailSchema, await ticket(id));
     });

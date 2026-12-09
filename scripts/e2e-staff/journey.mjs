@@ -1,8 +1,7 @@
 /* global process, console, document, URL, setTimeout, fetch -- Node script driving a browser */
 // Staff portal smoke at /_omega_ (local only, mushin_e2e_team): password + authenticator sign-in through the UI for a Super Admin
 // and a Support account, every console section each role is offered, role limits in the UI and the API, axe-core
-// (WCAG 2.2 A/AA, serious and critical) on each section, and no 5xx. Passkeys (WebAuthn step-up) are not
-// exercised here: they need a real or virtual authenticator.  Usage: node journey.mjs <label>
+// (WCAG 2.2 A/AA, serious and critical) on each section, and no 5xx. Passkeys were removed (owner, 9 Dec).  Usage: node journey.mjs <label>
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -116,27 +115,14 @@ for (const who of ["super1", "support"]) {
   coverageCards[who] = (await card.innerText().catch(() => "")).replace(/\s+/g, " ");
 
   if (who === "super1") {
-    // Admin sections need a passkey. Chrome's virtual authenticator stands in for a hardware key (WebAuthn).
     const open = async (name) => { await nav(p).getByRole("button", { name, exact: true }).click(); await p.waitForTimeout(1000); };
     await open("Staff Team");
-    // Viewing is not changing (owner, 23 Nov, option b): admin sections open without a key; changes still need one.
-    await p.getByText(staff.support.email).first().waitFor({ timeout: 15000 }).catch(() => {});
-    check("security", "without a passkey, admin sections still show their data (viewing needs no key)", await p.getByText(staff.support.email).first().isVisible().catch(() => false));
-    const cdp = await ctx.newCDPSession(p);
-    await cdp.send("WebAuthn.enable");
-    await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "usb", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
     await open("Settings");
-    await p.getByLabel("Your current password").fill(staff.super1.password); // owner, 9 Dec: password, then the device prompt
-    await p.getByLabel("Name for the new passkey").fill("E2E virtual key");
-    await p.getByRole("button", { name: "Add passkey" }).click();
-    await p.getByText("E2E virtual key").first().waitFor({ timeout: 20000 });
-    check("security", "a Super Admin registers a passkey in Settings", true);
+    check("security", "Settings has no passkey section any more (owner, 9 Dec)", (await p.getByText(/passkey/i).count()) === 0);
     check("security", "Settings shows two-factor sign-in as on, with a way to turn it off", await p.getByRole("region", { name: "Two-factor sign-in" }).getByText("On", { exact: true }).isVisible().catch(() => false) && await p.getByRole("button", { name: "Turn off" }).isVisible().catch(() => false));
-    await p.getByRole("button", { name: "Confirm key" }).click();
-    await p.getByText(/Key confirmed/).first().waitFor({ timeout: 20000 }).catch(() => {});
     await open("Staff Team");
     await p.getByText(staff.support.email).first().waitFor({ timeout: 20000 }).catch(() => {});
-    check("security", "after confirming with the key, the staff directory lists every staff account", (await Promise.all(["super1", "super2", "admin", "support"].map((k) => p.getByText(staff[k].email).first().isVisible().catch(() => false)))).every(Boolean));
+    check("security", "the staff directory lists every staff account", (await Promise.all(["super1", "super2", "admin", "support"].map((k) => p.getByText(staff[k].email).first().isVisible().catch(() => false)))).every(Boolean));
     // Creator flags (owner directive 2026-11-15 §3): the seeded customer flag is listed and dismissed in one step.
     // Users (owner, 22 Nov): the seeded customer account opens with its plan, credits and people.
     await open("Users");
@@ -317,7 +303,7 @@ check("support", "Support replies and moves the ticket open → in progress → 
 const adminToken = await apiToken("admin");
 const keyless = await fetch(`${API}/admin/v1/staff`, { headers: { authorization: `Bearer ${adminToken}` } });
 const keylessWrite = await fetch(`${API}/admin/v1/ops/jobs/00000000-0000-4000-8000-000000000000/retry`, { method: "POST", headers: { authorization: `Bearer ${adminToken}`, "content-type": "application/json" }, body: "{}" });
-check("security", "an Admin without a security-key confirmation reads admin pages (200) but is refused changes (403 hardware_key_required)", keyless.status === 200 && keylessWrite.status === 403 && (await keylessWrite.json()).error?.details?.reason === "hardware_key_required", `${keyless.status}/${keylessWrite.status}`);
+check("security", "a signed-in Admin reads admin pages and reaches changes with no passkey (owner, 9 Dec): a change without a reason is 400, not 403", keyless.status === 200 && keylessWrite.status === 400, `${keyless.status}/${keylessWrite.status}`);
 check("health", "no 5xx responses", serverErrors.length === 0, serverErrors.join(" | "));
 check("health", "no uncaught page errors", pageErrors.length === 0, pageErrors.join(" | "));
 await browser.close();

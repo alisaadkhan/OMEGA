@@ -1,6 +1,6 @@
 /* global process, console, setTimeout, URL -- Node script driving a browser */
 // Staff console button sweep (owner, 29 Nov: "buttons in the admin panel missing backend functionality"). Signs in as a
-// Super Admin with a virtual passkey, opens every section, clicks every button on it once (and every button in a
+// Super Admin, opens every section, clicks every button on it once (and every button in a
 // drawer or dialog it opens), and reports each click that made an API call fail (4xx/5xx) or threw a page error.
 // Local only, against mushin_e2e_team. Usage: E2E_STAFF_JOURNEY=button-sweep.mjs bash scripts/e2e/run-suite.sh staff
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -52,19 +52,6 @@ await p.getByRole("button", { name: "Verify Code", exact: true }).click();
 await nav().waitFor({ timeout: 30000 });
 
 const open = async (name) => { await nav().getByRole("button", { name, exact: true }).click(); await p.waitForTimeout(1500); };
-const cdp = await ctx.newCDPSession(p);
-await cdp.send("WebAuthn.enable");
-await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "usb", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
-await open("Settings");
-await p.getByLabel("Your current password").fill(staff.super1.password); // owner, 9 Dec: password, then the device prompt
-await p.getByLabel("Name for the new passkey").fill("Sweep key");
-await p.getByRole("button", { name: "Add passkey" }).click();
-await p.getByText("Sweep key").first().waitFor({ timeout: 20000 });
-const stepUp = async () => {
-  const b = p.getByRole("button", { name: "Confirm key" }).first();
-  if (await b.isVisible().catch(() => false)) { await b.click(); await p.waitForTimeout(1500); }
-};
-await stepUp();
 last.clear();
 failures.length = 0; // sign-in noise (the expected 401 before a token exists) is not a button
 
@@ -95,11 +82,9 @@ async function sweep(scope, where) {
         current = `${key} › ${n}`;
         await ib.click({ timeout: 3000 }).catch(() => {});
         await p.waitForTimeout(700);
-        await stepUp();
       }
     }
     await closeOverlays();
-    await stepUp();
   }
 }
 

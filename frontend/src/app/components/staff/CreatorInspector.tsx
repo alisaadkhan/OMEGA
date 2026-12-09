@@ -5,7 +5,7 @@ import { z } from "zod";
 import { BadgeCheck, Ban, EyeOff, ExternalLink, MapPin, RotateCcw, Save, Send, ShieldOff, Trash2, UserCheck } from "lucide-react";
 import { adminRequest } from "../../admin/adminApi";
 import { useConfirm, useToast } from "../../lib/toast";
-import { needsKey, useStepUp, withNote } from "../admin/staff-ui";
+import { withNote } from "../admin/staff-ui";
 import { Badge, errText, fmtNum } from "./kit";
 import { CreatorContacts } from "./CreatorContacts";
 import { bioLinksFrom } from "@mushin/contracts";
@@ -25,7 +25,6 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
-  const step = useStepUp();
   const top = c.profiles[0];
   const [name, setName] = useState(c.displayName);
   const [niche, setNiche] = useState(c.nicheMain ?? "");
@@ -41,12 +40,7 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
   const run = async (fn: () => Promise<unknown>, done: string): Promise<boolean> => {
     setBusy(true);
     try {
-      try {
-        await fn();
-      } catch (err) {
-        if (!(needsKey(err) && (await step.confirm()))) throw err;
-        await fn();
-      }
+      await fn();
       toast.success(done);
       setReason("");
       void qc.invalidateQueries({ queryKey: ["admin", "creators"] });

@@ -4,7 +4,7 @@ import { staffPricingSchema, type StaffPricing } from "@mushin/contracts";
 import { adminRequest } from "../../admin/adminApi";
 import { useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
-import { needsKey, useStepUp, withNote } from "../admin/staff-ui";
+import { withNote } from "../admin/staff-ui";
 import { Card, CardTitle, errText, fmtNum } from "./kit";
 
 const ACTION_LABEL: Record<string, string> = {
@@ -33,7 +33,6 @@ const cell = "w-28 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 tex
 export function PricingCard({ canEdit }: { canEdit: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const step = useStepUp();
   const q = useQuery({ queryKey: ["admin", "pricing"], queryFn: () => adminRequest("/admin/v1/ops/pricing", staffPricingSchema) });
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [reason, setReason] = useState("");
@@ -56,14 +55,7 @@ export function PricingCard({ canEdit }: { canEdit: boolean }) {
     if (calls.length === 0) return toast.error("Nothing changed");
     setBusy(true);
     try {
-      for (const call of calls) {
-        try {
-          await call();
-        } catch (err) {
-          if (!(needsKey(err) && (await step.confirm()))) throw err;
-          await call();
-        }
-      }
+      for (const call of calls) await call();
       toast.success("Pricing saved", `${calls.length} change${calls.length === 1 ? "" : "s"}, recorded in the audit log.`);
       setDraft({});
       setReason("");

@@ -20,7 +20,7 @@ const Head = ({ icon, title, sub, right }: { icon: React.ReactNode; title: strin
 const field = "w-full rounded-2xl border border-slate-200 bg-[#F8FAFC] px-4 py-2.5 text-sm text-slate-900 focus:border-cyan-600 focus:bg-white focus:outline-none";
 
 /** Settings → Password (owner design, 25 Nov): current, new and repeated; other devices are signed out after a change. */
-export function PasswordCard({ aside }: { aside?: React.ReactNode }) {
+export function PasswordCard() {
   const toast = useToast();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -40,9 +40,9 @@ export function PasswordCard({ aside }: { aside?: React.ReactNode }) {
   const ok = current.length > 0 && next.length >= 12 && next === again && !change.isPending;
   const type = show ? "text" : "password";
   return (
-    <Card label="Password and passkey">
-      <Head icon={<ShieldCheck className="h-5 w-5" />} title="Password & passkey" sub="Change your sign-in password and confirm your passkey." />
-      <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_minmax(0,420px)]">
+    <Card label="Password">
+      <Head icon={<ShieldCheck className="h-5 w-5" />} title="Password" sub="Change your sign-in password." />
+      <div className="mt-5 max-w-2xl">
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (ok) change.mutate(); }}>
         <h3 className="text-[14px] font-bold text-slate-900">Change password</h3>
         <label className="block space-y-1.5 text-xs font-bold text-slate-700">Current password
@@ -63,7 +63,6 @@ export function PasswordCard({ aside }: { aside?: React.ReactNode }) {
         <button type="submit" disabled={!ok} className="inline-flex items-center gap-2 rounded-xl bg-[#0A0F24] px-5 py-2.5 text-[13px] font-semibold text-white hover:bg-black disabled:opacity-50"><KeyRound className="h-4 w-4" />{change.isPending ? "Updating…" : "Update password"}</button>
         <p className="text-[11.5px] text-slate-500">Your other signed-in devices are signed out afterwards.</p>
       </form>
-      {aside}
       </div>
     </Card>
   );

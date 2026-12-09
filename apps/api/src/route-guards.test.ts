@@ -21,8 +21,6 @@ const PUBLIC = new Set([
   "POST /admin/v1/auth/password/forgot",
   "POST /admin/v1/auth/password/reset/check",
   "POST /admin/v1/auth/password/reset",
-  "POST /admin/v1/auth/passkey/options", // passkey sign-in (owner, 1 Dec): same answer for unknown emails; auth rate limit
-  "POST /admin/v1/auth/passkey", // a failed passkey counts towards the account lockout
   "POST /admin/v1/auth/refresh", // httpOnly refresh cookie
   "POST /admin/v1/auth/logout",
   "POST /webhooks/paddle", // provider signature verified on the raw body

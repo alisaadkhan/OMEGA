@@ -14,7 +14,7 @@ import { addCreator, TEST_KEY } from "../creators/test-fixtures";
 import { createIdentityModule } from "../identity/index";
 import { createPlatformModule } from "../platform/index";
 import { createStaffModule, createStaffTokens } from "../staff/index";
-import { steppedUpToken, TEST_WEBAUTHN } from "../staff/test-fixtures";
+import { staffToken as signedInToken } from "../staff/test-fixtures";
 import { createSupportModule, createSupportService } from "../support/index";
 import { createOpsModule, maskEmail } from "./index";
 
@@ -31,7 +31,7 @@ async function setup() {
   const big = { limit: 1000, windowSeconds: 60 };
   const limiter = new MemoryRateLimiter({ ip: big, user: big, auth: big, ai: big, lookup: big, jobs: big, workspaceJobs: big, callback: big });
   const tokens = createStaffTokens("r".repeat(48));
-  const staff = createStaffModule({ db, tokens, encryptionKey: TEST_KEY, webauthn: TEST_WEBAUTHN });
+  const staff = createStaffModule({ db, tokens, encryptionKey: TEST_KEY });
   const iss = await createTestIssuer();
   const app = await buildTestApp({
     guards: { customer: createCustomerGuard({ verify: createCustomerTokenVerifier(iss), resolveTenant: identity.resolveTenant, limiter }), idempotent: platform.requireIdempotencyKey },
@@ -45,10 +45,10 @@ async function setup() {
     const res = await app.inject({ method: "POST", url: "/admin/v1/auth/totp", payload: { challengeToken, code: await generate({ secret: acct.totpSecret }) } });
     return { authorization: `Bearer ${(res.json() as { accessToken: string }).accessToken}` };
   };
-  // An admin session that states a hardware-key factor. No WebAuthn sign-in exists yet, so only tests can mint one.
+  // A signed-in Admin (passkeys removed, owner 9 Dec).
   const hardwareKeyAdmin = async () => {
-    const acct = await staff.createStaffAccount({ email: `hwk-${randomUUID().slice(0, 6)}@mushin.pk`, name: "Key admin", role: "admin" });
-    return { authorization: `Bearer ${await steppedUpToken(db, tokens, acct.id, "admin")}` };
+    const acct = await staff.createStaffAccount({ email: `adm-${randomUUID().slice(0, 6)}@mushin.pk`, name: "Key admin", role: "admin" });
+    return { authorization: `Bearer ${await signedInToken(tokens, acct.id, "admin")}` };
   };
   return { app, customer, staffToken, hardwareKeyAdmin };
 }

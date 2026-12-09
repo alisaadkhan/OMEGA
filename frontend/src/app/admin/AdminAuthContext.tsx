@@ -3,7 +3,6 @@ import { staffLoginResponseSchema, staffSessionResponseSchema } from "@mushin/co
 import { adminRequest, adminToken, refreshAdminSession, setAdminToken } from "./adminApi";
 import { z } from "zod";
 import { isStaffPath } from "../components/staff/path";
-import { passkeySignIn } from "./webauthn";
 import { humanToken } from "../lib/turnstile";
 import { announceSignOut, onSignOutAnnounced } from "../lib/auth-sync";
 import { onRouteChange } from "../lib/route";
@@ -17,8 +16,6 @@ type Ctx = {
   /** Returns the code challenge when two-factor is on; null when the password alone signed in. */
   startLogin: (email: string, password: string) => Promise<string | null>;
   completeLogin: (challengeToken: string, code: string) => Promise<void>;
-  /** Signs in with a passkey alone (owner, 1 Dec). */
-  passkeyLogin: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   token: () => string | null;
 };
@@ -82,11 +79,6 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     async completeLogin(challengeToken, code) {
       const s = await adminRequest("/admin/v1/auth/totp", staffSessionResponseSchema, { method: "POST", body: { challengeToken, code } });
       setAdminToken(s.accessToken);
-      setAdmin(s.staff);
-      setStatus("signedIn");
-    },
-    async passkeyLogin(email) {
-      const s = await passkeySignIn(email);
       setAdmin(s.staff);
       setStatus("signedIn");
     },
