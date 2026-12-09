@@ -7,7 +7,6 @@ import { MockEmailProvider } from "@mushin/integrations";
 import { buildTestApp } from "../../test-support/app";
 import { TEST_KEY } from "../creators/test-fixtures";
 import { createStaffModule, createStaffTokens, type StaffPrincipal } from "../staff/index";
-import { TEST_WEBAUTHN } from "../staff/test-fixtures";
 import { createStaffMailer, registerStaffNotificationRoutes } from "./staff-notifications";
 
 const db = createTestDatabase();
@@ -16,7 +15,7 @@ beforeEach(resetTables);
 afterAll(() => db.close());
 
 async function setup() {
-  const staff = createStaffModule({ db, tokens: createStaffTokens("r".repeat(48)), encryptionKey: TEST_KEY, webauthn: TEST_WEBAUTHN });
+  const staff = createStaffModule({ db, tokens: createStaffTokens("r".repeat(48)), encryptionKey: TEST_KEY });
   const app = await buildTestApp({
     modules: [
       staff.module,

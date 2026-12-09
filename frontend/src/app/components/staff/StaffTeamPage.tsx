@@ -6,7 +6,7 @@ import type { AdminRole } from "../../admin/AdminAuthContext";
 import { adminRequest } from "../../admin/adminApi";
 import { useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
-import { errText, needsKey, useStepUp } from "../admin/staff-ui";
+import { errText } from "../admin/staff-ui";
 import { Drawer, fmtAgo, fmtWhen, initials } from "./kit";
 import { pageOf, target, words } from "./ActivityLogPage";
 
@@ -141,7 +141,7 @@ Change it in Settings after signing in.` : "";
         </div>
       ) : (
         <form className="mt-2 space-y-2" onSubmit={(e) => { e.preventDefault(); reset.mutate(); }}>
-          <p className="text-[12.5px] text-slate-700">Makes a new temporary password and signs {s.name} out everywhere. Their authenticator and passkeys stay as they are.</p>
+          <p className="text-[12.5px] text-slate-700">Makes a new temporary password and signs {s.name} out everywhere. Their authenticator stays as it is.</p>
           <input aria-label="Reason for the password reset" value={reason} onChange={(e) => setReason(e.target.value)} minLength={12} maxLength={1000} required placeholder="e.g. Forgot their password; asked on the team call" className={input} />
           <button type="submit" disabled={reset.isPending || reason.trim().length < 12} className="btn btn-outline btn-sm">{reset.isPending ? "Resetting…" : "Reset password"}</button>
         </form>
@@ -157,7 +157,6 @@ Change it in Settings after signing in.` : "";
 export function StaffTeamPage({ me, role }: { me: string; role: AdminRole }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const step = useStepUp();
   const q = useQuery({ queryKey: ["admin", "staff"], queryFn: () => adminRequest("/admin/v1/staff", staffDirectorySchema) });
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -165,18 +164,10 @@ export function StaffTeamPage({ me, role }: { me: string; role: AdminRole }) {
   const ceo = role === "super_admin";
   /** Request and approve in one go: the CEO's own request is approved at once (0108). */
   const apply = async (staffId: string, body: ApprovalRequest, done: string) => {
-    const keyed = async <T,>(run: () => Promise<T>): Promise<T> => {
-      try {
-        return await run();
-      } catch (err) {
-        if (needsKey(err) && (await step.confirm())) return run();
-        throw err;
-      }
-    };
     setBusy(staffId);
     try {
-      const req = await keyed(() => adminRequest("/admin/v1/approvals", approvalSchema, { method: "POST", body }));
-      const r = await keyed(() => adminRequest(`/admin/v1/approvals/${req.id}/decision`, approvalSchema, { method: "POST", body: { decision: "approve", note: "Staff Team page" } }));
+      const req = await adminRequest("/admin/v1/approvals", approvalSchema, { method: "POST", body });
+      const r = await adminRequest(`/admin/v1/approvals/${req.id}/decision`, approvalSchema, { method: "POST", body: { decision: "approve", note: "Staff Team page" } });
       if (r.status !== "executed") throw new Error(typeof r.result?.["error"] === "string" ? r.result["error"] : "Not carried out");
       toast.success(done);
     } catch (err) {

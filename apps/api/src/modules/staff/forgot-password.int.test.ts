@@ -4,14 +4,13 @@ import { createTestDatabase, ownerQuery, resetTables } from "@mushin/db/testing"
 import { MockEmailProvider } from "@mushin/integrations";
 import { buildTestApp } from "../../test-support/app";
 import { createStaffModule } from "./index";
-import { TEST_WEBAUTHN } from "./test-fixtures";
 import { createStaffTokens } from "./tokens";
 
 const db = createTestDatabase();
 const key = Buffer.alloc(32, 9);
 const tokens = createStaffTokens("t".repeat(48));
 const mail = new MockEmailProvider();
-const staff = createStaffModule({ db, tokens, encryptionKey: key, webauthn: TEST_WEBAUTHN, mail: { provider: mail, from: "MUSHIN <team@mushin.test>", appUrl: "https://app.mushin.test" } });
+const staff = createStaffModule({ db, tokens, encryptionKey: key, mail: { provider: mail, from: "MUSHIN <team@mushin.test>", appUrl: "https://app.mushin.test" } });
 
 beforeEach(async () => {
   await resetTables();

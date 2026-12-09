@@ -3,12 +3,11 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase, ownerQuery, resetTables } from "@mushin/db/testing";
 import { buildTestApp } from "../../test-support/app";
 import { createStaffModule } from "./index";
-import { TEST_WEBAUTHN } from "./test-fixtures";
 import { createStaffTokens } from "./tokens";
 
 const db = createTestDatabase();
 const tokens = createStaffTokens("t".repeat(48));
-const staff = createStaffModule({ db, tokens, encryptionKey: Buffer.alloc(32, 9), webauthn: TEST_WEBAUTHN });
+const staff = createStaffModule({ db, tokens, encryptionKey: Buffer.alloc(32, 9) });
 beforeEach(resetTables);
 afterAll(() => db.close());
 

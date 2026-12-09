@@ -54,7 +54,6 @@ export const staffMemberSchema = z.object({
   email: z.string(),
   role: staffRoleSchema,
   status: z.enum(["active", "disabled", "suspended"]),
-  keys: z.number().int().nonnegative(),
   lastLoginAt: iso.nullable(),
   createdAt: iso,
 });

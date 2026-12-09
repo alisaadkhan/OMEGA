@@ -184,7 +184,7 @@ const identity = createIdentityModule({
 const humanCheck = createHumanCheck(process.env["TURNSTILE_SECRET_KEY"]?.trim() || null, fetch, {
   hostnames: (process.env["TURNSTILE_HOSTNAMES"] ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
 });
-const staff = createStaffModule({ humanCheck, db, tokens: createStaffTokens(config.staffJwtSecret), encryptionKey: config.dataEncryptionKey, webauthn: config.webauthn, logger, mail: { provider: notifyMail, from: staffFrom, appUrl: config.appUrl } });
+const staff = createStaffModule({ humanCheck, db, tokens: createStaffTokens(config.staffJwtSecret), encryptionKey: config.dataEncryptionKey, logger, mail: { provider: notifyMail, from: staffFrom, appUrl: config.appUrl } });
 /**
  * The YouTube refresher for the daily cron and staff "Refresh now" (owner, 6 Dec): YouTube Data API only, never Apify;
  * only with YOUTUBE_API_CALLS=on and a key (the worker's settings, read when it runs).

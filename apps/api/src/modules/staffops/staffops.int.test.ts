@@ -15,7 +15,6 @@ import { createIdentityModule } from "../identity/index";
 import { createOpsModule } from "../ops/index";
 import { createPlatformModule } from "../platform/index";
 import { createStaffModule, createStaffTokens, type StaffRole } from "../staff/index";
-import { softwareKey, TEST_WEBAUTHN } from "../staff/test-fixtures";
 import { createSupportModule, createSupportService } from "../support/index";
 import { createStaffOpsModule } from "./index";
 import { withEmailLog } from "../../email/log";
@@ -47,7 +46,7 @@ async function setup() {
   const big = { limit: 1000, windowSeconds: 60 };
   const limiter = new MemoryRateLimiter({ ip: big, user: big, auth: big, ai: big, lookup: big, jobs: big, workspaceJobs: big, callback: big });
   const tokens = createStaffTokens("s".repeat(48));
-  const staff = createStaffModule({ db, tokens, encryptionKey: Buffer.alloc(32, 9), webauthn: TEST_WEBAUTHN });
+  const staff = createStaffModule({ db, tokens, encryptionKey: Buffer.alloc(32, 9) });
   const iss = await createTestIssuer();
   const app = await buildTestApp({
     guards: { customer: createCustomerGuard({ verify: createCustomerTokenVerifier(iss), resolveTenant: identity.resolveTenant, limiter }), idempotent: platform.requireIdempotencyKey },
@@ -73,19 +72,13 @@ async function setup() {
     const me = (await call("GET", "/v1/me", h)).json() as { workspace: { id: string } };
     return { h, workspaceId: me.workspace.id };
   };
-  /** Password + TOTP sign-in; Admin and Super Admin then enrol a key and step up, exactly as in the console. */
+  /** Password + TOTP sign-in, exactly as in the console (passkeys removed, owner 9 Dec). */
   const signIn = async (role: StaffRole) => {
     const email = `${role}-${randomUUID().slice(0, 6)}@mushin.pk`;
     const acct = await staff.createStaffAccount({ email, name: `${role} ${email.slice(-10, -9)}`, role });
     const { challengeToken } = (await call("POST", "/admin/v1/auth/login", {}, { email, password: acct.password })).json();
     const totp = { authorization: `Bearer ${(await call("POST", "/admin/v1/auth/totp", {}, { challengeToken, code: await generate({ secret: acct.totpSecret }) })).json().accessToken}` };
-    if (role === "support") return { id: acct.id, email, h: totp, totp };
-    const key = softwareKey();
-    const reg = (await call("POST", "/admin/v1/security/keys/options", totp, { password: acct.password })).json().options;
-    expect((await call("POST", "/admin/v1/security/keys", totp, { response: key.register(reg), nickname: "Key" })).statusCode).toBe(201);
-    const auth = (await call("POST", "/admin/v1/security/step-up/options", totp)).json().options;
-    const strong = { authorization: `Bearer ${(await call("POST", "/admin/v1/security/step-up", totp, { response: key.assert(auth) })).json().accessToken}` };
-    return { id: acct.id, email, h: strong, totp };
+    return { id: acct.id, email, h: totp, totp };
   };
   return { app, call, customer, signIn, billing };
 }
@@ -100,7 +93,6 @@ describe("two-person approvals", () => {
     const [a1, a2, support] = [await signIn("admin"), await signIn("admin"), await signIn("support")];
     const body = { action: "credits.grant", payload: { workspaceId, amount: 150, expiresInDays: 90 }, reason };
     expect((await call("POST", "/admin/v1/approvals", a1.h, { ...body, reason: "too short" })).statusCode).toBe(400);
-    expect((await call("POST", "/admin/v1/approvals", a1.totp, body)).json().error.details).toMatchObject({ reason: "hardware_key_required" });
     expect((await call("POST", "/admin/v1/approvals", support.h, body)).statusCode).toBe(403);
     const req = (await call("POST", "/admin/v1/approvals", a1.h, body)).json() as { id: string; status: string };
     expect(req.status).toBe("pending");
@@ -433,7 +425,6 @@ describe("operations controls", () => {
     const { call, signIn } = await setup();
     const [support, admin] = [await signIn("support"), await signIn("admin")];
     expect((await call("POST", "/admin/v1/ops/alerts/test", support.h, {})).statusCode).toBe(403);
-    expect((await call("POST", "/admin/v1/ops/alerts/test", admin.totp, {})).statusCode).toBe(403); // hardware-key step-up needed
     const res = await call("POST", "/admin/v1/ops/alerts/test", admin.h, {});
     expect(res.json()).toEqual({ sent: true, channel: "webhook" });
     expect(testAlerts).toBe(1);

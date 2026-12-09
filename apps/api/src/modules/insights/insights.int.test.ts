@@ -10,7 +10,6 @@ import { createTestIssuer } from "../../test-support/keys";
 import { createIdentityModule } from "../identity/index";
 import { createPlatformModule } from "../platform/index";
 import { createStaffModule, createStaffTokens, type StaffRole } from "../staff/index";
-import { softwareKey, TEST_WEBAUTHN } from "../staff/test-fixtures";
 import { createInsightsModule } from "./index";
 
 const db = createTestDatabase();
@@ -23,7 +22,7 @@ async function setup() {
   const platform = createPlatformModule({ db, ttlHours: 24 });
   const big = { limit: 1000, windowSeconds: 60 };
   const limiter = new MemoryRateLimiter({ ip: big, user: big, auth: big, ai: big, lookup: big, jobs: big, workspaceJobs: big, callback: big });
-  const staff = createStaffModule({ db, tokens: createStaffTokens("s".repeat(48)), encryptionKey: Buffer.alloc(32, 9), webauthn: TEST_WEBAUTHN });
+  const staff = createStaffModule({ db, tokens: createStaffTokens("s".repeat(48)), encryptionKey: Buffer.alloc(32, 9) });
   const iss = await createTestIssuer();
   const app = await buildTestApp({
     guards: { customer: createCustomerGuard({ verify: createCustomerTokenVerifier(iss), resolveTenant: identity.resolveTenant, limiter }), idempotent: platform.requireIdempotencyKey },
@@ -40,12 +39,7 @@ async function setup() {
     const acct = await staff.createStaffAccount({ email, name: `${role} person`, role });
     const { challengeToken } = (await call("POST", "/admin/v1/auth/login", {}, { email, password: acct.password })).json();
     const totp = { authorization: `Bearer ${(await call("POST", "/admin/v1/auth/totp", {}, { challengeToken, code: await generate({ secret: acct.totpSecret }) })).json().accessToken}` };
-    if (role === "support") return totp;
-    const key = softwareKey();
-    const reg = (await call("POST", "/admin/v1/security/keys/options", totp, { password: acct.password })).json().options;
-    expect((await call("POST", "/admin/v1/security/keys", totp, { response: key.register(reg), nickname: "Key" })).statusCode).toBe(201);
-    const auth = (await call("POST", "/admin/v1/security/step-up/options", totp)).json().options;
-    return { authorization: `Bearer ${(await call("POST", "/admin/v1/security/step-up", totp, { response: key.assert(auth) })).json().accessToken}` };
+    return totp;
   };
   return { call, customer, signIn };
 }

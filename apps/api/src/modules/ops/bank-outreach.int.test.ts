@@ -13,7 +13,7 @@ import { TEST_KEY } from "../creators/test-fixtures";
 import { createIdentityModule } from "../identity/index";
 import { createPlatformModule } from "../platform/index";
 import { createStaffModule, createStaffTokens } from "../staff/index";
-import { steppedUpToken, TEST_WEBAUTHN } from "../staff/test-fixtures";
+import { staffToken } from "../staff/test-fixtures";
 import { createOpsModule } from "./index";
 
 const db = createTestDatabase();
@@ -31,7 +31,7 @@ async function setup() {
   const big = { limit: 1000, windowSeconds: 60 };
   const limiter = new MemoryRateLimiter({ ip: big, user: big, auth: big, ai: big, lookup: big, jobs: big, workspaceJobs: big, callback: big });
   const tokens = createStaffTokens("r".repeat(48));
-  const staff = createStaffModule({ db, tokens, encryptionKey: TEST_KEY, webauthn: TEST_WEBAUTHN });
+  const staff = createStaffModule({ db, tokens, encryptionKey: TEST_KEY });
   const iss = await createTestIssuer();
   const app = await buildTestApp({
     guards: { customer: createCustomerGuard({ verify: createCustomerTokenVerifier(iss), resolveTenant: identity.resolveTenant, limiter }), idempotent: platform.requireIdempotencyKey },
@@ -44,7 +44,7 @@ async function setup() {
   };
   const keyed = async (role: "admin" | "super_admin") => {
     const acct = await staff.createStaffAccount({ email: `${role}-${randomUUID().slice(0, 6)}@mushin.pk`, name: `${role} person`, role });
-    return { authorization: `Bearer ${await steppedUpToken(db, tokens, acct.id, role)}` };
+    return { authorization: `Bearer ${await staffToken(tokens, acct.id, role)}` };
   };
   let n = 0;
   const send = (h: Record<string, string>, payload: Record<string, unknown>) =>

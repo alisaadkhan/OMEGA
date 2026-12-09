@@ -6,7 +6,7 @@ import type { AdminRole } from "../../admin/AdminAuthContext";
 import { adminRequest } from "../../admin/adminApi";
 import { useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
-import { needsKey, useStepUp, withNote } from "../admin/staff-ui";
+import { withNote } from "../admin/staff-ui";
 import { AccountHistory } from "./AccountHistory";
 import { X } from "lucide-react";
 import { Badge, Drawer, errText, fmtAgo, fmtNum, fmtWhen, initials } from "./kit";
@@ -24,21 +24,7 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
   </div>
 );
 
-/** Runs a privileged call; when the server asks for the passkey, confirms it once and retries. */
-function useKeyed() {
-  const step = useStepUp();
-  return async <T,>(fn: () => Promise<T>): Promise<T> => {
-    try {
-      return await fn();
-    } catch (err) {
-      if (needsKey(err) && (await step.confirm())) return fn();
-      throw err;
-    }
-  };
-}
-
 function AssignPlan({ workspaceId, onDone }: { workspaceId: string; onDone: () => void }) {
-  const keyed = useKeyed();
   const toast = useToast();
   const [planId, setPlanId] = useState<(typeof PLANS)[number]["id"]>("growth");
   const [months, setMonths] = useState(1);
@@ -48,7 +34,7 @@ function AssignPlan({ workspaceId, onDone }: { workspaceId: string; onDone: () =
     e.preventDefault();
     setBusy(true);
     try {
-      const r = await keyed(() => adminRequest(`/admin/v1/ops/workspaces/${workspaceId}/plan`, staffPlanGrantResultSchema, { method: "POST", body: { planId, months, reason: withNote(reason, `Assigned ${planId} plan for ${months} month(s)`) } }));
+      const r = await adminRequest(`/admin/v1/ops/workspaces/${workspaceId}/plan`, staffPlanGrantResultSchema, { method: "POST", body: { planId, months, reason: withNote(reason, `Assigned ${planId} plan for ${months} month(s)`) } });
       toast.success(`Plan assigned until ${fmtWhen(r.periodEnd)}`, `${fmtNum(r.monthlyCredits)} credits granted for the first month.`);
       setReason("");
       onDone();
@@ -71,7 +57,6 @@ function AssignPlan({ workspaceId, onDone }: { workspaceId: string; onDone: () =
 }
 
 export function AddCredits({ workspaceId, role, onDone }: { workspaceId: string; role: AdminRole; onDone: () => void }) {
-  const keyed = useKeyed();
   const toast = useToast();
   const [amount, setAmount] = useState(500);
   const [days, setDays] = useState(30);
@@ -82,10 +67,10 @@ export function AddCredits({ workspaceId, role, onDone }: { workspaceId: string;
     setBusy(true);
     try {
       const body = { action: "credits.grant", payload: { workspaceId, amount, expiresInDays: days }, reason: withNote(reason, `Added ${amount} credits`) };
-      const req = await keyed(() => adminRequest("/admin/v1/approvals", approvalSchema, { method: "POST", body }));
+      const req = await adminRequest("/admin/v1/approvals", approvalSchema, { method: "POST", body });
       // A Super Admin may approve their own credit grant (0071); anyone else waits for a second person.
       if (role === "super_admin") {
-        await keyed(() => adminRequest(`/admin/v1/approvals/${req.id}/decision`, approvalSchema, { method: "POST", body: { decision: "approve", note: "Added from the Users page" } }));
+        await adminRequest(`/admin/v1/approvals/${req.id}/decision`, approvalSchema, { method: "POST", body: { decision: "approve", note: "Added from the Users page" } });
         toast.success(`${fmtNum(amount)} credits added`);
       } else toast.success("Credit request sent", "Another staff member approves it under Approvals.");
       setReason("");
@@ -108,7 +93,6 @@ export function AddCredits({ workspaceId, role, onDone }: { workspaceId: string;
 }
 
 function SuspendAccount({ workspaceId, suspended, onDone }: { workspaceId: string; suspended: boolean; onDone: () => void }) {
-  const keyed = useKeyed();
   const toast = useToast();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -116,7 +100,7 @@ function SuspendAccount({ workspaceId, suspended, onDone }: { workspaceId: strin
     e.preventDefault();
     setBusy(true);
     try {
-      const r = await keyed(() => adminRequest(`/admin/v1/ops/workspaces/${workspaceId}/${suspended ? "restore" : "suspend"}`, staffSuspendResultSchema, { method: "POST", body: { reason: withNote(reason, suspended ? "Restored the account" : "Suspended the account") } }));
+      const r = await adminRequest(`/admin/v1/ops/workspaces/${workspaceId}/${suspended ? "restore" : "suspend"}`, staffSuspendResultSchema, { method: "POST", body: { reason: withNote(reason, suspended ? "Restored the account" : "Suspended the account") } });
       toast.success(r.suspended ? "Account suspended" : "Account restored", `${r.people} ${r.people === 1 ? "person" : "people"} affected.`);
       setReason("");
       onDone();

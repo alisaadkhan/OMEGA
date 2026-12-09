@@ -4,14 +4,13 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase, dbError, ownerQuery, resetTables } from "@mushin/db/testing";
 import { buildTestApp } from "../../test-support/app";
 import { createStaffModule } from "./index";
-import { TEST_WEBAUTHN } from "./test-fixtures";
 import { createStaffTokens } from "./tokens";
 import { createHumanCheck } from "../../http/turnstile";
 
 const db = createTestDatabase();
 const key = Buffer.alloc(32, 9);
 const tokens = createStaffTokens("t".repeat(48));
-const staff = createStaffModule({ db, tokens, encryptionKey: key, webauthn: TEST_WEBAUTHN });
+const staff = createStaffModule({ db, tokens, encryptionKey: key });
 
 beforeEach(resetTables);
 afterAll(() => db.close());
@@ -28,7 +27,7 @@ describe("staff login + TOTP", () => {
   it("needs a passed Cloudflare check on sign-in and forgot password when Turnstile is on (owner, 7 Dec)", async () => {
     const answers: boolean[] = [];
     const cloudflare = (async () => new Response(JSON.stringify({ success: answers.shift() ?? false, action: "staff_sign_in" }))) as unknown as typeof fetch;
-    const guarded = createStaffModule({ db, tokens, encryptionKey: key, webauthn: TEST_WEBAUTHN, humanCheck: createHumanCheck("secret", cloudflare) });
+    const guarded = createStaffModule({ db, tokens, encryptionKey: key, humanCheck: createHumanCheck("secret", cloudflare) });
     const acct = await guarded.createStaffAccount({ email: "guard@mushin.pk", name: "Guard", role: "admin" });
     const a = await buildTestApp({ modules: [guarded.module] });
     expect((await login(a, "guard@mushin.pk", acct.password)).statusCode).toBe(400);

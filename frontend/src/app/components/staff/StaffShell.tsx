@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { CalendarDays, KeyRound, LogOut, Menu, Search, X } from "lucide-react";
+import { CalendarDays, LogOut, Menu, Search, X } from "lucide-react";
 import type { AdminUser } from "../../admin/AdminAuthContext";
-import { StepUpProvider, useStepUp } from "../admin/staff-ui";
 import { LogoMark } from "../landing/Logo";
 import { NAV, useNavBadges, type StaffView } from "./nav";
 import { NotificationBell, usePageNotifications } from "./NotificationBell";
@@ -33,18 +32,6 @@ function CommandPalette({ items, onGo, onClose }: { items: { id: StaffView; labe
   );
 }
 
-/** The header's security-key state (owner design): confirmed for admin actions, or one click to confirm. */
-function KeyBadge() {
-  const s = useStepUp();
-  if (!s.required) return null;
-  if (s.confirmed) return <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 font-mono text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200 md:inline-flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Key confirmed</span>;
-  return (
-    <button type="button" disabled={s.busy || !s.hasKey} onClick={() => void s.confirm()} title={s.hasKey ? "Confirm with your passkey for admin actions" : "Add a passkey in Settings first"} className="hidden items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-200 disabled:opacity-60 md:inline-flex">
-      <KeyRound className="h-3.5 w-3.5" />{s.hasKey ? "Key locked · confirm" : "No passkey"}
-    </button>
-  );
-}
-
 export function StaffShell({ admin, view, onView, onSignOut, children }: { admin: AdminUser; view: StaffView; onView: (v: StaffView) => void; onSignOut: () => void; children: ReactNode }) {
   const [menu, setMenu] = useState(false);
   const [palette, setPalette] = useState(false);
@@ -61,7 +48,7 @@ export function StaffShell({ admin, view, onView, onSignOut, children }: { admin
   const go = (v: StaffView) => { onView(v); setMenu(false); setPalette(false); };
 
   return (
-    <StepUpProvider>
+    <>
       <div className="font-staff flex min-h-screen bg-[#F8FAFC] text-slate-900 antialiased">
         {menu && <div className="fixed inset-0 z-40 bg-slate-950/60 lg:hidden" onClick={() => setMenu(false)} role="presentation" />}
         <aside className={`fixed bottom-0 left-0 top-0 z-50 flex w-[260px] flex-col justify-between border-r border-slate-800/80 bg-[#0A0F24] text-slate-300 transition-transform duration-200 lg:translate-x-0 ${menu ? "translate-x-0" : "-translate-x-full"}`}>
@@ -112,7 +99,6 @@ export function StaffShell({ admin, view, onView, onSignOut, children }: { admin
               <button type="button" onClick={() => setMenu(true)} aria-label="Open menu" className="rounded-lg p-2 text-[#131b2e] hover:bg-slate-100 lg:hidden">{menu ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
             </div>
             <div className="flex items-center gap-2.5 sm:gap-3">
-              <KeyBadge />
               <span className="hidden items-center gap-1.5 text-[12px] font-medium text-slate-600 xl:inline-flex"><CalendarDays className="h-4 w-4" />{new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}</span>
               <NotificationBell onOverview={() => go("overview")} />
               <div className="hidden items-center gap-2.5 border-l border-slate-200 pl-3 sm:flex">
@@ -125,6 +111,6 @@ export function StaffShell({ admin, view, onView, onSignOut, children }: { admin
         </div>
         {palette && <CommandPalette items={groups.flatMap((g) => g.items)} onGo={go} onClose={() => setPalette(false)} />}
       </div>
-    </StepUpProvider>
+    </>
   );
 }

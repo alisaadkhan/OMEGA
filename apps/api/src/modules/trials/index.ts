@@ -36,7 +36,7 @@ const staffOf = (req: FastifyRequest): StaffPrincipal => {
  * Founder-assisted trial routes. Public: the callback form (rate-limited per address, small body, no sign-in, never
  * reveals anything stored). Customers: trial feedback for their own workspace. Staff: the request queue (all roles,
  * since Support calls people back), and approving, rejecting, the account lookup and the feedback export (Super Admin,
- * with the hardware-key step-up that every non-Support action needs).
+ * as every non-Support action).
  */
 /** The fixed time the public trial form answers in (ms). */
 export const TRIAL_ANSWER_MS = 2_000;

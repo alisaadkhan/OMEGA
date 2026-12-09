@@ -15,7 +15,6 @@ import { addCreator, TEST_KEY } from "../creators/test-fixtures";
 import { createIdentityModule } from "../identity/index";
 import { createPlatformModule } from "../platform/index";
 import { createStaffModule, createStaffTokens, recordStaffAudit } from "../staff/index";
-import { steppedUpToken, TEST_WEBAUTHN } from "../staff/test-fixtures";
 import { createDiscoveryModule, createDiscoveryService } from "./index";
 
 // Live-search mechanics written against the 0027 price (50 a run); the shipped price (0123) is tested in billing.
@@ -36,7 +35,7 @@ async function setup(o: { removalLimit?: number } = {}) {
   const big = { limit: 1000, windowSeconds: 60 };
   const limiter = new MemoryRateLimiter({ ip: big, user: big, auth: { limit: o.removalLimit ?? 1000, windowSeconds: 60 }, ai: big, lookup: big, jobs: { limit: 1000, windowSeconds: 3600 }, workspaceJobs: { limit: 100_000, windowSeconds: 3600 }, callback: { limit: 1000, windowSeconds: 3600 } });
   const tokens = createStaffTokens("r".repeat(48));
-  const staff = createStaffModule({ db, tokens, encryptionKey: TEST_KEY, webauthn: TEST_WEBAUTHN });
+  const staff = createStaffModule({ db, tokens, encryptionKey: TEST_KEY });
   const creators = createCreatorsService({ contactReveal: true, db, index: createSearchIndex(null, logger), llm: new MockLlm(() => ({})), billing, encryptionKey: TEST_KEY, logger });
   const removals = createRemovalService({ db, encryptionKey: TEST_KEY, audit: recordStaffAudit });
   const iss = await createTestIssuer();
@@ -106,15 +105,8 @@ describe("staff review API", () => {
     await s.app.inject({ method: "POST", url: "/v1/public/removal-requests", payload: { urls: ["instagram.com/review_me"], email: "me@example.com", confirm: true } });
     expect((await s.app.inject({ method: "GET", url: "/admin/v1/removal-requests" })).statusCode).toBe(401);
     expect((await s.app.inject({ method: "GET", url: "/admin/v1/removal-requests", headers: await staffToken(s, "support") })).statusCode).toBe(403);
-    // Seeing the queue is viewing (button sweep, 29 Nov): two-factor is enough. Approving still needs the key (DOC-029).
-    const totpAdmin = await staffToken(s, "admin");
-    const seen = (await s.app.inject({ method: "GET", url: "/admin/v1/removal-requests?status=received", headers: totpAdmin })).json() as { requests: { id: string }[] };
-    expect(seen.requests).toHaveLength(1);
-    const refused = await s.app.inject({ method: "POST", url: `/admin/v1/removal-requests/${seen.requests[0]?.id ?? ""}/approve`, headers: totpAdmin });
-    expect(refused.statusCode).toBe(403);
-    expect(refused.json()).toMatchObject({ error: { details: { reason: "hardware_key_required" } } });
-    const keyAdmin = await s.staff.createStaffAccount({ email: `hwk-${randomUUID().slice(0, 6)}@mushin.pk`, name: "Key admin", role: "admin" });
-    const admin = { authorization: `Bearer ${await steppedUpToken(db, s.tokens, keyAdmin.id, "admin")}` };
+    // An Admin signed in with two-factor reviews them (passkeys removed, owner 9 Dec).
+    const admin = await staffToken(s, "admin");
     const list = (await s.app.inject({ method: "GET", url: "/admin/v1/removal-requests?status=received", headers: admin })).json() as { requests: { id: string }[] };
     expect(list.requests).toHaveLength(1);
     const id = list.requests[0]?.id ?? "";

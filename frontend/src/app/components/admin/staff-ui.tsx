@@ -1,56 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { setKeyHandler } from "../../admin/adminApi";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { keyErrorMessage, securityState, stepUp, webauthnSupported } from "../../admin/webauthn";
-import { ApiError } from "../../api/http";
+import { useState } from "react";
 import { useToast } from "../../lib/toast";
 
-/** "Needs your passkey" errors from the staff API (reason hardware_key_required). */
-export const needsKey = (err: unknown) => err instanceof ApiError && err.status === 403 && /passkey/i.test(err.message);
 export const errText = (err: unknown) => (err instanceof Error ? err.message : undefined);
 
-type StepUpCtx = { confirmed: boolean; required: boolean; hasKey: boolean; busy: boolean; confirm: () => Promise<boolean> };
-const Ctx = createContext<StepUpCtx>({ confirmed: false, required: false, hasKey: false, busy: false, confirm: async () => false });
-export const useStepUp = () => useContext(Ctx);
-
-/**
- * The session's hardware-key state for the whole console. Admin and Super Admin actions need a key confirmed in this
- * session (it lasts 5 minutes, checked by the server on every admin action); Support never needs one.
- */
-export function StepUpProvider({ children }: { children: ReactNode }) {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  // Re-read every 30 s so the bar shows when the 5-minute confirmation has run out.
-  const q = useQuery({ queryKey: ["admin", "security"], queryFn: securityState, staleTime: 30_000, refetchInterval: 30_000 });
-  const confirm = useCallback(async () => {
-    if (!webauthnSupported()) {
-      toast.error("This browser cannot use passkeys");
-      return false;
-    }
-    setBusy(true);
-    try {
-      await stepUp();
-      await qc.invalidateQueries({ queryKey: ["admin"] });
-      toast.success("Passkey confirmed for 5 minutes");
-      return true;
-    } catch (err) {
-      toast.error("Passkey not confirmed", keyErrorMessage(err));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }, [qc, toast]);
-  // Every staff call that the server refuses for want of the key asks here and is retried (adminRequest).
-  useEffect(() => {
-    setKeyHandler(confirm);
-    return () => setKeyHandler(null);
-  }, [confirm]);
-  const value = { confirmed: q.data?.factors.includes("hwk") ?? false, required: q.data?.hardwareKeyRequired ?? false, hasKey: (q.data?.keys.length ?? 0) > 0, busy, confirm };
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
-}
-
-/** Header strip: whether privileged actions are available right now, and the one action that makes them so. */
 /**
  * Owner, 30 Nov: buttons work without typing anything. A note is optional; when it is short or empty the action and
  * page are written as the reason, so the audit log always says what was done and where (the API wants 12+ characters).
@@ -70,7 +22,6 @@ export function ReasonAction({ label, confirmLabel, onSubmit, destructive, disab
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const toast = useToast();
-  const step = useStepUp();
   if (!open) {
     return (
       <button onClick={() => setOpen(true)} disabled={disabled} title={disabled ? disabledReason : undefined} className={`btn btn-sm ${destructive ? "btn-danger-outline" : "btn-soft"}`}>
@@ -91,15 +42,7 @@ export function ReasonAction({ label, confirmLabel, onSubmit, destructive, disab
           setOpen(false);
           setReason("");
         } catch (err) {
-          if (needsKey(err) && (await step.confirm())) {
-            try {
-              await onSubmit(withNote(reason, label));
-              setOpen(false);
-              setReason("");
-            } catch (again) {
-              toast.error(`Couldn't ${label.toLowerCase()}`, errText(again));
-            }
-          } else if (!needsKey(err)) toast.error(`Couldn't ${label.toLowerCase()}`, errText(err));
+          toast.error(`Couldn't ${label.toLowerCase()}`, errText(err));
         } finally {
           setBusy(false);
         }

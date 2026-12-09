@@ -3,7 +3,6 @@ import { sql } from "drizzle-orm";
 import { AppError, decryptSecret, encryptSecret, randomToken, sha256Hex } from "@mushin/core";
 import type { Db, SystemTx } from "@mushin/db";
 import { dummyHash, hashPassword, verifyPassword } from "./passwords";
-import { issueEnrolmentCode } from "./enrolment-codes";
 import * as repo from "./repository";
 import { ACCESS_TTL_SECONDS, type StaffRole, type StaffTokens } from "./tokens";
 import { matchTotp, newTotpSecret, totpUri } from "./totp";
@@ -62,32 +61,15 @@ export function createStaffService(o: { db: Db; tokens: StaffTokens; encryptionK
   }
 
   return {
-    /**
-     * Admin and Super Admin accounts also get a one-time enrolment code for their first security key (audit SEC-07),
-     * returned once with the password and TOTP secret for the operator to hand over out of band.
-     */
     async createStaffAccount(input: { email: string; name: string; role: StaffRole; issuedBy?: string; twoFactor?: boolean }) {
       const password = randomToken(18);
       const totpSecret = newTotpSecret();
       const email = input.email.trim().toLowerCase();
       const passwordHash = await hashPassword(password);
-      const { id, enrolmentCode } = await o.db.withSystem(async (tx) => {
-        const id = await repo.insertStaff(tx, { email, name: input.name.trim(), role: input.role, passwordHash, totpSecretEncrypted: encryptSecret(totpSecret, o.encryptionKey), totpEnabled: input.twoFactor ?? true });
-        const enrolmentCode = input.role === "support" ? null : (await issueEnrolmentCode(tx, id, { issuedBy: input.issuedBy ?? "account creation", reason: "new staff account", now: now() })).code;
-        return { id, enrolmentCode };
-      });
-      return { id, password, totpSecret, totpUri: totpUri(email, totpSecret), enrolmentCode };
-    },
-
-    /** A new first-key code for a staff member (lost key, expired code). Command line only; audited with the operator. */
-    async issueEnrolmentCode(input: { email: string; operator: string; reason: string }) {
-      if (input.operator.trim().length < 2 || input.reason.trim().length < 12) throw new Error("operator (2+ characters) and reason (12+ characters) are required");
-      return o.db.withSystem(async (tx) => {
-        const staff = await repo.findStaffByEmail(tx, input.email.trim().toLowerCase());
-        if (!staff || staff.status !== "active") throw new Error("no active staff account with that email");
-        if (staff.role === "support") throw new Error("Support accounts do not use security keys");
-        return issueEnrolmentCode(tx, staff.id, { issuedBy: input.operator.trim(), reason: input.reason.trim(), now: now() });
-      });
+      const id = await o.db.withSystem((tx) =>
+        repo.insertStaff(tx, { email, name: input.name.trim(), role: input.role, passwordHash, totpSecretEncrypted: encryptSecret(totpSecret, o.encryptionKey), totpEnabled: input.twoFactor ?? true }),
+      );
+      return { id, password, totpSecret, totpUri: totpUri(email, totpSecret) };
     },
 
     /** Password first; with two-factor on, a short-lived challenge for the code, otherwise the session itself (0094). */
@@ -121,40 +103,6 @@ export function createStaffService(o: { db: Db; tokens: StaffTokens; encryptionK
       });
       if (!done) throw invalidCredentials();
       return { kind: "session", session: await toSession(done.staff, done.refreshToken) };
-    },
-
-    /** The account a passkey sign-in is for: active and not locked, else null (the caller answers the same either way). */
-    async passkeyAccount(email: string): Promise<string | null> {
-      const staff = await o.db.withSystem((tx) => repo.findStaffByEmail(tx, email.trim().toLowerCase()));
-      if (!staff || staff.status !== "active" || (staff.lockedUntil && staff.lockedUntil > now())) return null;
-      return staff.id;
-    },
-
-    /** A failed passkey sign-in counts towards the same lockout as a wrong password or code. */
-    async passkeyFailed(staffId: string, meta: RequestMeta) {
-      await o.db.withSystem((tx) => recordFailure(tx, staffId, "bad_passkey", meta));
-    },
-
-    /**
-     * Owner, 1 Dec: a passkey (phone, Windows Hello or security key, with its PIN or fingerprint) signs staff in on its
-     * own. It is possession plus user verification, so the session counts as a two-factor sign-in ("otp") and carries the
-     * key step-up made by the same ceremony for its first five minutes.
-     */
-    async completePasskey(staffId: string, stepUpId: string, meta: RequestMeta): Promise<StaffSession> {
-      const done = await o.db.withSystem(async (tx) => {
-        const staff = await repo.findStaffByIdForUpdate(tx, staffId);
-        if (!staff || staff.status !== "active") return null;
-        await repo.recordSuccessfulLogin(tx, staff.id);
-        await repo.audit(tx, { staffId: staff.id, action: "staff.login.succeeded", metadata: { method: "passkey" }, ip: meta.ip, requestId: meta.requestId });
-        return { staff, refreshToken: await insertNewSession(tx, staff.id, randomUUID(), meta) };
-      });
-      if (!done) throw invalidCredentials();
-      return {
-        accessToken: await o.tokens.signAccess({ staffId: done.staff.id, role: done.staff.role, factors: ["otp", "hwk"], stepUpId }),
-        expiresInSeconds: ACCESS_TTL_SECONDS,
-        refreshToken: done.refreshToken,
-        staff: profileOf(done.staff),
-      };
     },
 
     async completeTotp(input: { challengeToken: string; code: string }, meta: RequestMeta): Promise<StaffSession> {
@@ -247,22 +195,6 @@ export function createStaffService(o: { db: Db; tokens: StaffTokens; encryptionK
     },
 
     /**
-     * Adding a passkey (owner, 9 Dec): the current password proves it is them, as for a password change. A wrong one
-     * counts towards the sign-in lock.
-     */
-    async confirmPassword(staffId: string, password: string, meta: RequestMeta): Promise<void> {
-      const ok = await o.db.withSystem(async (tx) => {
-        const staff = await repo.findStaffByIdForUpdate(tx, staffId);
-        if (!staff || staff.status !== "active") throw invalidSession();
-        if (staff.lockedUntil && staff.lockedUntil > now()) throw tooManyAttempts();
-        if (await verifyPassword(staff.passwordHash, password)) return true;
-        await recordFailure(tx, staffId, "bad_password_passkey", meta);
-        return false;
-      });
-      if (!ok) throw new AppError("VALIDATION_FAILED", "Your password is not right.", { reason: "bad_password" });
-    },
-
-    /**
      * Settings → Password (owner design, 25 Nov): the current password proves it is them; the new one replaces it and
      * every other signed-in device is signed out. A wrong current password counts towards the sign-in lock.
      */
@@ -346,11 +278,6 @@ export function createStaffService(o: { db: Db; tokens: StaffTokens; encryptionK
     },
 
     /** The staff account still exists, is active and still has this role (tokens carry the role they were issued with). */
-    /** A live step-up: this staff member's, unexpired, not revoked, and made with a key that is still active. */
-    async hasStepUp(staffId: string, stepUpId: string): Promise<boolean> {
-      return o.db.withSystem((tx) => repo.liveStepUp(tx, staffId, stepUpId, now()));
-    },
-
     async isActive(staffId: string, role: StaffRole): Promise<boolean> {
       const staff = await o.db.withSystem((tx) => repo.findStaffById(tx, staffId));
       return staff?.status === "active" && staff.role === role;
