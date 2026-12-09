@@ -6,5 +6,5 @@ export const staffAlertSubscriptionEmail = staffAlertEmail({
   name: "New subscription",
   when: "A customer starts or changes a plan.",
   look: { button: "View the account" },
-  sample: { title: "Lahore Bakes started the Growth plan", body: "Monthly, $49.", link: "#subscriptions" },
+  sample: { title: "Lahore Bakes started the Growth plan", body: "Monthly, $30.", link: "#subscriptions" },
 });

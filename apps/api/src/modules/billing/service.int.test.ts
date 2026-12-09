@@ -75,8 +75,8 @@ describe("summary and plans", () => {
     expect(p.plans.map((x) => x.id)).toEqual(["explorer", "growth", "scale"]);
     expect(p.plans[1]).toMatchObject({
       monthlyCredits: 15_000,
-      display: { monthly: { amountMinor: 9_900, currency: "USD" }, yearlyPerMonth: { amountMinor: 7_900, currency: "USD" } },
-      charge: { monthly: { amountMinor: 9_900, currency: "USD" }, yearly: { amountMinor: 94_800 } },
+      display: { monthly: { amountMinor: 3_000, currency: "USD" }, yearlyPerMonth: { amountMinor: 2_400, currency: "USD" } },
+      charge: { monthly: { amountMinor: 3_000, currency: "USD" }, yearly: { amountMinor: 28_800 } },
     });
     expect(p.topupPacks.map((x) => x.credits)).toEqual([2500, 8000, 20000]);
     // Owner pricing (migrations 0027, 0123: live search 500 a run); audience estimates have no approved price and stay disabled.
@@ -106,7 +106,7 @@ describe("checkout (Review Focus 3)", () => {
     expect(s.currentPeriodEnd).toBe("2026-11-07T10:00:00.000Z");
     const checkout = await ownerQuery<{ status: string }>(`select status from wp.checkouts where id = '${checkoutId}'`);
     expect(checkout[0]?.status).toBe("paid");
-    expect((await billing.invoices(c)).invoices).toEqual([expect.objectContaining({ kind: "subscription", amount: { amountMinor: 9900, currency: "USD" } })]);
+    expect((await billing.invoices(c)).invoices).toEqual([expect.objectContaining({ kind: "subscription", amount: { amountMinor: 3000, currency: "USD" } })]);
     await expect(billing.startCheckout(c, { kind: "subscription", planId: "scale", interval: "month" })).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
@@ -139,7 +139,7 @@ describe("checkout (Review Focus 3)", () => {
     await billing.completeMockCheckout(c.workspaceId, checkoutId, "paid");
     await flush();
     expect((await billing.summary(c)).plan?.id).toBe("growth");
-    expect((await billing.invoices(c)).invoices[0]?.amount).toEqual({ amountMinor: 9900, currency: "USD" });
+    expect((await billing.invoices(c)).invoices[0]?.amount).toEqual({ amountMinor: 3000, currency: "USD" });
   });
 
   it("marks a failed payment and notifies, granting nothing", async () => {
@@ -230,7 +230,7 @@ describe("plan changes", () => {
       { amount: 15_483, remaining: 15_483 }, // 30,000 more per month × 16/31 of the month left
     ]);
     expect((await billing.summary(c)).balance.available).toBe(30_483); // the trial lot has ended
-    expect((await billing.invoices(c)).invoices.map((i) => i.amount.amountMinor)).toEqual([7742, 9900]); // 15,000 × 16/31, then the Growth price
+    expect((await billing.invoices(c)).invoices.map((i) => i.amount.amountMinor)).toEqual([1032, 3000]); // 2,000 × 16/31, then the Growth price (owner, 9 Dec: $30)
   });
 
   it("gives almost nothing for an upgrade made just before the period ends (SRS §4.8: impossible to game)", async () => {
@@ -289,7 +289,7 @@ describe("plan changes", () => {
     clock = new Date("2026-11-07T10:00:01Z");
     await billing.runJob("mock_renewals");
     await flush();
-    expect((await billing.invoices(c)).invoices[0]?.amount).toEqual({ amountMinor: 4900, currency: "USD" });
+    expect((await billing.invoices(c)).invoices[0]?.amount).toEqual({ amountMinor: 1700, currency: "USD" });
     expect((await billing.summary(c)).balance.available).toBe(5_000);
   });
 

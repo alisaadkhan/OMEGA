@@ -131,7 +131,7 @@ describe("full refund of a subscription payment (provisioning spec)", () => {
   it("a partial refund keeps the plan", async () => {
     const c = await trial();
     await subscribe(c, "growth");
-    await billing.applyEvent(refund(await txn(c.workspaceId), false, 4950));
+    await billing.applyEvent(refund(await txn(c.workspaceId), false, 1500));
     expect(await billing.summary(c)).toMatchObject({ status: "active", plan: { id: "growth" } });
   });
 
