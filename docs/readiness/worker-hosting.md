@@ -48,6 +48,7 @@ Providers (each optional; without one, that capability reports "unavailable" ins
 | `YOUTUBE_API_KEY`, `YOUTUBE_API_CALLS=on` | YouTube channels (Data API quota, no cost); `on` is needed for the 20-day refresh and Live Discovery's YouTube search, otherwise YouTube calls are off |
 | `OUTREACH_EMAIL_MODE=resend`, `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` (`whsec_…`), `OUTREACH_EMAIL_FROM`, `OUTREACH_POSTAL_ADDRESS` | Outreach email sending and delivery webhooks (all five, or outreach stays off) |
 | `MEILISEARCH_*` | Only when `CATALOG_SEARCH_BACKEND=meilisearch` |
+| `APPROACH_MAILBOX_USER`, `APPROACH_MAILBOX_PASS`, `NOTIFY_EMAIL_MODE`, `NOTIFY_EMAIL_FROM`, `RESEND_API_KEY` | Creator replies read every minute (owner, 10 Dec) and customer notification emails: the same values as the API on Vercel |
 
 Policy switches (defaults are the safe settings): `ENRICHMENT_ATTRIBUTE_POLICY=evidence`, `YOUTUBE_CONTENT_EVIDENCE=off`,
 `YOUTUBE_DESCRIPTION_CONTACTS=off`, `YOUTUBE_DERIVED_METRICS=off`, `AUDIENCE_SOURCES=` (empty),

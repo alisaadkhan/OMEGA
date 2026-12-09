@@ -153,3 +153,5 @@ export function createSupportModule(o: { service: SupportService; attachments?: 
 }
 export { createAttachments, type Attachments } from "./attachments";
 export { ATTACHMENT_BUCKET } from "./attachments";
+// The same file checks for Approach attachments (owner, 9 Dec).
+export { ATTACHMENT_TYPES, basicScanner, EXTENSIONS, sniffType, type AttachmentScanner, type AttachmentType } from "./attachments";

@@ -8,6 +8,7 @@ import { createBillingService, noAccessCache } from "../../api/src/modules/billi
 import { createContactChecker, createCreatorIndexer, createEnrichmentPipeline, createEraser, createSummaryWriter, getEnrichmentSettings, expireYoutubeApiData, lifecycleSweep, reassessNextBatch, refreshDueYoutube, systemMailResolver } from "../../api/src/modules/creators/index";
 import { createCachedSearch, createDiscoveryRunner, createLiveRunner } from "../../api/src/modules/discovery/index";
 import { createAttachments } from "../../api/src/modules/support/index";
+import { approachReplyInbox, createApproachFiles, fileReplies } from "../../api/src/modules/approach/index";
 import { audienceHandlers } from "./audience-handlers";
 import { billingHandlers } from "./billing-handlers";
 import { notifyHandlers } from "./notify-handlers";
@@ -81,6 +82,8 @@ const audienceRunner = createAudienceRunner({
 });
 if (config.audienceSources.length === 0) logger.info("AUDIENCE_SOURCES not set: audience estimates are off");
 const eraser = createEraser({ db, storage: pipeline.storage, logger });
+const replyInbox = approachReplyInbox(config);
+if (!replyInbox) logger.warn("APPROACH_MAILBOX_USER / APPROACH_MAILBOX_PASS not set: creator replies are read only when Messages is open");
 // PostgreSQL search is the default. When configured, Meilisearch is dual-written for rollback during the cutover.
 await indexer.ensureSettings().catch((err: unknown) => logger.error({ err }, "could not apply rollback search index settings"));
 // A newly enabled, emptied or restored Meilisearch would otherwise answer "no creators" until the nightly reconcile:
@@ -108,7 +111,15 @@ const worker = await startWorker({
       reassessStep: () => reassessNextBatch({ db, youtubeDerived: config.sourcePolicy.youtubeDerivedMetrics, contacts: { encryptionKey: config.dataEncryptionKey, youtubeDescriptionContacts: config.enrichment.youtubeDescriptionContacts }, readPayload: async (key) => { const b = pipeline.storage ? await pipeline.storage.get(RAW_PAYLOAD_BUCKET, key) : null; return b ? JSON.parse(new TextDecoder().decode(b)) : null; } }) }), ...discoveryHandlers({ runner, liveRunner, searchCache, pipeline }), ...erasureHandlers({ eraser }),
     // Support attachments 90 days after the ticket was resolved or closed, unless on legal hold (0076).
     "system.purge_support_attachments": async (_d, { logger: l }) => {
+      // Approach attachments never sent are removed after a day (0137); queued first, so the purge below removes them.
+      l.info({ removed: await createApproachFiles({ db, storage: pipeline.storage ?? null }).purgeUnused() }, "unused approach files removed");
       l.info({ purged: await createAttachments({ db, storage: pipeline.storage ?? null }).purgeExpired() }, "expired support attachments purged");
+    },
+    // Creator replies every minute (owner, 10 Dec). Without a reply mailbox this does nothing.
+    "system.approach_replies": async (_d, { logger: l }) => {
+      if (!replyInbox) return;
+      const filed = await fileReplies(db, replyInbox);
+      if (filed) l.info({ replies: filed }, "approach replies filed");
     }, ...contactCheckHandlers({ checker: contactChecker }), ...audienceHandlers({ runner: audienceRunner }) },
 });
 // Report alive as soon as the queues run: waiting for the first minute cron left Live Discovery refused ("not running")

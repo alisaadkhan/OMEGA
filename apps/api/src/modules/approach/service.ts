@@ -1,9 +1,9 @@
 import { randomBytes, createHmac } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { approachAction, fillTemplate, type ApproachSummary, type ApproachThread, type MessageTemplate } from "@mushin/contracts";
-import { AppError, decryptSecret, type Logger, type TenantContext } from "@mushin/core";
+import { AppError, decryptSecret, type Logger, type NotifyEmailConfig, type TenantContext } from "@mushin/core";
 import type { Db, TenantTx } from "@mushin/db";
-import { replyAddress, type EmailAttachment, type EmailProvider, type ReplyInbox } from "@mushin/integrations";
+import { ImapReplyInbox, replyAddress, type EmailAttachment, type EmailProvider, type ReplyInbox } from "@mushin/integrations";
 import type { BillingService } from "../billing/index";
 import { giveBackAllowance, takeAllowance } from "../billing/index";
 import { MAX_CAMPAIGN_CREATORS } from "../campaigns/index";
@@ -55,6 +55,22 @@ const PHONE = /(?:\+?\d[\d\s().-]{8,}\d)/g;
 // Links: a scheme, "www.", or a domain followed by a path (audit 7 Dec: no links through MUSHIN's address, against phishing).
 const LINK = /\b(?:https?:\/\/|www\.)\S+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\/\S*/gi;
 /** Removes email addresses, links and phone numbers from a message (both directions). */
+/**
+ * The mailbox creators reply to: with Gmail sending (SMTP) the sending mailbox, with Resend (owner, 9 Dec) the separate
+ * reply inbox. Used by the API and by the worker, which reads it every minute (owner, 10 Dec).
+ */
+export function approachReplyInbox(c: { notifyEmail: NotifyEmailConfig; approachMailbox: { user: string; pass: string; imapHost: string } | null }): ReplyInbox | null {
+  if (c.notifyEmail.mode === "smtp") return new ImapReplyInbox({ host: c.notifyEmail.host.replace(/^smtp\./, "imap."), port: 993, user: c.notifyEmail.user, pass: c.notifyEmail.pass });
+  return c.approachMailbox ? new ImapReplyInbox({ host: c.approachMailbox.imapHost, port: 993, user: c.approachMailbox.user, pass: c.approachMailbox.pass }) : null;
+}
+
+/** Files every new reply in its conversation (contact details hidden); a known message id is skipped. Returns how many. */
+export async function fileReplies(db: Db, inbox: ReplyInbox): Promise<number> {
+  return inbox.fetchReplies(async (r) => {
+    await db.withSystem((tx) => tx.execute(sql`select platform.approach_receive(${r.token}, ${r.messageId}, ${hideContacts(r.body)})`));
+  });
+}
+
 export function hideContacts(text: string): string {
   return text.replace(EMAIL, "[email hidden]").replace(LINK, "[link hidden]").replace(PHONE, (m) => (m.replace(/\D/g, "").length >= 10 ? "[phone hidden]" : m));
 }
@@ -82,9 +98,7 @@ export function createApproachService(deps: ApproachDeps) {
     inboxRun ??= (async () => {
       try {
         // Each reply is saved before it is marked read; saving twice is harmless (approach_receive skips a known message id).
-        const filed = await inbox.fetchReplies(async (r) => {
-          await deps.db.withSystem((tx) => tx.execute(sql`select platform.approach_receive(${r.token}, ${r.messageId}, ${hideContacts(r.body)})`));
-        });
+        const filed = await fileReplies(deps.db, inbox);
         if (filed) deps.logger.info({ replies: filed }, "approach replies filed");
       } catch (err) {
         deps.logger.warn({ err }, "approach inbox could not be read");

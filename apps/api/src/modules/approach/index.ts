@@ -6,7 +6,7 @@ import { parseInput, sendOk } from "../../http/validate";
 import { createApproachService, type ApproachDeps } from "./service";
 
 export { createApproachFiles, APPROACH_FILE_BUCKET, type ApproachFiles } from "./files";
-export { createApproachService, hideContacts, approachSubject, APPROACH_INTRO, APPROACH_SENDS_PER_HOUR, type ApproachService } from "./service";
+export { approachReplyInbox, createApproachService, fileReplies, hideContacts, approachSubject, APPROACH_INTRO, APPROACH_SENDS_PER_HOUR, type ApproachService } from "./service";
 
 const idParams = z.object({ id: z.uuid() });
 

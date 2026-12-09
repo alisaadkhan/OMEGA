@@ -335,6 +335,10 @@ export const apiSchema = sharedObject
 export const workerSchema = sharedObject
   .extend({
     DATABASE_URL: postgresUrl,
+    // The worker reads creator replies every minute (owner, 10 Dec): the same mailbox settings as the API.
+    APPROACH_MAILBOX_USER: z.string().trim().max(200).optional(),
+    APPROACH_MAILBOX_PASS: z.string().min(1).optional(),
+    APPROACH_IMAP_HOST: z.string().min(1).default("imap.gmail.com"),
     DIRECT_URL: postgresUrl,
     DATA_ENCRYPTION_KEY: encryptionKey,
     APIFY_TOKEN: z.string().min(1).optional(),

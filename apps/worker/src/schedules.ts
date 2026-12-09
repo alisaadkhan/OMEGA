@@ -39,6 +39,8 @@ export const SCHEDULES: Schedule[] = [
   // YouTube refresh at 20 days (owner design), before retention clears what is still unrefreshed at 30. Skipped without API access.
   { queue: "rescore-low", key: "youtube_refresh", cron: "10 3 * * *", data: data("youtube_refresh", "creator.youtube_refresh", {}) },
   { queue: "rescore-low", key: "youtube_retention", cron: "50 3 * * *", data: data("youtube_retention", "creator.youtube_retention", {}) },
+  // Creator replies to Approach emails (owner, 10 Dec): read every minute, so they show without anyone opening Messages.
+  { queue: "system", key: "approach_replies", cron: "* * * * *", data: data("approach_replies", "system.approach_replies", {}) },
   { queue: "system", key: "discovery_sweep", cron: "*/5 * * * *", data: data("discovery_sweep", "system.discovery_sweep", {}) },
   { queue: "system", key: "audience_sweep", cron: "*/5 * * * *", data: data("audience_sweep", "system.audience_sweep", {}) },
   { queue: "system", key: "purge_raw_payloads", cron: "25 3 * * *", data: data("purge_raw_payloads", "system.purge_raw_payloads", {}) },
