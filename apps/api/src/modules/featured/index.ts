@@ -40,7 +40,9 @@ async function bestCreators(db: Db, at: number, perNiche: number, limit: number)
           row_number() over (partition by coalesce(d.niches[1], '') order by d.engagement_rate * coalesce(d.authenticity_score, 70) desc) rn
         from gcp.creator_search_documents d join gcp.creators c on c.id = d.creator_id
         where d.eligible and d.eligible_until_epoch > ${at} and ${CREATOR_VISIBLE}
-          and cardinality(d.niches) > 0 and d.engagement_rate between 0.5 and 20 and d.followers >= 10000 and d.platforms[1] in ('instagram', 'tiktok', 'youtube')) t
+          and cardinality(d.niches) > 0 and d.engagement_rate between 0.5 and 20 and d.followers >= 10000 and d.platforms[1] in ('instagram', 'tiktok', 'youtube')
+          -- Owner, 9 Dec: only creators MUSHIN holds an email for (not shown to be invalid), as in search.
+          and exists (select 1 from gcp.creator_contacts k where k.creator_id = d.creator_id and k.kind = 'email' and k.status <> 'invalid')) t
       where rn <= ${perNiche} order by quality desc limit ${limit}`),
   );
   return rows.map((r) => ({
