@@ -54,6 +54,8 @@ describe("Approach (owner, 6 Dec)", () => {
 
     expect(await balance(c)).toBe(before - (await price(creatorId)));
     const sent = provider.sent[0];
+    // The message is marked sent with the provider's id (audit 9 Dec: it stayed "requested" on live).
+    expect(await ownerQuery(`select status, provider_message_id is not null has_id from wp.approach_messages`)).toEqual([{ status: "sent", has_id: true }]);
     expect(sent).toMatchObject({ to: "sana@bridal.pk", from: "MUSHIN <mushin.app@gmail.com>", subject: "Shan Foods wants to work with you" });
     expect(sent?.replyTo).toMatch(/^mushin\.app\+r_[a-z0-9]{20,40}@gmail\.com$/);
     expect(sent?.text.startsWith(APPROACH_INTRO)).toBe(true);
