@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CreditCard, Download, Layers, Receipt, Star, TrendingUp } from "lucide-react";
 import { staffSubscriptionsSchema, type StaffSubscriptions } from "@mushin/contracts";
-import { adminRequest } from "../../admin/adminApi";
+import { adminBlobUrl, adminRequest } from "../../admin/adminApi";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { PricingCard } from "./PricingCard";
 import { BankReceipts } from "./BankReceipts";
@@ -14,6 +14,19 @@ type Payment = StaffSubscriptions["payments"][number];
 type Kind = "all" | "subscription" | "topup";
 type Status = "all" | "paid" | "other";
 const isPaid = (p: Payment) => p.status === "completed" || p.status === "paid";
+
+/** The receipt picture a customer sent for a bank transfer (owner, 9 Dec). */
+function BankReceiptImage({ id }: { id: string }) {
+  const [img, setImg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let url: string | null = null;
+    adminBlobUrl(`/admin/v1/ops/bank-transfers/${id}/image`).then((u) => { url = u; setImg(u); }, (e: unknown) => setError(errText(e) ?? "Could not load the receipt."));
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [id]);
+  if (error) return <p className="mt-3 text-xs text-rose-600">{error}</p>;
+  return img ? <img src={img} alt="Bank transfer receipt" className="mt-3 w-full rounded-2xl border border-slate-200" /> : <LoadingBlock lines={3} />;
+}
 
 function ReceiptDrawer({ p, onClose }: { p: Payment; onClose: () => void }) {
   const net = p.amountMinor - p.refundedMinor;
@@ -31,7 +44,14 @@ function ReceiptDrawer({ p, onClose }: { p: Payment; onClose: () => void }) {
           <div key={k} className="flex justify-between gap-4"><dt className="text-slate-500">{k}</dt><dd className="break-all text-right font-semibold text-slate-900">{v}</dd></div>
         ))}
       </dl>
-      <p className="mt-3 text-xs text-slate-500">Recorded by the payment provider. Refunds and receipts are handled in the provider's dashboard; nothing here changes a payment.</p>
+      {p.receiptId ? (
+        <>
+          <p className="mt-3 text-xs text-slate-500">Paid by bank transfer. The receipt the customer sent:</p>
+          <BankReceiptImage id={p.receiptId} />
+        </>
+      ) : (
+        <p className="mt-3 text-xs text-slate-500">Recorded by the payment provider. Refunds and receipts are handled in the provider's dashboard; nothing here changes a payment.</p>
+      )}
     </Drawer>
   );
 }

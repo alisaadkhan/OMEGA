@@ -50,7 +50,7 @@ export const staffSubscriptionsSchema = z.object({
   accounts: count,
   withoutPlan: count,
   /** Payments the payment provider recorded, newest first (empty until a provider is live). */
-  payments: z.array(z.object({ id: z.uuid(), workspaceId: z.uuid(), workspaceName: z.string(), kind: z.string(), amountMinor: z.number().int(), currency: z.string(), status: z.string(), refundedMinor: z.number().int(), createdAt: iso })),
+  payments: z.array(z.object({ id: z.uuid(), workspaceId: z.uuid(), workspaceName: z.string(), kind: z.string(), amountMinor: z.number().int(), currency: z.string(), status: z.string(), refundedMinor: z.number().int(), createdAt: iso, receiptId: z.uuid().nullable().optional() })),
   at: iso,
 });
 export type StaffSubscriptions = z.infer<typeof staffSubscriptionsSchema>;
