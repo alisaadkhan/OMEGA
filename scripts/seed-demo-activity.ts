@@ -29,7 +29,7 @@ const SEARCH_MIN = 50;
 
 /** What each business looks for, its campaigns, and how much of its credits it uses (fictional, like the personas). */
 const PLAN: Record<string, { niches: string[]; platform: "instagram" | "tiktok" | "youtube" | "mixed"; campaigns: string[]; lists: string[]; client?: string; searches: number; reveals: number }> = {
-  Hira: { niches: ["Beauty", "Lifestyle", "Wellness"], platform: "instagram", campaigns: ["Winter skincare launch", "Glow serum seeding", "Wedding season gifting"], lists: ["Skincare shortlist", "Micro creators to try"], searches: 13, reveals: 22 },
+  Rizwan: { niches: ["Beauty", "Lifestyle", "Wellness"], platform: "instagram", campaigns: ["Winter skincare launch", "Glow serum seeding", "Wedding season gifting"], lists: ["Skincare shortlist", "Micro creators to try"], searches: 13, reveals: 22 },
   Bilal: { niches: ["Fashion", "Lifestyle"], platform: "instagram", campaigns: ["Winter drop lookbook"], lists: ["Menswear picks"], searches: 3, reveals: 6 },
   Ayesha: { niches: ["Food"], platform: "mixed", campaigns: ["Ready-meal recipe series"], lists: ["Home cooks", "Food reviewers"], searches: 4, reveals: 7 },
   Usman: { niches: ["Tech", "Finance", "Business & Ecommerce"], platform: "mixed", campaigns: ["App launch for a retail client"], lists: ["Tech explainers"], client: "Retail client (app launch)", searches: 3, reveals: 5 },
