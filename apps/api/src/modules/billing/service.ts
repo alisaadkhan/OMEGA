@@ -158,6 +158,7 @@ export function createBillingService(deps: BillingDeps) {
         approach_large: cost("approach_large"),
         approach_xlarge: cost("approach_xlarge"),
       },
+      searchMinCredits: Math.min(settings.searchMinCredits, cost("search_existing")),
       annualBilling: settings.annualBillingEnabled,
       cardPayments: deps.paymentsOpen !== false,
       trial: { days: settings.trialDays, credits: settings.trialCredits, entitlements: settings.trialEntitlements ? toEntitlements(settings.trialEntitlements) : NO_ENTITLEMENTS },

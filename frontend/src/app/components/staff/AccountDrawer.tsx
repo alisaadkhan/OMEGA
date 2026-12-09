@@ -205,7 +205,7 @@ function AccountDetails({ workspace, role }: { workspace: StaffWorkspace; role: 
   const feed = useQuery({ queryKey: ["admin", "account-activity", workspace.id, limit], queryFn: () => adminRequest(`/admin/v1/ops/workspaces/${workspace.id}/activity?limit=${limit}`, activityFeedSchema), enabled: admin });
   const refresh = () => void qc.invalidateQueries({ queryKey: ["admin"] });
   const a = acct.data;
-  const used = a ? a.credits.spent30d : 0;
+  const used = a ? a.credits.spentThisMonth : 0;
   const pool = a ? used + Math.max(0, a.credits.available) : 0;
   return (
     <>
@@ -216,7 +216,7 @@ function AccountDetails({ workspace, role }: { workspace: StaffWorkspace; role: 
           <div>
             <div className="mb-3 flex items-center justify-between"><span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Credits</span><span className="text-[12px] font-bold tabular-nums text-slate-900">{fmtNum(used)} used / {fmtNum(a.credits.available)} avail{a.credits.reserved ? ` · ${fmtNum(a.credits.reserved)} held` : ""}</span></div>
             <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#06b6d4]" style={{ width: `${pool ? Math.round((used / pool) * 100) : 0}%` }} /></div>
-            <div className="mt-2 flex items-center justify-between text-[11.5px] tabular-nums"><span className="font-semibold text-[#00687a]">{fmtNum(used)} used in 30 days</span><span className="text-slate-500">{fmtNum(a.credits.granted30d)} granted (30d)</span></div>
+            <div className="mt-2 flex items-center justify-between text-[11.5px] tabular-nums"><span className="font-semibold text-[#00687a]">{fmtNum(used)} used this month</span><span className="text-slate-500">{fmtNum(a.credits.grantedThisMonth)} granted this month</span></div>
           </div>
           <Section title="Credit history">
             {a.ledger.length === 0 ? <p className="text-slate-500">No credit movements yet.</p> : (

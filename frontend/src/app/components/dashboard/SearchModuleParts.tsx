@@ -198,7 +198,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
         Search failed
       </div>
       <p className="mt-1 max-w-md text-sm text-slate-600">
-        {message} Searching existing creators never uses credits.
+        {message} A search that fails uses no credits.
       </p>
       <button onClick={onRetry} className="mt-4 rounded-xl bg-[#0A0F24] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-400/50">
         Retry search

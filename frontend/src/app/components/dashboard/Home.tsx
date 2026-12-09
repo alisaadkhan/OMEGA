@@ -67,7 +67,7 @@ export function Home({ setView, onOpenCampaign, onTour }: { setView: (v: DashVie
 
       <div data-tour="metrics" className="mb-6">
       <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Metric label="Credits Used" icon={Zap} value={analytics.data?.credits.spent} sub="This month" loading={analytics.isPending} />
+          <Metric label="Credits Used" icon={Zap} value={analytics.data ? Math.max(0, analytics.data.credits.spent - analytics.data.credits.refunded) : undefined} sub="This month" loading={analytics.isPending} />
           <Metric label="Active Shortlists" icon={Bookmark} value={lists.data ? listCount : undefined} sub={`${saved.toLocaleString("en-PK")} creators saved`} loading={lists.isPending} />
           <Metric label="Active Campaigns" icon={Megaphone} accent value={campaigns.data ? active.length : undefined} sub={`${rupees(activeFees)} agreed fees`} loading={campaigns.isPending} />
           <Metric label="Paused Campaigns" icon={PauseCircle} value={campaigns.data ? paused.length : undefined} sub={paused.length ? "Waiting to resume" : "Nothing paused"} loading={campaigns.isPending} />

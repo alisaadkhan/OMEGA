@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, notInArray, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { staffAccountSchema, staffPlanGrantResultSchema, staffPlanGrantSchema, staffSubscriptionsSchema, staffSuspendResultSchema, staffSuspendSchema } from "@mushin/contracts";
@@ -12,7 +12,6 @@ import { recordStaffAudit, type StaffAction } from "../staff/index";
 import { temporaryCustomerPassword, type SetPassword } from "../../auth/auth-admin";
 
 const idParams = z.object({ id: z.uuid() });
-const DAY = 86_400_000;
 
 /**
  * Staff Users page (owner, 22 Nov): one customer account's plan, credits, credit history and members, a complimentary
@@ -35,7 +34,9 @@ export function registerAccountRoutes(
     // The history is read through the staff function: customer rows are not open to the API's database role.
     const [h] = await o.db.withSystem((tx) => tx.execute<{ v: unknown }>(sql`select platform.staff_workspace_history(${id}) v`));
     const history = staffAccountSchema.shape.history.parse(h?.v);
-    const since = new Date(o.now().getTime() - 30 * DAY);
+    // Owner, 9 Dec: "used" means the same here as on the customer's Home page: this calendar month in Pakistan time,
+    // spent minus refunded.
+    const since = sql`date_trunc('month', ${o.now().toISOString()}::timestamptz at time zone 'Asia/Karachi') at time zone 'Asia/Karachi'`;
     const account = await o.db.withWorkspace(id, async (tx) => {
       const [w] = await tx.select({ id: workspaces.id }).from(workspaces).where(and(eq(workspaces.id, id), eq(workspaces.status, "active")));
       if (!w) return null;
@@ -48,11 +49,11 @@ export function registerAccountRoutes(
       const balance = await o.billing.engine.balance(tx, id);
       const [sums] = await tx
         .select({
-          spent: sql<number>`coalesce(sum(-${creditLedger.amount}) filter (where ${creditLedger.kind} = 'spend'), 0)::int`,
+          spent: sql<number>`coalesce(sum(-${creditLedger.amount}) filter (where ${creditLedger.kind} in ('spend', 'refund')), 0)::int`,
           granted: sql<number>`coalesce(sum(${creditLedger.amount}) filter (where ${creditLedger.kind} in ('grant', 'adjust') and ${creditLedger.amount} > 0), 0)::int`,
         })
         .from(creditLedger)
-        .where(and(eq(creditLedger.workspaceId, id), gte(creditLedger.createdAt, since)));
+        .where(and(eq(creditLedger.workspaceId, id), sql`${creditLedger.createdAt} >= ${since}`));
       const ledger = await tx
         .select({ id: creditLedger.id, kind: creditLedger.kind, action: creditLedger.action, amount: creditLedger.amount, note: creditLedger.note, staff: creditLedger.actorStaffId, createdAt: creditLedger.createdAt })
         .from(creditLedger)
@@ -64,7 +65,7 @@ export function registerAccountRoutes(
         plan: sub
           ? { id: sub.planId, name: sub.planName, status: sub.status, complimentary: Boolean(sub.ref?.startsWith(COMP_REF_PREFIX)), periodEnd: sub.periodEnd?.toISOString() ?? null, trialEndsAt: sub.trialEndsAt?.toISOString() ?? null, monthlyCredits: sub.monthlyCredits }
           : null,
-        credits: { available: balance.available, reserved: balance.reserved, spent30d: Math.max(0, Number(sums?.spent ?? 0)), granted30d: Math.max(0, Number(sums?.granted ?? 0)) },
+        credits: { available: balance.available, reserved: balance.reserved, spentThisMonth: Math.max(0, Number(sums?.spent ?? 0)), grantedThisMonth: Math.max(0, Number(sums?.granted ?? 0)) },
         ledger: ledger.map((l) => ({ id: l.id, kind: l.kind, action: l.action, amount: l.amount, note: l.note, byStaff: l.staff !== null, createdAt: l.createdAt.toISOString() })),
         members: [] as { userId?: string; name: string | null; email: string; role: string; joinedAt: string; avatarUrl: string | null }[],
         history,
