@@ -4,11 +4,12 @@ import { meResponseSchema } from "@mushin/contracts";
 import { useAddToCampaign, useCampaigns, useCreateCampaign } from "../../api/campaigns";
 import { apiRequest } from "../../api/client";
 import { Mails, MessageSquare, PenSquare, Plus, Send, Trash2, X } from "lucide-react";
-import { useApproaches, useApproachThread, useDeleteTemplate, useMessageTemplates, useReplyApproach, useSaveTemplate, useStartApproach } from "../../api/approach";
+import { useApproaches, useApproachThread, useCheckReplies, useDeleteTemplate, useMessageTemplates, useReplyApproach, useSaveTemplate, useStartApproach } from "../../api/approach";
 import { useToast } from "../../lib/toast";
 import { nextUntitled, requestReachOut, type ComposeTo } from "../../lib/reach-out";
 import { ErrorState, LoadingBlock } from "./states";
 import { PlatformIcon } from "./PlatformIcon";
+import { AttachmentPicker, MessageFiles, useAttachments } from "./ApproachAttachments";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-PK", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
@@ -81,9 +82,10 @@ function Compose({ campaignId, to, onSent, onCancel }: { campaignId: string; to:
   const start = useStartApproach();
   const me = useQuery({ queryKey: ["me"], queryFn: () => apiRequest("/v1/me", meResponseSchema) });
   const [message, setMessage] = useState("");
+  const att = useAttachments();
   const brand = me.data?.workspace.name ?? "";
   const send = () =>
-    start.mutate({ creatorId: to.id, campaignId, message: message.trim(), confirmedCost: to.cost }, {
+    start.mutate({ creatorId: to.id, campaignId, message: message.trim(), confirmedCost: to.cost, attachmentIds: att.ids }, {
       onSuccess: (t) => { toast.success(`Sent to ${to.name}`); onSent(t.id); },
       onError: (e) => toast.error("Couldn't send", e instanceof Error ? e.message : undefined),
     });
@@ -96,11 +98,12 @@ function Compose({ campaignId, to, onSent, onCancel }: { campaignId: string; to:
       <div className="flex-1 space-y-3 overflow-y-auto p-4 text-[12.5px]">
         <TemplateBar message={message} onPick={setMessage} />
         <textarea aria-label="Message" autoFocus value={message} onChange={(e) => setMessage(e.target.value)} rows={9} maxLength={5000} placeholder={`Hi ${to.name}, …`} className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[13px] focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-100" />
+        <AttachmentPicker att={att} disabled={start.isPending} />
         <p className="text-[11px] text-slate-500">{"{creator_name}"}, {"{brand}"} and {"{campaign}"} are filled in. Email addresses and phone numbers are hidden on both sides.</p>
       </div>
       <div className="flex items-center justify-between gap-2 border-t border-slate-100 p-3">
         <button type="button" onClick={onCancel} className="text-xs text-slate-500 hover:underline">Discard</button>
-        <button type="button" onClick={send} disabled={start.isPending || message.trim().length < 20} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />{start.isPending ? "Sending…" : `Send · ${to.cost} credits`}</button>
+        <button type="button" onClick={send} disabled={start.isPending || att.busy || message.trim().length < 20} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />{start.isPending ? "Sending…" : `Send · ${to.cost} credits`}</button>
       </div>
     </section>
   );
@@ -112,6 +115,7 @@ function Compose({ campaignId, to, onSent, onCancel }: { campaignId: string; to:
  */
 export function CampaignMessages({ campaignId, openId = null, embedded = false, roster = [], campaignName = "", composeTo = null }: { campaignId: string; openId?: string | null; embedded?: boolean; roster?: { id: string; name: string; cost?: number | null }[]; campaignName?: string; composeTo?: ComposeTo | null }) {
   const list = useApproaches(campaignId);
+  useCheckReplies();
   const [selected, setSelected] = useState<string | null>(openId);
   const [bulkOpen, setBulkOpen] = useState(false);
   // A new email from Approach (owner, 9 Dec); an open conversation with the creator is continued instead.
@@ -188,6 +192,7 @@ function Thread({ id }: { id: string }) {
   const t = useApproachThread(id);
   const reply = useReplyApproach(id);
   const [text, setText] = useState("");
+  const att = useAttachments();
   if (t.isPending) return <LoadingBlock lines={6} />;
   if (t.isError) return <ErrorState body={t.error instanceof Error ? t.error.message : undefined} onRetry={() => void t.refetch()} />;
   const th = t.data;
@@ -201,14 +206,18 @@ function Thread({ id }: { id: string }) {
         {th.messages.map((m) => (
           <li key={m.id} className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13px] ${m.direction === "out" ? "ml-auto bg-[#0A0F24] text-white" : "bg-slate-100 text-slate-900"}`}>
             <p className="whitespace-pre-wrap break-words">{m.body}</p>
+            <MessageFiles files={m.attachments} dark={m.direction === "out"} />
             <p className={`mt-1 text-[10.5px] ${m.direction === "out" ? "text-slate-300" : "text-slate-500"}`}>{m.direction === "out" ? `${m.sentBy ?? "You"} · ` : `${th.creator.name} · `}{when(m.createdAt)}{m.status === "failed" ? " · not sent" : ""}</p>
           </li>
         ))}
       </ol>
       {th.status === "open" ? (
-        <form className="flex items-end gap-2 border-t border-slate-100 p-3" onSubmit={(e) => { e.preventDefault(); reply.mutate(text.trim(), { onSuccess: () => setText(""), onError: (err) => toast.error("Couldn't send", err instanceof Error ? err.message : undefined) }); }}>
-          <textarea aria-label="Reply" value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={5000} placeholder={`Reply to ${th.creator.name}…`} className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-[13px] focus:border-cyan-400 focus:outline-none" />
-          <button type="submit" disabled={reply.isPending || !text.trim()} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />Send</button>
+        <form className="space-y-2 border-t border-slate-100 p-3" onSubmit={(e) => { e.preventDefault(); reply.mutate({ message: text.trim(), attachmentIds: att.ids }, { onSuccess: () => { setText(""); att.reset(); }, onError: (err) => toast.error("Couldn't send", err instanceof Error ? err.message : undefined) }); }}>
+          <div className="flex items-end gap-2">
+            <textarea aria-label="Reply" value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={5000} placeholder={`Reply to ${th.creator.name}…`} className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-[13px] focus:border-cyan-400 focus:outline-none" />
+            <button type="submit" disabled={reply.isPending || att.busy || !text.trim()} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />Send</button>
+          </div>
+          <AttachmentPicker att={att} disabled={reply.isPending} />
         </form>
       ) : <p className="border-t border-slate-100 p-3 text-xs text-slate-500">This conversation is closed.</p>}
     </section>
@@ -270,6 +279,7 @@ function BulkApproachDialog({ campaignId, campaignName, creators, onClose }: { c
   const start = useStartApproach();
   const me = useQuery({ queryKey: ["me"], queryFn: () => apiRequest("/v1/me", meResponseSchema) });
   const [message, setMessage] = useState("");
+  const att = useAttachments();
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(creators.map((c) => c.id)));
   const [results, setResults] = useState<Record<string, BulkResult>>({});
   const [running, setRunning] = useState(false);
@@ -290,7 +300,7 @@ function BulkApproachDialog({ campaignId, campaignName, creators, onClose }: { c
     for (const c of picked) {
       if (stopped) { setResults((r) => ({ ...r, [c.id]: "skipped" })); continue; }
       try {
-        await start.mutateAsync({ creatorId: c.id, campaignId, message: message.trim(), confirmedCost: c.cost ?? 0 });
+        await start.mutateAsync({ creatorId: c.id, campaignId, message: message.trim(), confirmedCost: c.cost ?? 0, attachmentIds: att.ids });
         sent += 1;
         setResults((r) => ({ ...r, [c.id]: "sent" }));
       } catch (e) {
@@ -329,13 +339,14 @@ function BulkApproachDialog({ campaignId, campaignName, creators, onClose }: { c
               <span className="font-semibold text-slate-800">Your message</span>
               <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={8} maxLength={5000} disabled={running} placeholder="Hi {creator_name}, this is {brand}. We'd love you for {campaign}…" className="w-full rounded-xl border border-slate-200 px-3 py-2 text-[13px] focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-100" />
             </label>
+            <AttachmentPicker att={att} disabled={running} />
             <p className="text-[11.5px] text-slate-500">{"{creator_name}"}, {"{brand}"} and {"{campaign}"} are filled in for each creator. Each creator gets their own email and conversation; neither side sees the other's address, and contact details in messages are hidden.</p>
             {failedReasons(results).length > 0 && <ul className="space-y-1 rounded-xl bg-rose-50 p-3 text-[11.5px] text-rose-900 ring-1 ring-rose-200">{failedReasons(results).map(([id, why]) => <li key={id}><span className="font-semibold">{creators.find((c) => c.id === id)?.name}:</span> {why}</li>)}</ul>}
           </div>
         </div>
         <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-5 py-3">
           <span className="text-xs text-slate-600">{running ? `Sending ${done + 1} of ${picked.length}…` : done > 0 ? `${sentCount} sent` : cost === null ? "Loading the price…" : "Each creator is priced by size, only for emails that go out. Replies are free."}</span>
-          <button type="button" onClick={() => void run()} disabled={running || cost === null || picked.length === 0 || message.trim().length < 20} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />{running ? "Sending…" : cost === null ? "Send" : `Send to ${picked.length} for up to ${cost} credits`}</button>
+          <button type="button" onClick={() => void run()} disabled={running || att.busy || cost === null || picked.length === 0 || message.trim().length < 20} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />{running ? "Sending…" : cost === null ? "Send" : `Send to ${picked.length} for up to ${cost} credits`}</button>
         </div>
       </div>
     </div>

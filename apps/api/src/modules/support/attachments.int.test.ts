@@ -45,6 +45,13 @@ describe("support attachments", () => {
     await expect(att.complete(who, t.id, fake.attachment.id)).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
     expect(await storage.get(ATTACHMENT_BUCKET, fakeKey)).toBeNull();
 
+    // Uploaded larger than 5 MB (more than declared): refused cleanly, not a server error (audit 9 Dec).
+    const big = await att.request(who, t.id, { fileName: "big.png", contentType: "image/png", sizeBytes: 100 });
+    const bigBytes = new Uint8Array(5 * 1024 * 1024 + 10);
+    bigBytes.set(PNG);
+    await storage.put(ATTACHMENT_BUCKET, big.uploadUrl.split(`${ATTACHMENT_BUCKET}/`)[1] as string, bigBytes, "image/png");
+    await expect(att.complete(who, t.id, big.attachment.id)).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+
     // A PDF with JavaScript is refused by the scan hook.
     const js = await att.request(who, t.id, { fileName: "doc.pdf", contentType: "application/pdf", sizeBytes: PDF_JS.length });
     await storage.put(ATTACHMENT_BUCKET, js.uploadUrl.split(`${ATTACHMENT_BUCKET}/`)[1] as string, PDF_JS, "application/pdf");

@@ -70,6 +70,9 @@ describe("Approach (owner, 6 Dec)", () => {
     inbox.push({ token, messageId: "<m1@gmail>", body: "Yes! My rate is 40k. Reach me at sana.private@gmail.com" });
     inbox.push({ token, messageId: "<m1@gmail>", body: "duplicate delivery" });
     inbox.push({ token: "x".repeat(24), messageId: "<m2@gmail>", body: "unknown conversation" });
+    // Loading the list reads nothing by itself (a read cut off by a frozen serverless function, live 9 Dec).
+    expect((await service.list(c))[0]?.unreadReplies).toBe(0);
+    expect(await service.checkReplies()).toEqual({ checked: true });
     const list = await service.list(c);
     expect(list[0]).toMatchObject({ unreadReplies: 1, lastPreview: "Yes! My rate is 40k. Reach me at [email hidden]" });
     const read = await service.thread(c, thread.id);
@@ -173,6 +176,7 @@ describe("Approach (owner, 6 Dec)", () => {
     inbox.push({ token, messageId: "<r1@gmail>", body: "Interested!" });
     let failOnce = true;
     expect(await inbox.fetchReplies(async () => { if (failOnce) { failOnce = false; throw new Error("db down"); } })).toBe(0);
+    await service.checkReplies();
     const read = await service.thread(c, t.id);
     expect(read.messages.map((m) => m.body)).toContain("Interested!");
   });
@@ -235,6 +239,7 @@ describe("outreach templates (owner, 7 Dec)", () => {
     const tokenOf = (replyTo: string | undefined) => /\+r_([a-z0-9]+)@/.exec(replyTo ?? "")?.[1] ?? "";
     // What the account sees: every creator message in its own conversations (reading the list reads the shared mailbox).
     const inbound = async (service: ReturnType<typeof setup>["service"], c: TenantContext) => {
+      await service.checkReplies();
       const list = await service.list(c);
       const out: string[] = [];
       for (const t of list) for (const m of (await service.thread(c, t.id)).messages) if (m.direction === "in") out.push(m.body);
