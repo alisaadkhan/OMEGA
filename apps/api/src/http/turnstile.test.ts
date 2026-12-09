@@ -44,4 +44,15 @@ describe("createHumanCheck", () => {
     // Cloudflare's test keys answer for any site and action.
     await expect(createHumanCheck("secret", reply({ action: "", hostname: "example.com", metadata: { result_with_testing_key: true } }), sites)({ captchaToken: token }, null, "free_trial")).resolves.toEqual({});
   });
+
+  it("reads the site setting however it was typed, and says why it refused (9 Dec: a re-saved setting blocked staff sign-in)", async () => {
+    const reply = (body: object) => vi.fn(async () => new Response(JSON.stringify({ success: true, ...body }), { status: 200 })) as unknown as typeof fetch;
+    for (const typed of ["https://www.mushiniq.com/", "mushiniq.com", " WWW.MushinIQ.com ", "https://mushiniq.com/_omega_"]) {
+      await expect(createHumanCheck("secret", reply({ action: "staff_sign_in", hostname: "www.mushiniq.com" }), { hostnames: [typed] })({ captchaToken: token }, null, "staff_sign_in")).resolves.toEqual({});
+    }
+    const refused: Record<string, unknown>[] = [];
+    const check = createHumanCheck("secret", reply({ action: "staff_sign_in", hostname: "mushiniq.com.evil.example" }), { hostnames: ["mushiniq.com"], onRefused: (w) => refused.push(w) });
+    await expect(check({ captchaToken: token }, null, "staff_sign_in")).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+    expect(refused).toEqual([expect.objectContaining({ hostname: "mushiniq.com.evil.example", sites: ["mushiniq.com"], action: "staff_sign_in" })]);
+  });
 });
