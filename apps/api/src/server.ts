@@ -31,7 +31,7 @@ import { createIdentityModule } from "./modules/identity";
 import { createImportsModule, createImportsService } from "./modules/imports";
 import { createListsModule, createListsService } from "./modules/lists";
 import { createOutreachModule } from "./modules/outreach";
-import { createApproachModule } from "./modules/approach";
+import { createApproachFiles, createApproachModule } from "./modules/approach";
 import { createPlatformModule } from "./modules/platform";
 import { createStaffModule, createStaffTokens, recordStaffAudit } from "./modules/staff";
 import { createAlertNotifier, createLogSender, createStaffActions, createStaffOpsModule, createWebhookSender } from "./modules/staffops";
@@ -129,6 +129,8 @@ const outreach = createOutreachModule({
   logger,
 });
 // Approach (owner, 6 Dec): sent from the notification mailbox; with Gmail (SMTP) its replies are read back over IMAP.
+// Approach attachments (owner, 9 Dec): checked files in private storage; unavailable without storage.
+const approachFiles = createApproachFiles({ db, storage: createObjectStorage(config.storage, logger) });
 const approach = createApproachModule({
   db,
   billing,
@@ -148,6 +150,7 @@ const approach = createApproachModule({
   appUrl: config.appUrl,
   logger,
   testRecipient: config.approachTestRecipient,
+  files: config.storage ? approachFiles : null,
 });
 const searchIndex = createSearchIndex(config.search, logger);
 const nativeSearch = createPostgresCatalogSearch(db);
@@ -315,6 +318,8 @@ const app = await buildApp({
       purges: {
         expiredRecords: async () => Object.values(await db.withSystem((tx) => purgeExpiredRecords(tx))).reduce((a, b) => a + b, 0),
         removalRequestEmails: () => createEraser({ db, storage: createObjectStorage(config.storage, logger), logger }).clearOldEmails(),
+        // Before supportAttachments, whose purge also removes every queued stored file (both buckets).
+        approachFiles: () => approachFiles.purgeUnused(),
         supportAttachments: () => supportAttachments.purgeExpired(),
       },
       ...(config.gmailWatch ? { renewGmailWatch: () => renewGmailWatch(config.gmailWatch as NonNullable<typeof config.gmailWatch>) } : {}),

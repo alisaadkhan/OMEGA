@@ -23,7 +23,10 @@ export type OutboundEmail = {
   unsubscribeUrl: string;
   /** Which email this is, for the send log (owner, 8 Dec); unset = the part of sendId before the first ":". */
   template?: string;
+  /** Files sent with the email (Approach, owner 9 Dec); already checked by MUSHIN, at most 5 MB in all. */
+  attachments?: EmailAttachment[];
 };
+export type EmailAttachment = { fileName: string; contentType: string; content: Uint8Array };
 export type SendResult = { ok: true; messageId: string } | { ok: false; reason: string; retryable: boolean };
 
 export interface EmailProvider {
@@ -70,6 +73,9 @@ export class ResendEmailProvider implements EmailProvider {
           subject: email.subject,
           text: email.text,
           ...(email.html ? { html: email.html } : {}),
+          ...(email.attachments?.length
+            ? { attachments: email.attachments.map((a) => ({ filename: a.fileName, content: Buffer.from(a.content).toString("base64"), content_type: a.contentType })) }
+            : {}),
           headers: { "List-Unsubscribe": `<${email.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
         }),
         signal: AbortSignal.timeout(this.o.timeoutMs ?? 15_000),
@@ -107,6 +113,7 @@ export class SmtpEmailProvider implements EmailProvider {
         subject: email.subject,
         text: email.text,
         ...(email.html ? { html: email.html } : {}),
+        ...(email.attachments?.length ? { attachments: email.attachments.map((a) => ({ filename: a.fileName, content: Buffer.from(a.content), contentType: a.contentType })) } : {}),
         // A stable id per send, so a mail client can tell a retry from a new message.
         messageId: `<${email.sendId.replace(/[^A-Za-z0-9._-]/g, "-")}@mushin.notify>`,
         headers: { "List-Unsubscribe": `<${email.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },

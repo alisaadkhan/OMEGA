@@ -22,7 +22,7 @@ describe("billing schema", () => {
       select (select count(*)::int from platform.plans) plans, (select count(*)::int from platform.topup_packs) packs,
              (select count(*)::int from platform.credit_action_costs) costs,
              (select trial_credits from platform.billing_settings) trial`);
-    expect(rows[0]).toEqual({ plans: 3, packs: 6, costs: 11, trial: 200 }); // 0123: three new packs, the old three kept inactive
+    expect(rows[0]).toEqual({ plans: 3, packs: 6, costs: 15, trial: 200 }); // 0123: three new packs, the old three kept inactive; 0133: four Approach size prices
   });
 
   it("keeps the ledger append-only for the API role", async () => {

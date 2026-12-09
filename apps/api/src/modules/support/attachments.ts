@@ -18,7 +18,7 @@ export const ATTACHMENT_BUCKET = "support-attachments";
 export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 export const ATTACHMENT_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
 export type AttachmentType = (typeof ATTACHMENT_TYPES)[number];
-const EXTENSIONS: Record<AttachmentType, RegExp> = { "image/jpeg": /\.(jpe?g)$/i, "image/png": /\.png$/i, "image/webp": /\.webp$/i, "application/pdf": /\.pdf$/i };
+export const EXTENSIONS: Record<AttachmentType, RegExp> = { "image/jpeg": /\.(jpe?g)$/i, "image/png": /\.png$/i, "image/webp": /\.webp$/i, "application/pdf": /\.pdf$/i };
 export const ATTACHMENT_RETENTION_DAYS = 90;
 
 /** The file's real type from its first bytes; null for anything else (HTML, SVG, executables, archives...). */
@@ -111,7 +111,7 @@ export function createAttachments(deps: { db: Db; storage: ObjectStorage | null;
       else verdict = await scan(bytes, r.content_type);
       if (!verdict.clean && bytes) await storage().remove(ATTACHMENT_BUCKET, [r.storage_key]);
       const [u] = await deps.db.withWorkspace(ws, (tx) =>
-        tx.execute<Row>(sql`update wp.support_attachments set status = ${verdict.clean ? "clean" : "rejected"}, size_bytes = ${bytes?.length ?? null}, scan_detail = ${verdict.detail}, checked_at = now() where id = ${id} returning *`),
+        tx.execute<Row>(sql`update wp.support_attachments set status = ${verdict.clean ? "clean" : "rejected"}, size_bytes = ${bytes && bytes.length <= MAX_ATTACHMENT_BYTES ? bytes.length : null}, scan_detail = ${verdict.detail}, checked_at = now() where id = ${id} returning *`),
       );
       if (!verdict.clean) throw new AppError("VALIDATION_FAILED", `This file was not accepted: ${verdict.detail}.`, { reason: "rejected" });
       return toApi(u as Row);

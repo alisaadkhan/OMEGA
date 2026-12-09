@@ -1,12 +1,30 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { approachListSchema, approachThreadSchema, messageTemplateListSchema, messageTemplateSchema } from "@mushin/contracts";
+import { approachCheckSchema, approachListSchema, approachThreadSchema, messageTemplateListSchema, messageTemplateSchema } from "@mushin/contracts";
 import { apiRequest } from "./client";
 
 /** Approach (owner, 6 Dec): the customer's conversations with creators, through MUSHIN. */
 /** One campaign's conversations, or "none" for older ones filed before conversations belonged to campaigns. */
 export function useApproaches(campaignId: string) {
   return useQuery({ queryKey: ["approaches", "list", campaignId], queryFn: () => apiRequest(`/v1/approaches?campaignId=${campaignId}`, approachListSchema), refetchInterval: 60_000 });
+}
+
+/**
+ * Asks MUSHIN to read the mailbox for creator replies when Messages opens and every minute (live, 9 Dec: the read
+ * must finish within its own request on Vercel), then reloads the conversations if the mailbox was read.
+ */
+export function useCheckReplies() {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: ["approach-replies-check"],
+    queryFn: async () => {
+      const r = await apiRequest("/v1/approaches/check-replies", approachCheckSchema, { method: "POST" });
+      if (r.checked) void qc.invalidateQueries({ queryKey: ["approaches"] });
+      return r;
+    },
+    refetchInterval: 60_000,
+    retry: false,
+  });
 }
 
 export function useApproachThread(id: string | null) {
@@ -16,7 +34,7 @@ export function useApproachThread(id: string | null) {
 export function useStartApproach() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { creatorId: string; campaignId: string; message: string; confirmedCost: number }) => apiRequest("/v1/approaches", approachThreadSchema, { method: "POST", body: input, idempotencyKey: crypto.randomUUID() }),
+    mutationFn: (input: { creatorId: string; campaignId: string; message: string; confirmedCost: number; attachmentIds?: string[] }) => apiRequest("/v1/approaches", approachThreadSchema, { method: "POST", body: input, idempotencyKey: crypto.randomUUID() }),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ["approaches"] });
       void qc.invalidateQueries({ queryKey: ["billing"] });
@@ -28,7 +46,7 @@ export function useStartApproach() {
 export function useReplyApproach(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (message: string) => apiRequest(`/v1/approaches/${id}/messages`, approachThreadSchema, { method: "POST", body: { message }, idempotencyKey: crypto.randomUUID() }),
+    mutationFn: (input: { message: string; attachmentIds?: string[] }) => apiRequest(`/v1/approaches/${id}/messages`, approachThreadSchema, { method: "POST", body: input, idempotencyKey: crypto.randomUUID() }),
     onSuccess: (t) => qc.setQueryData(["approaches", id], t),
     onSettled: () => void qc.invalidateQueries({ queryKey: ["approaches"] }),
   });

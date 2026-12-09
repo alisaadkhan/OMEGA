@@ -4,14 +4,29 @@ import { z } from "zod";
  * Approach (owner, 6 Dec): a customer writes to a creator through MUSHIN; replies come back into the conversation. No
  * address of either side is ever part of these shapes.
  */
+/**
+ * Attachments (owner, 9 Dec): JPG, PNG, WebP or PDF, at most 3 files and 5 MB in all per email. A file is uploaded
+ * first (checked by MUSHIN), then named by id when sending; the same file can go with several emails.
+ */
+export const APPROACH_MAX_FILES = 3;
+export const APPROACH_MAX_FILE_BYTES = 5 * 1024 * 1024;
+export const approachFileTypeSchema = z.enum(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
+export const approachFileSchema = z.object({ id: z.uuid(), fileName: z.string(), contentType: approachFileTypeSchema, sizeBytes: z.number().int().nullable() });
+export const approachFileRequestSchema = z.object({ fileName: z.string().trim().min(1).max(200), contentType: z.string().max(100), sizeBytes: z.number().int() });
+export const approachFileUploadSchema = z.object({ file: approachFileSchema, uploadUrl: z.string() });
+export const approachFileDownloadSchema = z.object({ url: z.string(), expiresInSeconds: z.number().int() });
+export type ApproachFile = z.infer<typeof approachFileSchema>;
+const attachmentIds = z.array(z.uuid()).max(APPROACH_MAX_FILES, `Attach at most ${APPROACH_MAX_FILES} files.`).default([]);
+
 export const approachStartSchema = z.object({
   creatorId: z.uuid(),
   /** The campaign this conversation belongs to (owner, 7 Dec: messages live in campaigns). */
   campaignId: z.uuid(),
   message: z.string().trim().min(20, "Write at least a couple of sentences.").max(5000),
   confirmedCost: z.number().int().min(0),
+  attachmentIds,
 });
-export const approachReplySchema = z.object({ message: z.string().trim().min(1).max(5000) });
+export const approachReplySchema = z.object({ message: z.string().trim().min(1).max(5000), attachmentIds });
 
 export const approachMessageSchema = z.object({
   id: z.uuid(),
@@ -20,6 +35,7 @@ export const approachMessageSchema = z.object({
   status: z.enum(["requested", "sent", "failed", "received"]),
   failureReason: z.string().nullable(),
   sentBy: z.string().nullable(),
+  attachments: z.array(approachFileSchema).default([]),
   createdAt: z.iso.datetime(),
 });
 export const approachSummarySchema = z.object({
@@ -36,6 +52,8 @@ export const approachSummarySchema = z.object({
 export const approachListQuerySchema = z.object({ campaignId: z.union([z.uuid(), z.literal("none")]).optional() });
 export const approachListSchema = z.object({ approaches: z.array(approachSummarySchema), sending: z.enum(["on", "off"]) });
 export const approachThreadSchema = approachSummarySchema.extend({ messages: z.array(approachMessageSchema) });
+/** The Messages page asks MUSHIN to read the mailbox for replies (live, 9 Dec); `checked` is false when there is no mailbox. */
+export const approachCheckSchema = z.object({ checked: z.boolean() });
 export type ApproachSummary = z.infer<typeof approachSummarySchema>;
 export type ApproachThread = z.infer<typeof approachThreadSchema>;
 
