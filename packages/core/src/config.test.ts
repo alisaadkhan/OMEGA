@@ -41,6 +41,8 @@ describe("loadApiConfig", () => {
     expect(loadApiConfig({ ...valid, APPROACH_MAILBOX_USER: "replies@gmail.com" }).approachMailbox).toBeNull();
     expect(loadApiConfig({ ...valid, APPROACH_MAILBOX_USER: "not an email", APPROACH_MAILBOX_PASS: "app-pass" }).approachMailbox).toBeNull();
     expect(loadApiConfig({ ...valid, APPROACH_MAILBOX_USER: "replies@gmail.com", APPROACH_MAILBOX_PASS: "app-pass" }).approachMailbox).toEqual({ user: "replies@gmail.com", pass: "app-pass", imapHost: "imap.gmail.com" });
+    // Google shows an app password in four groups ("abcd efgh ijkl mnop"); the spaces are not part of it.
+    expect(loadApiConfig({ ...valid, APPROACH_MAILBOX_USER: "replies@gmail.com", APPROACH_MAILBOX_PASS: " abcd efgh ijkl mnop " }).approachMailbox?.pass).toBe("abcdefghijklmnop");
   });
 
   it("parses a valid environment", () => {
