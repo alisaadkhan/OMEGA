@@ -6,7 +6,7 @@ import { adminRequest } from "../../admin/adminApi";
 import { keyErrorMessage, registerKey, securityState, webauthnSupported } from "../../admin/webauthn";
 import { useConfirm, useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
-import { errText, useStepUp } from "./staff-ui";
+import { errText, needsKey, useStepUp } from "./staff-ui";
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "never");
 
@@ -29,7 +29,8 @@ export function StaffSecurity() {
       await registerKey(nickname.trim() || "Passkey", password);
       toast.success("Passkey added");
     } catch (err) {
-      if (errText(err).includes("password")) toast.error("Password not accepted", errText(err));
+      if (needsKey(err)) toast.error("Confirm with one of your passkeys first, then add the new one.");
+      else if (errText(err).includes("password")) toast.error("Password not accepted", errText(err));
       else toast.error("The passkey was not added", keyErrorMessage(err));
     } finally {
       setBusy(false);
@@ -83,9 +84,10 @@ export function StaffSecurity() {
               <label className="block space-y-1.5 text-xs font-bold text-slate-700">Name for the new passkey<input value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={60} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13px] font-medium text-slate-900" /></label>
               <label className="block space-y-1.5 text-xs font-bold text-slate-700">Your current password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" maxLength={200} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13px] font-medium text-slate-900" /></label>
               <div className="flex flex-wrap items-center gap-2">
-                <button type="submit" disabled={busy || !supported || !password} className="rounded-xl bg-[#06B6D4] px-4 py-2 text-[12.5px] font-semibold text-[#0A0F24] hover:bg-cyan-400 disabled:opacity-50">{busy ? "Follow your device's prompt…" : "Add passkey"}</button>
+                <button type="submit" disabled={busy || !supported || !password || (q.data.keys.length > 0 && !step.confirmed)} title={q.data.keys.length > 0 && !step.confirmed ? "Confirm with one of your passkeys first" : undefined} className="rounded-xl bg-[#06B6D4] px-4 py-2 text-[12.5px] font-semibold text-[#0A0F24] hover:bg-cyan-400 disabled:opacity-50">{busy ? "Follow your device's prompt…" : "Add passkey"}</button>
                 {q.data.keys.length > 0 && <button type="button" onClick={() => void step.confirm()} disabled={step.busy || step.confirmed} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-[12.5px] font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"><KeyRound className="h-4 w-4" />{step.busy ? "Touch your key…" : step.confirmed ? "Key confirmed" : "Confirm key"}</button>}
               </div>
+              {q.data.keys.length > 0 && !step.confirmed && <p className="text-[11px] text-slate-500">You already have a passkey: confirm with it first, then add another.</p>}
               <p className="text-[11px] text-slate-500">After your password, your device asks for Windows Hello, Touch ID, Face ID or your phone (scan the QR code).</p>
             </form>
           )}

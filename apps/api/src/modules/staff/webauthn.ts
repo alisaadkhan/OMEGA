@@ -72,12 +72,16 @@ export function createWebAuthn(deps: { db: Db; config: WebAuthnConfig; now?: () 
 
     /**
      * Enrolment options (owner, 9 Dec, like Discord): the route checks the current password first, then the device
-     * prompt follows; no one-time enrolment code. Every enrolment is audited and raises an operations alert.
+     * prompt follows; no one-time enrolment code. An account that already has a key must also confirm with it, so a
+     * stolen password cannot add a key to a protected account. Every enrolment is audited and raises an alert.
      */
     async registrationOptions(p: StaffPrincipal) {
       return deps.db.withSystem(async (tx) => {
         const s = await staffRow(tx, p.staffId);
         const existing = await activeKeys(tx, p.staffId);
+        if (existing.length > 0 && !p.factors.includes("hwk")) {
+          throw new AppError("FORBIDDEN", "Confirm with one of your passkeys first to add another.", { reason: "hardware_key_required" });
+        }
         const options = await generateRegistrationOptions({
           rpName: deps.config.rpName,
           rpID: deps.config.rpId,
@@ -99,6 +103,7 @@ export function createWebAuthn(deps: { db: Db; config: WebAuthnConfig; now?: () 
       const { expectedChallenge, firstKey } = await deps.db.withSystem(async (tx) => {
         await staffRow(tx, p.staffId);
         const hasKeys = (await activeKeys(tx, p.staffId)).length > 0;
+        if (hasKeys && !p.factors.includes("hwk")) throw new AppError("FORBIDDEN", "Confirm with one of your passkeys first to add another.", { reason: "hardware_key_required" });
         return { expectedChallenge: await takeChallenge(tx, p.staffId, "registration"), firstKey: !hasKeys };
       });
       let v: Awaited<ReturnType<typeof verifyRegistrationResponse>> | null;
