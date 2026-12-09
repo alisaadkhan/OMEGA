@@ -6,7 +6,7 @@
  * writes to these addresses.
  *
  *   - 11 14-day trials, all joined in the last week, so each is still running on 15 Dec (1,000 credits each)
- *   - 1 Starter customer: trial from about 4 Dec, receipt sent 9 Dec 5:56 pm (--receipt, the owner's picture), checked
+ *   - 1 Starter customer: trial from about 4 Dec, receipt sent 9 Dec 5:56 pm (--receipt, the owner's picture; --payer-ref, its reference), checked
  *     and the plan given about 7 pm by the CEO, with the plan's 5,000 monthly credits.
  *
  * Every credit grant is written with the date it happened (trial on joining, plan when given), under the same source
@@ -80,7 +80,7 @@ async function grantAt(tx: Tx, workspaceId: string, g: { source: "trial" | "mont
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { apply: { type: "boolean", default: false }, remove: { type: "boolean", default: false }, receipt: { type: "string" }, ca: { type: "string" }, "set-role": { type: "string" } } });
+  const { values } = parseArgs({ options: { apply: { type: "boolean", default: false }, remove: { type: "boolean", default: false }, receipt: { type: "string" }, "payer-ref": { type: "string" }, ca: { type: "string" }, "set-role": { type: "string" } } });
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("Set DATABASE_URL");
   const caPem = values.ca ? readFileSync(values.ca, "utf8") : null;
@@ -126,6 +126,8 @@ async function main() {
     const todo = PERSONAS.filter((p) => !existing.has(emailOf(p)));
     // The paid customer's receipt picture (owner's file); required before anything is written.
     const receipt = values.receipt ? readFileSync(values.receipt) : null;
+    // The payment's reference from the receipt (--payer-ref): given when run, never kept in the code.
+    const payerRef = values["payer-ref"]?.trim().slice(0, 100) || null;
     if (values.apply && todo.some((p) => p.kind === "paid") && (!receipt || receipt.length > 2_621_440 || receipt[0] !== 0xff || receipt[1] !== 0xd8)) throw new Error("--receipt must name the JPEG receipt (under 2.5 MB)");
     for (const p of PERSONAS) console.log(`${existing.has(emailOf(p)) ? "exists " : "create "} ${emailOf(p).padEnd(40)} ${p.company.padEnd(24)} ${p.city.padEnd(10)} ${p.kind === "paid" ? "Starter, paid by bank" : p.joinedDaysAgo > 14 ? "trial (ended)" : "trial"}`);
     if (!values.apply) {
@@ -194,7 +196,7 @@ async function main() {
           const [pay] = await tx<{ id: string; amount_minor: string; currency: string }[]>`select id, amount_minor, currency from wp.payments where workspace_id = ${workspaceId} order by created_at limit 1`;
           if (!pay || !receipt) throw new Error("payment or receipt missing");
           await tx`insert into wp.payment_proofs (workspace_id, submitted_by, kind, plan_id, billing_interval, amount_minor, currency, payer_reference, image, image_type, status, decided_by_staff_id, decided_at, payment_id, created_at)
-            values (${workspaceId}, ${userId}, 'subscription', 'explorer', 'month', ${pay.amount_minor}, ${pay.currency}, 'easypaisa #59853244086',
+            values (${workspaceId}, ${userId}, 'subscription', 'explorer', 'month', ${pay.amount_minor}, ${pay.currency}, ${payerRef},
               ${receipt}, 'image/jpeg', 'approved', ${ceo?.id ?? null}, ${PAID_AT}, ${pay.id}, ${RECEIPT_AT})`;
         }
         await tx`update wp.notifications set email_status = 'skipped' where user_id = ${userId} and email_status in ('pending', 'sending')`;
