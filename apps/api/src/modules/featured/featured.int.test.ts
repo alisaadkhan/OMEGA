@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createTestDatabase, resetTables } from "@mushin/db/testing";
+import { createTestDatabase, ownerQuery, resetTables } from "@mushin/db/testing";
 import { createCustomerGuard } from "../../auth/customer-guard";
 import { createCustomerTokenVerifier } from "../../auth/customer-token";
 import { MemoryRateLimiter } from "../../rate-limit/memory";
@@ -32,6 +32,10 @@ describe("featured creators on the customer home page (owner, 22 Nov)", () => {
     await addIndexedCreator(db, { displayName: "Odd ER", niches: ["Food"], profiles: [{ followers: 40_000, engagementRate: 45 }] });
     await addIndexedCreator(db, { displayName: "Possible Minor", niches: ["Gaming"], isMinor: true, profiles: [{ followers: 40_000, engagementRate: 12 }] });
     for (const er of [8, 7, 6]) await addIndexedCreator(db, { displayName: `Bridal ${er}`, niches: ["Bridal"], profiles: [{ followers: 30_000, engagementRate: er }] });
+    // Owner, 9 Dec: a creator without an email, or whose only email was shown not to work, is not shown.
+    await addIndexedCreator(db, { displayName: "No Email", niches: ["Travel"], contacts: [], profiles: [{ followers: 50_000, engagementRate: 15 }] });
+    const dead = await addIndexedCreator(db, { displayName: "Dead Email", niches: ["Fitness"], profiles: [{ followers: 50_000, engagementRate: 15 }] });
+    await ownerQuery(`update gcp.creator_contacts set status = 'invalid' where creator_id = '${dead}'`);
 
     expect((await app.inject({ method: "GET", url: "/v1/creators/featured" })).statusCode).toBe(401);
     const headers = { authorization: `Bearer ${await iss.sign({ sub: randomUUID(), email: "brand@shop.pk", fullName: "Brand Owner" })}` };
@@ -41,6 +45,8 @@ describe("featured creators on the customer home page (owner, 22 Nov)", () => {
     expect(names[0]).toBe("Strong Food");
     expect(names).not.toContain("Odd ER");
     expect(names).not.toContain("Possible Minor");
+    expect(names).not.toContain("No Email");
+    expect(names).not.toContain("Dead Email");
     expect(names.filter((n) => n.startsWith("Bridal"))).toEqual(["Bridal 8", "Bridal 7"]);
     expect(names.indexOf("Huge Low ER")).toBe(names.length - 1);
 
@@ -51,6 +57,8 @@ describe("featured creators on the customer home page (owner, 22 Nov)", () => {
     const shownNames = shown.map((c) => c["displayName"]);
     expect(shownNames).not.toContain("Possible Minor");
     expect(shownNames).not.toContain("Odd ER");
+    expect(shownNames).not.toContain("No Email");
+    expect(shownNames).not.toContain("Dead Email");
     expect(shownNames.filter((n) => String(n).startsWith("Bridal"))).toEqual(["Bridal 8", "Bridal 7", "Bridal 6"]);
     expect(shown.every((c) => !("id" in c) && !("hasContact" in c))).toBe(true);
     expect(pub.headers["cache-control"]).toBe("public, max-age=600");
