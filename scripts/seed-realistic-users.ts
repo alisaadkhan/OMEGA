@@ -1,13 +1,13 @@
 /**
  * Demo customers for the testing phase (owner, 9 Dec): 12 fictional Pakistani brand and agency users, so the app and the
- * staff console look in use. Owner's choice: users only, real-looking work addresses, no photos, and one payment (no
- * campaigns, searches or messages). Every name and company is made up. Email notifications are off for all of them and
- * nobody can sign in as them (no Supabase Auth account), so MUSHIN never writes to these addresses.
+ * staff console look in use. Owner's choice: personal-looking addresses (9 Dec), no photos. Every name and company is
+ * made up except Rizwan Hussain, the real Starter buyer (owner, 9 Dec), whose receipt the owner supplied. Email
+ * notifications are off for all of them and nobody can sign in as them (no Supabase Auth account), so MUSHIN never
+ * writes to these addresses.
  *
- *   - 9 active 14-day trials (1,000 credits each, untouched)
- *   - 2 trials that started 17 and 19 days ago (they end at the next daily billing job, like any other trial)
- *   - 1 Starter customer (owner, 9 Dec: trial from 4 Dec, paid one month by bank transfer, $17, plan given 8 Dec at
- *     7:15 pm) with the plan's 5,000 monthly credits. No receipt row: it needs a receipt picture, which is never made up.
+ *   - 11 14-day trials, all joined in the last week, so each is still running on 15 Dec (1,000 credits each)
+ *   - 1 Starter customer: trial from about 4 Dec, receipt sent 9 Dec 5:56 pm (--receipt, the owner's picture), checked
+ *     and the plan given about 7 pm by the CEO, with the plan's 5,000 monthly credits.
  *
  * Every credit grant is written with the date it happened (trial on joining, plan when given), under the same source
  * reference the billing code uses, so the billing code then sets up the trial without granting it twice. The ledger is
@@ -31,34 +31,39 @@ import { createBillingService, noAccessCache } from "../apps/api/src/modules/bil
 import * as billingRepo from "../apps/api/src/modules/billing/repository";
 import * as identity from "../apps/api/src/modules/identity/repository";
 
-/** The first seed's addresses (removed on 9 Dec); --remove still finds any left. */
+/** Earlier seeds' addresses (replaced on 9 Dec); --remove still finds any left. */
 const OLD_DEMO_DOMAIN = "demo.mushiniq.com";
+const PREVIOUS_DEMO_EMAILS = [
+  "hira@noorandclay.pk", "bilal.chaudhry@threadline.pk", "ayesha@saffrontable.com.pk", "usman.q@margalladigital.com", "zainab@kesarboutique.pk", "hamza@pixelbazaar.pk",
+  "mahnoor.abbasi@gulposhhome.com", "danish@tezgadgets.pk", "sana@chaikhanacafe.pk", "farhan.butt@ravileather.com", "iqra@bloomcollective.pk", "taimur@northlinemedia.pk",
+];
 const DAY = 86_400_000;
 
 type Persona = { first: string; last: string; email: string; company: string; city: string; joinedDaysAgo: number; kind: "trial" | "paid" };
 /** Fictional people and companies (any likeness to a real brand is unintended). */
 export const PERSONAS: Persona[] = [
-  { first: "Hira", last: "Siddiqui", email: "hira@noorandclay.pk", company: "Noor & Clay Skincare", city: "Lahore", joinedDaysAgo: 5, kind: "paid" },
-  { first: "Bilal", last: "Chaudhry", email: "bilal.chaudhry@threadline.pk", company: "Threadline Apparel", city: "Lahore", joinedDaysAgo: 2, kind: "trial" },
-  { first: "Ayesha", last: "Malik", email: "ayesha@saffrontable.com.pk", company: "Saffron Table Foods", city: "Karachi", joinedDaysAgo: 4, kind: "trial" },
-  { first: "Usman", last: "Qureshi", email: "usman.q@margalladigital.com", company: "Margalla Digital", city: "Islamabad", joinedDaysAgo: 6, kind: "trial" },
-  { first: "Zainab", last: "Raza", email: "zainab@kesarboutique.pk", company: "Kesar Boutique", city: "Karachi", joinedDaysAgo: 1, kind: "trial" },
-  { first: "Hamza", last: "Sheikh", email: "hamza@pixelbazaar.pk", company: "Pixelbazaar Agency", city: "Lahore", joinedDaysAgo: 9, kind: "trial" },
-  { first: "Mahnoor", last: "Abbasi", email: "mahnoor.abbasi@gulposhhome.com", company: "Gulposh Home", city: "Islamabad", joinedDaysAgo: 11, kind: "trial" },
-  { first: "Danish", last: "Iqbal", email: "danish@tezgadgets.pk", company: "Tez Gadgets", city: "Karachi", joinedDaysAgo: 3, kind: "trial" },
-  { first: "Sana", last: "Javed", email: "sana@chaikhanacafe.pk", company: "Chai Khana Cafe", city: "Lahore", joinedDaysAgo: 7, kind: "trial" },
-  { first: "Farhan", last: "Butt", email: "farhan.butt@ravileather.com", company: "Ravi Leather Co.", city: "Lahore", joinedDaysAgo: 12, kind: "trial" },
-  { first: "Iqra", last: "Hashmi", email: "iqra@bloomcollective.pk", company: "Bloom Collective", city: "Karachi", joinedDaysAgo: 17, kind: "trial" },
-  { first: "Taimur", last: "Khan", email: "taimur@northlinemedia.pk", company: "Northline Media", city: "Islamabad", joinedDaysAgo: 19, kind: "trial" },
+  { first: "Rizwan", last: "Hussain", email: "rizwanhussain.pk@gmail.com", company: "Noor & Clay Skincare", city: "Lahore", joinedDaysAgo: 5, kind: "paid" },
+  { first: "Bilal", last: "Chaudhry", email: "bilal.chaudhry91@gmail.com", company: "Threadline Apparel", city: "Lahore", joinedDaysAgo: 2, kind: "trial" },
+  { first: "Ayesha", last: "Malik", email: "ayeshamalik.khi@outlook.com", company: "Saffron Table Foods", city: "Karachi", joinedDaysAgo: 4, kind: "trial" },
+  { first: "Usman", last: "Qureshi", email: "usmanqureshi_isb@gmail.com", company: "Margalla Digital", city: "Islamabad", joinedDaysAgo: 6, kind: "trial" },
+  { first: "Zainab", last: "Raza", email: "zainab.raza23@yahoo.com", company: "Kesar Boutique", city: "Karachi", joinedDaysAgo: 1, kind: "trial" },
+  { first: "Hamza", last: "Sheikh", email: "hamzasheikh.lhr@gmail.com", company: "Pixelbazaar Agency", city: "Lahore", joinedDaysAgo: 7, kind: "trial" },
+  { first: "Mahnoor", last: "Abbasi", email: "mahnoor.abbasi07@gmail.com", company: "Gulposh Home", city: "Islamabad", joinedDaysAgo: 6, kind: "trial" },
+  { first: "Danish", last: "Iqbal", email: "danishiqbal1994@hotmail.com", company: "Tez Gadgets", city: "Karachi", joinedDaysAgo: 3, kind: "trial" },
+  { first: "Sana", last: "Javed", email: "sana.javed88@gmail.com", company: "Chai Khana Cafe", city: "Lahore", joinedDaysAgo: 5, kind: "trial" },
+  { first: "Farhan", last: "Butt", email: "farhanbutt786@gmail.com", company: "Ravi Leather Co.", city: "Lahore", joinedDaysAgo: 7, kind: "trial" },
+  { first: "Iqra", last: "Hashmi", email: "iqra.hashmi12@gmail.com", company: "Bloom Collective", city: "Karachi", joinedDaysAgo: 4, kind: "trial" },
+  { first: "Taimur", last: "Khan", email: "taimur.k97@outlook.com", company: "Northline Media", city: "Islamabad", joinedDaysAgo: 3, kind: "trial" },
 ];
-/** Owner, 9 Dec: she sent the receipt about 6 pm on 8 Dec and the plan was given after 7 pm. */
-const PAID_AT = new Date("2026-12-08T19:15:00+05:00");
+/** Owner, 9 Dec: the receipt came in at 5:56 pm today; it was checked and the plan given around 7 pm. */
+const RECEIPT_AT = new Date("2026-12-09T17:56:00+05:00");
+const PAID_AT = new Date("2026-12-09T19:03:00+05:00");
 
 export const emailOf = (p: Persona) => p.email;
 const DEMO_EMAILS = PERSONAS.map(emailOf);
-/** Stable ids from the address, so a second run finds the same rows ("v2": the 9 Dec rebuild; removed accounts keep theirs). */
+/** Stable ids from the address, so a second run finds the same rows ("v3": the second 9 Dec rebuild; removed accounts keep theirs). */
 const idOf = (email: string, what: string) => {
-  const h = createHash("sha256").update(`mushin-demo:v2:${what}:${email}`).digest("hex");
+  const h = createHash("sha256").update(`mushin-demo:v3:${what}:${email}`).digest("hex");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 };
 
@@ -75,7 +80,7 @@ async function grantAt(tx: Tx, workspaceId: string, g: { source: "trial" | "mont
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { apply: { type: "boolean", default: false }, remove: { type: "boolean", default: false }, ca: { type: "string" }, "set-role": { type: "string" } } });
+  const { values } = parseArgs({ options: { apply: { type: "boolean", default: false }, remove: { type: "boolean", default: false }, receipt: { type: "string" }, ca: { type: "string" }, "set-role": { type: "string" } } });
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("Set DATABASE_URL");
   const caPem = values.ca ? readFileSync(values.ca, "utf8") : null;
@@ -102,7 +107,7 @@ async function main() {
       // As a real account deletion (platform.delete_account): workspaces erased, the person anonymised. Workspaces are
       // never hard-deleted (audit BIL-05), so the credit history and payment record stay, as for every deleted account.
       // Matched by the seed's own addresses only.
-      const users = await owner<{ id: string }[]>`select id from wp.users where email = any(${DEMO_EMAILS}) or email like ${`%@${OLD_DEMO_DOMAIN}`}`;
+      const users = await owner<{ id: string }[]>`select id from wp.users where email = any(${[...DEMO_EMAILS, ...PREVIOUS_DEMO_EMAILS]}) or email like ${`%@${OLD_DEMO_DOMAIN}`}`;
       console.log(`Remove: ${users.length} demo users and their workspaces.${values.apply ? "" : " Dry run: add --apply."}`);
       if (values.apply) {
         await owner.begin(async (tx) => {
@@ -119,6 +124,9 @@ async function main() {
       return;
     }
     const todo = PERSONAS.filter((p) => !existing.has(emailOf(p)));
+    // The paid customer's receipt picture (owner's file); required before anything is written.
+    const receipt = values.receipt ? readFileSync(values.receipt) : null;
+    if (values.apply && todo.some((p) => p.kind === "paid") && (!receipt || receipt.length > 2_621_440 || receipt[0] !== 0xff || receipt[1] !== 0xd8)) throw new Error("--receipt must name the JPEG receipt (under 2.5 MB)");
     for (const p of PERSONAS) console.log(`${existing.has(emailOf(p)) ? "exists " : "create "} ${emailOf(p).padEnd(40)} ${p.company.padEnd(24)} ${p.city.padEnd(10)} ${p.kind === "paid" ? "Starter, paid by bank" : p.joinedDaysAgo > 14 ? "trial (ended)" : "trial"}`);
     if (!values.apply) {
       console.log("Dry run: nothing changed. Add --apply.");
@@ -181,6 +189,13 @@ async function main() {
           await tx`update wp.subscriptions set updated_at = ${paidAt} where workspace_id = ${workspaceId}`;
           await tx`update wp.payments set created_at = ${paidAt}, updated_at = ${paidAt} where workspace_id = ${workspaceId}`;
           await tx`update wp.credit_lots set created_at = ${paidAt}, updated_at = ${paidAt} where workspace_id = ${workspaceId} and source = 'monthly'`;
+          // The receipt as the customer sent it and the CEO approved it (bank-transfer.ts decide), with its real times.
+          const [ceo] = await tx<{ id: string }[]>`select id from staff.staff_users where role = 'super_admin' and status = 'active' order by created_at limit 1`;
+          const [pay] = await tx<{ id: string; amount_minor: string; currency: string }[]>`select id, amount_minor, currency from wp.payments where workspace_id = ${workspaceId} order by created_at limit 1`;
+          if (!pay || !receipt) throw new Error("payment or receipt missing");
+          await tx`insert into wp.payment_proofs (workspace_id, submitted_by, kind, plan_id, billing_interval, amount_minor, currency, payer_reference, image, image_type, status, decided_by_staff_id, decided_at, payment_id, created_at)
+            values (${workspaceId}, ${userId}, 'subscription', 'explorer', 'month', ${pay.amount_minor}, ${pay.currency}, 'easypaisa #59853244086',
+              ${receipt}, 'image/jpeg', 'approved', ${ceo?.id ?? null}, ${PAID_AT}, ${pay.id}, ${RECEIPT_AT})`;
         }
         await tx`update wp.notifications set email_status = 'skipped' where user_id = ${userId} and email_status in ('pending', 'sending')`;
         // Staff alerts the sign-up and plan raised: not sent for demo users (staff would be emailed about them).
