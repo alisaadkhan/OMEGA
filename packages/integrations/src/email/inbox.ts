@@ -13,6 +13,10 @@ export interface ReplyInbox {
 }
 
 const TOKEN = /^[a-z0-9]{20,40}$/;
+/** Marks mail MUSHIN has looked at; other mail in the mailbox keeps its read/unread state. */
+const LOOKED_AT = "MushinFiled";
+/** How far back the mailbox is read for replies. */
+const INBOX_DAYS = 14;
 
 /** The reply address of one conversation on the mailbox `user` (e.g. mushin.app@gmail.com). */
 export function replyAddress(user: string, token: string): string {
@@ -70,9 +74,15 @@ export class ImapReplyInbox implements ReplyInbox {
     try {
       const lock = await client.getMailboxLock("INBOX");
       try {
-        const [local = ""] = this.o.user.split("@");
-        const uids = (await client.search({ seen: false, to: `${local}+r_` }, { uid: true })) || [];
-        for (const uid of uids.slice(0, 50)) {
+        // Live, 10 Dec: Gmail's search matches whole words only, so asking it for mail "to mushinreplies+r_" found
+        // nothing, and a reply someone had opened in Gmail was skipped as read. Now: the last 14 days of mail not yet
+        // looked at, matched to a conversation here. "Looked at" is a hidden keyword (Gmail keeps it as a label), so
+        // opening the mailbox in Gmail changes nothing; servers without keywords fall back to read/unread.
+        const keywords = client.mailbox && client.mailbox.permanentFlags?.has("\\*");
+        const done = keywords ? LOOKED_AT : "\\Seen";
+        const since = new Date(Date.now() - INBOX_DAYS * 86_400_000);
+        const uids = (await client.search(keywords ? { since, unKeyword: LOOKED_AT } : { since, seen: false }, { uid: true })) || [];
+        for (const uid of uids.slice(-50)) {
           const msg = await client.fetchOne(String(uid), { envelope: true, bodyStructure: true, headers: ["delivered-to", "x-original-to"] }, { uid: true });
           if (!msg) continue;
           const headerText = msg.headers ? msg.headers.toString("utf8") : "";
@@ -97,7 +107,7 @@ export class ImapReplyInbox implements ReplyInbox {
               continue; // left unread: offered again on the next read
             }
           }
-          await client.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true });
+          await client.messageFlagsAdd(String(uid), token ? [done, "\\Seen"] : [done], { uid: true });
         }
       } finally {
         lock.release();
