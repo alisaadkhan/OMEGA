@@ -133,9 +133,15 @@ const approach = createApproachModule({
   db,
   billing,
   provider: notifyMail,
-  mailbox: config.notifyEmail.mode === "smtp" ? config.notifyEmail.user : null,
+  // With Gmail (SMTP) the sending mailbox takes the replies; with Resend (owner, 9 Dec) a separate Gmail inbox does.
+  mailbox: config.notifyEmail.mode === "smtp" ? config.notifyEmail.user : (config.approachMailbox?.user ?? null),
   from: creatorFrom,
-  inbox: config.notifyEmail.mode === "smtp" ? new ImapReplyInbox({ host: config.notifyEmail.host.replace(/^smtp\./, "imap."), port: 993, user: config.notifyEmail.user, pass: config.notifyEmail.pass }) : null,
+  inbox:
+    config.notifyEmail.mode === "smtp"
+      ? new ImapReplyInbox({ host: config.notifyEmail.host.replace(/^smtp\./, "imap."), port: 993, user: config.notifyEmail.user, pass: config.notifyEmail.pass })
+      : config.approachMailbox
+        ? new ImapReplyInbox({ host: config.approachMailbox.imapHost, port: 993, user: config.approachMailbox.user, pass: config.approachMailbox.pass })
+        : null,
   encryptionKey: config.dataEncryptionKey,
   // Same key as outreach, so the one unsubscribe page covers both.
   unsubscribeKey: createHmac("sha256", config.dataEncryptionKey).update("mushin:outreach-unsubscribe").digest(),
