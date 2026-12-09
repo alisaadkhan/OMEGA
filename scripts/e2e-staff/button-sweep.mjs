@@ -56,8 +56,8 @@ const cdp = await ctx.newCDPSession(p);
 await cdp.send("WebAuthn.enable");
 await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "usb", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
 await open("Settings");
-await p.getByLabel("Enrolment code").fill(staff.super1.enrolmentCode);
-await p.getByLabel("Name for a new key").fill("Sweep key");
+await p.getByLabel("Your current password").fill(staff.super1.password); // owner, 9 Dec: password, then the device prompt
+await p.getByLabel("Name for the new passkey").fill("Sweep key");
 await p.getByRole("button", { name: "Add passkey" }).click();
 await p.getByText("Sweep key").first().waitFor({ timeout: 20000 });
 const stepUp = async () => {

@@ -6,7 +6,7 @@ import { adminRequest } from "../../admin/adminApi";
 import { keyErrorMessage, registerKey, securityState, webauthnSupported } from "../../admin/webauthn";
 import { useConfirm, useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
-import { errText, needsKey, useStepUp } from "./staff-ui";
+import { errText, useStepUp } from "./staff-ui";
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "never");
 
@@ -18,7 +18,7 @@ export function StaffSecurity() {
   const step = useStepUp();
   const q = useQuery({ queryKey: ["admin", "security"], queryFn: securityState });
   const [nickname, setNickname] = useState("Passkey");
-  const [enrolmentCode, setEnrolmentCode] = useState("");
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const supported = webauthnSupported();
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin", "security"] });
@@ -26,15 +26,14 @@ export function StaffSecurity() {
   async function add() {
     setBusy(true);
     try {
-      await registerKey(nickname.trim() || "Passkey", enrolmentCode.trim() || undefined);
-      setEnrolmentCode("");
-      toast.success("Passkey registered");
+      await registerKey(nickname.trim() || "Passkey", password);
+      toast.success("Passkey added");
     } catch (err) {
-      if (needsKey(err)) toast.error("Confirm with an existing passkey first, then add the new one.");
-      else if (errText(err).includes("enrolment code")) toast.error("Enrolment code not accepted", errText(err));
-      else toast.error("The key was not registered", keyErrorMessage(err));
+      if (errText(err).includes("password")) toast.error("Password not accepted", errText(err));
+      else toast.error("The passkey was not added", keyErrorMessage(err));
     } finally {
       setBusy(false);
+      setPassword("");
       void refresh();
     }
   }
@@ -80,17 +79,14 @@ export function StaffSecurity() {
           )}
           {q.data.hardwareKeyRequired && (
             <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); void add(); }}>
-              {q.data.keys.length === 0 && (
-                // Audit SEC-07: the first key needs the one-time code handed over with the account (never sent by the app).
-                <label className="block space-y-1.5 text-xs font-bold text-slate-700">One-time enrolment code<input value={enrolmentCode} onChange={(e) => setEnrolmentCode(e.target.value)} required autoComplete="off" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX-XXXX" maxLength={64} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 font-mono text-[13px] font-medium text-slate-900" /></label>
-              )}
-              <label className="block space-y-1.5 text-xs font-bold text-slate-700">Name for a new key<input value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={60} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13px] font-medium text-slate-900" /></label>
+              {/* Owner, 9 Dec (like Discord): the current password, then Windows Hello, Touch ID, Face ID or a phone. */}
+              <label className="block space-y-1.5 text-xs font-bold text-slate-700">Name for the new passkey<input value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={60} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13px] font-medium text-slate-900" /></label>
+              <label className="block space-y-1.5 text-xs font-bold text-slate-700">Your current password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" maxLength={200} className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13px] font-medium text-slate-900" /></label>
               <div className="flex flex-wrap items-center gap-2">
-                {q.data.keys.length > 0 && <button type="button" onClick={() => void step.confirm()} disabled={step.busy || step.confirmed} className="inline-flex items-center gap-1.5 rounded-xl bg-[#06B6D4] px-4 py-2 text-[12.5px] font-semibold text-[#0A0F24] hover:bg-cyan-400 disabled:opacity-60"><KeyRound className="h-4 w-4" />{step.busy ? "Touch your key…" : step.confirmed ? "Key confirmed" : "Confirm key"}</button>}
-                <button type="submit" disabled={busy || !supported || (q.data.keys.length > 0 && !step.confirmed)} title={q.data.keys.length > 0 && !step.confirmed ? "Confirm with an existing key first" : undefined} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-[12.5px] font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50">{busy ? "Touch your key…" : "Add passkey"}</button>
+                <button type="submit" disabled={busy || !supported || !password} className="rounded-xl bg-[#06B6D4] px-4 py-2 text-[12.5px] font-semibold text-[#0A0F24] hover:bg-cyan-400 disabled:opacity-50">{busy ? "Follow your device's prompt…" : "Add passkey"}</button>
+                {q.data.keys.length > 0 && <button type="button" onClick={() => void step.confirm()} disabled={step.busy || step.confirmed} className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-[12.5px] font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"><KeyRound className="h-4 w-4" />{step.busy ? "Touch your key…" : step.confirmed ? "Key confirmed" : "Confirm key"}</button>}
               </div>
-              {q.data.keys.length > 0 && !step.confirmed && <p className="text-[11px] text-slate-500">Adding another key needs one of your keys first.</p>}
-              {q.data.keys.length === 0 && <p className="text-[11px] text-slate-500">Your first key needs the one-time enrolment code you were given with your account. A Super Admin can issue a new one if it expired.</p>}
+              <p className="text-[11px] text-slate-500">After your password, your device asks for Windows Hello, Touch ID, Face ID or your phone (scan the QR code).</p>
             </form>
           )}
         </>

@@ -42,8 +42,8 @@ async function setup() {
     const totp = { authorization: `Bearer ${(await call("POST", "/admin/v1/auth/totp", {}, { challengeToken, code: await generate({ secret: acct.totpSecret }) })).json().accessToken}` };
     if (role === "support") return totp;
     const key = softwareKey();
-    const reg = (await call("POST", "/admin/v1/security/keys/options", totp)).json().options;
-    expect((await call("POST", "/admin/v1/security/keys", totp, { response: key.register(reg), nickname: "Key", enrolmentCode: acct.enrolmentCode })).statusCode).toBe(201);
+    const reg = (await call("POST", "/admin/v1/security/keys/options", totp, { password: acct.password })).json().options;
+    expect((await call("POST", "/admin/v1/security/keys", totp, { response: key.register(reg), nickname: "Key" })).statusCode).toBe(201);
     const auth = (await call("POST", "/admin/v1/security/step-up/options", totp)).json().options;
     return { authorization: `Bearer ${(await call("POST", "/admin/v1/security/step-up", totp, { response: key.assert(auth) })).json().accessToken}` };
   };
