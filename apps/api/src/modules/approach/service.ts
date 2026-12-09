@@ -131,13 +131,15 @@ export function createApproachService(deps: ApproachDeps) {
   const deliver = (to: string, subject: string, creator: string) =>
     deps.testRecipient ? { to: deps.testRecipient, subject: `[TEST, for ${creator}] ${subject}`.slice(0, 250) } : { to, subject };
 
-  async function send(o: { messageId: string; to: string; hash: string; token: string; subject: string; text: string; html?: string; creator: string }) {
+  async function send(o: { workspaceId: string; messageId: string; to: string; hash: string; token: string; subject: string; text: string; html?: string; creator: string }) {
     if (!deps.provider || !deps.mailbox) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
     const d = deliver(o.to, o.subject, o.creator);
     const result = await deps.provider
       .send({ sendId: `approach:${o.messageId}`, from: deps.from, replyTo: replyAddress(deps.mailbox, o.token), to: d.to, subject: d.subject, text: o.text, ...(o.html ? { html: o.html } : {}), unsubscribeUrl: unsubscribeUrl(o.hash) })
       .catch((err: unknown) => ({ ok: false as const, reason: err instanceof Error ? err.message : "send failed", retryable: true }));
-    await deps.db.withSystem((tx) =>
+    // As the workspace (audit 9 Dec): its rows are only visible inside it, so a system update matched nothing and the
+    // message stayed "requested" even though it was sent.
+    await deps.db.withWorkspace(o.workspaceId, (tx) =>
       tx.execute(result.ok
         ? sql`update wp.approach_messages set status = 'sent', provider_message_id = ${result.messageId} where id = ${o.messageId}`
         : sql`update wp.approach_messages set status = 'failed', failure_reason = ${result.reason.slice(0, 300)} where id = ${o.messageId}`),
@@ -286,7 +288,7 @@ export function createApproachService(deps: ApproachDeps) {
       });
       try {
         const mail = brandEmail({ brand: prepared.brand, subject: prepared.subject, body, hash: prepared.to.hash, token: prepared.token, first: true });
-        await send({ messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: mail.subject, text: mail.text, html: mail.html, creator: prepared.name });
+        await send({ workspaceId: ctx.workspaceId, messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: mail.subject, text: mail.text, html: mail.html, creator: prepared.name });
       } catch (err) {
         await deps.db.withTenant(tenant(ctx), async (tx) => {
           await deps.billing.engine.release(tx, ctx.workspaceId, prepared.reservationId, "Approach email could not be sent", actor(ctx));
@@ -356,7 +358,7 @@ export function createApproachService(deps: ApproachDeps) {
       });
       try {
         const mail = brandEmail({ brand: prepared.brand, subject: prepared.subject, body, hash: prepared.to.hash, token: prepared.token, first: false });
-        await send({ messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: mail.subject, text: mail.text, html: mail.html, creator: prepared.name });
+        await send({ workspaceId: ctx.workspaceId, messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: mail.subject, text: mail.text, html: mail.html, creator: prepared.name });
       } catch (err) {
         // A follow-up that could not be sent does not count towards the plan's Approach emails (audit 7 Dec).
         await giveBack(ctx);
