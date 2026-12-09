@@ -12,12 +12,19 @@ import { annualSaving, liveDiscoveryRule, money, planFeatures, type CatalogPlan,
  * compares the rendered page with the live API.
  */
 const migration = readFileSync(new URL("../../../../packages/db/migrations/0123_plans_dec7.sql", import.meta.url), "utf8");
+// Prices since 9 Dec (owner: $17, $30, $50) come from 0134; names, credits and limits still from 0123.
+const prices = readFileSync(new URL("../../../../packages/db/migrations/0134_plan_prices_17_30_50.sql", import.meta.url), "utf8");
 const usd = (amountMinor: number) => ({ amountMinor, currency: "USD" });
+function priceOf(id: CatalogPlan["id"]) {
+  const m = new RegExp(String.raw`display_monthly_minor = (\d+), display_yearly_monthly_minor = (\d+),[^;]*where id = '${id}'`).exec(prices);
+  if (!m) throw new Error(`no price for ${id}`);
+  return { monthly: usd(Number(m[1])), yearlyPerMonth: usd(Number(m[2])) };
+}
 function planFromMigration(id: CatalogPlan["id"]): CatalogPlan {
   const stmt = migration.split(";").find((x) => x.includes("update platform.plans") && x.includes(`where id = '${id}'`)) ?? "";
   const m = /set name = '([^']+)', monthly_credits = (\d+),[\s\S]*?display_monthly_minor = (\d+), display_yearly_monthly_minor = (\d+),[\s\S]*?entitlements = '([^']+)'/.exec(stmt);
   if (!m) throw new Error(`no row for ${id}`);
-  return { id, name: m[1]!, monthlyCredits: Number(m[2]), display: { monthly: usd(Number(m[3])), yearlyPerMonth: usd(Number(m[4])) }, charge: { monthly: usd(0), yearly: usd(0) }, entitlements: entitlementsSchema.parse(JSON.parse(m[5]!)) };
+  return { id, name: m[1]!, monthlyCredits: Number(m[2]), display: priceOf(id), charge: { monthly: usd(0), yearly: usd(0) }, entitlements: entitlementsSchema.parse(JSON.parse(m[5]!)) };
 }
 const trialEntitlements: Entitlements = entitlementsSchema.parse(JSON.parse(/trial_entitlements = '([^']+)'/.exec(migration)![1]!));
 const costOf = (action: string) => Number(new RegExp(String.raw`set credits = (\d+), updated_at = now\(\) where action = '${action}'`).exec(migration)?.[1]);
@@ -29,9 +36,9 @@ const rows = (e: Entitlements, period: "month" | "trial" = "month") => Object.fr
 describe("plan cards from the server catalogue", () => {
   it("matches the owner's table: names, prices, annual prices and credits", () => {
     expect((["explorer", "growth", "scale"] as const).map((id) => { const p = planFromMigration(id); return [p.name, money(p.display.monthly), money(p.display.yearlyPerMonth), annualSaving(p), p.monthlyCredits]; })).toEqual([
-      ["Starter", "$49", "$39", 20, 5000],
-      ["Growth", "$99", "$79", 20, 15000],
-      ["Agency", "$249", "$199", 20, 45000],
+      ["Starter", "$17", "$13.60", 20, 5000],
+      ["Growth", "$30", "$24", 20, 15000],
+      ["Agency", "$50", "$40", 20, 45000],
     ]);
   });
 
