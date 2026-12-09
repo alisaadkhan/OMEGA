@@ -231,4 +231,96 @@ describe("outreach templates (owner, 7 Dec)", () => {
     expect(provider.sent[0]?.subject).toBe("[TEST, for Sana Bridal] Shan Foods wants to work with you");
     expect(JSON.stringify(provider.sent)).not.toContain("sana@bridal.pk");
   });
+  describe("each reply reaches only the account that wrote (owner, 9 Dec)", () => {
+    const tokenOf = (replyTo: string | undefined) => /\+r_([a-z0-9]+)@/.exec(replyTo ?? "")?.[1] ?? "";
+    // What the account sees: every creator message in its own conversations (reading the list reads the shared mailbox).
+    const inbound = async (service: ReturnType<typeof setup>["service"], c: TenantContext) => {
+      const list = await service.list(c);
+      const out: string[] = [];
+      for (const t of list) for (const m of (await service.thread(c, t.id)).messages) if (m.direction === "in") out.push(m.body);
+      return out.sort();
+    };
+    const notified = async (c: TenantContext) =>
+      (await ownerQuery<{ user_id: string; workspace_id: string }>(`select user_id, workspace_id from wp.notifications where kind = 'approach_reply' and workspace_id = '${c.workspaceId}'`));
+
+    it("brand A writes to creator X and brand B to creator Y: each reply lands in its own conversation, and only there", async () => {
+      const { provider, inbox, service } = setup();
+      const x = await addCreator(db, { displayName: "Creator X", contacts: [{ kind: "email", value: "x@creator.pk", trust: "unverified", source: "bio" }] });
+      const y = await addCreator(db, { displayName: "Creator Y", contacts: [{ kind: "email", value: "y@creator.pk", trust: "unverified", source: "bio" }] });
+      const a = await customer("Brand A");
+      const b = await customer("Brand B");
+      await service.start(a, { campaignId: await campaignOf(a), creatorId: x, message: "Hello X, Brand A would like to work with you.", confirmedCost: await price(x) });
+      await service.start(b, { campaignId: await campaignOf(b), creatorId: y, message: "Hello Y, Brand B would like to work with you.", confirmedCost: await price(y) });
+      const toX = provider.sent.find((m) => m.to === "x@creator.pk");
+      const toY = provider.sent.find((m) => m.to === "y@creator.pk");
+      // Two different reply addresses, each a long random code.
+      expect(tokenOf(toX?.replyTo)).toMatch(/^[a-z0-9]{30}$/);
+      expect(tokenOf(toX?.replyTo)).not.toBe(tokenOf(toY?.replyTo));
+
+      // Replies arrive in the opposite order to the emails, in one batch from the shared mailbox.
+      inbox.push({ token: tokenOf(toY?.replyTo), messageId: "<y1@mail>", body: "Y here, my rate is 30k." });
+      inbox.push({ token: tokenOf(toX?.replyTo), messageId: "<x1@mail>", body: "X here, happy to join." });
+      expect(await inbound(service, a)).toEqual(["X here, happy to join."]);
+      expect(await inbound(service, b)).toEqual(["Y here, my rate is 30k."]);
+      // Each brand's bell, and only its own.
+      expect(await notified(a)).toEqual([{ user_id: a.userId, workspace_id: a.workspaceId }]);
+      expect(await notified(b)).toEqual([{ user_id: b.userId, workspace_id: b.workspaceId }]);
+    });
+
+    it("two brands write to the same creator: the creator's reply to A goes to A only, and to B goes to B only", async () => {
+      const { provider, inbox, service } = setup();
+      const x = await addCreator(db, { displayName: "Creator X", contacts: [{ kind: "email", value: "x@creator.pk", trust: "unverified", source: "bio" }] });
+      const a = await customer("Brand A");
+      const b = await customer("Brand B");
+      const ta = await service.start(a, { campaignId: await campaignOf(a), creatorId: x, message: "Hello X, Brand A would like to work with you.", confirmedCost: await price(x) });
+      const tb = await service.start(b, { campaignId: await campaignOf(b), creatorId: x, message: "Hello X, Brand B would like to work with you.", confirmedCost: await price(x) });
+      const [ma, mb] = provider.sent;
+      expect(ma?.to).toBe("x@creator.pk");
+      expect(mb?.to).toBe("x@creator.pk");
+      expect(tokenOf(ma?.replyTo)).not.toBe(tokenOf(mb?.replyTo));
+
+      inbox.push({ token: tokenOf(ma?.replyTo), messageId: "<xa@mail>", body: "To A: yes please." });
+      expect(await inbound(service, a)).toEqual(["To A: yes please."]);
+      expect(await inbound(service, b)).toEqual([]);
+      inbox.push({ token: tokenOf(mb?.replyTo), messageId: "<xb@mail>", body: "To B: not this month." });
+      expect(await inbound(service, a)).toEqual(["To A: yes please."]);
+      expect(await inbound(service, b)).toEqual(["To B: not this month."]);
+      // Neither can open the other's conversation, and each list holds only its own.
+      await expect(service.thread(b, ta.id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await expect(service.thread(a, tb.id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+      expect((await service.list(a)).map((t) => t.id)).toEqual([ta.id]);
+      expect((await service.list(b)).map((t) => t.id)).toEqual([tb.id]);
+    });
+
+    it("in testing every email goes to the owner, yet each reply still lands in the conversation it answers", async () => {
+      const { provider, inbox, service } = setup({ testRecipient: "owner@test.pk" });
+      const x = await addCreator(db, { displayName: "Creator X", contacts: [{ kind: "email", value: "x@creator.pk", trust: "unverified", source: "bio" }] });
+      const y = await addCreator(db, { displayName: "Creator Y", contacts: [{ kind: "email", value: "y@creator.pk", trust: "unverified", source: "bio" }] });
+      const a = await customer("Brand A");
+      const b = await customer("Brand B");
+      await service.start(a, { campaignId: await campaignOf(a), creatorId: x, message: "Hello X, Brand A would like to work with you.", confirmedCost: await price(x) });
+      await service.start(b, { campaignId: await campaignOf(b), creatorId: y, message: "Hello Y, Brand B would like to work with you.", confirmedCost: await price(y) });
+      expect(provider.sent.map((m) => m.to)).toEqual(["owner@test.pk", "owner@test.pk"]);
+      const forA = provider.sent.find((m) => m.subject.startsWith("[TEST, for Creator X]"));
+      const forB = provider.sent.find((m) => m.subject.startsWith("[TEST, for Creator Y]"));
+      inbox.push({ token: tokenOf(forB?.replyTo), messageId: "<t2@mail>", body: "Owner answering B's email." });
+      inbox.push({ token: tokenOf(forA?.replyTo), messageId: "<t1@mail>", body: "Owner answering A's email." });
+      expect(await inbound(service, a)).toEqual(["Owner answering A's email."]);
+      expect(await inbound(service, b)).toEqual(["Owner answering B's email."]);
+    });
+
+    it("a reply with a made-up or another mailbox's code is filed nowhere, and a repeated delivery is filed once", async () => {
+      const { provider, inbox, service } = setup();
+      const x = await addCreator(db, { displayName: "Creator X", contacts: [{ kind: "email", value: "x@creator.pk", trust: "unverified", source: "bio" }] });
+      const a = await customer("Brand A");
+      await service.start(a, { campaignId: await campaignOf(a), creatorId: x, message: "Hello X, Brand A would like to work with you.", confirmedCost: await price(x) });
+      const real = tokenOf(provider.sent[0]?.replyTo);
+      inbox.push({ token: "a".repeat(30), messageId: "<fake1@mail>", body: "guessed code" });
+      inbox.push({ token: real.slice(0, 29) + (real.endsWith("0") ? "1" : "0"), messageId: "<fake2@mail>", body: "one letter off" });
+      inbox.push({ token: real, messageId: "<ok@mail>", body: "the real reply" });
+      inbox.push({ token: real, messageId: "<ok@mail>", body: "the real reply, delivered twice" });
+      expect(await inbound(service, a)).toEqual(["the real reply"]);
+      expect(await ownerQuery(`select body from wp.approach_messages where direction = 'in'`)).toEqual([{ body: "the real reply" }]);
+    });
+  });
 });

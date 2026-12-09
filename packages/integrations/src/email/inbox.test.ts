@@ -13,6 +13,25 @@ describe("Approach replies (owner, 6 Dec)", () => {
     expect(() => replyAddress("mushin.app@gmail.com", "Bad Token!")).toThrow();
   });
 
+  it("reads the code only from MUSHIN's own mailbox, wherever the address appears (owner, 9 Dec: replies never mixed)", () => {
+    const user = "mushinreplies@gmail.com";
+    const other = "zyx987wvu654tsr321qp";
+    // In To, Cc, or the Delivered-To header; any letter case.
+    expect(tokenFrom([`MushinReplies+r_${token}@Gmail.com`], user)).toBe(token);
+    expect(tokenFrom(["brand@shop.pk", `mushinreplies+r_${token}@gmail.com`], user)).toBe(token);
+    // The plain mailbox, other mailboxes, other domains and look-alikes carry no conversation.
+    expect(tokenFrom([user], user)).toBeNull();
+    expect(tokenFrom([`mushinreplies+r_${token}@gmail.com.evil.pk`], user)).toBeNull();
+    expect(tokenFrom([`xmushinreplies+r_${token}@gmail.com`], user)).toBeNull();
+    expect(tokenFrom([`mushinreplies+r_${token}@googlemail.com`], user)).toBeNull();
+    expect(tokenFrom([`mushinreplies+x_${token}@gmail.com`], user)).toBeNull();
+    expect(tokenFrom([`mushinreplies+r_${token}!@gmail.com`], user)).toBeNull();
+    // Two conversations' addresses in one email: the first (the To line) decides, never a blend.
+    expect(tokenFrom([`mushinreplies+r_${token}@gmail.com`, `mushinreplies+r_${other}@gmail.com`], user)).toBe(token);
+    // Every address made for the mailbox reads back to its own code.
+    for (const t of [token, other, "0".repeat(20), "z9".repeat(20)]) expect(tokenFrom([replyAddress(user, t)], user)).toBe(t);
+  });
+
   it("keeps the creator's own words and drops the quoted earlier email", () => {
     const gmail = "Sounds great, my rate is 40k.\n\nThanks\nSana\n\nOn Mon, 7 Dec 2026 at 10:00, MUSHIN <mushin.app@gmail.com> wrote:\n> Brand wants to work with you\n> …";
     expect(replyText(gmail)).toBe("Sounds great, my rate is 40k.\n\nThanks\nSana");
