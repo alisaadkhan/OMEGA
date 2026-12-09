@@ -42,7 +42,7 @@ const DAY = 86_400_000;
 type Persona = { first: string; last: string; email: string; company: string; city: string; joinedDaysAgo: number; kind: "trial" | "paid" };
 /** Fictional people and companies (any likeness to a real brand is unintended). */
 export const PERSONAS: Persona[] = [
-  { first: "Rizwan", last: "Hussain", email: "rizwanhussain.pk@gmail.com", company: "Noor & Clay Skincare", city: "Lahore", joinedDaysAgo: 5, kind: "paid" },
+  { first: "Rizwan", last: "Hussain", email: "rizwanhussain.pk@gmail.com", company: "Rizwan Hussain", city: "Lahore", joinedDaysAgo: 5, kind: "paid" },
   { first: "Bilal", last: "Chaudhry", email: "bilal.chaudhry91@gmail.com", company: "Threadline Apparel", city: "Lahore", joinedDaysAgo: 2, kind: "trial" },
   { first: "Ayesha", last: "Malik", email: "ayeshamalik.khi@outlook.com", company: "Saffron Table Foods", city: "Karachi", joinedDaysAgo: 4, kind: "trial" },
   { first: "Usman", last: "Qureshi", email: "usmanqureshi_isb@gmail.com", company: "Margalla Digital", city: "Islamabad", joinedDaysAgo: 6, kind: "trial" },
