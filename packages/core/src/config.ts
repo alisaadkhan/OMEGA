@@ -21,7 +21,19 @@ const replyTo = (v: { NOTIFY_EMAIL_REPLY_TO?: string | undefined }) => (v.NOTIFY
  */
 const SENDER = /^(?:[^<>@\s][^<>@]*\s*<[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+>|[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+)$/;
 export const isEmailSender = (v: string | undefined | null): v is string => !!v && SENDER.test(v.trim());
-const sender = (v: string | undefined) => (isEmailSender(v) ? v.trim() : null);
+/**
+ * Found 9 Dec (later): NOTIFY_EMAIL_FROM was saved as "<hello@mail.mushiniq.com>" with no name, which Resend refuses
+ * ("Invalid `from` field"), so every customer email failed. An address in brackets alone gets the name "MUSHIN".
+ */
+export const tidySender = (v: string): string => {
+  const t = v.trim();
+  const bare = /^<\s*([^<>@\s]+@[^<>@\s]+\.[^<>@\s]+)\s*>$/.exec(t);
+  return bare ? `MUSHIN <${bare[1]}>` : t;
+};
+const sender = (v: string | undefined) => {
+  const t = v === undefined ? undefined : tidySender(v);
+  return isEmailSender(t) ? t : null;
+};
 
 export type { LlmValues } from "./config-schema";
 
@@ -242,9 +254,9 @@ export function loadApiConfig(env: Env): ApiConfig {
     audienceSources: [...new Set(v.AUDIENCE_SOURCES)],
     notifyEmail:
       v.NOTIFY_EMAIL_MODE === "resend" && v.RESEND_API_KEY && v.NOTIFY_EMAIL_FROM
-        ? { mode: "resend", from: v.NOTIFY_EMAIL_FROM, apiKey: v.RESEND_API_KEY, ...replyTo(v) }
+        ? { mode: "resend", from: tidySender(v.NOTIFY_EMAIL_FROM), apiKey: v.RESEND_API_KEY, ...replyTo(v) }
         : v.NOTIFY_EMAIL_MODE === "smtp" && v.SMTP_USER && v.SMTP_PASS && v.NOTIFY_EMAIL_FROM
-          ? { mode: "smtp", from: v.NOTIFY_EMAIL_FROM, host: v.SMTP_HOST, port: v.SMTP_PORT, user: v.SMTP_USER, pass: v.SMTP_PASS, ...replyTo(v) }
+          ? { mode: "smtp", from: tidySender(v.NOTIFY_EMAIL_FROM), host: v.SMTP_HOST, port: v.SMTP_PORT, user: v.SMTP_USER, pass: v.SMTP_PASS, ...replyTo(v) }
         : v.NOTIFY_EMAIL_MODE === "test"
           ? { mode: "test", from: v.NOTIFY_EMAIL_FROM ?? "MUSHIN test <notify@test.mushin.invalid>" }
           : { mode: "off" },
@@ -347,9 +359,9 @@ export function loadWorkerConfig(env: Env): WorkerConfig {
     storage: v.SUPABASE_URL && v.SUPABASE_SERVICE_ROLE_KEY ? { url: v.SUPABASE_URL.replace(/\/+$/, ""), serviceKey: v.SUPABASE_SERVICE_ROLE_KEY } : null,
     notifyEmail:
       v.NOTIFY_EMAIL_MODE === "resend" && v.RESEND_API_KEY && v.NOTIFY_EMAIL_FROM
-        ? { mode: "resend", from: v.NOTIFY_EMAIL_FROM, apiKey: v.RESEND_API_KEY, ...replyTo(v) }
+        ? { mode: "resend", from: tidySender(v.NOTIFY_EMAIL_FROM), apiKey: v.RESEND_API_KEY, ...replyTo(v) }
         : v.NOTIFY_EMAIL_MODE === "smtp" && v.SMTP_USER && v.SMTP_PASS && v.NOTIFY_EMAIL_FROM
-          ? { mode: "smtp", from: v.NOTIFY_EMAIL_FROM, host: v.SMTP_HOST, port: v.SMTP_PORT, user: v.SMTP_USER, pass: v.SMTP_PASS, ...replyTo(v) }
+          ? { mode: "smtp", from: tidySender(v.NOTIFY_EMAIL_FROM), host: v.SMTP_HOST, port: v.SMTP_PORT, user: v.SMTP_USER, pass: v.SMTP_PASS, ...replyTo(v) }
         : v.NOTIFY_EMAIL_MODE === "test"
           ? { mode: "test", from: v.NOTIFY_EMAIL_FROM ?? "MUSHIN test <notify@test.mushin.invalid>" }
           : { mode: "off" },

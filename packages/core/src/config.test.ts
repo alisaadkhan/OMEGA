@@ -394,3 +394,14 @@ describe("scraping and storage settings (worker only)", () => {
     expect(() => loadWorkerConfig({ ...worker, NODE_ENV: "production", DATABASE_SSL_CA_FILE: undefined })).toThrow(/SERPER_API_KEY/);
   });
 });
+
+describe("email senders (9 Dec)", () => {
+  it("gives a bracketed address with no name the name MUSHIN, and leaves good senders alone", async () => {
+    const { tidySender, isEmailSender } = await import("./config");
+    expect(tidySender("<hello@mail.mushiniq.com>")).toBe("MUSHIN <hello@mail.mushiniq.com>");
+    expect(tidySender(" < hello@mail.mushiniq.com > ")).toBe("MUSHIN <hello@mail.mushiniq.com>");
+    expect(tidySender("MUSHIN Alerts <alerts@mail.mushiniq.com>")).toBe("MUSHIN Alerts <alerts@mail.mushiniq.com>");
+    expect(tidySender("hello@mail.mushiniq.com")).toBe("hello@mail.mushiniq.com");
+    expect(isEmailSender(tidySender("<hello@mail.mushiniq.com>"))).toBe(true);
+  });
+});
