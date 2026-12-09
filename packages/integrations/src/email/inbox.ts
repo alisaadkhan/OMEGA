@@ -47,7 +47,9 @@ export function replyText(raw: string, html = false): string {
       .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
   }
   const lines = t.split("\n");
-  const cut = lines.findIndex((l) => /^\s*On .{3,200} wrote:\s*$/i.test(l) || /^\s*-{2,}\s*Original Message\s*-{2,}/i.test(l) || /^\s*From:\s.+/i.test(l) || /^\s*>/.test(l));
+  // Gmail wraps a long "On <date> <name> <address> wrote:" over up to three lines (live, 10 Dec), so the next two are read with it.
+  const wrote = (i: number) => [1, 2, 3].some((n) => /^\s*On .{3,300} wrote:\s*$/i.test(lines.slice(i, i + n).join(" ").replace(/\s+/g, " ")));
+  const cut = lines.findIndex((l, i) => wrote(i) || /^\s*-{2,}\s*Original Message\s*-{2,}/i.test(l) || /^\s*From:\s.+/i.test(l) || /^\s*>/.test(l));
   const kept = (cut === -1 ? lines : lines.slice(0, cut)).join("\n").replace(/\n{3,}/g, "\n\n").trim();
   return kept.slice(0, 20000);
 }
