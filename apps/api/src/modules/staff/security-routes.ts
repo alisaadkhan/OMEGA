@@ -8,6 +8,7 @@ import {
   staffPasskeyOptionsRequestSchema,
   staffPasskeyOptionsResponseSchema,
   staffSessionResponseSchema,
+  webauthnOptionsRequestSchema,
   webauthnOptionsResponseSchema,
   webauthnRegisterRequestSchema,
   webauthnStepUpRequestSchema,
@@ -62,13 +63,17 @@ export function registerSecurityRoutes(app: FastifyInstance, o: { webauthn: WebA
     return sendOk(reply, staffSecuritySchema, { factors: p.factors, keys: await o.webauthn.keys(p.staffId), hardwareKeyRequired: needsKey(p.role) });
   });
 
-  app.post("/admin/v1/security/keys/options", { preHandler: o.requireStaff("staff.webauthn.manage") }, async (req, reply) =>
-    sendOk(reply, webauthnOptionsResponseSchema, { options: (await o.webauthn.registrationOptions(me(req.staff))) as unknown as Record<string, unknown> }),
-  );
+  // The password is checked before the device prompt (owner, 9 Dec); the challenge issued here works once, for five
+  // minutes, so saving the key below proves the password was given.
+  app.post("/admin/v1/security/keys/options", { preHandler: o.requireStaff("staff.webauthn.manage") }, async (req, reply) => {
+    const p = me(req.staff);
+    await o.service.confirmPassword(p.staffId, parseInput(webauthnOptionsRequestSchema, req.body).password, metaOf(req));
+    return sendOk(reply, webauthnOptionsResponseSchema, { options: (await o.webauthn.registrationOptions(p)) as unknown as Record<string, unknown> });
+  });
 
   app.post("/admin/v1/security/keys", { preHandler: o.requireStaff("staff.webauthn.manage") }, async (req, reply) => {
     const body = parseInput(webauthnRegisterRequestSchema, req.body);
-    const out = await o.webauthn.register(me(req.staff), body.response as unknown as RegistrationResponseJSON, body.nickname, metaOf(req), body.enrolmentCode);
+    const out = await o.webauthn.register(me(req.staff), body.response as unknown as RegistrationResponseJSON, body.nickname, metaOf(req));
     return sendOk(reply, z.object({ id: z.uuid() }), out, 201);
   });
 

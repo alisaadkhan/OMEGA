@@ -33,9 +33,9 @@ export function keyErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : "The passkey could not be used.";
 }
 
-/** `enrolmentCode`: the one-time code for a first key (audit SEC-07); not needed for further keys. */
-export async function registerKey(nickname: string, enrolmentCode?: string): Promise<void> {
-  const { options: o } = await adminRequest("/admin/v1/security/keys/options", webauthnOptionsResponseSchema, { method: "POST" });
+/** Adds a passkey (owner, 9 Dec, like Discord): the current password first, then the device prompt. */
+export async function registerKey(nickname: string, password: string): Promise<void> {
+  const { options: o } = await adminRequest("/admin/v1/security/keys/options", webauthnOptionsResponseSchema, { method: "POST", body: { password } });
   const rp = o["rp"] as { id: string; name: string };
   const user = o["user"] as { id: string; name: string; displayName: string };
   const cred = (await navigator.credentials.create({
@@ -59,7 +59,7 @@ export async function registerKey(nickname: string, enrolmentCode?: string): Pro
     response: { clientDataJSON: toB64u(r.clientDataJSON), attestationObject: toB64u(r.attestationObject), transports: typeof r.getTransports === "function" ? r.getTransports() : [] },
     clientExtensionResults: cred.getClientExtensionResults(),
   };
-  await adminRequest("/admin/v1/security/keys", z.object({ id: z.uuid() }), { method: "POST", body: { response, nickname, ...(enrolmentCode ? { enrolmentCode } : {}) } });
+  await adminRequest("/admin/v1/security/keys", z.object({ id: z.uuid() }), { method: "POST", body: { response, nickname } });
 }
 
 /** The passkey's signed answer to a challenge, as standard WebAuthn JSON. */

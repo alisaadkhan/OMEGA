@@ -247,6 +247,22 @@ export function createStaffService(o: { db: Db; tokens: StaffTokens; encryptionK
     },
 
     /**
+     * Adding a passkey (owner, 9 Dec): the current password proves it is them, as for a password change. A wrong one
+     * counts towards the sign-in lock.
+     */
+    async confirmPassword(staffId: string, password: string, meta: RequestMeta): Promise<void> {
+      const ok = await o.db.withSystem(async (tx) => {
+        const staff = await repo.findStaffByIdForUpdate(tx, staffId);
+        if (!staff || staff.status !== "active") throw invalidSession();
+        if (staff.lockedUntil && staff.lockedUntil > now()) throw tooManyAttempts();
+        if (await verifyPassword(staff.passwordHash, password)) return true;
+        await recordFailure(tx, staffId, "bad_password_passkey", meta);
+        return false;
+      });
+      if (!ok) throw new AppError("VALIDATION_FAILED", "Your password is not right.", { reason: "bad_password" });
+    },
+
+    /**
      * Settings → Password (owner design, 25 Nov): the current password proves it is them; the new one replaces it and
      * every other signed-in device is signed out. A wrong current password counts towards the sign-in lock.
      */
