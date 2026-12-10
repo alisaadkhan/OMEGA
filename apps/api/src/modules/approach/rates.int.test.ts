@@ -38,13 +38,21 @@ describe("rate questions (owner, 10 Dec)", () => {
     expect(await service.sendRateQuestions()).toEqual({ sent: 1, failed: 0, remaining: 0 });
     expect(await service.sendRateQuestions()).toEqual({ sent: 0, failed: 0, remaining: 0 });
     expect(provider.sent.map((m) => m.to).sort()).toEqual(["ayesha@bakes.pk", "bilal@tech.pk"]);
+    // A creator whose chosen address is unsubscribed is never emailed, even if another of their emails is not.
+    const two = await addCreator(db, { displayName: "Two Emails", contacts: [{ kind: "email", value: "main@two.pk", trust: "verified", source: "bio" }, { kind: "email", value: "other@two.pk", trust: "unverified", source: "bio" }] });
+    await ownerQuery(`insert into platform.email_suppressions (recipient_hash, reason) select value_hash, 'unsubscribed' from gcp.creator_contacts where creator_id = '${two}'
+      and value_hash = (select value_hash from gcp.approach_recipient('${two}'))`);
+    const before = provider.sent.length;
+    await service.sendRateQuestions();
+    expect(provider.sent.length).toBe(before);
     const toA = provider.sent.find((m) => m.to === "ayesha@bakes.pk");
     expect(toA?.subject).toBe("Quick question: your rate for one video");
     expect(toA?.text).toContain("Hi Ayesha Bakes,");
     expect(toA?.replyTo).toMatch(/^mushin\.app\+r_[a-z0-9]{30}@gmail\.com$/);
     expect(toA?.unsubscribeUrl).toContain("https://mushin.test/unsubscribe?t=");
     const list = await service.rateInquiries();
-    expect(list.map((q) => q.status)).toEqual(["sent", "sent"]);
+    expect(list.map((q) => q.status).sort()).toEqual(["failed", "sent", "sent"]);
+    expect(list.find((q) => q.creatorId === two)?.status).toBe("failed");
     expect(list.find((q) => q.creatorId === a)?.ratePerVideoPkr).toBeNull();
   });
 

@@ -35,7 +35,9 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
             const [r] = await tx.execute<{ value_encrypted: string; value_hash: string }>(sql`select value_encrypted, value_hash from gcp.approach_recipient(${c.creator_id})`);
             const [cr] = await tx.execute<{ name: string | null; handle: string | null; platform: string | null }>(sql`
               select display_name name, primary_handle handle, primary_platform platform from gcp.creators where id = ${c.creator_id}`);
-            return r && cr ? { to: decryptSecret(r.value_encrypted, deps.encryptionKey), hash: r.value_hash, name: (cr.name ?? "").trim() || "there", handle: cr.handle ?? "", platform: cr.platform ?? "" } : null;
+            // The address actually emailed must not be unsubscribed (security review, 10 Dec): the claim checked any email.
+            const [sup] = r ? await tx.execute<{ reason: string }>(sql`select reason from platform.email_suppressions where recipient_hash = ${r.value_hash}`) : [];
+            return r && cr && !sup ? { to: decryptSecret(r.value_encrypted, deps.encryptionKey), hash: r.value_hash, name: (cr.name ?? "").trim() || "there", handle: cr.handle ?? "", platform: cr.platform ?? "" } : null;
           });
           if (info) {
             const mail = creatorRateQuestionEmail.render({ name: info.name, platform: info.platform, handle: info.handle, replyMailto: `mailto:${replyAddress(mailbox, c.reply_token)}`, unsubscribeUrl: h.unsubscribeUrl(info.hash) }, deps.appUrl);
