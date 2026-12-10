@@ -22,16 +22,22 @@ function setup(o: { failNext?: string; testRecipient?: string } = {}) {
 }
 const tokenOf = (replyTo: string | undefined) => /\+r_([a-z0-9]+)@/.exec(replyTo ?? "")?.[1] ?? "";
 const STAFF = "00000000-0000-4000-8000-000000000001";
+/** Only creators customers can find in search are asked (owner, 10 Dec): put one in search. */
+const inSearch = (id: string) => ownerQuery(`insert into gcp.creator_search_documents (creator_id, display_name, primary_handle, updated_epoch, search_text, search_vector, eligible, eligible_until_epoch)
+  values ('${id}', 'x', 'x', 0, 'x', to_tsvector('x'), true, extract(epoch from now())::bigint + 86400)
+  on conflict (creator_id) do update set eligible = true, eligible_until_epoch = excluded.eligible_until_epoch`);
+const addListed = async (...a: Parameters<typeof addCreator>) => { const id = await addCreator(...a); await inSearch(id); return id; };
 
 describe("rate questions (owner, 10 Dec)", () => {
   it("asks each creator with a usable email once, in batches; skips no-email, dead-email and unsubscribed creators", async () => {
     const { provider, service } = setup();
-    const a = await addCreator(db, { displayName: "Ayesha Bakes", contacts: [{ kind: "email", value: "ayesha@bakes.pk", trust: "unverified", source: "bio" }] });
-    await addCreator(db, { displayName: "Bilal Tech", contacts: [{ kind: "email", value: "bilal@tech.pk", trust: "unverified", source: "bio" }] });
-    await addCreator(db, { displayName: "No Email" });
-    const dead = await addCreator(db, { displayName: "Dead Email", contacts: [{ kind: "email", value: "dead@x.pk", trust: "unverified", source: "bio" }] });
+    const a = await addListed(db, { displayName: "Ayesha Bakes", contacts: [{ kind: "email", value: "ayesha@bakes.pk", trust: "unverified", source: "bio" }] });
+    await addListed(db, { displayName: "Bilal Tech", contacts: [{ kind: "email", value: "bilal@tech.pk", trust: "unverified", source: "bio" }] });
+    await addListed(db, { displayName: "No Email" });
+    await addCreator(db, { displayName: "Not In Search", contacts: [{ kind: "email", value: "hidden@x.pk", trust: "unverified", source: "bio" }] });
+    const dead = await addListed(db, { displayName: "Dead Email", contacts: [{ kind: "email", value: "dead@x.pk", trust: "unverified", source: "bio" }] });
     await ownerQuery(`update gcp.creator_contacts set status = 'invalid' where creator_id = '${dead}'`);
-    const gone = await addCreator(db, { displayName: "Unsubscribed", contacts: [{ kind: "email", value: "gone@x.pk", trust: "unverified", source: "bio" }] });
+    const gone = await addListed(db, { displayName: "Unsubscribed", contacts: [{ kind: "email", value: "gone@x.pk", trust: "unverified", source: "bio" }] });
     await ownerQuery(`insert into platform.email_suppressions (recipient_hash, reason) select value_hash, 'unsubscribed' from gcp.creator_contacts where creator_id = '${gone}'`);
 
     expect(await service.sendRateQuestions(1)).toEqual({ sent: 1, failed: 0, remaining: 1 });
@@ -39,7 +45,7 @@ describe("rate questions (owner, 10 Dec)", () => {
     expect(await service.sendRateQuestions()).toEqual({ sent: 0, failed: 0, remaining: 0 });
     expect(provider.sent.map((m) => m.to).sort()).toEqual(["ayesha@bakes.pk", "bilal@tech.pk"]);
     // A creator whose chosen address is unsubscribed is never emailed, even if another of their emails is not.
-    const two = await addCreator(db, { displayName: "Two Emails", contacts: [{ kind: "email", value: "main@two.pk", trust: "verified", source: "bio" }, { kind: "email", value: "other@two.pk", trust: "unverified", source: "bio" }] });
+    const two = await addListed(db, { displayName: "Two Emails", contacts: [{ kind: "email", value: "main@two.pk", trust: "verified", source: "bio" }, { kind: "email", value: "other@two.pk", trust: "unverified", source: "bio" }] });
     await ownerQuery(`insert into platform.email_suppressions (recipient_hash, reason) select value_hash, 'unsubscribed' from gcp.creator_contacts where creator_id = '${two}'
       and value_hash = (select value_hash from gcp.approach_recipient('${two}'))`);
     const before = provider.sent.length;
@@ -58,8 +64,8 @@ describe("rate questions (owner, 10 Dec)", () => {
 
   it("files each creator's reply against that creator only, once, and keeps Approach conversations apart", async () => {
     const { provider, inbox, service } = setup();
-    const a = await addCreator(db, { displayName: "Ayesha", contacts: [{ kind: "email", value: "a@x.pk", trust: "unverified", source: "bio" }] });
-    const b = await addCreator(db, { displayName: "Bilal", contacts: [{ kind: "email", value: "b@x.pk", trust: "unverified", source: "bio" }] });
+    const a = await addListed(db, { displayName: "Ayesha", contacts: [{ kind: "email", value: "a@x.pk", trust: "unverified", source: "bio" }] });
+    const b = await addListed(db, { displayName: "Bilal", contacts: [{ kind: "email", value: "b@x.pk", trust: "unverified", source: "bio" }] });
     await service.sendRateQuestions();
     const ta = tokenOf(provider.sent.find((m) => m.to === "a@x.pk")?.replyTo);
     inbox.push({ token: ta, messageId: "<a1@mail>", body: "My rate is 30,000 PKR per reel." });
@@ -74,7 +80,7 @@ describe("rate questions (owner, 10 Dec)", () => {
 
   it("staff set the price; it shows on the creator; clearing removes it; an unknown creator is refused", async () => {
     const { provider, inbox, service } = setup();
-    const a = await addCreator(db, { displayName: "Ayesha", contacts: [{ kind: "email", value: "a@x.pk", trust: "unverified", source: "bio" }] });
+    const a = await addListed(db, { displayName: "Ayesha", contacts: [{ kind: "email", value: "a@x.pk", trust: "unverified", source: "bio" }] });
     await service.sendRateQuestions();
     inbox.push({ token: tokenOf(provider.sent[0]?.replyTo), messageId: "<a1@mail>", body: "25k" });
     await fileReplies(db, inbox);
@@ -88,7 +94,7 @@ describe("rate questions (owner, 10 Dec)", () => {
 
   it("a send that fails is marked, costs nothing, and is asked again after 'try failed again'; test mode redirects to the owner", async () => {
     const { provider, service } = setup({ failNext: "rate-question:", testRecipient: "owner@test.pk" });
-    await addCreator(db, { displayName: "Ayesha", contacts: [{ kind: "email", value: "a@x.pk", trust: "unverified", source: "bio" }] });
+    await addListed(db, { displayName: "Ayesha", contacts: [{ kind: "email", value: "a@x.pk", trust: "unverified", source: "bio" }] });
     provider.failNext = "boom";
     expect(await service.sendRateQuestions()).toEqual({ sent: 0, failed: 1, remaining: 0 });
     expect((await service.rateInquiries())[0]?.status).toBe("failed");

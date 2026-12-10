@@ -256,6 +256,19 @@ export function createStaffOpsModule(o: {
       if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
       return sendOk(reply, z.object({ reset: z.number().int() }), await o.rates.retryFailedRateQuestions());
     });
+    // Demo customers (owner, 10 Dec): how many there are, and one button on Overview that removes them all.
+    app.get("/admin/v1/ops/demo-accounts", { preHandler: r("staff.manage") }, async (_req, reply) => {
+      const [row] = await o.db.withSystem((tx) => tx.execute<{ n: number }>(sql`select count(*)::int n from wp.users where is_demo`));
+      return sendOk(reply, z.object({ count: z.number().int() }), { count: row?.n ?? 0 });
+    });
+    app.post("/admin/v1/ops/demo-accounts/remove", { preHandler: r("staff.manage") }, async (req, reply) => {
+      const removed = await o.db.withSystem(async (tx) => {
+        const [row] = await tx.execute<{ n: number }>(sql`select platform.remove_demo_accounts() n`);
+        await recordStaffAudit(tx, { staffId: staffOf(req).staffId, action: "ops.demo_accounts.removed", metadata: { removed: row?.n ?? 0 }, ...meta(req) });
+        return row?.n ?? 0;
+      });
+      return sendOk(reply, z.object({ removed: z.number().int() }), { removed });
+    });
     app.put("/admin/v1/catalogue/creators/:id/rate", { preHandler: r("catalogue.review.decide") }, async (req, reply) => {
       if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
       const { id } = parseInput(idParams, req.params);

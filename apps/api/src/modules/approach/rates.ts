@@ -53,7 +53,9 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
         else failed++;
       }
       const [left] = await deps.db.withSystem((tx) => tx.execute<{ n: number }>(sql`
-        select count(distinct k.creator_id)::int n from gcp.creator_contacts k join gcp.creators cr on cr.id = k.creator_id and cr.status not in ('erased', 'removal_requested')
+        select count(distinct k.creator_id)::int n from gcp.creator_contacts k
+        join gcp.creators cr on cr.id = k.creator_id and cr.status = 'active' and not (cr.is_minor and cr.minor_override_by_staff_id is null)
+        join gcp.creator_search_documents d on d.creator_id = k.creator_id and d.eligible and d.eligible_until_epoch > extract(epoch from now())
         where k.kind = 'email' and k.status <> 'invalid'
           and not exists (select 1 from platform.rate_inquiries q where q.creator_id = k.creator_id)
           and not exists (select 1 from platform.email_suppressions s where s.recipient_hash = k.value_hash)`));

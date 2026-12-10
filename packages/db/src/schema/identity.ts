@@ -9,6 +9,8 @@ export const users = wp.table("users", {
   displayName: text("display_name"),
   avatarUrl: text("avatar_url"),
   status: text("status", { enum: ["active", "suspended", "deleted"] }).notNull().default("active"),
+  /** A demo customer (0139, owner 10 Dec): removable from the staff Overview with one button. */
+  isDemo: boolean("is_demo").notNull().default(false),
   preferences: jsonb("preferences").$type<Record<string, unknown>>().notNull().default({}),
   deletedAt: ts("deleted_at"),
   /** The Terms/Privacy version accepted and when (0044, audit UX-01). */

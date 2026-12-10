@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
 import { Activity, Flag, MessageSquare, ShieldCheck } from "lucide-react";
 import { creatorFlagListSchema, eligibilityCoverageSchema, staffFeatureUsageSchema, staffJobListSchema, staffOverviewSchema } from "@mushin/contracts";
 import { adminRequest } from "../../admin/adminApi";
@@ -213,6 +214,38 @@ function QualificationAudit() {
   );
 }
 
+/** Owner, 10 Dec: the demo customers stay until real customers arrive; one small button removes them all. */
+function DemoAccounts() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["admin", "demo-accounts"], queryFn: () => adminRequest("/admin/v1/ops/demo-accounts", z.object({ count: z.number().int() })), retry: false });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  if (!q.data || (q.data.count === 0 && !msg)) return null;
+  const remove = async () => {
+    if (!window.confirm(`Remove all ${q.data.count} demo accounts? Their workspaces are deleted like a closed account. This cannot be undone.`)) return;
+    setBusy(true);
+    try {
+      const r = await adminRequest("/admin/v1/ops/demo-accounts/remove", z.object({ removed: z.number().int() }), { method: "POST" });
+      setMsg(`Removed ${r.removed} demo accounts.`);
+      await qc.invalidateQueries({ queryKey: ["admin"] });
+    } catch (e) {
+      setMsg(errText(e) ?? "Could not remove the demo accounts.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex items-center justify-end gap-3 text-[12px] text-slate-500">
+      {msg ? <span role="status">{msg}</span> : <span>{q.data.count} demo accounts in use</span>}
+      {q.data.count > 0 && (
+        <button type="button" disabled={busy} onClick={() => void remove()} className="rounded-md border border-rose-200 px-2.5 py-1 font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">
+          {busy ? "Removing…" : "Remove demo accounts"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function OverviewPage({ canTest }: { canTest: boolean }) {
   return (
     <div className="space-y-6">
@@ -224,6 +257,7 @@ export function OverviewPage({ canTest }: { canTest: boolean }) {
         <div className="xl:col-span-6"><LiveStream /></div>
       </section>
       <QualificationAudit />
+      <DemoAccounts />
     </div>
   );
 }
