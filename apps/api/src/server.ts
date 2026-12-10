@@ -45,7 +45,7 @@ import { bucketsFromConfig, type RateLimiter } from "./rate-limit/types";
 const config = loadApiConfig(process.env);
 const logger = createLogger({ level: config.logLevel, name: "api" });
 if (!config.databaseCaPem) logger.warn(UNVERIFIED_TLS_WARNING);
-const db = createDatabase(config.databaseUrl, { max: 10, applicationName: "mushin-api", caPem: config.databaseCaPem });
+const db = createDatabase(config.databaseUrl, { max: config.databasePoolMax, applicationName: "mushin-api", caPem: config.databaseCaPem });
 // One notification email provider for the whole API; every send is recorded in staff.email_log (0132, owner 8 Dec).
 const notifyMail = withEmailLog(notifyEmailProvider(config.notifyEmail), db, logger);
 // Senders (owner, 8 Dec): customers get NOTIFY_EMAIL_FROM; staff alerts and creator emails may have their own.

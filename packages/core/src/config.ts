@@ -172,6 +172,7 @@ export type ApiConfig = {
   pathPrefix: string;
   allowedOrigins: string[];
   databaseUrl: string;
+  databasePoolMax: number;
   auth: { issuer: string; audience: string; jwksUri: string };
   staffJwtSecret: string;
   /** Staff hardware keys: bound to the app's own origin (the admin console is served there, never from previews). */
@@ -239,6 +240,7 @@ export function loadApiConfig(env: Env): ApiConfig {
     pathPrefix: v.API_PATH_PREFIX,
     allowedOrigins: [appUrl, ...previews],
     databaseUrl: v.DATABASE_URL,
+    databasePoolMax: v.DATABASE_POOL_MAX,
     auth: { issuer: v.JWT_ISSUER, audience: v.JWT_AUDIENCE, jwksUri: v.JWKS_URI },
     staffJwtSecret: v.STAFF_JWT_SECRET,
     dataEncryptionKey: Buffer.from(v.DATA_ENCRYPTION_KEY, "base64"),
