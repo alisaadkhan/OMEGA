@@ -8,7 +8,7 @@ import { useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { Badge, Card, DataTable, Empty, Kpi, PageHeader, Pills, errText, fmtNum, fmtWhen } from "./kit";
 
-type Filter = "replied" | "priced" | "all";
+type Filter = "replied" | "priced" | "failed" | "all";
 const STATUS: Record<RateInquiry["status"], { label: string; tone: "slate" | "amber" | "rose" | "cyan" | "emerald" }> = {
   sending: { label: "Sending", tone: "amber" },
   sent: { label: "Asked", tone: "slate" },
@@ -105,7 +105,7 @@ export function RateQuestionsPage() {
   if (list.isError) return <ErrorState title="Couldn't load rate questions" body={errText(list.error) ?? ""} onRetry={() => void list.refetch()} />;
   const all = list.data?.inquiries ?? [];
   const count = (s: RateInquiry["status"]) => all.filter((q) => q.status === s).length;
-  const shown = all.filter((q) => (filter === "all" ? true : filter === "priced" ? q.status === "priced" : q.status === "replied"));
+  const shown = all.filter((q) => (filter === "all" ? true : filter === "priced" ? q.status === "priced" : filter === "failed" ? q.status === "failed" : q.status === "replied"));
   return (
     <div className="space-y-6">
       <PageHeader
@@ -127,7 +127,7 @@ export function RateQuestionsPage() {
         <Kpi label="Not sent" value={fmtNum(count("failed"))} tone="rose" />
       </div>
       <Card>
-        <div className="mb-3"><Pills<Filter> value={filter} onChange={setFilter} label="Show" options={[{ id: "replied", label: `Waiting for a price (${count("replied")})` }, { id: "priced", label: `Price set (${count("priced")})` }, { id: "all", label: `All (${all.length})` }]} /></div>
+        <div className="mb-3"><Pills<Filter> value={filter} onChange={setFilter} label="Show" options={[{ id: "replied", label: `Waiting for a price (${count("replied")})` }, { id: "priced", label: `Price set (${count("priced")})` }, { id: "failed", label: `Failed to send (${count("failed")})` }, { id: "all", label: `All (${all.length})` }]} /></div>
         {shown.length === 0 ? (
           <Empty title={filter === "replied" ? "No replies waiting" : "Nothing here yet"} body="Replies are read from the reply mailbox each time this page loads, and every minute while it is open." />
         ) : (

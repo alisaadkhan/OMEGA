@@ -16,6 +16,7 @@
  *
  *   DATABASE_URL=… node --import tsx scripts/seed-realistic-users.ts [--apply] [--remove] [--ca prod-ca-2021.crt] [--set-role postgres]
  * Dry run by default. Run it again: users that already exist are skipped. --remove deletes every demo account.
+ * Demo accounts (not the real buyer) are flagged wp.users.is_demo (0139): staff Overview has a button that removes them all.
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -36,6 +37,8 @@ const OLD_DEMO_DOMAIN = "demo.mushiniq.com";
 const PREVIOUS_DEMO_EMAILS = [
   "hira@noorandclay.pk", "bilal.chaudhry@threadline.pk", "ayesha@saffrontable.com.pk", "usman.q@margalladigital.com", "zainab@kesarboutique.pk", "hamza@pixelbazaar.pk",
   "mahnoor.abbasi@gulposhhome.com", "danish@tezgadgets.pk", "sana@chaikhanacafe.pk", "farhan.butt@ravileather.com", "iqra@bloomcollective.pk", "taimur@northlinemedia.pk",
+  // Owner, 10 Dec: every demo customer on Gmail; the earlier addresses.
+  "ayeshamalik.khi@outlook.com", "zainab.raza23@yahoo.com", "danishiqbal1994@hotmail.com", "taimur.k97@outlook.com",
 ];
 const DAY = 86_400_000;
 
@@ -44,16 +47,16 @@ type Persona = { first: string; last: string; email: string; company: string; ci
 export const PERSONAS: Persona[] = [
   { first: "Rizwan", last: "Hussain", email: "rizwanhussain.pk@gmail.com", company: "Rizwan Hussain", city: "Lahore", joinedDaysAgo: 5, kind: "paid" },
   { first: "Bilal", last: "Chaudhry", email: "bilal.chaudhry91@gmail.com", company: "Threadline Apparel", city: "Lahore", joinedDaysAgo: 2, kind: "trial" },
-  { first: "Ayesha", last: "Malik", email: "ayeshamalik.khi@outlook.com", company: "Saffron Table Foods", city: "Karachi", joinedDaysAgo: 4, kind: "trial" },
+  { first: "Ayesha", last: "Malik", email: "ayesha.malik.khi@gmail.com", company: "Saffron Table Foods", city: "Karachi", joinedDaysAgo: 4, kind: "trial" },
   { first: "Usman", last: "Qureshi", email: "usmanqureshi_isb@gmail.com", company: "Margalla Digital", city: "Islamabad", joinedDaysAgo: 6, kind: "trial" },
-  { first: "Zainab", last: "Raza", email: "zainab.raza23@yahoo.com", company: "Kesar Boutique", city: "Karachi", joinedDaysAgo: 1, kind: "trial" },
+  { first: "Zainab", last: "Raza", email: "zainab.raza23@gmail.com", company: "Kesar Boutique", city: "Karachi", joinedDaysAgo: 1, kind: "trial" },
   { first: "Hamza", last: "Sheikh", email: "hamzasheikh.lhr@gmail.com", company: "Pixelbazaar Agency", city: "Lahore", joinedDaysAgo: 7, kind: "trial" },
   { first: "Mahnoor", last: "Abbasi", email: "mahnoor.abbasi07@gmail.com", company: "Gulposh Home", city: "Islamabad", joinedDaysAgo: 6, kind: "trial" },
-  { first: "Danish", last: "Iqbal", email: "danishiqbal1994@hotmail.com", company: "Tez Gadgets", city: "Karachi", joinedDaysAgo: 3, kind: "trial" },
+  { first: "Danish", last: "Iqbal", email: "danishiqbal1994@gmail.com", company: "Tez Gadgets", city: "Karachi", joinedDaysAgo: 3, kind: "trial" },
   { first: "Sana", last: "Javed", email: "sana.javed88@gmail.com", company: "Chai Khana Cafe", city: "Lahore", joinedDaysAgo: 5, kind: "trial" },
   { first: "Farhan", last: "Butt", email: "farhanbutt786@gmail.com", company: "Ravi Leather Co.", city: "Lahore", joinedDaysAgo: 7, kind: "trial" },
   { first: "Iqra", last: "Hashmi", email: "iqra.hashmi12@gmail.com", company: "Bloom Collective", city: "Karachi", joinedDaysAgo: 4, kind: "trial" },
-  { first: "Taimur", last: "Khan", email: "taimur.k97@outlook.com", company: "Northline Media", city: "Islamabad", joinedDaysAgo: 3, kind: "trial" },
+  { first: "Taimur", last: "Khan", email: "taimur.khan97@gmail.com", company: "Northline Media", city: "Islamabad", joinedDaysAgo: 3, kind: "trial" },
 ];
 /** Owner, 9 Dec: the receipt came in at 5:56 pm today; it was checked and the plan given around 7 pm. */
 const RECEIPT_AT = new Date("2026-12-09T17:56:00+05:00");
@@ -181,7 +184,7 @@ async function main() {
       const paidAt = PAID_AT;
       await owner.begin(async (tx) => {
         await tx`update wp.users set created_at = ${joined}, updated_at = ${joined}, trial_granted_at = ${joined}, email_confirmed_at = ${joined}, email_confirmed_for = ${email},
-          legal_accepted_at = ${joined}, legal_version = ${LEGAL_VERSION}, avatar_url = null,
+          legal_accepted_at = ${joined}, legal_version = ${LEGAL_VERSION}, avatar_url = null, is_demo = ${p.kind !== "paid"},
           preferences = coalesce(preferences, '{}'::jsonb) || '{"emailNotifications": false}'::jsonb where id = ${userId}`;
         await tx`update wp.workspaces set created_at = ${joined}, updated_at = ${joined} where id = ${workspaceId}`;
         await tx`update wp.workspace_members set created_at = ${joined}, updated_at = ${joined} where workspace_id = ${workspaceId}`;
