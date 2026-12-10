@@ -54,6 +54,23 @@ export const approachListSchema = z.object({ approaches: z.array(approachSummary
 export const approachThreadSchema = approachSummarySchema.extend({ messages: z.array(approachMessageSchema) });
 /** The Messages page asks MUSHIN to read the mailbox for replies (live, 9 Dec); `checked` is false when there is no mailbox. */
 export const approachCheckSchema = z.object({ checked: z.boolean() });
+
+/** Rate questions (owner, 10 Dec): each creator MUSHIN asked for their price for one video, their reply and the price set. */
+export const rateInquirySchema = z.object({
+  creatorId: z.uuid(),
+  name: z.string(),
+  handle: z.string().nullable(),
+  platform: z.string().nullable(),
+  status: z.enum(["sending", "sent", "failed", "replied", "priced"]),
+  sentAt: z.string(),
+  repliedAt: z.string().nullable(),
+  reply: z.string().nullable(),
+  ratePerVideoPkr: z.number().int().nullable(),
+});
+export type RateInquiry = z.infer<typeof rateInquirySchema>;
+export const rateInquiryListSchema = z.object({ inquiries: z.array(rateInquirySchema) });
+export const rateSendResultSchema = z.object({ sent: z.number().int(), failed: z.number().int(), remaining: z.number().int() });
+export const creatorRateInputSchema = z.object({ ratePerVideoPkr: z.number().int().min(0).max(100000000).nullable() });
 export type ApproachSummary = z.infer<typeof approachSummarySchema>;
 export type ApproachThread = z.infer<typeof approachThreadSchema>;
 

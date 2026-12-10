@@ -42,6 +42,9 @@ export const creators = gcp.table("creators", {
   publicCountry: char("public_country", { length: 2 }),
   publicCountrySource: text("public_country_source"),
   publicCountryAt: ts("public_country_at"),
+  /** The creator's own price for one video, in PKR (0138, owner 10 Dec), from their reply to MUSHIN's rate question. */
+  ratePerVideoPkr: integer("rate_per_video_pkr"),
+  rateUpdatedAt: ts("rate_updated_at"),
   countrySource: text("country_source", { enum: ["creator_confirmed", "creator_stated", "platform_declared", "public_record", "linked_profile"] }),
   countryConfidence: text("country_confidence", { enum: ["high", "medium", "low"] }),
   countryCheckedAt: ts("country_checked_at"),

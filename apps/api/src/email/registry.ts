@@ -2,6 +2,7 @@ import { accountNotificationEmail } from "./templates/account-notification";
 import { approachReplyEmail } from "./templates/approach-reply";
 import { creatorApproachEmail } from "./templates/creator-approach";
 import { creatorTeamMessageEmail } from "./templates/creator-team-message";
+import { creatorRateQuestionEmail } from "./templates/creator-rate-question";
 import { creditsAddedEmail } from "./templates/credits-added";
 import { creditsLowEmail } from "./templates/credits-low";
 import { creditsVeryLowEmail } from "./templates/credits-very-low";
@@ -50,6 +51,7 @@ export const EMAIL_TEMPLATES: readonly EmailTemplate<never>[] = [
   approachReplyEmail,
   creatorApproachEmail,
   creatorTeamMessageEmail,
+  creatorRateQuestionEmail,
   creditsAddedEmail,
   creditsLowEmail,
   creditsVeryLowEmail,

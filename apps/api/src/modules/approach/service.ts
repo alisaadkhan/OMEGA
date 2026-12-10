@@ -10,6 +10,7 @@ import { MAX_CAMPAIGN_CREATORS } from "../campaigns/index";
 import { ineligibleCreatorIds, ineligibleError, isVisibleCreator, lockedForWorkspace } from "../creators/index";
 import { creatorApproachEmail } from "../../email/templates/creator-approach";
 import type { ApproachFiles } from "./files";
+import { createRateQuestions } from "./rates";
 import { creatorTeamMessageEmail } from "../../email/templates/creator-team-message";
 
 /**
@@ -67,7 +68,11 @@ export function approachReplyInbox(c: { notifyEmail: NotifyEmailConfig; approach
 /** Files every new reply in its conversation (contact details hidden); a known message id is skipped. Returns how many. */
 export async function fileReplies(db: Db, inbox: ReplyInbox): Promise<number> {
   return inbox.fetchReplies(async (r) => {
-    await db.withSystem((tx) => tx.execute(sql`select platform.approach_receive(${r.token}, ${r.messageId}, ${hideContacts(r.body)})`));
+    // The token is either a conversation's or a rate question's (owner, 10 Dec); each function ignores tokens not its own.
+    await db.withSystem(async (tx) => {
+      await tx.execute(sql`select platform.approach_receive(${r.token}, ${r.messageId}, ${hideContacts(r.body)})`);
+      await tx.execute(sql`select platform.rate_inquiry_receive(${r.token}, ${r.messageId}, ${r.body})`);
+    });
   });
 }
 
@@ -171,9 +176,12 @@ export function createApproachService(deps: ApproachDeps) {
   }
 
   /** A brand's message in the creator email design (apps/api/src/email/templates/creator-approach.ts). No contact details either way. */
-  const brandEmail = (o: { brand: string; subject: string; body: string; hash: string; token: string; first: boolean }) =>
+  const brandEmail = (o: { brand: string; subject: string; body: string; hash: string; token: string; first: boolean; files?: readonly { file_name: string; content_type: string; size_bytes: number | null }[] }) =>
     creatorApproachEmail.render(
-      { brand: o.brand, subject: o.subject, body: o.body, first: o.first, unsubscribeUrl: unsubscribeUrl(o.hash), replyMailto: deps.mailbox ? `mailto:${replyAddress(deps.mailbox, o.token)}` : null },
+      {
+        brand: o.brand, subject: o.subject, body: o.body, first: o.first, unsubscribeUrl: unsubscribeUrl(o.hash), replyMailto: deps.mailbox ? `mailto:${replyAddress(deps.mailbox, o.token)}` : null,
+        files: (o.files ?? []).map((f) => ({ fileName: f.file_name, contentType: f.content_type, sizeBytes: f.size_bytes })),
+      },
       deps.appUrl,
     );
 
@@ -198,6 +206,7 @@ export function createApproachService(deps: ApproachDeps) {
   }
 
   return {
+    ...createRateQuestions(deps, { unsubscribeUrl, deliver }),
     syncInbox,
 
     /** Outreach templates (owner, 7 Dec): the workspace's reusable messages, newest first. */
@@ -322,7 +331,7 @@ export function createApproachService(deps: ApproachDeps) {
         return { approachId: a.id, messageId: m?.id ?? "", to, token, subject, brand, reservationId: held.reservationId, joined, name, files };
       });
       try {
-        const mail = brandEmail({ brand: prepared.brand, subject: prepared.subject, body, hash: prepared.to.hash, token: prepared.token, first: true });
+        const mail = brandEmail({ brand: prepared.brand, subject: prepared.subject, body, hash: prepared.to.hash, token: prepared.token, first: true, files: prepared.files });
         await send({ workspaceId: ctx.workspaceId, files: prepared.files, messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: mail.subject, text: mail.text, html: mail.html, creator: prepared.name });
       } catch (err) {
         await deps.db.withTenant(tenant(ctx), async (tx) => {
@@ -394,7 +403,7 @@ export function createApproachService(deps: ApproachDeps) {
         return { messageId: m?.id ?? "", to, token: a.reply_token, subject: a.subject, brand: (ws?.name ?? "").trim() || "A brand", name, files };
       });
       try {
-        const mail = brandEmail({ brand: prepared.brand, subject: prepared.subject, body, hash: prepared.to.hash, token: prepared.token, first: false });
+        const mail = brandEmail({ brand: prepared.brand, subject: prepared.subject, body, hash: prepared.to.hash, token: prepared.token, first: false, files: prepared.files });
         await send({ workspaceId: ctx.workspaceId, files: prepared.files, messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: mail.subject, text: mail.text, html: mail.html, creator: prepared.name });
       } catch (err) {
         // A follow-up that could not be sent does not count towards the plan's Approach emails (audit 7 Dec).

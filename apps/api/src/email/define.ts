@@ -35,6 +35,8 @@ export function defineEmail<D>(t: {
   subject: (data: D) => string;
   text: (data: D, appUrl: string) => string;
   content: (data: D, appUrl: string) => Omit<EmailContent, "appUrl">;
+  /** An email with its own layout (the creator Approach email, owner 10 Dec) instead of the shared design. */
+  html?: (data: D, appUrl: string) => string;
 }): EmailTemplate<D> {
   return {
     id: t.id,
@@ -44,6 +46,6 @@ export function defineEmail<D>(t: {
     when: t.when,
     sample: t.sample,
     ...(t.supabase ? { supabase: t.supabase } : {}),
-    render: (data, appUrl) => ({ subject: t.subject(data), text: t.text(data, appUrl), html: renderEmailHtml({ appUrl, ...t.content(data, appUrl) }) }),
+    render: (data, appUrl) => ({ subject: t.subject(data), text: t.text(data, appUrl), html: t.html ? t.html(data, appUrl) : renderEmailHtml({ appUrl, ...t.content(data, appUrl) }) }),
   };
 }

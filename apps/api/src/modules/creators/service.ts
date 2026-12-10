@@ -390,7 +390,9 @@ export function createCreatorsService(deps: CreatorsDeps) {
       const summary = await summaryState(tx, ctx, c, sourceHash(repo.buildSummarySource(c, profiles, snap)), workerUp);
       const evidence = snap?.evidenceBreakdown ?? [];
       const iso = (d: Date | null) => d?.toISOString() ?? null;
+      const [rate] = await tx.execute<{ pkr: number | null }>(sql`select rate_per_video_pkr pkr from gcp.creators where id = ${id}`);
       return {
+        ratePerVideoPkr: rate?.pkr ?? null,
         id: c.id,
         displayName: c.displayName,
         handle: c.primaryHandle,

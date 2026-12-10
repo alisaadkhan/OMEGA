@@ -253,6 +253,8 @@ export const approachAction = (followers: number | null): ApproachAction => {
 
 export const creatorProfileSchema = z.object({
   otherAccounts: z.array(otherAccountSchema).default([]),
+  /** The creator's own price for one video, in PKR, from their reply to MUSHIN's rate question (owner, 10 Dec). */
+  ratePerVideoPkr: z.number().int().nullable().default(null),
   id: z.uuid(),
   displayName: z.string(),
   handle: z.string(),

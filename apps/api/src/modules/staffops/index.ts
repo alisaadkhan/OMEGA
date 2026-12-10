@@ -41,6 +41,10 @@ import {
   creatorFlagDecisionSchema,
   creatorFlagListSchema,
   creatorFlagQuerySchema,
+  creatorRateInputSchema,
+  type RateInquiry,
+  rateInquiryListSchema,
+  rateSendResultSchema,
 } from "@mushin/contracts";
 import { AppError } from "@mushin/core";
 import type { Db } from "@mushin/db";
@@ -82,6 +86,15 @@ export function createStaffOpsModule(o: {
   emailPreview?: { provider: EmailProvider | null; from: string; appUrl: string } | null;
   /** Staff email a creator from Creator Checks (owner, 6 Dec), through the Approach mailbox. */
   emailCreator?: (creatorId: string, subject: string, message: string) => Promise<{ sent: true }>;
+  /** Rate questions (owner, 10 Dec): ask every creator their price for one video, then set it on their profile. */
+  rates?: {
+    sendRateQuestions: (limit?: number) => Promise<{ sent: number; failed: number; remaining: number }>;
+    retryFailedRateQuestions: () => Promise<{ reset: number }>;
+    rateInquiries: () => Promise<RateInquiry[]>;
+    setCreatorRate: (creatorId: string, pkr: number | null, staffId: string) => Promise<void>;
+    /** Reads the reply mailbox first, so new replies are listed (no worker runs in production). */
+    checkReplies: () => Promise<{ checked: boolean }>;
+  } | null;
   /**
    * Creator changes reach search at once (owner, 22 Nov: no worker runs in production): `reindex` re-projects the
    * creators into search, `remove` erases one through the removal process. Without them the outbox carries the change.
@@ -225,6 +238,31 @@ export function createStaffOpsModule(o: {
       const out = await o.emailCreator(id, body.subject, body.message);
       await o.db.withSystem((tx) => recordStaffAudit(tx, { staffId: staffOf(req).staffId, action: "catalogue.creator.emailed", targetType: "creator", targetId: id, metadata: { subject: body.subject, message: body.message }, ...meta(req) }));
       return sendOk(reply, z.object({ sent: z.literal(true) }), out);
+    });
+
+    // Rate questions (owner, 10 Dec). Sending is batched: the page calls send until nothing remains.
+    app.get("/admin/v1/catalogue/rate-questions", { preHandler: r("catalogue.review.read") }, async (_req, reply) => {
+      if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
+      await o.rates.checkReplies().catch(() => undefined);
+      return sendOk(reply, rateInquiryListSchema, { inquiries: await o.rates.rateInquiries() });
+    });
+    app.post("/admin/v1/catalogue/rate-questions/send", { preHandler: r("catalogue.review.decide") }, async (req, reply) => {
+      if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
+      const out = await o.rates.sendRateQuestions();
+      if (out.sent + out.failed > 0) await o.db.withSystem((tx) => recordStaffAudit(tx, { staffId: staffOf(req).staffId, action: "catalogue.rate_questions.sent", targetType: "creator", metadata: out, ...meta(req) }));
+      return sendOk(reply, rateSendResultSchema, out);
+    });
+    app.post("/admin/v1/catalogue/rate-questions/retry-failed", { preHandler: r("catalogue.review.decide") }, async (_req, reply) => {
+      if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
+      return sendOk(reply, z.object({ reset: z.number().int() }), await o.rates.retryFailedRateQuestions());
+    });
+    app.put("/admin/v1/catalogue/creators/:id/rate", { preHandler: r("catalogue.review.decide") }, async (req, reply) => {
+      if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
+      const { id } = parseInput(idParams, req.params);
+      const body = parseInput(creatorRateInputSchema, req.body);
+      await o.rates.setCreatorRate(id, body.ratePerVideoPkr, staffOf(req).staffId);
+      await o.db.withSystem((tx) => recordStaffAudit(tx, { staffId: staffOf(req).staffId, action: "catalogue.creator.rate_set", targetType: "creator", targetId: id, metadata: body, ...meta(req) }));
+      return sendOk(reply, z.object({ saved: z.literal(true) }), { saved: true });
     });
 
     app.post("/admin/v1/catalogue/creators/:id/country", { preHandler: r("catalogue.review.decide") }, async (req, reply) => {
