@@ -5,7 +5,7 @@
  */
 export const PUBLIC_ROUTES = ["login", "signup", "forgot", "reset-password", "confirmed", "auth/confirm", "unsubscribe", "remove-my-data", "free-trial", "terms", "privacy", "refunds", "creator-data", "pay"] as const;
 export const DASHBOARD_PAGES = ["overview", "search", "lists", "campaigns", "messages", "billing", "settings", "support", "approach"] as const;
-export const STAFF_PAGES = ["overview", "users", "subscriptions", "tickets", "scans", "checks", "reports", "staff", "trials", "stats", "activity", "outreach", "emails", "settings", "reset"] as const;
+export const STAFF_PAGES = ["overview", "users", "subscriptions", "tickets", "scans", "checks", "reports", "staff", "trials", "stats", "activity", "outreach", "rates", "emails", "settings", "reset"] as const;
 
 /** The folders (under the build output) that get a copy of index.html. */
 export const staticRouteDirs = (): string[] => [

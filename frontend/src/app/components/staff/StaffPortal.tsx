@@ -5,6 +5,7 @@ import { adminRequest } from "../../admin/adminApi";
 import { useAdminAuth } from "../../admin/AdminAuthContext";
 import { ActivityLogPage } from "./ActivityLogPage";
 import { OutreachPage } from "./OutreachPage";
+import { RateQuestionsPage } from "./RateQuestionsPage";
 import { YouTubeCreatorsPage } from "./YouTubeCreatorsPage";
 import { EmailsPage } from "./EmailsPage";
 import { CreatorFlags } from "../admin/CreatorFlags";
@@ -75,6 +76,7 @@ export function StaffPortal() {
       {current === "trials" && <TrialRequests role={role} />}
       {current === "stats" && <StatsPage role={role} />}
       {current === "outreach" && <OutreachPage />}
+      {current === "rates" && <RateQuestionsPage />}
       {current === "activity" && <ActivityLogPage meName={admin.name ?? undefined} />}
       {current === "emails" && <EmailsPage />}
       {current === "settings" && <SettingsPage admin={admin} />}

@@ -307,6 +307,8 @@ function Figures({ p, platform, fallbackFollowers = null }: { p: Profile; platfo
       {platform === "tiktok" && <Tile label="Engagement per view" accent value={prof?.engagementPerView == null ? "—" : formatEr(prof.engagementPerView)} level={prof?.engagementPerView == null ? undefined : perViewLevel(prof.engagementPerView)} note="" />}
       <Tile label="Audience authenticity" value={authenticity.value} valueIcon={auth?.status === "assessed"} note={authenticity.note} />
       <Tile label="Content consistency" value={steady.value} note={steady.note} />
+      {/* The creator's own price for one video, from their reply to MUSHIN (owner, 10 Dec). */}
+      <Tile label="Rate per video" value={p.ratePerVideoPkr == null ? "—" : `Rs ${p.ratePerVideoPkr.toLocaleString("en-PK")}`} note={p.ratePerVideoPkr == null ? "Not shared yet" : "As told to MUSHIN by the creator"} />
     </div>
   );
 }

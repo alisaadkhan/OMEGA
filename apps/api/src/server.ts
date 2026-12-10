@@ -324,7 +324,7 @@ const app = await buildApp({
     ...(config.gmailPush ? [createGmailPushModule({ config: { ...config.gmailPush, mailbox: config.notifyEmail.mode === "smtp" ? config.notifyEmail.user : null }, onPush: () => approach.service.syncInbox({ minGapMs: 5_000 }), logger })] : []),
     createInsightsModule({ db, requireStaff: staff.requireStaff }),
     createFeaturedModule({ db }),
-    createStaffOpsModule({ db, billing, creators: staffCreators, youtubeRefresher, attachments: supportAttachments, requireStaff: staff.requireStaff, createStaffAccount: staff.createStaffAccount, alerts: { notifier: alertNotifier, channel: config.alertWebhookUrl ? "webhook" : "log" }, staffMailer, emailCreator: (id, subject, message) => approach.service.staffSend(id, subject, message), emailPreview: config.notifyEmail.mode === "off" ? { provider: null, from: "", appUrl: config.appUrl } : { provider: notifyMail, from: config.notifyEmail.from, appUrl: config.appUrl } }),
+    createStaffOpsModule({ db, billing, creators: staffCreators, youtubeRefresher, attachments: supportAttachments, requireStaff: staff.requireStaff, createStaffAccount: staff.createStaffAccount, alerts: { notifier: alertNotifier, channel: config.alertWebhookUrl ? "webhook" : "log" }, staffMailer, emailCreator: (id, subject, message) => approach.service.staffSend(id, subject, message), rates: approach.service, emailPreview: config.notifyEmail.mode === "off" ? { provider: null, from: "", appUrl: config.appUrl } : { provider: notifyMail, from: config.notifyEmail.from, appUrl: config.appUrl } }),
     createAudienceModule({ service: createAudienceService({ db, billing, sources: config.audienceSources }), limiter }),
   ],
   readiness,
