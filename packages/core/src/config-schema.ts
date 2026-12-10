@@ -191,6 +191,8 @@ export const apiSchema = sharedObject
     PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
     ALLOWED_PREVIEW_ORIGINS: z.string().default(""),
     DATABASE_URL: postgresUrl,
+    /** Database connections per API process (load test, 10 Dec). On Vercel every instance holds its own pool. */
+    DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
     SUPABASE_URL: z.url(),
     JWT_ISSUER: z.url(),
     JWT_AUDIENCE: z.string().min(1).default("authenticated"),

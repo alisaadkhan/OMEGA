@@ -87,6 +87,20 @@ describe("Approach (owner, 6 Dec)", () => {
     expect(provider.sent[1]).toMatchObject({ subject: "Re: Shan Foods wants to work with you", replyTo: sent?.replyTo });
   });
 
+  it("ten simultaneous approaches to one creator: one conversation, one charge, the rest a clean conflict (load test, 10 Dec)", async () => {
+    const creatorId = await addCreator(db, { displayName: "Race Eats", contacts: [{ kind: "email", value: "race@eats.pk", trust: "unverified", source: "bio" }] });
+    const { provider, service } = setup();
+    const c = await customer("Race Brand");
+    const campaignId = await campaignOf(c);
+    const cost = await price(creatorId);
+    const before = await balance(c);
+    const out = await Promise.allSettled(Array.from({ length: 10 }, () => service.start(c, { campaignId, creatorId, message: "Hello, we would like to work with you on a food campaign.", confirmedCost: cost })));
+    expect(out.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    for (const r of out) if (r.status === "rejected") expect(r.reason).toMatchObject({ code: "CONFLICT" });
+    expect(before - (await balance(c))).toBe(cost);
+    expect(provider.sent.filter((m) => m.to === "race@eats.pk")).toHaveLength(1);
+  });
+
   it("another account cannot read or write a conversation; one open conversation per creator; failed sends cost nothing", async () => {
     const creatorId = await addCreator(db, { displayName: "Ali Eats", contacts: [{ kind: "email", value: "ali@eats.pk", trust: "unverified", source: "bio" }] });
     const ok = setup();

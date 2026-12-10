@@ -308,7 +308,14 @@ export function createApproachService(deps: ApproachDeps) {
         const token = randomBytes(15).toString("hex");
         const subject = approachSubject(brand);
         const [a] = await tx.execute<{ id: string }>(sql`
-          insert into wp.approaches (workspace_id, campaign_id, creator_id, requested_by, reply_token, subject) values (${ctx.workspaceId}, ${input.campaignId}, ${input.creatorId}, ${ctx.userId}, ${token}, ${subject}) returning id`);
+          insert into wp.approaches (workspace_id, campaign_id, creator_id, requested_by, reply_token, subject) values (${ctx.workspaceId}, ${input.campaignId}, ${input.creatorId}, ${ctx.userId}, ${token}, ${subject}) returning id`).catch((err: unknown) => {
+          // Two clicks at once (load test, 10 Dec): the second meets the one-open-conversation rule; answer as above, not 500.
+          const e = err as { code?: string; cause?: { code?: string; constraint_name?: string } };
+          if ((e.cause?.code ?? e.code) === "23505" && e.cause?.constraint_name === "approaches_one_per_creator") {
+            throw new AppError("CONFLICT", "You already have a conversation with this creator. Continue it in its campaign.", { reason: "approach_exists" });
+          }
+          throw err;
+        });
         // The creator joins the campaign's roster as contacted (or moves from identified to contacted), under the same
         // rules as adding them from Search (security review 7 Dec): eligible, and the roster not full.
         const [member] = await tx.execute<{ n: number }>(sql`select count(*)::int n from wp.campaign_creators where campaign_id = ${input.campaignId} and creator_id = ${input.creatorId}`);
