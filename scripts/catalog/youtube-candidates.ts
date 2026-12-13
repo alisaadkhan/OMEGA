@@ -13,14 +13,20 @@
 import { writeFileSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { createLogger } from "@mushin/core";
-import { createDatabase, createDbProviderCallSink } from "@mushin/db";
+import { createLogger, readCaFile } from "@mushin/core";
+import { createDatabase, createDbProviderCallSink, tlsOptions } from "@mushin/db";
 import { sql } from "drizzle-orm";
+import postgres from "postgres";
 import { rotationQueries } from "../../apps/api/src/modules/creators/discovery-seeds";
 
-const { values } = parseArgs({ options: { db: { type: "string" }, out: { type: "string" }, queries: { type: "string" }, pages: { type: "string", default: "1" }, "min-subscribers": { type: "string", default: "0" }, "quota-units": { type: "string", default: "9000" } } });
+const { values } = parseArgs({ options: { db: { type: "string" }, live: { type: "boolean", default: false }, out: { type: "string" }, queries: { type: "string" }, pages: { type: "string", default: "1" }, "min-subscribers": { type: "string", default: "0" }, "quota-units": { type: "string", default: "9000" }, "priority-small": { type: "boolean", default: false } } });
+const live = values.live === true;
 const dbName = values.db ?? "";
-if (!/^mushin_catalog_[a-z0-9_]+$/.test(dbName) || /eval/.test(dbName)) throw new Error("--db must name a local operational catalogue (mushin_catalog_*)");
+if (live) {
+  if (dbName) throw new Error("--db cannot be combined with --live");
+} else if (!/^mushin_catalog_[a-z0-9_]+$/.test(dbName) || /eval/.test(dbName)) {
+  throw new Error("--db must name a local operational catalogue (mushin_catalog_*); live runs require the explicit --live flag");
+}
 if (!values.out) throw new Error("--out <manifest file> is required");
 const outputPath = resolve(values.out);
 const outputRelative = relative(resolve(process.cwd()), outputPath);
@@ -39,13 +45,28 @@ if (!(Number.isInteger(quotaUnits) && quotaUnits > 0 && quotaUnits <= 9000)) thr
 const minimumSubscribers = Number(values["min-subscribers"]);
 if (!(Number.isInteger(minimumSubscribers) && minimumSubscribers >= 0)) throw new Error("--min-subscribers must be a non-negative integer");
 if (queryPlan.length === 0) throw new Error("no search queries were provided");
-const url = `postgres://postgres@127.0.0.1:54330/${dbName}`;
-const db = createDatabase(url, { max: 2, applicationName: "youtube-candidates", caPem: null });
+const directUrl = live ? process.env["DIRECT_URL"] : undefined;
+if (live) {
+  if (!directUrl) throw new Error("--live requires DIRECT_URL in the environment");
+  const target = new URL(directUrl);
+  const projectRef = decodeURIComponent(target.username).split(".")[1];
+  if (!/^postgres(ql)?:$/.test(target.protocol) || target.hostname !== "aws-1-ap-northeast-2.pooler.supabase.com"
+      || target.port !== "5432" || target.pathname !== "/postgres" || projectRef !== "yknpqhrxutxpcrlscont") {
+    throw new Error("--live is restricted to the approved MUSHIN Supabase project and session pooler");
+  }
+}
+const caPem = live ? readCaFile(process.env["DATABASE_SSL_CA_FILE"] || "builtin:supabase-root-2021") : null;
+if (live && !caPem) throw new Error("--live requires verified TLS for Supabase");
+const url = directUrl ?? `postgres://postgres@127.0.0.1:54330/${dbName}`;
+const db = createDatabase(url, { max: 2, applicationName: "youtube-candidates", caPem });
+const ownerSql = live ? postgres(url, { max: 1, prepare: false, ssl: tlsOptions(caPem, url), connection: { application_name: "youtube-candidate-quota" } }) : null;
 const sink = createDbProviderCallSink(db);
 const logger = createLogger({ level: "info", name: "youtube-candidates" });
 const quotaSince = new Date(Date.now() - 24 * 60 * 60 * 1000);
-const [usage] = await db.withSystem((tx) => tx.execute<{ units: number }>(sql`select coalesce(sum(units), 0)::int units from platform.provider_calls where provider = 'youtube' and created_at >= ${quotaSince.toISOString()}::timestamptz`));
-let reservedUnits = usage?.units ?? 0;
+const readRollingUnits = async () => live
+  ? (await ownerSql!<{ units: number }[]>`select coalesce(sum(units), 0)::int units from platform.provider_calls where provider = 'youtube' and created_at >= ${quotaSince}`)[0]?.units ?? 0
+  : (await db.withSystem((tx) => tx.execute<{ units: number }>(sql`select coalesce(sum(units), 0)::int units from platform.provider_calls where provider = 'youtube' and created_at >= ${quotaSince.toISOString()}::timestamptz`)))[0]?.units ?? 0;
+let reservedUnits = await readRollingUnits();
 let quotaStopped = false;
 
 function linkedSocials(description: string): { platform: "instagram" | "tiktok" | "youtube"; url: string; source: "youtube_channel_description"; review: "unverified" }[] {
@@ -76,6 +97,7 @@ function linkedSocials(description: string): { platform: "instagram" | "tiktok" 
 }
 
 async function api<T>(operation: string, units: number, path: string, params: Record<string, string>): Promise<T> {
+  reservedUnits = Math.max(reservedUnits, await readRollingUnits());
   if (reservedUnits + units > quotaUnits) throw new Error("local YouTube quota ceiling reached");
   reservedUnits += units;
   const started = Date.now();
@@ -159,9 +181,16 @@ for (let i = 0; i < all.length; i += 50) {
     tierByHandle.set(handle, tier);
   }
 }
-candidates.sort((a, b) => (tierByHandle.get(a.handle) ?? 4) - (tierByHandle.get(b.handle) ?? 4));
+candidates.sort((a, b) => {
+  const difference = (tierByHandle.get(a.handle) ?? 4) - (tierByHandle.get(b.handle) ?? 4);
+  return values["priority-small"] ? -difference : difference;
+});
 const preparedAt = new Date();
 const deleteAfter = new Date(preparedAt.getTime() + 30 * 24 * 60 * 60 * 1000);
-writeFileSync(outputPath, `${JSON.stringify({ platform: "youtube", prepared: preparedAt.toISOString(), deleteAfter: deleteAfter.toISOString(), method: "Official YouTube Data API only; default discovery follows 80 broad Pakistan vertical queries from the project seed matrix. Candidates are ordered macro-to-micro and are not eligible until normal MUSHIN review. Social links are from channel descriptions, marked unverified, and require identity review; a search result is not evidence of nationality.", candidates }, null, 1)}\n`, { flag: "wx" });
+const priorityOrder = values["priority-small"] ? "small-to-large" : "macro-to-micro";
+const manifest = { platform: "youtube", prepared: preparedAt.toISOString(), deleteAfter: deleteAfter.toISOString(), method: `Official YouTube Data API only; candidates are ordered ${priorityOrder} and must go through normal MUSHIN enrichment and review. Social links from channel descriptions are unverified and require identity review; regionCode is a search bias, not evidence of creator nationality.`, candidates };
+writeFileSync(outputPath, `${JSON.stringify(manifest, null, 1)}\n`, { flag: "wx" });
+reservedUnits = Math.max(reservedUnits, await readRollingUnits());
 console.log(JSON.stringify({ queries: queryPlan.length, channelsFound: ids.size, alreadyKnown, belowMinimumSubscribers: tooSmall, candidates: candidates.length, stoppedForQuota: quotaStopped, rolling24hUnits: reservedUnits, quotaCeiling: quotaUnits, deleteAfter: deleteAfter.toISOString() }));
+await ownerSql?.end();
 await db.close();
