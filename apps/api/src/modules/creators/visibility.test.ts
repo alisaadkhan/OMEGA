@@ -19,6 +19,11 @@ describe("isSearchEligible", () => {
     expect(isSearchEligible({ ...eligible, profiles: [{ followers: 1_000 }] })).toBe(true);
   });
 
+  it("accepts verified country evidence recorded on a platform profile", () => {
+    expect(isSearchEligible({ ...eligible, country: null, countrySource: null, profiles: [{ followers: 900, country: "AE", countryStatus: "foreign" }] })).toBe(true);
+    expect(isSearchEligible({ ...eligible, country: null, countrySource: null, profiles: [{ followers: 900, country: null, countryStatus: "unknown" }] })).toBe(false);
+  });
+
   it.each([
     ["inactive", { status: "inactive" }],
     ["no usable email", { hasEmail: false }],

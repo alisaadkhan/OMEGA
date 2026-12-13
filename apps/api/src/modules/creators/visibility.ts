@@ -24,28 +24,23 @@ export type SearchEligibilityInput = {
   accountTypeConfidence: string | null;
   organisation: boolean;
   hasEmail: boolean;
-  profiles: readonly { followers: number | null }[];
+  profiles: readonly { followers: number | null; country?: string | null; countryStatus?: string | null }[];
 };
 
 export function isSearchEligible(value: SearchEligibilityInput): boolean {
+  const creatorHasLocation = !!value.country?.trim() && value.country.trim().toLowerCase() !== "unknown" && !!value.countrySource;
+  const profileHasLocation = value.profiles.some((profile) =>
+    !!profile.country?.trim() && profile.country.trim().toLowerCase() !== "unknown" && ["pakistan", "foreign"].includes(profile.countryStatus ?? ""),
+  );
   return value.status === "active" && value.hasEmail &&
     !!value.niche?.trim() && value.niche.trim().toLowerCase() !== "unknown" &&
-    !!value.country?.trim() && value.country.trim().toLowerCase() !== "unknown" && !!value.countrySource &&
+    (creatorHasLocation || profileHasLocation) &&
     value.accountType === "INDIVIDUAL_CREATOR" && ["medium", "high"].includes(value.accountTypeConfidence ?? "") && !value.organisation &&
     value.profiles.some((profile) => profile.followers !== null && profile.followers > 0);
 }
 
 /** Database form of the same gate, applied again at the final read boundary. */
-export const CREATOR_SEARCH_ELIGIBLE = sql`(
-  c.status = 'active'
-  and nullif(btrim(c.niche_main), '') is not null and lower(btrim(c.niche_main)) <> 'unknown'
-  and nullif(btrim(c.country), '') is not null and lower(btrim(c.country)) <> 'unknown' and c.country_source is not null
-  and c.account_type = 'INDIVIDUAL_CREATOR' and c.account_type_confidence in ('medium', 'high')
-  and (c.organisation_category is null or c.organisation_override_by_staff_id is not null)
-  and exists (select 1 from gcp.creator_profiles ep where ep.creator_id = c.id and ep.followers > 0)
-  and exists (select 1 from gcp.creator_contacts ek where ek.creator_id = c.id and ek.kind = 'email' and ek.status <> 'invalid' and ek.value_hash is not null
-    and not exists (select 1 from platform.email_suppressions es where es.recipient_hash = ek.value_hash))
-)`;
+export const CREATOR_SEARCH_ELIGIBLE = sql`platform.creator_is_search_eligible(c.id)`;
 
 /**
  * A creator with at least one email not shown to be invalid, from a card row's contact states (kind and status only, no

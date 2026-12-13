@@ -33,7 +33,7 @@ beforeEach(() => {
 const base = { status: "draft", platform: null, client: "", objective: "", notes: "", budgetMinor: null, startDate: null, endDate: null } as const;
 async function setup(o: { reveal?: boolean; contactStatus?: string } = {}) {
   const ctx: TenantContext = { ...(await createTestWorkspace()), requestId: "req", role: "member" };
-  const creatorId = await addIndexedCreator(db, { contacts: [{ kind: "email", value: "sana@example.com", trust: "unverified", source: "bio" }] });
+  const creatorId = await addIndexedCreator(db, { contacts: [{ kind: "email", value: "sana@fixture.pk", trust: "unverified", source: "bio" }] });
   const k = await campaigns.create(ctx, { ...base, name: "Eid push" });
   await campaigns.addCreators(ctx, k.id, [creatorId]);
   const [c] = await ownerQuery<{ id: string }>(`select id from gcp.creator_contacts where creator_id = '${creatorId}'`);
@@ -97,11 +97,11 @@ describe("outreach email: sending and the allowance", () => {
     expect(first).toMatchObject({ status: "accepted", mode: "test", recipient: expect.stringContaining("***"), subject: "Eid collaboration" });
     expect(again.id).toBe(first.id);
     expect(provider.sent).toHaveLength(1);
-    expect(provider.sent[0]).toMatchObject({ to: "sana@example.com", sendId: first.id });
+    expect(provider.sent[0]).toMatchObject({ to: "sana@fixture.pk", sendId: first.id });
     expect(provider.sent[0]?.text).toMatch(/Would you like to work with us[\s\S]*https:\/\/app\.mushin\.test\/unsubscribe\?t=[0-9a-f]{64}\.[0-9a-f]{32}/);
     expect((await service().usage(s.ctx)).used).toBe(1);
     // The address itself is never stored with the send.
-    expect(JSON.stringify(await ownerQuery(`select * from wp.outreach_emails`))).not.toContain("sana@example.com");
+    expect(JSON.stringify(await ownerQuery(`select * from wp.outreach_emails`))).not.toContain("sana@fixture.pk");
   });
 
   it("holds the billing period's allowance under concurrent sends; a provider refusal frees its slot", async () => {
@@ -202,7 +202,7 @@ describe("outreach email: draft, preview, recipients and sender identity (2026-1
     expect(d.subject).toContain("Shan Foods");
     expect(d.subject).toContain("Eid push");
     expect(d.body).toContain("Nothing is agreed or confirmed yet");
-    expect(d.recipients).toEqual([expect.objectContaining({ id: s.contactId, source: "creator_contact", value: "sana@example.com", status: "unverified" })]);
+    expect(d.recipients).toEqual([expect.objectContaining({ id: s.contactId, source: "creator_contact", value: "sana@fixture.pk", status: "unverified" })]);
     expect(d.sender).toMatchObject({ fromAddress: "outreach@roster.test", postalAddress: "Roster, 1 Test Road, Lahore, Pakistan" });
     expect(d.sender.replyTo).toMatch(/@/);
     expect(d.profileLinks.length).toBeGreaterThan(0);
@@ -223,7 +223,7 @@ describe("outreach email: draft, preview, recipients and sender identity (2026-1
     expect(p.warnings.join(" ")).toContain("has not been checked");
     expect(provider.sent).toEqual([]);
     await svc().send(s.ctx, s.campaignId, s.creatorId, { ...input, confirm: true }, key());
-    expect(provider.sent).toEqual([expect.objectContaining({ from: p.from, replyTo: p.replyTo, to: "sana@example.com", subject: p.subject, text: p.text })]);
+    expect(provider.sent).toEqual([expect.objectContaining({ from: p.from, replyTo: p.replyTo, to: "sana@fixture.pk", subject: p.subject, text: p.text })]);
   });
 
   it("accepts an address the person enters, keeps it for that workspace only, and leaves the creator's contacts unchanged", async () => {

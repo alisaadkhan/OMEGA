@@ -115,7 +115,7 @@ describe("rate questions (owner, 10 Dec)", () => {
 
   it("keeps administrator rate history and the exact catalogue email snapshot", async () => {
     const { service, provider } = setup();
-    const creator = await addListed(db, { displayName: "Snapshot Creator", contacts: [{ kind: "email", value: "snapshot@x.test", trust: "unverified", source: "bio" }] });
+    const creator = await addListed(db, { displayName: "Snapshot Creator", contacts: [{ kind: "email", value: "snapshot@x.pk", trust: "unverified", source: "bio" }] });
     await service.saveCreatorRate({ creatorId: creator, origin: "admin", service: "Video", amount: 25000, currency: "PKR",
       deliverables: "One 30-second integration", terms: "Usage rights excluded", internalNotes: "Owner-approved test rate", publicationStatus: "published", inquiryId: null }, STAFF);
     await service.sendRateQuestions();
@@ -148,7 +148,7 @@ describe("rate questions (owner, 10 Dec)", () => {
     expect(preview?.body).toContain("One 30-second integration");
     const sent = await service.sendRateCatalogue([{ creatorId: creator, snapshotHash: preview.snapshotHash }], STAFF);
     expect(sent).toEqual({ sent: 1, failed: 0, stale: [] });
-    expect(provider.sent.at(-1)).toMatchObject({ to: "snapshot@x.test", text: preview?.body });
+    expect(provider.sent.at(-1)).toMatchObject({ to: "snapshot@x.pk", text: preview?.body });
 
     const snapshots = await service.rateCatalogueSends(creator, STAFF);
     expect(snapshots[0]).toMatchObject({ status: "sent", subject: preview?.subject, body: preview?.body, ratesSnapshot: preview?.rates });
@@ -165,7 +165,7 @@ describe("rate questions (owner, 10 Dec)", () => {
   });
 
   it("atomically claims each eligible creator once across concurrent outreach batches", async () => {
-    const creator = await addListed(db, { displayName: "Claim Once", contacts: [{ kind: "email", value: "claim@x.test", trust: "unverified", source: "bio" }] });
+    const creator = await addListed(db, { displayName: "Claim Once", contacts: [{ kind: "email", value: "claim@x.pk", trust: "unverified", source: "bio" }] });
     const [tokenA, tokenB] = ["a".repeat(32), "b".repeat(32)];
     const [batchA, batchB] = await Promise.all([
       ownerQuery<{ creator_id: string; reply_token: string }>(`select * from platform.rate_inquiry_claim(1, array['${tokenA}'])`),

@@ -20,6 +20,8 @@ export type BackfillOptions = {
   apply: boolean;
   /** Re-derive niches only; country, city and their evidence are left as stored. */
   nichesOnly?: boolean;
+  /** Restrict a run to active creators with no usable primary niche. */
+  onlyMissingNiche?: boolean;
   /** The archived response for a storage key, or null when the file is missing. */
   readPayload: (storageKey: string) => Promise<unknown | null>;
   usePostText: (platform: CreatorPlatform) => boolean;
@@ -106,7 +108,11 @@ export async function backfillAttributes(o: BackfillOptions): Promise<BackfillRe
       tx
         .select({ id: creators.id, displayName: creators.displayName, platform: creators.primaryPlatform, handle: creators.primaryHandle, ...SNAPSHOT_COLS, confirmedCountry: creators.confirmedCountry })
         .from(creators)
-        .where(and(eq(creators.status, "active"), ...(report.lastId ? [gt(creators.id, report.lastId)] : [])))
+        .where(and(
+          eq(creators.status, "active"),
+          ...(o.onlyMissingNiche ? [sql`(${creators.nicheMain} is null or btrim(${creators.nicheMain}) = '' or lower(btrim(${creators.nicheMain})) = 'unknown')`] : []),
+          ...(report.lastId ? [gt(creators.id, report.lastId)] : []),
+        ))
         .orderBy(asc(creators.id))
         .limit(remaining),
     );

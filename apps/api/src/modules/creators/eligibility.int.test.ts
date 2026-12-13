@@ -55,19 +55,19 @@ const add = async (displayName: string, followers: number | null, extra: Record<
 const doc = async (id: string) => (await ownerQuery<{ eligible: boolean; eligibility_reasons: string[]; eligibility_version: string; qualifying_platforms: string[] }>(`select eligible, eligibility_reasons, eligibility_version, qualifying_platforms from gcp.creator_search_documents where creator_id = '${id}'`))[0];
 
 describe("creator eligibility in catalogue search (elig-1)", () => {
-  it("shows creators at 10,000 and above only, and records why the others are hidden", async () => {
+  it("keeps positive-count nano creators searchable while retaining the separate 10,000 campaign threshold", async () => {
     const below = await add("Below Nine Nine", 9_999);
     const at = await add("At Ten K", 10_000);
     await add("Above Ten K", 10_001);
     const unknown = await add("Unknown Count", null);
     await indexer.reconcile();
-    expect(await names("food")).toEqual(["Above Ten K", "At Ten K"]);
+    expect(await names("food")).toEqual(["Above Ten K", "At Ten K", "Below Nine Nine"]);
     expect(await doc(below)).toMatchObject({ eligible: false, eligibility_reasons: ["below_follower_minimum"], eligibility_version: "elig-2" });
     expect(await doc(unknown)).toMatchObject({ eligible: false, eligibility_reasons: ["followers_unknown"] });
     expect(await doc(at)).toMatchObject({ eligible: true, qualifying_platforms: ["instagram"] });
   });
 
-  it("qualifies through one large profile and names only that platform", async () => {
+  it("applies search platform filters to each profile's own positive audience", async () => {
     const id = await addCreator(db, {
       displayName: "Two Profiles",
       niches: ["Food"],
@@ -76,19 +76,19 @@ describe("creator eligibility in catalogue search (elig-1)", () => {
     await indexer.reconcile();
     expect(await names("food")).toEqual(["Two Profiles"]);
     expect(await doc(id)).toMatchObject({ eligible: true, qualifying_platforms: ["youtube"] });
-    // The YouTube count never makes the 2,000-follower Instagram profile eligible: an Instagram search leaves it out.
+    // Search is platform-specific and accepts any recorded positive count; campaign eligibility remains separate.
     const onPlatform = async (platform: "instagram" | "youtube") =>
       (await creators.search(await customer(), searchRequestSchema.parse({ text: "food", filters: { platform }, confirmedCost: 0 }))).results.map((r) => r.displayName);
-    expect(await onPlatform("instagram")).toEqual([]);
+    expect(await onPlatform("instagram")).toEqual(["Two Profiles"]);
     expect(await onPlatform("youtube")).toEqual(["Two Profiles"]);
   });
 
-  it("hides a creator once the count is older than 90 days, without re-indexing", async () => {
+  it("keeps a recorded positive count searchable after campaign evidence ages out", async () => {
     await add("Fresh Count", 50_000);
     await indexer.reconcile();
     expect(await names("food")).toEqual(["Fresh Count"]);
     clock = new Date(Date.now() + 91 * 86_400_000);
-    expect(await names("food")).toEqual([]);
+    expect(await names("food")).toEqual(["Fresh Count"]);
   });
 
   it("hides a creator known to be inactive, and flags unknown activity instead of inventing it", async () => {
@@ -96,22 +96,22 @@ describe("creator eligibility in catalogue search (elig-1)", () => {
     const unknownActivity = await add("No Post Dates", 50_000);
     await ownerQuery(`update gcp.creator_profiles set last_post_at = now() - interval '120 days' where creator_id = '${inactive}'`);
     await indexer.reconcile();
-    expect(await names("food")).toEqual(["No Post Dates"]);
+    expect(await names("food")).toEqual(["No Post Dates", "Quiet Creator"]);
     expect(await doc(inactive)).toMatchObject({ eligible: false, eligibility_reasons: ["inactive"] });
     expect((await ownerQuery<{ eligibility_flags: string[] }>(`select eligibility_flags from gcp.creator_search_documents where creator_id = '${unknownActivity}'`))[0]?.eligibility_flags).toEqual(["activity_unverified"]);
   });
 
-  it("keeps ineligible records stored (nothing deleted)", async () => {
+  it("keeps an emerging proven creator searchable while preserving its separate campaign ineligibility", async () => {
     const id = await add("Small Creator", 500);
     await indexer.reconcile();
-    expect(await names("food")).toEqual([]);
+    expect(await names("food")).toEqual(["Small Creator"]);
     expect((await ownerQuery<{ n: number }>(`select count(*)::int as n from gcp.creators where id = '${id}'`))[0]?.n).toBe(1);
   });
 
   it("rebuilds documents made under another policy version (fail closed until then)", async () => {
     const id = await add("Policy Change", 50_000);
     await indexer.reconcile();
-    await ownerQuery(`update gcp.creator_search_documents set eligibility_version = 'elig-0', eligible = false where creator_id = '${id}'`);
+    await ownerQuery(`update gcp.creator_search_documents set eligibility_version = 'elig-0', eligible = false, search_eligible = false where creator_id = '${id}'`);
     expect(await names("food")).toEqual([]);
     expect((await indexer.reconcile()).upserted).toBe(1);
     expect(await names("food")).toEqual(["Policy Change"]);

@@ -1,4 +1,4 @@
-import { CREATOR_SEARCH_ELIGIBLE, CREATOR_VISIBLE, creatorTopics, displayNiches } from "../creators";
+import { CREATOR_VISIBLE, creatorTopics, displayNiches } from "../creators";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@mushin/db";
@@ -39,8 +39,8 @@ async function bestCreators(db: Db, at: number, perNiche: number, limit: number)
           d.engagement_rate * coalesce(d.authenticity_score, 70) / 100.0 quality,
           row_number() over (partition by coalesce(d.niches[1], '') order by d.engagement_rate * coalesce(d.authenticity_score, 70) desc) rn
         from gcp.creator_search_documents d join gcp.creators c on c.id = d.creator_id
-        where ${CREATOR_SEARCH_ELIGIBLE} and ${CREATOR_VISIBLE}
-          and cardinality(d.niches) > 0 and d.engagement_rate between 0.5 and 20 and d.followers >= 10000 and d.platforms[1] in ('instagram', 'tiktok', 'youtube')
+        where d.search_eligible and platform.creator_is_search_eligible(c.id) and ${CREATOR_VISIBLE}
+          and cardinality(d.niches) > 0 and d.engagement_rate between 0.5 and 20 and d.followers > 0 and d.platforms[1] in ('instagram', 'tiktok', 'youtube')
         ) t
       where rn <= ${perNiche} order by quality desc limit ${limit}`),
   );

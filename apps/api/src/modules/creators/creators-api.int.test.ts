@@ -55,7 +55,7 @@ describe("creators API", () => {
   });
 
   it("searches, opens a profile and reveals contacts once per Idempotency-Key", async () => {
-    const id = await addCreator(db, { displayName: "Sana Bridal", contacts: [{ kind: "email", value: "sana@example.com", trust: "verified", source: "bio" }] });
+    const id = await addCreator(db, { displayName: "Sana Bridal", contacts: [{ kind: "email", value: "sana@fixture.pk", trust: "verified", source: "bio" }] });
     await createCreatorIndexer({ db, index, logger }).sync([id]);
     const { app, auth } = await setup();
     const search = await app.inject({ method: "POST", url: "/v1/search", headers: auth, payload: { text: "Sana", filters: { niches: ["Bridal"] }, confirmedCost: 50 } });
@@ -69,7 +69,7 @@ describe("creators API", () => {
     const key = { ...auth, "idempotency-key": "reveal-1" };
     const first = await app.inject({ method: "POST", url: `/v1/creators/${id}/reveal`, headers: key, payload: { confirmedCost: 5 } });
     const replay = await app.inject({ method: "POST", url: `/v1/creators/${id}/reveal`, headers: key, payload: { confirmedCost: 5 } });
-    expect(first.json()).toEqual({ contacts: [expect.objectContaining({ value: "sana@example.com" })], charged: true });
+    expect(first.json()).toEqual({ contacts: [expect.objectContaining({ value: "sana@fixture.pk" })], charged: true });
     expect(replay.json()).toEqual(first.json());
   });
 

@@ -35,9 +35,9 @@ const committed = (handles: string[]) =>
     `select p.handle, p.canonical_url, p.followers, p.creator_id, c.created_at::text from gcp.creator_profiles p join gcp.creators c on c.id = p.creator_id where p.handle in (${handles.map((h) => `'${h}'`).join(",") || "''"})`,
   );
 /** A creator MUSHIN already knows, saved through the real pipeline (so it has an archived sample, as in production). */
-async function knownThroughPipeline(api: Api, workspaceId: string, handle: string, bio: string, followers: number): Promise<string> {
+async function knownThroughPipeline(api: Api, workspaceId: string, handle: string, bio: string, followers: number, includeBusinessEmail = false): Promise<string> {
   const job = { jobId: randomUUID(), workspaceId, platform: "instagram" as const, handle, canonicalUrl: `https://instagram.com/${handle}`, requestId: null };
-  const raw = igProfile(handle, bio, followers);
+  const raw = igProfile(handle, bio, followers, includeBusinessEmail);
   const payloadId = await api.pipeline.archive(job, "apify", raw);
   let id = "";
   await api.pipeline.processProfile(job, payloadId, raw, { onSaved: async (_tx, saved) => void (id = saved.creatorId) });
@@ -285,7 +285,7 @@ describe("Brain 2 pipeline (B2)", () => {
   });
 
   it("B2-17 contacts are never invented: only an address present in the source bio is stored, with its source", async () => {
-    const api = await buildApi({ fixtures: { web: webFor(() => LAHORE(8)), scraper: scraperFor((h) => (h === "lhr_food_1" ? "Food vlogger based in Lahore, Pakistan. Collab: lhrfood1@lhrfoodmail.pk" : "Food vlogger based in Lahore, Pakistan")) } });
+    const api = await buildApi({ fixtures: { web: webFor(() => LAHORE(8)), scraper: scraperFor((h) => (h === "lhr_food_1" ? "Food vlogger based in Lahore, Pakistan. Collab: lhrfood1@lhrfoodmail.com" : "Food vlogger based in Lahore, Pakistan"), undefined, false) } });
     const c = await customer(api);
     const { jobId } = await api.startLive(c.ctx, brief.text, brief.filters);
     const { results } = await runToEnd(api, c.ctx, jobId);
@@ -293,7 +293,7 @@ describe("Brain 2 pipeline (B2)", () => {
     evidence("B2-17", { delivered: results.map((r) => ({ handle: r.handle, contact: r.contactAvailability ?? r.hasContact })), contacts });
     expect(contacts.map((x) => x.handle)).toEqual(["lhr_food_1"]);
     expect(contacts[0]?.source).toMatch(/bio/);
-    expect(JSON.stringify(results)).not.toContain("lhrfood1@lhrfoodmail.pk");
+    expect(JSON.stringify(results)).not.toContain("lhrfood1@lhrfoodmail.com");
   });
 
   it("B2-18 every delivered creator is traceable to an archived provider payload and a candidate source URL", async () => {
@@ -356,7 +356,7 @@ describe("delivery persistence (P)", () => {
   it("P-03 a creator MUSHIN already knows is reused (same id, no new row) and delivered free", async () => {
     const api = await buildApi({ fixtures: { web: webFor(() => LAHORE(8)) } });
     const c = await customer(api);
-    const knownId = await knownThroughPipeline(api, c.workspaceId, "lhr_food_1", "Food vlogger based in Lahore, Pakistan", 50_000);
+    const knownId = await knownThroughPipeline(api, c.workspaceId, "lhr_food_1", "Food vlogger based in Lahore, Pakistan", 50_000, true);
     const { jobId } = await api.startLive(c.ctx, brief.text, brief.filters);
     const { job, results } = await runToEnd(api, c.ctx, jobId);
     const rows = await committed(["lhr_food_1"]);

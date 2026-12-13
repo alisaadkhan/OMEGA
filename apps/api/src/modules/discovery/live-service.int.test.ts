@@ -6,7 +6,7 @@ import { workerHeartbeatAgeSeconds } from "@mushin/db";
 import { createTestDatabase, createTestWorkspace, ownerQuery, resetTables, pinLegacyLiveRuns } from "@mushin/db/testing";
 import { MockPayments } from "@mushin/integrations";
 import { createBillingService, MemoryAccessCache } from "../billing/index";
-import { addCreator } from "../creators/test-fixtures";
+import { addCreator, fixtureEmail } from "../creators/test-fixtures";
 import * as repo from "./repository";
 import { createDiscoveryService } from "./service";
 
@@ -163,8 +163,8 @@ describe("reading results", () => {
     const a = await customer();
     const b = await customer();
     const jobId = await started(a);
-    const known = await addCreator(db, { displayName: "Known One" });
-    const fresh = await addCreator(db, { displayName: "New One" });
+    const known = await addCreator(db, { displayName: "Known One", contacts: fixtureEmail() });
+    const fresh = await addCreator(db, { displayName: "New One", contacts: fixtureEmail() });
     const minor = await addCreator(db, { isMinor: true });
     await db.withWorkspace(a.workspaceId, async (tx) => {
       expect(await repo.insertResult(tx, a.workspaceId, jobId, { creatorId: known, isNew: false, credits: 0, reason: null })).toBe(true);

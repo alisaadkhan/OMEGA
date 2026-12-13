@@ -108,7 +108,7 @@ function leftoverDoc(id: string) {
 
 describe("summary writer", () => {
   it("writes a summary from public data once per data version", async () => {
-    const id = await addCreator(db, { contacts: [{ kind: "email", value: "hidden@example.com", trust: "verified", source: "bio" }] });
+    const id = await addCreator(db, { contacts: [{ kind: "email", value: "hidden@fixture.pk", trust: "verified", source: "bio" }] });
     reply = { summary: "Lahore bridal creator with 50K followers. Engagement holds near 5%. A natural fit for wedding and beauty brands." };
     expect(await summaries.generate(id)).toBe("written");
     expect(await summaries.generate(id)).toBe("up_to_date");

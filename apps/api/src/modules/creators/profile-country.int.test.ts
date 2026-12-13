@@ -14,9 +14,8 @@ import { addCreator as addFixture, TEST_KEY, fixtureEmail } from "./test-fixture
 // Customer search shows only creators with a usable email (owner, 18 Nov): fixtures here have one unless a case sets contacts.
 const addCreator: typeof addFixture = (d, o = {}) => addFixture(d, { contacts: fixtureEmail(), ...o });
 
-// Pakistan-only catalogue (elig-2, 0060, owner instruction 2026-10-27) through the real API services and PostgreSQL:
-// every customer path (search, filters, lookup by link, profile by id, lists, campaigns) refuses profiles that are not
-// Pakistani on their own evidence, and nothing is deleted.
+// Search eligibility requires a verified location anywhere in the catalogue. Pakistan-only campaign eligibility remains
+// separate and is still tested through the legacy eligibility fields in this file.
 const db = createTestDatabase();
 
 /** Lists need a plan (0123); these tests are about something else, so the workspace is on Agency. */
@@ -56,7 +55,7 @@ async function bioCreator(displayName: string, bio: string, over: Record<string,
 const profileCountry = (id: string) => ownerQuery<{ platform: string; country: string | null; country_source: string | null; country_status: string }>(`select platform, country, country_source, country_status from gcp.creator_profiles where creator_id = '${id}' order by platform`);
 
 describe("Pakistan-only catalogue (CTY)", () => {
-  it("CTY-I01 stores each profile's country from its own evidence, and only Pakistani profiles are searchable", async () => {
+  it("CTY-I01 stores each profile's country from its own evidence, and searchable profiles have a verified location", async () => {
     const pk = await bioCreator("Lahore Food Stated", "Pakistani food blogger, recipes and street food");
     const abroad = await bioCreator("Dubai Food Abroad", "Food vlogger based in Dubai, UAE");
     const unknown = await bioCreator("Lahore Food Unknown", "Food vlogger in Lahore");
@@ -65,7 +64,7 @@ describe("Pakistan-only catalogue (CTY)", () => {
     expect((await profileCountry(abroad))[0]).toMatchObject({ country: "AE", country_status: "foreign" });
     expect((await profileCountry(unknown))[0]).toMatchObject({ country: null, country_status: "unknown" });
     expect((await profileCountry(conflict))[0]).toMatchObject({ country: null, country_status: "conflicting" });
-    expect(await search(await customer(), "food")).toEqual(["Lahore Food Stated"]);
+    expect(await search(await customer(), "food")).toEqual(["Dubai Food Abroad", "Lahore Food Stated"]);
     const reasons = await ownerQuery<{ creator_id: string; eligibility_reasons: string[] }>(`select creator_id, eligibility_reasons from gcp.creator_search_documents where creator_id in ('${abroad}', '${unknown}', '${conflict}')`);
     expect(Object.fromEntries(reasons.map((r) => [r.creator_id, r.eligibility_reasons]))).toEqual({ [abroad]: ["country_not_pakistan"], [unknown]: ["country_unknown"], [conflict]: ["country_conflicting"] });
   });
@@ -80,14 +79,15 @@ describe("Pakistan-only catalogue (CTY)", () => {
     }
   });
 
-  it("CTY-I03 filters and text cannot bring an excluded profile back (country, platform, niche, follower range, its own name)", async () => {
+  it("CTY-I03 exposes verified foreign locations and applies country filters to the indexed location", async () => {
     await bioCreator("Dubai Food Abroad", "Food vlogger based in Dubai, UAE");
     const c = await customer();
-    for (const filters of [{}, { creatorCountry: "AE" }, { creatorCountry: "PK" }, { platform: "instagram" }, { niches: ["Food"] }, { followersMin: 10_000 }])
-      expect(await search(c, "Dubai Food Abroad", filters)).toEqual([]);
+    for (const filters of [{}, { creatorCountry: "AE" }, { platform: "instagram" }, { niches: ["Food"] }, { followersMin: 10_000 }])
+      expect(await search(c, "Dubai Food Abroad", filters)).toEqual(["Dubai Food Abroad"]);
+    expect(await search(c, "Dubai Food Abroad", { creatorCountry: "PK" })).toEqual([]);
   });
 
-  it("CTY-I04 judges every platform profile on its own: a Pakistani YouTube channel never qualifies a foreign Instagram profile", async () => {
+  it("CTY-I04 retains per-profile country evidence while the creator search gate requires a recorded location", async () => {
     const id = await addCreator(db, {
       displayName: "Two Platforms",
       niches: ["Food"],
@@ -110,7 +110,7 @@ describe("Pakistan-only catalogue (CTY)", () => {
     expect(d).toEqual({ eligible: true, qualifying_platforms: ["youtube"] });
     const c = await customer();
     expect(await search(c, "Two Platforms", { platform: "youtube" })).toEqual(["Two Platforms"]);
-    expect(await search(c, "Two Platforms", { platform: "instagram" })).toEqual([]);
+    expect(await search(c, "Two Platforms", { platform: "instagram" })).toEqual(["Two Platforms"]);
   });
 
   it("CTY-I05 a locked creator cannot be opened by id, looked up by link, or added to a list or campaign", async () => {

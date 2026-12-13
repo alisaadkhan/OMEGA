@@ -10,17 +10,17 @@ afterAll(() => db.close());
 
 describe("creators repository", () => {
   it("stores a creator with encrypted, masked contacts and announces it for indexing", async () => {
-    const id = await addCreator(db, { contacts: [{ kind: "email", value: "ayesha@example.com", trust: "verified", source: "bio" }] });
+    const id = await addCreator(db, { contacts: [{ kind: "email", value: "ayesha@fixture.pk", trust: "verified", source: "bio" }] });
     const contacts = await ownerQuery<{ value_encrypted: string; masked: string }>(`select value_encrypted, masked from gcp.creator_contacts where creator_id = '${id}'`);
     expect(contacts[0]?.value_encrypted.startsWith("v2.")).toBe(true);
     expect(contacts[0]?.value_encrypted).not.toContain("ayesha");
-    expect(contacts[0]?.masked).toBe("a***@e***.com");
+    expect(contacts[0]?.masked).toBe("a***@f***.pk");
     const events = await ownerQuery<{ event_type: string; aggregate_id: string }>(`select event_type, aggregate_id from platform.outbox`);
     expect(events).toEqual([{ event_type: "creator.changed", aggregate_id: id }]);
   });
 
   it("hides possible minors and non-active creators from search rows, and never puts contacts in index documents", async () => {
-    const visible = await addCreator(db, { contacts: [{ kind: "email", value: "x@example.com", trust: "likely", source: "bio" }] });
+    const visible = await addCreator(db, { contacts: [{ kind: "email", value: "x@fixture.pk", trust: "likely", source: "bio" }] });
     const minor = await addCreator(db, { isMinor: true });
     const erased = await addCreator(db);
     await ownerQuery(`update gcp.creators set status = 'erased' where id = '${erased}'`);

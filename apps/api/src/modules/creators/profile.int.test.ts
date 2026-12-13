@@ -37,7 +37,7 @@ const assessed = {
   modelVersion: "test-1",
   confidence: 0.8,
 };
-const emails = [{ kind: "email" as const, value: "sana@example.com", trust: "verified" as const, source: "bio" }];
+const emails = [{ kind: "email" as const, value: "sana@fixture.pk", trust: "verified" as const, source: "bio" }];
 
 describe("profile", () => {
   it("shows stats with per-metric freshness, masks contacts and marks an unassessed creator as such", async () => {
@@ -46,7 +46,7 @@ describe("profile", () => {
     expect(p).toMatchObject({
       displayName: "Sana",
       authenticity: { status: "not_assessed" },
-      contacts: [{ kind: "email", masked: "s***@e***.com", value: null }],
+      contacts: [{ kind: "email", masked: "s***@f***.pk", value: null }],
       revealed: false,
       revealCost: 5,
       hasContacts: true,
@@ -158,10 +158,10 @@ describe("contact reveal (spec D4)", () => {
   it("charges 5 credits once and returns the contacts; repeats are free", async () => {
     const c = await trialCustomer();
     const id = await addCreator(db, { contacts: emails });
-    expect(await creators.reveal(c, id, 5)).toEqual({ contacts: [expect.objectContaining({ kind: "email", value: "sana@example.com", trust: "verified" })], charged: true });
-    expect(await creators.reveal(c, id, 5)).toMatchObject({ charged: false, contacts: [expect.objectContaining({ value: "sana@example.com" })] });
+    expect(await creators.reveal(c, id, 5)).toEqual({ contacts: [expect.objectContaining({ kind: "email", value: "sana@fixture.pk", trust: "verified" })], charged: true });
+    expect(await creators.reveal(c, id, 5)).toMatchObject({ charged: false, contacts: [expect.objectContaining({ value: "sana@fixture.pk" })] });
     expect(await available(c)).toBe(195);
-    expect((await creators.profile(c, id)).contacts[0]?.value).toBe("sana@example.com");
+    expect((await creators.profile(c, id)).contacts[0]?.value).toBe("sana@fixture.pk");
     const other = await trialCustomer();
     expect((await creators.profile(other, id)).contacts[0]?.value).toBeNull();
   });

@@ -7,11 +7,11 @@ import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { PlatformIcon } from "../dashboard/PlatformIcon";
 import { CreatorInspector } from "./CreatorInspector";
 import { Empty, errText, fmtNum } from "./kit";
-import { FILTER_HELP, FILTER_LABEL, FILTERS, REVIEW_FILTERS, TABS, problemLabel, REPORT_REASON, TRASH_DAYS, fmtFollowers, staffCreatorListSchema, trashDaysLeft, type Filter, type StaffCreator } from "./creatorTypes";
+import { FILTER_HELP, FILTER_LABEL, FILTERS, NICHES, REVIEW_FILTERS, TABS, problemLabel, REPORT_REASON, TRASH_DAYS, fmtFollowers, staffCreatorListSchema, trashDaysLeft, type Filter, type StaffCreator } from "./creatorTypes";
 import { navigate, routeQuery } from "../../lib/route";
 
 const PAGE = 50;
-const GAP_LABEL: Record<string, string> = { gap_niche: "Niche not identified", gap_city: "City not known", gap_contact: "Not reachable (no email or phone)", gap_assessment: "Not assessed yet" };
+const GAP_LABEL: Record<string, string> = { gap_niche: "Niche not identified", gap_city: "City not known", gap_contact: "Not reachable (no email or phone)", gap_assessment: "Not assessed yet", search_missing_email: "Needs contact email", search_missing_niche: "Needs niche categorization", search_missing_location: "Needs verified location", search_missing_metrics: "Needs metrics", search_unverified_creator: "Needs creator verification" };
 
 /** The line under a creator's name: what needs attention first. */
 function note(c: StaffCreator): string {
@@ -51,13 +51,14 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
   const [only, setOnly] = useState<string | null>(start.id);
   // Owner, 1 Dec: narrow any list to one platform.
   const [platform, setPlatform] = useState<"" | "instagram" | "tiktok" | "youtube">("");
+  const [niche, setNiche] = useState("");
   useEffect(() => {
     const t = window.setTimeout(() => { setQ(text.trim()); setOffset(0); }, 350);
     return () => window.clearTimeout(t);
   }, [text]);
   const list = useQuery({
-    queryKey: ["admin", "creators", filter, problem, q, offset, only, platform],
-    queryFn: () => adminRequest(`/admin/v1/catalogue/all?filter=${filter}${problem ? `&problem=${problem}` : ""}&q=${encodeURIComponent(q)}&offset=${offset}${only ? `&id=${only}` : ""}${platform ? `&platform=${platform}` : ""}`, staffCreatorListSchema),
+    queryKey: ["admin", "creators", filter, problem, q, offset, only, platform, niche],
+    queryFn: () => adminRequest(`/admin/v1/catalogue/all?filter=${filter}${problem ? `&problem=${problem}` : ""}&q=${encodeURIComponent(q)}&offset=${offset}${only ? `&id=${only}` : ""}${platform ? `&platform=${platform}` : ""}${niche ? `&niche=${encodeURIComponent(niche)}` : ""}`, staffCreatorListSchema),
     placeholderData: keepPreviousData,
   });
   const items = list.data?.items ?? [];
@@ -66,8 +67,8 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
   const page = Math.floor(offset / PAGE) + 1;
   const counts = list.data?.counts;
   // "Only location unproven" first: the owner reviews these one by one (25 Nov); then the rest, most common first.
-  const gaps = Object.entries(list.data?.problems ?? {}).filter(([r, n]) => r.startsWith("gap_") && n > 0 && !(filter === "unreachable" && r === "gap_contact"));
-  const problems = Object.entries(list.data?.problems ?? {}).filter(([r, n]) => n > 0 && !r.startsWith("gap_")).sort((a, b) => Number(b[0] === "location_only") - Number(a[0] === "location_only") || b[1] - a[1]);
+  const gaps = Object.entries(list.data?.problems ?? {}).filter(([r, n]) => (filter === "search_incomplete" ? r.startsWith("search_") : r.startsWith("gap_")) && n > 0 && !(filter === "unreachable" && r === "gap_contact"));
+  const problems = Object.entries(list.data?.problems ?? {}).filter(([r, n]) => n > 0 && !r.startsWith("gap_") && !r.startsWith("search_")).sort((a, b) => Number(b[0] === "location_only") - Number(a[0] === "location_only") || b[1] - a[1]);
   const pickProblem = (r: string | null) => { setProblem(r); setOffset(0); setSelected(null); };
 
   return (
@@ -142,6 +143,15 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
             ))}
           </div>
         )}
+        {filter === "search_incomplete" && (
+          <label className="flex items-center gap-2 rounded-xl bg-emerald-50/70 p-2 text-xs text-emerald-950 ring-1 ring-emerald-200/70">
+            Niche
+            <select value={niche} onChange={(e) => { setNiche(e.target.value); setOffset(0); setSelected(null); }} className="rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs text-slate-800">
+              <option value="">All niches</option>{NICHES.map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+            <span className="text-emerald-900">Incomplete profiles stay in the catalogue and enrichment queues.</span>
+          </label>
+        )}
         {filter === "unqualified" && problems.length > 0 && (
           <div role="group" aria-label="Problems" className="flex flex-wrap items-center gap-1.5 rounded-xl bg-amber-50/70 p-2 ring-1 ring-amber-200/70">
             <span className="mr-1 px-1 text-[10px] font-bold uppercase tracking-wider text-amber-800">Problem</span>
@@ -157,9 +167,9 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
             ))}
           </div>
         )}
-        {(filter === "qualified" || filter === "unreachable" || filter === "in_search") && gaps.length > 0 && (
+        {(filter === "qualified" || filter === "unreachable" || filter === "in_search" || filter === "search_incomplete") && gaps.length > 0 && (
           <div role="group" aria-label="Missing information" className="flex flex-wrap items-center gap-1.5 rounded-xl bg-cyan-50/70 p-2 ring-1 ring-cyan-200/70">
-            <span className="mr-1 px-1 text-[10px] font-bold uppercase tracking-wider text-cyan-800">Still qualifies, but missing</span>
+            <span className="mr-1 px-1 text-[10px] font-bold uppercase tracking-wider text-cyan-800">{filter === "search_incomplete" ? "Search gate needs" : "Still qualifies, but missing"}</span>
             <button type="button" aria-pressed={problem === null} onClick={() => pickProblem(null)}
               className={`rounded-full px-2.5 py-1 text-[11px] transition-colors ${problem === null ? "bg-cyan-700 font-bold text-white" : "bg-white text-cyan-900 ring-1 ring-cyan-200 hover:bg-cyan-100"}`}>
               Everyone
@@ -172,7 +182,7 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
             ))}
           </div>
         )}
-        <p className="text-xs text-slate-500">{problem?.startsWith("gap_") ? `They qualify and customers can find them. Missing: ${(GAP_LABEL[problem] ?? problem).toLowerCase()}. Add it in the editor.` : problem ? `Only creators whose problem is: ${problemLabel(problem).toLowerCase()}. Fix the detail in the editor, or move them to Trash.` : FILTER_HELP[filter]}</p>
+        <p className="text-xs text-slate-500">{problem && (problem.startsWith("gap_") || problem.startsWith("search_")) ? `${problem.startsWith("search_") ? "Hidden from customer search. Missing: " : "Still qualifies, but missing: "}${(GAP_LABEL[problem] ?? problem).toLowerCase()}. Add or verify it in the editor.` : problem ? `Only creators whose problem is: ${problemLabel(problem).toLowerCase()}. Fix the detail in the editor, or move them to Trash.` : FILTER_HELP[filter]}</p>
       </nav>
       <div className="flex flex-col items-start gap-5 lg:flex-row">
         <section aria-label="Creators" className="flex w-full shrink-0 flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_8px_rgba(0,0,0,0.03)] lg:sticky lg:top-4 lg:w-[40%]">

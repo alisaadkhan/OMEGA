@@ -31,17 +31,19 @@ async function customer(): Promise<TenantContext> {
 beforeAll(async () => { restorePrices = await pinActionCosts({ search_existing: 0 }); });
 
 describe("complete creator search gate", () => {
-  it("excludes missing email, niche, country, count and proven classification from search totals", async () => {
+  it("excludes missing, placeholder or suppressed email, niche, country, count and proven classification from search totals", async () => {
     const good = await addCreator({ displayName: "Complete Nano", profiles: [{ followers: 9_000 }] });
     const noEmail = await addFixture(db, { contacts: [], displayName: "No Email" });
+    const placeholderEmail = await addCreator({ displayName: "Placeholder Email", contacts: [{ kind: "email", value: "fake@example.invalid", trust: "unverified", source: "bio" }] });
     const noNiche = await addCreator({ displayName: "No Niche" });
     const noCountry = await addCreator({ displayName: "No Country" });
     const noCount = await addCreator({ displayName: "No Count", profiles: [{ followers: 0 }] });
     const unknownType = await addCreator({ displayName: "Unknown Type", accountType: "UNKNOWN" });
     await ownerQuery(`update gcp.creators set niche_main = null where id = '${noNiche}'`);
     await ownerQuery(`update gcp.creators set country = null, country_source = null where id = '${noCountry}'`);
+    await ownerQuery(`update gcp.creator_profiles set country = null, country_source = null, country_status = 'unknown' where creator_id = '${noCountry}'`);
     await ownerQuery(`update gcp.creators set account_type = 'UNKNOWN', account_type_confidence = null where id = '${unknownType}'`);
-    await indexer.sync([good, noEmail, noNiche, noCountry, noCount, unknownType]);
+    await indexer.sync([good, noEmail, placeholderEmail, noNiche, noCountry, noCount, unknownType]);
 
     const out = await creators.search(await customer(), { text: "", filters: searchFiltersSchema.parse({}), confirmedCost: 0 });
     expect(out.results.map((r) => r.id)).toEqual([good]);

@@ -47,12 +47,13 @@ export type StaffCreator = z.infer<typeof staffCreatorSchema>;
 export const TRASH_DAYS = 45;
 export const trashDaysLeft = (trashedAt: string | null): number | null =>
   trashedAt === null ? null : Math.max(0, TRASH_DAYS - Math.floor((Date.now() - new Date(trashedAt).getTime()) / 86_400_000));
-export const FILTERS = ["in_search", "qualified", "unreachable", "unqualified", "refresh", "country", "organisation", "assessment", "minor", "reported", "wrong_contact", "hidden", "trash", "all", "no_niche", "followers"] as const;
+export const FILTERS = ["in_search", "search_incomplete", "qualified", "unreachable", "unqualified", "refresh", "country", "organisation", "assessment", "minor", "reported", "wrong_contact", "hidden", "trash", "all", "no_niche", "followers"] as const;
 export type Filter = (typeof FILTERS)[number];
 export const staffCreatorListSchema = z.object({ items: z.array(staffCreatorSchema), total: z.number(), counts: z.record(z.enum(FILTERS), z.number()), problems: z.record(z.string(), z.number()).default({}) });
 
 export const FILTER_LABEL: Record<Filter, string> = {
   in_search: "In search",
+  search_incomplete: "Search incomplete",
   qualified: "Qualifies",
   unreachable: "Not approachable",
   unqualified: "Doesn't qualify",
@@ -73,11 +74,12 @@ export const FILTER_LABEL: Record<Filter, string> = {
  * The tabs (owner, 7 Dec: "make them less"). "review" groups the checks that still need a person: location, minors,
  * reports, wrong contacts, staff-hidden and not yet assessed; it opens on the first that has creators.
  */
-export const TABS = ["in_search", "unreachable", "no_niche", "followers", "unqualified", "organisation", "review", "trash"] as const;
+export const TABS = ["in_search", "search_incomplete", "unreachable", "no_niche", "followers", "unqualified", "organisation", "review", "trash"] as const;
 export const REVIEW_FILTERS = ["country", "minor", "reported", "wrong_contact", "hidden", "assessment"] as const satisfies readonly Filter[];
 /** What each sub-page holds, shown under the page tabs. */
 export const FILTER_HELP: Record<Filter, string> = {
   in_search: "Every creator customers can find in search right now, with or without an email or phone.",
+  search_incomplete: "Active creators kept for staff and enrichment, grouped by the field each profile needs before customer search.",
   qualified: "Customers can find these creators, and they have an email or phone.",
   unreachable: "They qualify but have no email or phone yet, so customers cannot approach them.",
   unqualified: "They do not meet a rule yet: follower count unknown, Pakistan not proven, or a brand page. Review them here.",

@@ -6,7 +6,7 @@ import type { SearchHit } from "@mushin/integrations";
 import { cityForms, expandQuery, normalizeQuery, type QueryGroup } from "./aliases";
 import type { PlanGroup } from "./understand-v2";
 import { nameKey as exactNameKey, SEARCH_FLOOR } from "./rules";
-import { CREATOR_SEARCH_ELIGIBLE, CREATOR_VISIBLE } from "./visibility";
+import { CREATOR_VISIBLE } from "./visibility";
 import type { RelevanceGroup, RelevancePlan } from "./relevance";
 
 /** Any form of a group as a tsquery (multi-word forms as phrases). */
@@ -89,10 +89,9 @@ export function createPostgresCatalogSearch(db: Db): CatalogSearch {
     const limit = Math.max(1, Math.min(1000, Math.trunc(query.limit)));
     const text = query.text.trim();
     // The shared complete, approachable, proven-creator gate. Campaign eligibility is separate from catalogue visibility.
-    const conditions = [
-      CREATOR_VISIBLE,
-      CREATOR_SEARCH_ELIGIBLE,
-    ];
+    // The indexed projection is maintained from the shared isSearchEligible predicate. cardRows repeats the live
+    // database predicate at hydration to prevent stale or suppressed contacts from leaking into search results.
+    const conditions = [CREATOR_VISIBLE, sql`d.search_eligible`];
     // The same quality floor as the Meilisearch filter (rules.ts SEARCH_FLOOR).
     // Exception (owner, 17 Nov): a search that is exactly a creator's name or handle finds them without a niche too.
     const key = exactNameKey(text);

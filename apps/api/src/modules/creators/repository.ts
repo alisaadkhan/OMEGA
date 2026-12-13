@@ -1,5 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { encryptSecret, sha256Hex } from "@mushin/core";
+import { isUsableEmail } from "./email-check";
 import { refreshProfileCountries } from "./enrichment/repository";
 import { prefixedHandleUrls } from "./bio-mentions";
 import {
@@ -24,7 +25,7 @@ import type { CreatorDocument } from "@mushin/integrations";
 import type { MatchFields } from "./match-reasons";
 import { creatorEligibility, ELIGIBILITY_VERSION, type CreatorEligibility, type EligibilityProfile, countryLocked } from "./eligibility";
 import { isMinorProtected, maskContact, type FitWeights, type FreshnessThresholds, type LabelThresholds, type SummarySource } from "./rules";
-import { CREATOR_BASE_VISIBLE, CREATOR_SEARCH_ELIGIBLE, CREATOR_VISIBLE } from "./visibility";
+import { CREATOR_BASE_VISIBLE, CREATOR_VISIBLE } from "./visibility";
 
 type Tx = TenantTx | SystemTx;
 type Platform = "instagram" | "tiktok" | "youtube";
@@ -97,21 +98,23 @@ export async function cardRows(tx: Tx, ids: string[], requireSearchEligible = fa
   if (ids.length === 0) return [];
   const rows = await tx.execute<Omit<CardRow, "followersUpdatedAt" | "eligibility"> & { followersUpdatedAt: string | Date | null }>(sql`
     select c.id, c.display_name as "displayName", c.primary_handle as "primaryHandle", c.primary_platform as "primaryPlatform",
-      c.avatar_url as "avatarUrl", c.city, c.country, c.niche_main as "primaryNiche", c.niches, c.niche_source as "nicheSource", c.niche_posts_assessed as "nichePostsAssessed", c.tags,
+      c.avatar_url as "avatarUrl", c.city, coalesce(c.country, p.country) as country, c.niche_main as "primaryNiche", c.niches, c.niche_source as "nicheSource", c.niche_posts_assessed as "nichePostsAssessed", c.tags,
       -- Blue tick (18 Nov): only a platform's own verified flag on one of the creator's profiles (never a MUSHIN assessment).
       exists (select 1 from gcp.creator_profiles vp where vp.creator_id = c.id and vp.verified) as verified,
       c.authenticity_score as "authenticityScore", c.fake_follower_pct as "fakeFollowerPct", c.rate_per_video_pkr as "ratePerVideoPkr",
       case when p.platform = 'youtube' and p.followers = 0 then null else p.followers end as followers,
       p.engagement_rate as "engagementRate", p.median_views::float8 as "medianViews", p.followers_updated_at as "followersUpdatedAt",
-      coalesce((select jsonb_agg(jsonb_build_object('kind', k.kind, 'status', k.status)) from gcp.creator_contacts k where k.creator_id = c.id
-        and (k.kind <> 'email' or not exists (select 1 from platform.email_suppressions s where s.recipient_hash = k.value_hash))), '[]'::jsonb) as "contactStates",
+      coalesce(contact.summary->'states', '[]'::jsonb) as "contactStates",
       coalesce((select array_agg(b.bio) from gcp.creator_profiles b where b.creator_id = c.id and b.bio is not null), '{}') as bios
     from gcp.creators c
+    left join gcp.creator_search_documents d on d.creator_id = c.id
     left join lateral (
-      select pr.platform, pr.followers, pr.engagement_rate, pr.median_views, pr.followers_updated_at from gcp.creator_profiles pr
+      select pr.platform, pr.followers, pr.engagement_rate, pr.median_views, pr.followers_updated_at, pr.country from gcp.creator_profiles pr
       where pr.creator_id = c.id order by (pr.platform = c.primary_platform) desc, pr.followers desc limit 1
     ) p on true
-    where c.id in ${ids} and ${VISIBLE} and (not ${requireSearchEligible} or ${CREATOR_SEARCH_ELIGIBLE})`);
+    cross join lateral (select platform.creator_contact_summary(c.id) as summary) contact
+    where c.id in ${ids} and ${VISIBLE}
+      and (not ${requireSearchEligible} or platform.creator_is_search_eligible(c.id))`);
   // Raw queries return timestamps as text.
   const eligibility = await eligibilityOf(tx, rows.map((r) => r.id), new Date());
   return rows.map((r) => ({ ...r, followersUpdatedAt: r.followersUpdatedAt === null ? null : new Date(r.followersUpdatedAt), eligibility: eligibility.get(r.id) ?? notEvaluated() }));
@@ -682,6 +685,9 @@ export async function insertCreator(tx: SystemTx, c: NewCreator, encryptionKey: 
       masked: maskContact(k.kind, k.value),
       trust: k.trust,
       source: k.source,
+      // Defense in depth for imports and synthetic/manual callers: reserved, malformed and placeholder addresses must
+      // never satisfy the approachable-search gate even when they did not pass through the enrichment link parser.
+      ...(k.kind === "email" && !isUsableEmail(k.value) ? { status: "invalid" as const } : {}),
     });
   }
   if (c.snapshot) {

@@ -177,14 +177,16 @@ describe("zero-result searches (ZR)", () => {
     expect(await creators.search(c, req("Sana"))).toMatchObject({ charged: true, creditsCharged: 50 });
   });
 
-  it("ZR-04 only ineligible creators match (abroad, below 10,000): free, and nothing ineligible is shown", async () => {
+  it("ZR-04 only one complete creator remains searchable when the other match is abroad", async () => {
     await addCreator(db, { displayName: "Zeta Abroad", niches: ["Bridal"], confirmedCountry: null, country: null, profiles: [{ bio: "Bridal makeup, based in Dubai, UAE" }] });
     await addCreator(db, { displayName: "Zeta Small", niches: ["Bridal"], profiles: [{ followers: 900 }] });
     const zetaIds = (await ownerQuery<{ id: string }>(`select id from gcp.creators where display_name like 'Zeta%'`)).map((r) => r.id);
     const docs = (await db.withSystem((tx) => repo.indexRows(tx, zetaIds))).filter(isIndexable).map(toDocument);
     await db.withSystem((tx) => repo.upsertPostgresSearchDocuments(tx, docs));
     const c = await customer();
-    expect(await creators.search(c, req("Zeta"))).toMatchObject({ results: [], charged: false, creditsCharged: 0 });
+    const out = await creators.search(c, req("Zeta", { creatorCountry: "PK" }));
+    expect(out).toMatchObject({ results: [expect.objectContaining({ displayName: "Zeta Small" })], total: 1, charged: true, creditsCharged: 50 });
+    expect(out.results.map((creator) => creator.displayName)).not.toContain("Zeta Abroad");
   });
 
   // Security hardening 2026-11-03: refused before the search runs, so an unpaid account cannot tell "matches exist" from

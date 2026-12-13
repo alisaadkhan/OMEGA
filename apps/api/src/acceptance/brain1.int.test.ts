@@ -134,11 +134,11 @@ describe("Brain 1 catalogue search (B1)", () => {
     expect(r.body).toMatchObject({ fewResults: true, total: 0 });
   });
 
-  it("B1-11 ineligible (under 10,000 followers) and possible-minor creators are never returned", async () => {
+  it("B1-11 a positive-count nano creator is searchable while possible-minor creators stay hidden", async () => {
     const u = await newUser();
     const r = await query(u.headers, "food lahore");
     evidence("B1-11", { results: r.keys });
-    expect(r.keys).not.toContain("F4");
+    expect(r.keys).toContain("F4");
     expect(r.keys).not.toContain("F7");
   });
 
@@ -174,7 +174,7 @@ describe("Brain 1 catalogue search (B1)", () => {
     expect(huge.statusCode).toBe(400);
     expect(badType.statusCode).toBe(400);
     expect(inject.statusCode).toBe(200);
-    expect(inject.body).not.toContain("f14@synthetic.invalid");
+    expect(inject.body).not.toContain("f14@fixture.pk");
     expect(sqlish.status).toBe(200);
     expect((await owner<{ n: number }>(`select count(*)::int n from gcp.creators`))[0]?.n).toBeGreaterThan(40);
   });
@@ -214,7 +214,7 @@ describe("Brain 1 catalogue search (B1)", () => {
     evidence("B1-18", { results: r.keys, card: f14 });
     expect(r.keys).toContain("F14");
     expect(f14).toMatchObject({ hasContact: true, contactAvailability: expect.stringMatching(/^email_/) });
-    expect(JSON.stringify(r.body)).not.toContain("f14@synthetic.invalid");
+    expect(JSON.stringify(r.body)).not.toContain("f14@fixture.pk");
     // Owner, 1 Dec: search shows only creators with a usable email; same niche, city and bio as F14, these two are left out.
     const ids = (r.body["results"] as Record<string, unknown>[]).map((c) => c["id"]);
     expect(ids).not.toContain(phoneOnly);

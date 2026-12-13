@@ -46,12 +46,12 @@ const cost = async (action: string) => (await ownerQuery<{ credits: number }>(`s
 
 describe("exploratory: testing credits in real user paths (EX)", () => {
   it("EX-01 a contact reveal through the creators service is paid from testing credits without a plan", async () => {
-    const id = await addCreator(db, { displayName: "Reveal Me", niches: ["Food"], contacts: [{ kind: "email", value: "reveal.me@example.com", trust: "likely", source: "bio" }] });
+    const id = await addCreator(db, { displayName: "Reveal Me", niches: ["Food"], contacts: [{ kind: "email", value: "reveal.me@fixture.pk", trust: "likely", source: "bio" }] });
     await indexer.sync([id]);
     const c = await account();
     const price = await cost("reveal_contact");
     const out = await creators.reveal(c, id, price);
-    expect(JSON.stringify(out)).toContain("reveal.me@example.com");
+    expect(JSON.stringify(out)).toContain("reveal.me@fixture.pk");
     expect((await billing.summary(c)).balance.available).toBe(500 - price);
   });
 
@@ -93,7 +93,7 @@ describe("exploratory: testing credits in real user paths (EX)", () => {
   });
 
   it("EX-05 a workspace locked out of an excluded creator cannot reveal its contacts either", async () => {
-    const id = await addCreator(db, { displayName: "Abroad Contact", niches: ["Food"], confirmedCountry: null, country: null, profiles: [{ bio: "Food vlogger based in Dubai, UAE" }], contacts: [{ kind: "email", value: "abroad@example.com", trust: "likely", source: "bio" }] });
+    const id = await addCreator(db, { displayName: "Abroad Contact", niches: ["Food"], confirmedCountry: null, country: null, profiles: [{ bio: "Food vlogger based in Dubai, UAE" }], contacts: [{ kind: "email", value: "abroad@fixture.pk", trust: "likely", source: "bio" }] });
     await indexer.sync([id]);
     const c = await account();
     const outcome = await creators.reveal(c, id, await cost("reveal_contact")).then(

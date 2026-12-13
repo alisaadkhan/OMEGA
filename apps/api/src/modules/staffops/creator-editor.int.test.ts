@@ -157,10 +157,31 @@ describe("staff creator editor (owner, 22 Nov)", () => {
     expect((await page("unqualified")).items.map((i) => i.displayName)).toEqual(["Too Small"]);
     expect(def.counts).toMatchObject({ qualified: 1, unreachable: 1, unqualified: 1, all: 3 });
     // In search (owner, 1 Dec): every searchable creator, reachable or not, narrowed by platform.
-    expect((await page("in_search")).items.map((i) => i.displayName).sort()).toEqual(["Qualifies No Contact", "Qualifies With Email"]);
+    expect((await page("in_search")).items.map((i) => i.displayName).sort()).toEqual(["Qualifies With Email", "Too Small"]);
     expect((await page("in_search&platform=youtube")).items).toEqual([]);
     expect((await app.inject({ method: "GET", url: "/admin/v1/catalogue/all?filter=in_search&platform=myspace", headers: support })).statusCode).toBe(400);
     expect((await app.inject({ method: "GET", url: "/admin/v1/catalogue/all", headers: support })).json().items.map((i: { displayName: string }) => i.displayName)).toEqual(["Qualifies With Email"]);
+  });
+
+  it("search-incomplete queue groups each shared search-gate failure and filters by platform and niche", async () => {
+    const { app, as } = await setup();
+    const support = await as("support");
+    await addIndexedCreator(db, { displayName: "Needs Email", contacts: [], primaryPlatform: "youtube", profiles: [{ platform: "youtube" }] });
+    const noNiche = await addIndexedCreator(db, { displayName: "Needs Niche" });
+    const noLocation = await addIndexedCreator(db, { displayName: "Needs Location" });
+    await addIndexedCreator(db, { displayName: "Needs Metrics", profiles: [{ followers: 0 }] });
+    const unverified = await addIndexedCreator(db, { displayName: "Needs Verification" });
+    await ownerQuery(`update gcp.creators set niche_main = null, niches = '{}' where id = '${noNiche}'`);
+    await ownerQuery(`update gcp.creators set country = null, country_source = null, confirmed_country = null where id = '${noLocation}'`);
+    await ownerQuery(`update gcp.creator_profiles set country = null, country_source = null, country_status = 'unknown' where creator_id = '${noLocation}'`);
+    await ownerQuery(`update gcp.creators set account_type = null, account_type_confidence = null where id = '${unverified}'`);
+
+    const get = async (qs: string) => app.inject({ method: "GET", url: `/admin/v1/catalogue/all?${qs}`, headers: support });
+    const page = (await get("filter=search_incomplete")).json() as { items: { displayName: string }[]; total: number; problems: Record<string, number> };
+    expect(page.items.map((i) => i.displayName).sort()).toEqual(["Needs Email", "Needs Location", "Needs Metrics", "Needs Niche", "Needs Verification"].sort());
+    expect(page).toMatchObject({ total: 5, problems: { search_missing_email: 1, search_missing_niche: 1, search_missing_location: 1, search_missing_metrics: 1, search_unverified_creator: 1 } });
+    const narrowed = (await get("filter=search_incomplete&platform=youtube&niche=Bridal")).json() as { items: { displayName: string }[]; total: number };
+    expect(narrowed).toMatchObject({ total: 1, items: [{ displayName: "Needs Email" }] });
   });
 
   it("fewer tabs (owner, 7 Dec): Follower count holds creators too small or with unknown counts; No niche holds active creators without one", async () => {

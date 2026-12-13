@@ -105,7 +105,7 @@ describe("tenant isolation (SEC)", () => {
 
   it("SEC-08 an Idempotency-Key replays only its own person's response, never another workspace's", async () => {
     const api = await buildApi();
-    const id = await synthetic({ name: "Idem", niches: ["Food"], contacts: [{ kind: "email", value: "idem@synthetic.invalid", trust: "verified", source: "bio" }] });
+    const id = await synthetic({ name: "Idem", niches: ["Food"], contacts: [{ kind: "email", value: "idem@fixture.pk", trust: "verified", source: "bio" }] });
     const a = await api.person();
     const b = await api.person();
     const key = `shared-${randomUUID()}`;
@@ -120,7 +120,7 @@ describe("tenant isolation (SEC)", () => {
 
   it("SEC-09 contact values appear only in a paid reveal response: never in search cards, profiles before reveal, or another workspace", async () => {
     const api = await buildApi();
-    const id = await synthetic({ name: "Private contact", niches: ["Food"], bio: "food", contacts: [{ kind: "email", value: "secret@synthetic.invalid", trust: "verified", source: "bio" }] });
+    const id = await synthetic({ name: "Private contact", niches: ["Food"], bio: "food", contacts: [{ kind: "email", value: "secret@fixture.pk", trust: "verified", source: "bio" }] });
     const a = await api.person();
     const b = await api.person();
     const search = await api.search(a.headers, "food lahore");

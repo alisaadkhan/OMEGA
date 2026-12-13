@@ -32,7 +32,9 @@ const profile = (username: string, bio = "Bridal makeup artist based in Lahore, 
     ...(post as Record<string, unknown>), caption: "Bridal makeup look", hashtags: ["bridal", "makeup"],
     timestamp: new Date(Date.now() - index * 5 * 86_400_000).toISOString(),
   } : post);
-  return [{ ...one, username, biography: bio }];
+  delete one["businessCategoryName"];
+  const safeHandle = username.toLowerCase().replace(/[^a-z0-9._+-]/g, "-");
+  return [{ ...one, username, biography: `${bio} | business: collabs.${safeHandle}@mushinfixturemail.com` }];
 };
 
 /** Instagram replies per handle: a private account for "private_c", a 16-year-old's bio for "minor_m", a normal profile otherwise. */
@@ -67,13 +69,15 @@ function llmReply(req: { input: string }) {
   const m = /Range: (\d+)–(\d+)/.exec(req.input);
   const score = m ? Math.round((Number(m[1]) + Number(m[2])) / 2) : null;
   const signal = /^(\w+) \(/m.exec(req.input.split("<signals>")[1] ?? "")?.[1] ?? "engagement_vs_tier";
+  const text = `${req.input.match(/<bio>\s*([\s\S]*?)\s*<\/bio>/)?.[1] ?? ""} ${req.input.match(/<captions>\s*([\s\S]*?)\s*<\/captions>/)?.[1] ?? ""}`.toLowerCase();
+  const niches = /food|khana|restaurant|recipe|cooking|biryani/.test(text) ? ["Food"] : /bridal|makeup|beauty/.test(text) ? ["Bridal"] : /car mechanic|engine repair/.test(text) ? ["Automotive"] : [];
   return {
     verdict: score === null ? null : score >= 80 ? "genuine" : score >= 60 ? "mostly genuine" : score >= 40 ? "mixed signals" : "likely inflated",
     score,
     evidence: score === null ? [] : [{ signal, detail: "Measured from recent posts." }],
     watchOuts: [],
     audience: { age: [], gender: null, cities: [], countries: [] },
-    niches: [],
+    niches,
     creatorCity: null,
     creatorCountry: null,
     minorSigns: { likely: false, reason: "" },
@@ -84,7 +88,7 @@ function setup(o: { web?: FixtureWebSearch; scraper?: FixtureScraper; wrap?: (p:
   const web = o.web ?? new FixtureWebSearch(links("new_a", "new_b"));
   const scraper = o.scraper ?? igScraper();
   const model = o.model ?? llm();
-  const base = createEnrichmentPipeline({ db, scraper, storage: new MemoryStorage(), llm: model, encryptionKey: TEST_KEY, logger, fetchImage: async () => new Response("", { status: 404 }) });
+  const base = createEnrichmentPipeline({ db, scraper, storage: new MemoryStorage(), llm: model, encryptionKey: TEST_KEY, logger, attributePolicy: "evidence", fetchImage: async () => new Response("", { status: 404 }) });
   const pipeline = o.wrap ? o.wrap(base) : base;
   const runner = createLiveRunner({ db, billing, pipeline, scraper, search: createCachedSearch({ db, web }), llm: model, logger, ...(o.maxAttempts ? { maxAttempts: o.maxAttempts } : {}), ...(o.contentResolutionMax ? { contentResolutionMax: o.contentResolutionMax } : {}), ...(o.extractionMultiplier ? { extractionMultiplier: o.extractionMultiplier } : {}), ...(o.profileConcurrency ? { profileConcurrency: o.profileConcurrency } : {}), ...(o.jobCostCap ? { jobCostCap: o.jobCostCap } : {}), ...(o.jobDeadlineMs !== undefined ? { jobDeadlineMs: o.jobDeadlineMs } : {}), ...(o.now ? { now: o.now } : {}) });
   return { runner, web, scraper, pipeline };
@@ -393,7 +397,7 @@ describe("live runner", () => {
       const web = new FixtureWebSearch(channels("web_one", "web_two", "web_three", "web_four", "web_five", "web_six", "web_seven", "web_eight"));
       const scraper = FixtureScraper.defaults();
       const model = llm();
-      const pipeline = createEnrichmentPipeline({ db, scraper, storage: new MemoryStorage(), llm: model, encryptionKey: TEST_KEY, logger, fetchImage: async () => new Response("", { status: 404 }) });
+      const pipeline = createEnrichmentPipeline({ db, scraper, storage: new MemoryStorage(), llm: model, encryptionKey: TEST_KEY, logger, attributePolicy: "evidence", fetchImage: async () => new Response("", { status: 404 }) });
       const cached = createCachedSearch({ db, web });
       const asked: { query: string; lang?: string }[] = [];
       const search = { search: cached.search, searchYouTube: async (q: { query: string; lang?: string }) => { asked.push(q); return searchYouTube(q); } };

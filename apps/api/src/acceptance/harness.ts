@@ -82,7 +82,7 @@ export async function synthetic(s: Synthetic, o: { index?: boolean } = {}): Prom
     ...(s.isMinor ? { isMinor: true } : {}),
     // The customer catalogue shows only creators with a usable email (owner, 18 Nov): synthetic creators have one unless a
     // case sets its own contacts (`contacts: []` for a creator without any).
-    contacts: s.contacts ?? [{ kind: "email", value: `${handle}@synthetic.invalid`, trust: "unverified", source: "bio" }],
+    contacts: s.contacts ?? [{ kind: "email", value: `${handle}@fixture.pk`, trust: "unverified", source: "bio" }],
     profiles: [
       { platform, handle, followers: s.followers === undefined ? 50_000 : s.followers, engagementRate: s.engagement === undefined ? 4 : s.engagement, bio: s.bio ?? "", ...(s.updatedAt ? { updatedAt: s.updatedAt } : {}) },
       ...(s.extraProfiles ?? []).map((p) => ({ platform: "tiktok" as const, handle: `${handle}_tt`, followers: 40_000, engagementRate: 4, bio: s.bio ?? "", ...p })),
@@ -98,15 +98,19 @@ const big = { limit: 100_000, windowSeconds: 60 };
 export const generousBuckets: RateLimitBuckets = { ip: big, user: big, auth: big, ai: big, lookup: big, jobs: { limit: 100_000, windowSeconds: 3600 }, workspaceJobs: { limit: 100_000, windowSeconds: 3600 }, callback: big };
 
 /** A fixture creator profile in Apify's Instagram shape, with recent dated posts (eligibility needs activity). */
-export function igProfile(username: string, bio: string, followers = 50_000): Record<string, unknown>[] {
+export function igProfile(username: string, bio: string, followers = 50_000, includeBusinessEmail = false): Record<string, unknown>[] {
   const one = structuredClone((scraperFixture("instagram-profile.json") as Record<string, unknown>[])[0] ?? {});
+  delete one["businessCategoryName"];
   const posts = Array.isArray(one["latestPosts"]) ? one["latestPosts"] : [];
   // Post hashtags follow the bio's topic, so topic evidence comes only from what the fixture says.
   const tags = /food|khana/i.test(bio) ? ["food", "lahore"] : bio.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3).slice(0, 2);
   one["latestPosts"] = posts.map((post, i) =>
     typeof post === "object" && post !== null ? { ...(post as Record<string, unknown>), caption: bio, hashtags: tags, timestamp: new Date(Date.now() - i * 5 * 86_400_000).toISOString() } : post,
   );
-  return [{ ...one, username, biography: bio, followersCount: followers }];
+  // The customer search gate now requires a usable contact route. Test creators that are meant to be discoverable get
+  // an explicit, synthetic business email; tests for missing contact use catalog fixtures with contacts: [].
+  const safeHandle = username.toLowerCase().replace(/[^a-z0-9._+-]/g, "-");
+  return [{ ...one, username, biography: `${bio}${includeBusinessEmail ? ` | business: collabs.${safeHandle}@mushinfixturemail.com` : ""}`, followersCount: followers }];
 }
 
 /** Assessment replies valid for whatever range was measured; relevance keeps every candidate unless `drop` says so. */
@@ -116,6 +120,8 @@ export function fixtureLlm(o: { drop?: (line: string) => boolean } = {}): MockLl
       const lines = req.input.split("\n").filter((l) => /^\d+\. /.test(l));
       return { keep: lines.map((l, i) => ({ i, l })).filter((x) => !(o.drop?.(x.l) ?? false)).map((x) => ({ i: x.i, reason: "Food creator in the requested city" })) };
     }
+    const text = `${req.input.match(/<bio>\s*([\s\S]*?)\s*<\/bio>/)?.[1] ?? ""} ${req.input.match(/<captions>\s*([\s\S]*?)\s*<\/captions>/)?.[1] ?? ""}`.toLowerCase();
+    const niches = /food|khana|restaurant|recipe|cooking|biryani/.test(text) ? ["Food"] : /bridal|makeup|beauty/.test(text) ? ["Bridal"] : /car mechanic|engine repair/.test(text) ? ["Automotive"] : [];
     const m = /Range: (\d+)–(\d+)/.exec(req.input);
     const score = m ? Math.round((Number(m[1]) + Number(m[2])) / 2) : null;
     const signal = /^(\w+) \(/m.exec(req.input.split("<signals>")[1] ?? "")?.[1] ?? "engagement_vs_tier";
@@ -125,7 +131,7 @@ export function fixtureLlm(o: { drop?: (line: string) => boolean } = {}): MockLl
       evidence: score === null ? [] : [{ signal, detail: "Measured from recent posts." }],
       watchOuts: [],
       audience: { age: [], gender: null, cities: [], countries: [] },
-      niches: [],
+      niches,
       creatorCity: null,
       creatorCountry: null,
       minorSigns: { likely: false, reason: "" },
@@ -142,11 +148,11 @@ export function webFor(byQuery: (q: WebQuery) => string[], city = "Lahore"): Fix
   );
 }
 
-export function scraperFor(bioOf: (handle: string) => string | null, followersOf: (handle: string) => number = () => 50_000): FixtureScraper {
+export function scraperFor(bioOf: (handle: string) => string | null, followersOf: (handle: string) => number = () => 50_000, includeBusinessEmail = true): FixtureScraper {
   return new FixtureScraper({
     instagram: (req: ScrapeRequest) => {
       const bio = bioOf(req.handle);
-      return bio === null ? { provider: "apify", raw: scraperFixture("instagram-private.json"), costUsd: 0.0026 } : { provider: "apify", raw: igProfile(req.handle, bio, followersOf(req.handle)), costUsd: 0.0026 };
+      return bio === null ? { provider: "apify", raw: scraperFixture("instagram-private.json"), costUsd: 0.0026 } : { provider: "apify", raw: igProfile(req.handle, bio, followersOf(req.handle), includeBusinessEmail), costUsd: 0.0026 };
     },
   });
 }
@@ -164,7 +170,7 @@ export async function buildApi(o: { fixtures?: Partial<Fixtures>; buckets?: Rate
   const discovery = createDiscoveryService({ db, billing, ...(o.now ? { now: o.now } : {}) });
   const web = o.fixtures?.web ?? webFor(() => []);
   const scraper = o.fixtures?.scraper ?? scraperFor(() => "Food vlogger based in Lahore, Pakistan");
-  const pipeline = createEnrichmentPipeline({ db, scraper, storage: new MemoryStorage(), llm, encryptionKey: KEY, logger, fetchImage: async () => new Response("", { status: 404 }), ...(o.searchProfile === "v2" ? { attributePolicy: "evidence" as const } : {}) });
+  const pipeline = createEnrichmentPipeline({ db, scraper, storage: new MemoryStorage(), llm, encryptionKey: KEY, logger, attributePolicy: "evidence", fetchImage: async () => new Response("", { status: 404 }) });
   const live = createLiveRunner({ db, billing, pipeline, scraper, search: createCachedSearch({ db, web }), llm, logger, ...(o.now ? { now: o.now } : {}), ...(o.searchProfile ? { searchProfile: o.searchProfile } : {}) });
   const profileRunner = createDiscoveryRunner({ db, billing, pipeline, logger });
   const iss = await createTestIssuer();

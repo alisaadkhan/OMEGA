@@ -281,7 +281,7 @@ describe("live discovery and reservation accounting (CR)", () => {
 describe("reveal and add-by-link charging (CR)", () => {
   it("CR-18 a contact reveal costs 5 once; a replayed Idempotency-Key and a second reveal are free", async () => {
     const api = await buildApi();
-    const id = await synthetic({ name: "Reveal", niches: ["Food"], contacts: [{ kind: "email", value: "reveal@synthetic.invalid", trust: "verified", source: "bio" }] });
+    const id = await synthetic({ name: "Reveal", niches: ["Food"], contacts: [{ kind: "email", value: "reveal@fixture.pk", trust: "verified", source: "bio" }] });
     const u = await api.person();
     const key = { ...u.headers, "idempotency-key": `rv-${randomUUID()}` };
     const a = await api.app.inject({ method: "POST", url: `/v1/creators/${id}/reveal`, headers: key, payload: { confirmedCost: 5 } });
@@ -318,7 +318,7 @@ describe("reveal and add-by-link charging (CR)", () => {
 
   it("CR-20 the balance shown to the customer equals the tables after a mixed sequence of operations", async () => {
     const api = await buildApi();
-    const id = await synthetic({ name: "Mixed", niches: ["Food"], bio: "food", contacts: [{ kind: "email", value: "mixed@synthetic.invalid", trust: "verified", source: "bio" }] });
+    const id = await synthetic({ name: "Mixed", niches: ["Food"], bio: "food", contacts: [{ kind: "email", value: "mixed@fixture.pk", trust: "verified", source: "bio" }] });
     const u = await api.person();
     await topUp(api, u.workspaceId, 500);
     await api.search(u.headers, "food lahore");

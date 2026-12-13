@@ -8,7 +8,7 @@ import { recordStaffAudit, type StaffPrincipal } from "../staff/index";
 type Meta = { ip: string | null; requestId: string | null };
 const reason = z.string().trim().min(12, "Give a reason of at least 12 characters").max(500);
 
-export const creatorFilterSchema = z.enum(["in_search", "qualified", "unreachable", "unqualified", "refresh", "all", "reported", "country", "minor", "organisation", "assessment", "hidden", "trash", "wrong_contact", "no_niche", "followers"]);
+export const creatorFilterSchema = z.enum(["in_search", "search_incomplete", "qualified", "unreachable", "unqualified", "refresh", "all", "reported", "country", "minor", "organisation", "assessment", "hidden", "trash", "wrong_contact", "no_niche", "followers"]);
 export const creatorListQuerySchema = z.object({
   q: z.string().trim().max(80).default(""),
   filter: creatorFilterSchema.default("qualified"),
@@ -19,6 +19,7 @@ export const creatorListQuerySchema = z.object({
   id: z.uuid().optional(),
   /** One platform only (owner, 1 Dec: "creators in search, with a filter of all 3 platforms"). */
   platform: z.enum(["instagram", "tiktok", "youtube"]).optional(),
+  niche: z.enum(NICHE_TAXONOMY).optional(),
 });
 
 const profile = z.object({ platform: z.string(), handle: z.string(), url: z.string(), followers: z.number().nullable(), countryStatus: z.string().nullable(), country: z.string().nullable(), countrySource: z.string().nullable(), bio: z.string().nullable(), verified: z.boolean().nullable() });
@@ -95,10 +96,20 @@ export const creatorTrashSchema = z.object({ reason, ban: z.boolean().default(fa
 
 const PAGE = 50;
 const ORG_TYPES = sql`('CELEBRITY_PUBLIC_FIGURE', 'COMPANY_CORPORATE', 'BRAND_ACCOUNT', 'BUSINESS_STORE', 'MEDIA_PUBLICATION', 'FAN_PAGE_AGGREGATOR')`;
+const SEARCH_ELIGIBLE = sql`platform.creator_is_search_eligible(c.id)`;
+const SEARCH_INCOMPLETE = sql`c.status = 'active' and not ${SEARCH_ELIGIBLE}`;
+const SEARCH_GAPS: Record<string, ReturnType<typeof sql>> = {
+  search_missing_email: sql`not coalesce((platform.creator_contact_summary(c.id)->>'hasEmail')::boolean, false)`,
+  search_missing_niche: sql`nullif(btrim(c.niche_main), '') is null or lower(btrim(c.niche_main)) = 'unknown'`,
+  search_missing_location: sql`not ((nullif(btrim(c.country), '') is not null and lower(btrim(c.country)) <> 'unknown' and c.country_source is not null) or exists (select 1 from gcp.creator_profiles sp where sp.creator_id=c.id and nullif(btrim(sp.country),'') is not null and lower(btrim(sp.country)) <> 'unknown' and sp.country_status in ('pakistan','foreign')))` ,
+  search_missing_metrics: sql`not exists (select 1 from gcp.creator_profiles sp where sp.creator_id=c.id and sp.followers > 0)`,
+  search_unverified_creator: sql`c.account_type is distinct from 'INDIVIDUAL_CREATOR' or c.account_type_confidence is null or c.account_type_confidence not in ('medium','high') or (c.organisation_category is not null and c.organisation_override_by_staff_id is null) or (c.is_minor and c.minor_override_by_staff_id is null)`,
+};
 const WHERE: Record<z.infer<typeof creatorFilterSchema>, ReturnType<typeof sql>> = {
   // Sub-pages (owner, 23 Nov): each active creator is on exactly one of the first three.
   // Every creator customers can find in search (owner, 1 Dec), reachable or not.
-  in_search: sql`c.status = 'active' and coalesce(d.eligible, false)`,
+  in_search: sql`c.status = 'active' and ${SEARCH_ELIGIBLE}`,
+  search_incomplete: SEARCH_INCOMPLETE,
   qualified: sql`c.status = 'active' and coalesce(d.eligible, false) and coalesce(d.has_contact, false)`,
   unreachable: sql`c.status = 'active' and coalesce(d.eligible, false) and not coalesce(d.has_contact, false)`,
   unqualified: sql`c.status = 'active' and not coalesce(d.eligible, false)`,
@@ -154,9 +165,10 @@ export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; rein
 
   return {
     async list(q: z.infer<typeof creatorListQuerySchema>): Promise<z.infer<typeof staffCreatorListSchema>> {
-      const gap = q.problem ? GAPS[q.problem] : undefined;
+      const gap = q.problem ? GAPS[q.problem] ?? SEARCH_GAPS[q.problem] : undefined;
       const where = q.id ? sql`c.id = ${q.id} and c.status in ('active', 'hidden', 'trashed')` : !q.problem ? WHERE[q.filter] : gap ? sql`${WHERE[q.filter]} and ${gap}` : q.problem === LOCATION_ONLY ? sql`${WHERE[q.filter]} and ${ONLY_LOCATION}` : sql`${WHERE[q.filter]} and ${q.problem} = any(d.eligibility_reasons)`;
       const onPlatform = q.platform ? sql`exists (select 1 from gcp.creator_profiles pp where pp.creator_id = c.id and pp.platform = ${q.platform})` : sql`true`;
+      const onNiche = q.niche ? sql`${q.niche} = any(c.niches)` : sql`true`;
       const gapBase = q.filter === "unreachable" ? WHERE.unreachable : q.filter === "in_search" ? WHERE.in_search : WHERE.qualified;
       return deps.db.withSystem(async (tx) => {
         const [w] = await tx.execute<{ ids: string[] }>(sql`select platform.staff_wrong_contact_ids() ids`);
@@ -176,17 +188,18 @@ export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; rein
               from gcp.creator_contacts k where k.creator_id = c.id), '[]'::jsonb) as contacts,
             c.id = any(${`{${wrong.join(",")}}`}::uuid[]) as "contactReportedWrong"
           from ${FROM}
-          where ${where} and ${onPlatform} and ${nameOrHandle(q.q)}
+          where ${where} and ${onPlatform} and ${onNiche} and ${nameOrHandle(q.q)}
           order by coalesce(r.pending, 0) desc, (select max(p.followers) from gcp.creator_profiles p where p.creator_id = c.id) desc nulls last, c.id
           limit ${PAGE} offset ${q.offset}`);
-        const [t] = await tx.execute<{ n: number }>(sql`select count(*)::int n from ${FROM} where ${where} and ${onPlatform} and ${nameOrHandle(q.q)}`);
+        const [t] = await tx.execute<{ n: number }>(sql`select count(*)::int n from ${FROM} where ${where} and ${onPlatform} and ${onNiche} and ${nameOrHandle(q.q)}`);
         const [cnt] = await tx.execute<Record<z.infer<typeof creatorFilterSchema>, number>>(sql`select
           ${sql.join(creatorFilterSchema.options.map((f) => sql`(select count(*)::int from ${FROM} where ${WHERE[f]}) as ${sql.identifier(f)}`), sql`, `)}`);
         const problems = await tx.execute<{ r: string; n: number }>(sql`
           select r, count(*)::int n from (select d.eligibility_reasons rs from ${FROM} where ${WHERE.unqualified}) x, unnest(x.rs) r group by r
           union all select ${LOCATION_ONLY}, count(*)::int from ${FROM} where ${WHERE.unqualified} and ${ONLY_LOCATION}
-          ${sql.join(Object.entries(GAPS).map(([k, g]) => sql`union all select ${k}, count(*)::int from ${FROM} where ${gapBase} and ${g}`), sql` `)}`);
-        return { items: [...items], total: t?.n ?? 0, problems: Object.fromEntries(problems.map((p) => [p.r, p.n])), counts: cnt ?? { no_niche: 0, followers: 0, in_search: 0, qualified: 0, unreachable: 0, unqualified: 0, refresh: 0, all: 0, reported: 0, country: 0, minor: 0, organisation: 0, assessment: 0, hidden: 0, trash: 0, wrong_contact: 0 } };
+          ${sql.join(Object.entries(GAPS).map(([k, g]) => sql`union all select ${k}, count(*)::int from ${FROM} where ${gapBase} and ${g}`), sql` `)}
+          ${sql.join(Object.entries(SEARCH_GAPS).map(([k, g]) => sql`union all select ${k}, count(*)::int from ${FROM} where ${WHERE.search_incomplete} and ${g}`), sql` `)}`);
+        return { items: [...items], total: t?.n ?? 0, problems: Object.fromEntries(problems.map((p) => [p.r, p.n])), counts: cnt ?? { no_niche: 0, followers: 0, in_search: 0, search_incomplete: 0, qualified: 0, unreachable: 0, unqualified: 0, refresh: 0, all: 0, reported: 0, country: 0, minor: 0, organisation: 0, assessment: 0, hidden: 0, trash: 0, wrong_contact: 0 } };
       });
     },
 

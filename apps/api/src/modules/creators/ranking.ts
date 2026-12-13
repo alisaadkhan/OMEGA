@@ -89,6 +89,8 @@ export function toCards(rows: repo.CardRow[], req: { text: string; filters: Sear
         eligibility: cardEligibility(r.eligibility),
       };
     })
+    // Recheck reachability from the live contact summary: a just-suppressed/deleted email cannot leak from a stale index.
+    .filter((card) => !o.customerSearchEligible || card.hasEmail)
     // An unknown count cannot satisfy an explicit numeric follower filter.
     .filter((card) => (req.filters.followersMin === undefined && req.filters.followersMax === undefined) || card.followers !== null)
     // A by-name match first; then (topic searches, 18 Nov) how relevant the creator is: relevance is never traded for
