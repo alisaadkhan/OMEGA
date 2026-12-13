@@ -63,9 +63,15 @@ const ownerSql = live ? postgres(url, { max: 1, prepare: false, ssl: tlsOptions(
 const sink = createDbProviderCallSink(db);
 const logger = createLogger({ level: "info", name: "youtube-candidates" });
 const quotaSince = new Date(Date.now() - 24 * 60 * 60 * 1000);
-const readRollingUnits = async () => live
-  ? (await ownerSql!<{ units: number }[]>`select coalesce(sum(units), 0)::int units from platform.provider_calls where provider = 'youtube' and created_at >= ${quotaSince}`)[0]?.units ?? 0
-  : (await db.withSystem((tx) => tx.execute<{ units: number }>(sql`select coalesce(sum(units), 0)::int units from platform.provider_calls where provider = 'youtube' and created_at >= ${quotaSince.toISOString()}::timestamptz`)))[0]?.units ?? 0;
+const readRollingUnits = async () => {
+  if (live) {
+    if (!ownerSql) throw new Error("Live quota reader is not configured");
+    const [row] = await ownerSql<{ units: number }[]>`select coalesce(sum(units), 0)::int units from platform.provider_calls where provider = 'youtube' and created_at >= ${quotaSince}`;
+    return row?.units ?? 0;
+  }
+  const [row] = await db.withSystem((tx) => tx.execute<{ units: number }>(sql`select coalesce(sum(units), 0)::int units from platform.provider_calls where provider = 'youtube' and created_at >= ${quotaSince.toISOString()}::timestamptz`));
+  return row?.units ?? 0;
+};
 let reservedUnits = await readRollingUnits();
 let quotaStopped = false;
 
