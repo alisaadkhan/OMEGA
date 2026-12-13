@@ -183,7 +183,7 @@ export function createEnrichmentPipeline(deps: Deps) {
    * scheduled source refresh (YouTube retention) with no workspace: the stored data and the rule-based attributes are
    * renewed, no AI call is made and no new assessment is requested (the current one is kept).
    */
-  async function processProfile(job: EnrichJob, payloadId: string, raw: unknown, hooks: ProcessHooks, o: { system?: boolean } = {}): Promise<EnrichResult> {
+  async function processProfile(job: EnrichJob, payloadId: string, raw: unknown, hooks: ProcessHooks, o: { system?: boolean; assess?: boolean; expectedCreatorId?: string } = {}): Promise<EnrichResult> {
     const settings = await deps.db.withSystem((tx) => repo.getEnrichmentSettings(tx));
     // Erased creators stay out, whichever path reaches here (sub-project 4B D9).
     if ((await deps.db.withSystem((tx) => suppressedUrls(tx, [job.canonicalUrl]))).size > 0) {
@@ -199,15 +199,19 @@ export function createEnrichmentPipeline(deps: Deps) {
         : { kind: "unavailable", code: "NOT_FOUND", message: "We couldn't find this account. Check the link and try again." };
     }
     const p = std.profile;
+    if (o.expectedCreatorId) {
+      const owner = await deps.db.withSystem((tx) => repo.findProfileByUrl(tx, job.canonicalUrl));
+      if (!owner || owner.creatorId !== o.expectedCreatorId) throw new Error("Manually linked profile ownership changed before enrichment");
+    }
     const avatar = await copyAvatar(p, job.canonicalUrl);
     await hooks.onStep?.("assessing");
     const known = await deps.db.withSystem((tx) => repo.findProfileByUrl(tx, job.canonicalUrl));
     const previous = known ? await deps.db.withSystem((tx) => repo.latestMetrics(tx, known.profileId)) : null;
     const report = measureSignals(p, previous, { benchmarks: settings.engagementBenchmarks, minPostsForScore: settings.minPostsForScore, growthMinDays: settings.growthMinDays, scoreBand: settings.scoreBand }, now());
     const foreign = youtubeDeclaredForeign(p);
-    const noAi = o.system === true || foreign;
+    const noAi = (o.system === true && o.assess !== true) || foreign;
     if (foreign) deps.logger.info({ canonicalUrl: job.canonicalUrl, country: p.country }, "YouTube channel declares a non-Pakistani country: saved without an AI assessment");
-    const assessment = noAi ? null : await assess(p, report, { jobId: job.jobId, workspaceId: job.workspaceId });
+    const assessment = noAi ? null : await assess(p, report, { jobId: job.jobId, ...(o.system ? {} : { workspaceId: job.workspaceId }) });
     const attributes = evidencePolicy ? await deriveWithSemantics(p, assessment?.value ?? null, { jobId: job.jobId, workspaceId: job.workspaceId }, { rulesOnly: noAi }) : undefined;
     await hooks.onStep?.("saving");
     const input = (): repo.SaveInput => ({
@@ -225,6 +229,7 @@ export function createEnrichmentPipeline(deps: Deps) {
         tags: topTags(p),
         encryptionKey: deps.encryptionKey,
         requestId: job.requestId,
+        ...(o.expectedCreatorId ? { expectedCreatorId: o.expectedCreatorId } : {}),
         ...(attributes ? { attributes } : {}),
         ...(noAi ? { keepAssessment: true } : {}),
         performance: contentPerformance(p, { youtubeDerived: youtube.derivedMetrics }),
@@ -274,6 +279,16 @@ export function createEnrichmentPipeline(deps: Deps) {
     return processProfile(job, await archive(job, scraped.provider, scraped.raw), scraped.raw, { onSaved: async () => {} }, { system: true });
   }
 
+  /** Staff-triggered single-profile refresh, pinned to its reviewed creator. It cannot create or merge creators. */
+  async function enrichManualSocialLink(target: { creatorId: string; platform: CreatorPlatform; handle: string; canonicalUrl: string }): Promise<EnrichResult> {
+    const job: EnrichJob = { jobId: randomUUID(), workspaceId: "", platform: target.platform, handle: target.handle, canonicalUrl: target.canonicalUrl, requestId: null };
+    const owner = await deps.db.withSystem((tx) => repo.findProfileByUrl(tx, target.canonicalUrl));
+    if (!owner || owner.creatorId !== target.creatorId) throw new Error("Manually linked profile is no longer attached to the reviewed creator");
+    const scraped = await deps.scraper.fetchProfile({ platform: job.platform, handle: job.handle, ctx: { workspaceId: null, jobId: job.jobId, requestId: null } });
+    const payloadId = await archive(job, scraped.provider, scraped.raw);
+    return processProfile(job, payloadId, scraped.raw, { onSaved: async () => {} }, { system: true, assess: true, expectedCreatorId: target.creatorId });
+  }
+
   /** Re-runs signals and the AI from the archived response (after an AI failure). Throws so the queue retries. */
   async function reassess(creatorId: string): Promise<"assessed" | "missing"> {
     const settings = await deps.db.withSystem((tx) => repo.getEnrichmentSettings(tx));
@@ -311,7 +326,7 @@ export function createEnrichmentPipeline(deps: Deps) {
     await storage.ensureBucket(AVATAR_BUCKET, { public: true });
   }
 
-  return { enrich, archive, archived, profileForUrl, processProfile, refreshKnown, reassess, purgeExpiredPayloads, ensureBuckets, storage };
+  return { enrich, archive, archived, profileForUrl, processProfile, refreshKnown, enrichManualSocialLink, reassess, purgeExpiredPayloads, ensureBuckets, storage };
 }
 
 export type EnrichmentPipeline = ReturnType<typeof createEnrichmentPipeline>;

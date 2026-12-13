@@ -103,6 +103,24 @@ describe("staff creator editor (owner, 22 Nov)", () => {
     expect(removed).toEqual([id]);
   });
 
+  it("Add Other Socials normalizes URLs and handles, records provenance, reserves ownership, and queues one targeted enrichment", async () => {
+    const { app, as } = await setup();
+    const admin = await as("admin");
+    const creator = await addCreator(db, { displayName: "Social Link Owner", profiles: [{ platform: "instagram", handle: "owner_ig" }] });
+    const add = (profileUrl: string, platform?: string) => app.inject({ method: "POST", url: `/admin/v1/catalogue/creators/${creator}/social-links`, headers: admin, payload: { sourceUrl: "https://instagram.com/owner_ig", profileUrl, ...(platform ? { platform } : {}), reason: "Public cross-link reviewed by staff" } });
+
+    expect((await add("@owner_tt", "tiktok")).statusCode).toBe(200);
+    const rows = await ownerQuery<{ platform: string; handle: string; canonical_url: string }>(`select platform, handle, canonical_url from gcp.creator_profiles where creator_id = '${creator}' and platform = 'tiktok'`);
+    expect(rows).toEqual([{ platform: "tiktok", handle: "owner_tt", canonical_url: "https://tiktok.com/@owner_tt" }]);
+    expect(await ownerQuery(`select 1 from gcp.creator_links where creator_id = '${creator}' and url = 'https://tiktok.com/@owner_tt' and source = 'manual_staff_link'`)).toHaveLength(1);
+    expect(await ownerQuery(`select 1 from platform.outbox where aggregate_id = '${creator}' and event_type = 'creator.manual_social_enrichment_requested' and payload->>'canonicalUrl' = 'https://tiktok.com/@owner_tt'`)).toHaveLength(1);
+
+    const other = await addCreator(db, { displayName: "Different Owner", primaryPlatform: "youtube", profiles: [{ platform: "youtube", handle: "other_channel" }] });
+    expect((await app.inject({ method: "POST", url: `/admin/v1/catalogue/creators/${creator}/social-links`, headers: admin, payload: { sourceUrl: "https://instagram.com/owner_ig", profileUrl: "https://youtube.com/@other_channel", reason: "Public cross-link reviewed by staff" } })).statusCode).toBe(409);
+    expect(await ownerQuery(`select 1 from platform.outbox where aggregate_id = '${creator}' and event_type = 'creator.manual_social_enrichment_requested' and payload->>'canonicalUrl' = 'https://youtube.com/@other_channel'`)).toHaveLength(0);
+    expect(await ownerQuery(`select 1 from gcp.creator_profiles where creator_id = '${other}' and canonical_url = 'https://youtube.com/@other_channel'`)).toHaveLength(1);
+  });
+
   it("Trash hides a creator, Restore brings it back, Ban blocks its links, and the daily purge erases only what is older than 45 days", async () => {
     const { app, as } = await setup();
     const admin = await as("admin");

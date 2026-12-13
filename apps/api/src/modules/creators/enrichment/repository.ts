@@ -142,6 +142,8 @@ export type SaveInput = {
   tags: string[];
   encryptionKey: Buffer;
   requestId: string | null;
+  /** Staff-triggered enrichment must update the creator whose link was reviewed; never create or merge another creator. */
+  expectedCreatorId?: string;
   /** search-v2 evidence policy: city, country and niches come from evidence, and the evidence rows are kept. */
   attributes?: AttributeDecision;
 };
@@ -201,6 +203,9 @@ export async function saveEnrichment(tx: Tx, i: SaveInput): Promise<{ creatorId:
   const status = assessmentStatusOf(i);
   const score = status === "assessed" ? (i.assessment?.value.score ?? null) : null;
   const existing = await findProfileByUrl(tx, i.canonicalUrl);
+  if (i.expectedCreatorId && (!existing || existing.creatorId !== i.expectedCreatorId)) {
+    throw new Error("Manually linked profile ownership changed before enrichment could be saved");
+  }
   const a = i.assessment?.value ?? null;
   let creatorId: string;
   let profileId: string;

@@ -76,7 +76,8 @@ export const creatorEditSchema = z
 export const creatorReasonSchema = z.object({ reason });
 export const creatorManualSocialLinkSchema = z.object({
   sourceUrl: z.string().trim().min(8).max(500),
-  profileUrl: z.string().trim().min(8).max(500),
+  profileUrl: z.string().trim().min(1).max(500),
+  platform: z.enum(["instagram", "tiktok", "youtube"]).optional(),
   reason: z.string().trim().min(12).max(500),
 });
 /** Staff add a contact (owner, 29 Nov: "edit them, add contact info"); "verified" when it was confirmed with the creator. */
@@ -265,8 +266,12 @@ export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; rein
     /** Attach a social profile only after staff confirm it is linked from one of this creator's stored profiles. */
     async addManualSocialLink(staff: StaffPrincipal, id: string, body: z.infer<typeof creatorManualSocialLinkSchema>, meta: Meta) {
       const source = normalizeProfileUrl(body.sourceUrl);
-      const target = normalizeProfileUrl(body.profileUrl);
+      const rawTarget = body.profileUrl.trim();
+      const target = normalizeProfileUrl(rawTarget) ?? (body.platform && /^@?[a-z0-9._-]{1,100}$/i.test(rawTarget)
+        ? normalizeProfileUrl(`${body.platform}.com/${body.platform === "instagram" ? rawTarget.replace(/^@/, "") : `@${rawTarget.replace(/^@/, "")}`}`)
+        : null);
       if (!source || !target) throw new AppError("VALIDATION_FAILED", "Enter valid Instagram, TikTok, or YouTube profile URLs.");
+      if (body.platform && normalizeProfileUrl(rawTarget) && target.platform !== body.platform) throw new AppError("VALIDATION_FAILED", "The selected platform does not match this profile URL.");
       if (source.platform === target.platform) throw new AppError("VALIDATION_FAILED", "The linked account must be on a different platform.");
       await deps.db.withSystem(async (tx) => {
         await exists(tx, id);
@@ -280,8 +285,26 @@ export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; rein
         if (owned && owned.creator_id !== id) throw new AppError("CONFLICT", "That profile is already associated with a different creator. Review it manually; identities were not merged.");
         await tx.execute(sql`
           insert into gcp.creator_links (creator_id, platform, url, source)
-          values (${id}, ${target.platform}, ${target.canonicalUrl}, 'manual')
-          on conflict (creator_id, url) do update set last_seen_at = now(), source = 'manual'`);
+          values (${id}, ${target.platform}, ${target.canonicalUrl}, 'manual_staff_link')
+          on conflict (creator_id, url) do update set last_seen_at = now(), source = 'manual_staff_link'`);
+        // Reserve this canonical profile for this creator before enqueueing. The standard enrichment save will update
+        // this row, so its normal path cannot accidentally create a second creator for the submitted social account.
+        const handle = target.canonicalUrl.split("/").filter(Boolean).at(-1)?.replace(/^@/, "") ?? "";
+        await tx.execute(sql`
+          insert into gcp.creator_profiles (creator_id, platform, handle, canonical_url)
+          values (${id}, ${target.platform}, ${handle}, ${target.canonicalUrl})
+          on conflict (platform, canonical_url) do nothing`);
+        const [reserved] = await tx.execute<{ creator_id: string }>(sql`
+          select creator_id from gcp.creator_profiles where platform = ${target.platform} and canonical_url = ${target.canonicalUrl}`);
+        if (!reserved || reserved.creator_id !== id) throw new AppError("CONFLICT", "That profile was linked to another creator while you were saving. Review it manually; identities were not merged.");
+        await writeOutbox(tx, {
+          eventType: "creator.manual_social_enrichment_requested",
+          aggregateType: "creator",
+          aggregateId: id,
+          workspaceId: null,
+          payload: { creatorId: id, platform: target.platform, canonicalUrl: target.canonicalUrl, handle },
+          requestId: meta.requestId,
+        });
         await changed(tx, id, meta);
         await recordStaffAudit(tx, { staffId: staff.staffId, action: "catalogue.social_profile.linked_manually", targetType: "creator", targetId: id,
           metadata: { sourceUrl: source.canonicalUrl, profileUrl: target.canonicalUrl, reason: body.reason }, ip: meta.ip, requestId: meta.requestId });

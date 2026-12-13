@@ -6,7 +6,7 @@ import { FixtureScraper, MemoryStorage, MockLlm, ProviderError, scraperFixture }
 import { isIndexable } from "../projection";
 import * as repo from "../repository";
 import { suppress } from "../suppressions";
-import { TEST_KEY } from "../test-fixtures";
+import { addCreator, TEST_KEY } from "../test-fixtures";
 import { createEnrichmentPipeline, type EnrichJob, type EnrichResult } from "./pipeline";
 
 const db = createTestDatabase();
@@ -55,6 +55,36 @@ function hooks() {
 }
 
 describe("enrichment pipeline", () => {
+  it.each([
+    ["instagram", "linked_ig", "https://instagram.com/linked_ig"],
+    ["tiktok", "@linked_tt", "https://tiktok.com/@linked_tt"],
+    ["youtube", "@linked_yt", "https://youtube.com/@linked_yt"],
+  ] as const)("staff-linked %s profile enriches and scores only the reviewed creator", async (platform, handle, canonicalUrl) => {
+    const { pipeline, scraper } = setup();
+    const creatorId = await addCreator(db, { displayName: "Existing Creator" });
+    const normalizedHandle = handle.replace(/^@/, "");
+    await ownerQuery(`insert into gcp.creator_profiles (creator_id, platform, handle, canonical_url) values ('${creatorId}', '${platform}', '${normalizedHandle}', '${canonicalUrl}')`);
+    const out = await pipeline.enrichManualSocialLink({ creatorId, platform, handle: normalizedHandle, canonicalUrl });
+    expect(out).toMatchObject({ kind: "saved", creatorId, outcome: "refreshed", assessment: "assessed" });
+    expect(scraper.calls).toHaveLength(1);
+    expect(scraper.calls[0]).toMatchObject({ platform, handle: normalizedHandle });
+    const rows = await ownerQuery<{ profiles: number; metrics: number; score: number | null }>(`select (select count(*)::int from gcp.creator_profiles where creator_id = '${creatorId}') profiles, (select count(*)::int from gcp.profile_metric_snapshots s join gcp.creator_profiles p on p.id = s.profile_id where p.creator_id = '${creatorId}' and p.canonical_url = '${canonicalUrl}') metrics, authenticity_score score from gcp.creators where id = '${creatorId}'`);
+    expect(rows[0]).toMatchObject({ profiles: 2, metrics: 1 });
+    expect(rows[0]?.score).not.toBeNull();
+    expect(await ownerQuery(`select 1 from gcp.creators where primary_handle = '${normalizedHandle}' and id <> '${creatorId}'`)).toHaveLength(0);
+  });
+
+  it("keeps ownership intact and lets the worker retry when a linked-profile provider fails", async () => {
+    const failedScraper = new FixtureScraper({ instagram: new ProviderError(true, "provider", "fixture provider unavailable") });
+    const { pipeline } = setup({ scraper: failedScraper });
+    const creatorId = await addCreator(db);
+    await ownerQuery(`insert into gcp.creator_profiles (creator_id, platform, handle, canonical_url) values ('${creatorId}', 'instagram', 'linked_ig', 'https://instagram.com/linked_ig')`);
+    await expect(pipeline.enrichManualSocialLink({ creatorId, platform: "instagram", handle: "linked_ig", canonicalUrl: "https://instagram.com/linked_ig" })).rejects.toThrow("fixture provider unavailable");
+    expect(await ownerQuery(`select 1 from gcp.creator_profiles where creator_id = '${creatorId}' and canonical_url = 'https://instagram.com/linked_ig'`)).toHaveLength(1);
+    expect(await ownerQuery(`select 1 from gcp.profile_metric_snapshots s join gcp.creator_profiles p on p.id = s.profile_id where p.canonical_url = 'https://instagram.com/linked_ig'`)).toHaveLength(0);
+    expect(await ownerQuery(`select 1 from gcp.creators where primary_handle = 'linked_ig' and id <> '${creatorId}'`)).toHaveLength(0);
+  });
+
   it("creates a creator with metrics, history, archive, links, assessment and an index event", async () => {
     const raw = structuredClone(scraperFixture("instagram-profile.json")) as Record<string, unknown>[];
     (raw[0] as Record<string, unknown>)["profilePicUrlHD"] = "https://scontent-man2-1.cdninstagram.com/v/t51/coke_studio.jpg";

@@ -34,6 +34,7 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
   const [evidence, setEvidence] = useState(top?.url ?? "");
   const [linkedSourceUrl, setLinkedSourceUrl] = useState(top?.url ?? "");
   const [linkedProfileUrl, setLinkedProfileUrl] = useState("");
+  const [linkedPlatform, setLinkedPlatform] = useState<"auto" | "instagram" | "tiktok" | "youtube">("auto");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const why = withNote(reason, "Creator Checks");
@@ -126,20 +127,26 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
         {canEdit && c.status !== "trashed" && (
           <form className="mt-4 rounded-xl border border-cyan-100 bg-cyan-50/40 p-3.5" onSubmit={(e) => {
             e.preventDefault();
-            void run(() => post("/social-links", { sourceUrl: linkedSourceUrl, profileUrl: linkedProfileUrl.trim(), reason: reason.trim() }), `Linked profile for ${c.displayName}`)
-              .then((ok) => { if (ok) { setLinkedProfileUrl(""); void qc.invalidateQueries({ queryKey: ["admin", "creators"] }); } });
+            void run(() => post("/social-links", { sourceUrl: linkedSourceUrl, profileUrl: linkedProfileUrl.trim(), ...(linkedPlatform !== "auto" ? { platform: linkedPlatform } : {}), reason: reason.trim() }), `Linked profile for ${c.displayName}; enrichment queued`)
+              .then((ok) => { if (ok) { setLinkedProfileUrl(""); setLinkedPlatform("auto"); void qc.invalidateQueries({ queryKey: ["admin", "creators"] }); } });
           }}>
             <p className="text-xs font-bold text-slate-800">Add a linked social profile</p>
-            <p className="mt-1 text-[11px] text-slate-600">Use a public profile already in this creator’s record as evidence. This records the link and provenance; it does not scrape or merge identities.</p>
+            <p className="mt-1 text-[11px] text-slate-600">Use a public profile already in this creator’s record as evidence. URLs are detected automatically. For a bare @handle, select its platform. MUSHIN enriches only this submitted profile; conflicting identities are blocked.</p>
             <div className="mt-3 grid gap-2 md:grid-cols-2">
               <select aria-label="Evidence profile" value={linkedSourceUrl} onChange={(e) => setLinkedSourceUrl(e.target.value)} className={field}>
                 {c.profiles.map((p) => <option key={p.url} value={p.url}>{p.platform} · @{p.handle}</option>)}
               </select>
-              <input aria-label="Linked social profile URL" value={linkedProfileUrl} onChange={(e) => setLinkedProfileUrl(e.target.value)} placeholder="instagram.com/creator" className={field} />
+              <input aria-label="Linked social profile URL or handle" value={linkedProfileUrl} onChange={(e) => setLinkedProfileUrl(e.target.value)} placeholder="instagram.com/creator or @handle" className={field} />
+              <select aria-label="Linked profile platform" value={linkedPlatform} onChange={(e) => setLinkedPlatform(e.target.value as typeof linkedPlatform)} className={field}>
+                <option value="auto">Detect from URL</option>
+                <option value="instagram">Instagram handle</option>
+                <option value="tiktok">TikTok handle</option>
+                <option value="youtube">YouTube handle</option>
+              </select>
             </div>
             <div className="mt-2 flex gap-2">
               <input aria-label="Reason this profile is linked" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="Where the profile link was found (required)" className={`${field} font-normal`} />
-              <button type="submit" disabled={busy || !c.profiles.length || linkedProfileUrl.trim().length < 8 || reason.trim().length < 12} className="shrink-0 rounded-xl bg-[#131b2e] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50">Add link</button>
+              <button type="submit" disabled={busy || !c.profiles.length || linkedProfileUrl.trim().length < 1 || reason.trim().length < 12} className="shrink-0 rounded-xl bg-[#131b2e] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50">Add & enrich</button>
             </div>
           </form>
         )}

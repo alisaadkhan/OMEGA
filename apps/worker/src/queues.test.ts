@@ -130,7 +130,7 @@ describe("discovery handlers", () => {
       runner: { run: async (id, ws) => void calls.push(`run:${id}:${ws}`), sweepStuck: async () => (calls.push("sweep"), 0) },
       liveRunner: { run: async () => undefined },
       searchCache: { purge: async () => 0 },
-      pipeline: { reassess: async (id) => (calls.push(`reassess:${id}`), "assessed" as const), purgeExpiredPayloads: async () => (calls.push("purge"), 0) },
+      pipeline: { reassess: async (id) => (calls.push(`reassess:${id}`), "assessed" as const), purgeExpiredPayloads: async () => (calls.push("purge"), 0), enrichManualSocialLink: async (target) => (calls.push(`manual:${target.platform}:${target.handle}`), { kind: "saved" as const, creatorId: target.creatorId, outcome: "refreshed" as const, assessment: "assessed" as const, profile: {} as never }) },
     });
     const dispatch = createDispatcher(handlers, createLogger({ level: "silent" }));
     await dispatch([{ id: "j1", data: job("discovery.requested", { jobId: "a" }) }]);
@@ -138,7 +138,8 @@ describe("discovery handlers", () => {
     await dispatch([{ id: "j3", data: job("creator.assessment_requested", { creatorId: "c" }, null) }]);
     await dispatch([{ id: "j4", data: job("system.discovery_sweep", {}, null) }]);
     await dispatch([{ id: "j5", data: job("system.purge_raw_payloads", {}, null) }]);
-    expect(calls).toEqual(["run:a:w1", "run:b:w1", "reassess:c", "sweep", "purge"]);
+    await dispatch([{ id: "j8", data: job("creator.manual_social_enrichment_requested", { creatorId: "c1", platform: "youtube", handle: "creator", canonicalUrl: "https://youtube.com/@creator" }, null) }]);
+    expect(calls).toEqual(["run:a:w1", "run:b:w1", "reassess:c", "sweep", "purge", "manual:youtube:creator"]);
     await expect(dispatch([{ id: "j6", data: job("discovery.requested", {}, "w1") }])).rejects.toThrow(/jobId/);
     await expect(dispatch([{ id: "j7", data: job("discovery.requested", { jobId: "a" }, null) }])).rejects.toThrow(/workspace/);
     for (const key of ["discovery_sweep", "purge_raw_payloads"]) expect(SCHEDULES.find((s) => s.key === key)).toMatchObject({ queue: "system" });
@@ -164,7 +165,7 @@ describe("live discovery and erasure handlers", () => {
         runner: { run: async () => undefined, sweepStuck: async () => 0 },
         liveRunner: { run: async (id, ws) => void calls.push(`live:${id}:${ws}`) },
         searchCache: { purge: async () => (calls.push("purge-search"), 0) },
-        pipeline: { reassess: async () => "assessed" as const, purgeExpiredPayloads: async () => 0 },
+        pipeline: { reassess: async () => "assessed" as const, purgeExpiredPayloads: async () => 0, enrichManualSocialLink: async () => ({ kind: "unavailable" as const, code: "NOT_FOUND" as const, message: "not found" }) },
       }),
       ...erasureHandlers({ eraser: { erase: async (id) => void calls.push(`erase:${id}`), clearOldEmails: async () => (calls.push("purge-emails"), 0), purgeTrashed: async () => (calls.push("purge-trash"), []) } }),
     };
