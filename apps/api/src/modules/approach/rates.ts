@@ -79,11 +79,12 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
 
     /** The eligible/searchable outreach pool, status, and publication coverage. No addresses or message contents. */
     async rateTargets(staffId: string) {
-      const rows = await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; name: string; handle: string | null; primary_platform: string | null; rate_inquiry_status: RateInquiry["status"] | null; published_rate_count: number; draft_rate_count: number; last_catalogue_change: string | null; last_rate_email_sent: string | null }>(sql`select * from platform.staff_rate_targets(${staffId})`));
+      const rows = await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; name: string; handle: string | null; primary_platform: string | null; rate_inquiry_status: RateInquiry["status"] | null; published_rate_count: number; draft_rate_count: number; last_catalogue_change: string | null; last_rate_email_sent: string | null; last_catalogue_email_status: "sending" | "sent" | "failed" | "unknown" | null }>(sql`select * from platform.staff_rate_targets(${staffId})`));
       return rows.map((r) => ({ creatorId: r.creator_id, name: r.name, handle: r.handle, platform: r.primary_platform,
         inquiryStatus: r.rate_inquiry_status, publishedRateCount: Number(r.published_rate_count), draftRateCount: Number(r.draft_rate_count),
         lastCatalogueChange: r.last_catalogue_change ? new Date(r.last_catalogue_change).toISOString() : null,
-        lastRateEmailSent: r.last_rate_email_sent ? new Date(r.last_rate_email_sent).toISOString() : null }));
+        lastRateEmailSent: r.last_rate_email_sent ? new Date(r.last_rate_email_sent).toISOString() : null,
+        lastCatalogueEmailStatus: r.last_catalogue_email_status }));
     },
 
     /** Staff-only catalogue editor; customer profile reads are separately protected by published-only RLS. */
@@ -113,7 +114,7 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
 
     async previewRateCatalogue(creatorIds: string[], staffId: string) {
       const selected = new Set(creatorIds);
-      const eligible = new Map((await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; name: string; handle: string | null; primary_platform: string | null; rate_inquiry_status: RateInquiry["status"] | null; published_rate_count: number; draft_rate_count: number; last_catalogue_change: string | null; last_rate_email_sent: string | null }>(sql`select * from platform.staff_rate_targets(${staffId})`)))
+      const eligible = new Map((await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; name: string; handle: string | null; primary_platform: string | null; rate_inquiry_status: RateInquiry["status"] | null; published_rate_count: number; draft_rate_count: number; last_catalogue_change: string | null; last_rate_email_sent: string | null; last_catalogue_email_status: "sending" | "sent" | "failed" | "unknown" | null }>(sql`select * from platform.staff_rate_targets(${staffId})`)))
         .filter((x) => selected.has(x.creator_id)).map((x) => [x.creator_id, {
           creatorId: x.creator_id, name: x.name, handle: x.handle, platform: x.primary_platform, inquiryStatus: x.rate_inquiry_status,
           publishedRateCount: Number(x.published_rate_count), draftRateCount: Number(x.draft_rate_count), lastCatalogueChange: x.last_catalogue_change,

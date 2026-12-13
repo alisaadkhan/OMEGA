@@ -19,6 +19,7 @@ import { planAssignedEmail } from "./templates/plan-assigned";
 import { reauthenticationEmail } from "./templates/reauthentication";
 import { removalDoneEmail } from "./templates/removal-done";
 import { staffAlertCreatorReviewEmail } from "./templates/staff-alert-creator-review";
+import { staffAlertCreatorReplyEmail } from "./templates/staff-alert-creator-reply";
 import { staffAlertDefaultEmail } from "./templates/staff-alert-default";
 import { staffAlertNewUserEmail } from "./templates/staff-alert-new-user";
 import { staffAlertPaymentFailedEmail } from "./templates/staff-alert-payment-failed";
@@ -68,6 +69,7 @@ export const EMAIL_TEMPLATES: readonly EmailTemplate<never>[] = [
   reauthenticationEmail,
   removalDoneEmail,
   staffAlertCreatorReviewEmail,
+  staffAlertCreatorReplyEmail,
   staffAlertDefaultEmail,
   staffAlertNewUserEmail,
   staffAlertPaymentFailedEmail,
@@ -100,7 +102,7 @@ export const notificationTemplate = (kind: string | null): EmailTemplate<Notific
 
 /** The template for a staff alert kind (unknown kinds use the generic staff alert). */
 const STAFF_ALERTS: Record<string, EmailTemplate<StaffAlertData>> = Object.fromEntries(
-  [staffAlertCreatorReviewEmail, staffAlertNewUserEmail, staffAlertPaymentFailedEmail, staffAlertPaymentProofEmail, staffAlertProfileReportEmail, staffAlertSubscriptionEmail, staffAlertTicketEmail, staffAlertTrialRequestEmail, staffAlertYoutubeClearingEmail].map((t) => [t.id.replace(/^staff_/, ""), t]),
+  [staffAlertCreatorReviewEmail, staffAlertCreatorReplyEmail, staffAlertNewUserEmail, staffAlertPaymentFailedEmail, staffAlertPaymentProofEmail, staffAlertProfileReportEmail, staffAlertSubscriptionEmail, staffAlertTicketEmail, staffAlertTrialRequestEmail, staffAlertYoutubeClearingEmail].map((t) => [t.id.replace(/^staff_/, ""), t]),
 );
 export const staffAlertTemplate = (kind: string | null): EmailTemplate<StaffAlertData> => STAFF_ALERTS[kind ?? ""] ?? staffAlertDefaultEmail;
 

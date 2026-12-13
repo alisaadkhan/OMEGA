@@ -79,6 +79,7 @@ export async function fileReplies(db: Db, inbox: ReplyInbox, encryptionKey?: Buf
       const from = (r.from ?? "").trim().toLowerCase();
       if (encryptionKey && from.includes("@")) {
         await tx.execute(sql`select platform.inbox_receive(${r.token}, ${r.messageId}, ${encryptSecret(from, encryptionKey)}, ${sha256Hex(from)}, ${r.fromName ?? null}, ${r.subject ?? ""}, ${r.body})`);
+        await tx.execute(sql`select platform.staff_notify_creator_reply(${r.messageId})`);
       }
     });
   });

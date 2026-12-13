@@ -64,7 +64,8 @@ const DOCS: Record<LegalDoc, Doc> = {
               "Use contact details or insights obtained from MUSHIN to send unlawful spam or violate data protection laws.",
               "Interfere with the security, stability, or availability of our infrastructure.",
             ]} />
-            <p>We may suspend or terminate accounts that violate these rules.</p>
+            <p><strong className="font-semibold text-slate-900">Creator relationship protection:</strong> You must not ask a creator for direct contact information or propose, arrange, or conduct a deal outside MUSHIN using a creator relationship or information obtained through the Service. A first and second violation may result in warnings. After two warnings, a further violation results in permanent account suspension without an appeal through MUSHIN, including for an account with an annual subscription. This policy remains subject to any mandatory, non-waivable rights or remedies under applicable law.</p>
+            <p>We may suspend or terminate accounts that violate these rules, subject to applicable law.</p>
           </>
         ),
       },

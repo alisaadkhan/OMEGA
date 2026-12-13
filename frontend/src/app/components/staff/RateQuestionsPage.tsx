@@ -23,6 +23,14 @@ function CatalogueUpdates() {
   const rows = (targets.data?.targets ?? []).filter((t) => `${t.name} ${t.handle ?? ""} ${t.platform ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()));
   const canSelect = rows.filter((t) => t.publishedRateCount > 0);
   const selectedWithRates = selected.filter((id) => (targets.data?.targets ?? []).some((t) => t.creatorId === id && t.publishedRateCount > 0));
+  const queueCounts = {
+    needs: rows.filter((t) => t.inquiryStatus === null).length,
+    sent: rows.filter((t) => t.inquiryStatus === "sent" || t.inquiryStatus === "sending").length,
+    received: rows.filter((t) => t.inquiryStatus === "replied").length,
+    published: rows.filter((t) => t.publishedRateCount > 0).length,
+    update: rows.filter((t) => t.lastCatalogueChange && t.lastRateEmailSent && t.lastCatalogueChange > t.lastRateEmailSent).length,
+    failed: rows.filter((t) => t.inquiryStatus === "failed" || t.lastCatalogueEmailStatus === "failed").length,
+  };
 
   async function prepare() {
     if (!selectedWithRates.length) return;
@@ -54,11 +62,19 @@ function CatalogueUpdates() {
   return (
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h2 className="text-sm font-bold text-slate-900">Rate catalogue updates</h2><p className="mt-1 text-xs text-slate-500">Eligible creators only. Nothing is emailed when rates change; select recipients, inspect the exact message, then send.</p></div>
+        <div><h2 className="text-sm font-bold text-slate-900">Reach Out · completed creators</h2><p className="mt-1 text-xs text-slate-500">Every searchable creator is listed here, including people with no rates yet. Email is sent only after you choose a send action.</p></div>
         <div className="flex gap-2">
           <button type="button" disabled={busy || !selectedWithRates.length} onClick={() => void prepare()} className="btn btn-secondary btn-sm">{busy ? "Working…" : `Preview ${selectedWithRates.length} selected`}</button>
           {previews?.length ? <button type="button" disabled={busy} onClick={() => void send()} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />Send exact preview</button> : null}
         </div>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2" aria-label="Completed creator rate statuses">
+        <Badge tone="amber">Needs Rate Inquiry · {fmtNum(queueCounts.needs)}</Badge>
+        <Badge tone="slate">Rate Inquiry Sent · {fmtNum(queueCounts.sent)}</Badge>
+        <Badge tone="cyan">Rates Received · {fmtNum(queueCounts.received)}</Badge>
+        <Badge tone="emerald">Rates Published · {fmtNum(queueCounts.published)}</Badge>
+        <Badge tone="amber">Rate Update Needed · {fmtNum(queueCounts.update)}</Badge>
+        <Badge tone="rose">Outreach Failed · {fmtNum(queueCounts.failed)}</Badge>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <input aria-label="Search eligible creators" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, handle or platform" className="min-w-[220px] flex-1 rounded-lg border border-slate-200 px-3 py-2 text-xs" />
@@ -68,7 +84,7 @@ function CatalogueUpdates() {
       <div className="mt-3 max-h-72 overflow-auto rounded-lg border border-slate-200">
         <table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-50 text-slate-500"><tr><th className="p-2">Select</th><th className="p-2">Creator</th><th className="p-2">Rate / outreach status</th><th className="p-2">Last rate update</th></tr></thead>
           <tbody>{rows.map((t) => {
-            const state = t.inquiryStatus === null ? "Never asked" : t.publishedRateCount === 0 ? "No published rate" : t.draftRateCount ? "Incomplete draft rates" : t.lastCatalogueChange && (!t.lastRateEmailSent || t.lastCatalogueChange > t.lastRateEmailSent) ? "New catalogue entries" : t.inquiryStatus === "replied" ? "Rate reply received" : "Rates available";
+            const state = t.inquiryStatus === "failed" || t.lastCatalogueEmailStatus === "failed" ? "Outreach Failed" : t.inquiryStatus === "replied" ? "Rates Received" : t.inquiryStatus === "sending" || t.inquiryStatus === "sent" ? "Rate Inquiry Sent" : t.lastCatalogueChange && t.lastRateEmailSent && t.lastCatalogueChange > t.lastRateEmailSent ? "Rate Update Needed" : t.publishedRateCount > 0 ? "Rates Published" : "Needs Rate Inquiry";
             return <tr key={t.creatorId} className="border-t border-slate-100"><td className="p-2"><input aria-label={`Select ${t.name}`} type="checkbox" disabled={!t.publishedRateCount} checked={selected.includes(t.creatorId)} onChange={(e) => { setSelected((old) => e.target.checked ? [...old, t.creatorId] : old.filter((id) => id !== t.creatorId)); setPreviews(null); }} /></td>
               <td className="p-2 font-medium text-slate-800">{t.name}<span className="ml-1 text-slate-400">{t.handle ? `@${t.handle.replace(/^@/, "")}` : ""} · {t.platform ?? ""}</span></td>
               <td className="p-2 text-slate-600">{state} · {t.publishedRateCount} published{t.draftRateCount ? `, ${t.draftRateCount} draft` : ""}</td><td className="p-2 text-slate-500">{t.lastCatalogueChange ? fmtWhen(t.lastCatalogueChange) : "—"}</td></tr>;

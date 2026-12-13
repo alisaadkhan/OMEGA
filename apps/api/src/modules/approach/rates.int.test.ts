@@ -28,9 +28,9 @@ const tokenOf = (replyTo: string | undefined) => /\+r_([a-z0-9]+)@/.exec(replyTo
 const STAFF = "00000000-0000-4000-8000-000000000001";
 const ADMIN = "00000000-0000-4000-8000-000000000002";
 /** Only creators customers can find in search are asked (owner, 10 Dec): put one in search. */
-const inSearch = (id: string) => ownerQuery(`insert into gcp.creator_search_documents (creator_id, display_name, primary_handle, updated_epoch, search_text, search_vector, eligible, eligible_until_epoch)
-  values ('${id}', 'x', 'x', 0, 'x', to_tsvector('x'), true, extract(epoch from now())::bigint + 86400)
-  on conflict (creator_id) do update set eligible = true, eligible_until_epoch = excluded.eligible_until_epoch`);
+const inSearch = (id: string) => ownerQuery(`insert into gcp.creator_search_documents (creator_id, display_name, primary_handle, updated_epoch, search_text, search_vector, eligible, eligible_until_epoch, search_eligible)
+  values ('${id}', 'x', 'x', 0, 'x', to_tsvector('x'), true, extract(epoch from now())::bigint + 86400, true)
+  on conflict (creator_id) do update set eligible = true, eligible_until_epoch = excluded.eligible_until_epoch, search_eligible = true`);
 const addListed = async (...a: Parameters<typeof addCreator>) => { const id = await addCreator(...a); await inSearch(id); return id; };
 
 describe("rate questions (owner, 10 Dec)", () => {
@@ -81,6 +81,20 @@ describe("rate questions (owner, 10 Dec)", () => {
     expect(list.find((q) => q.creatorId === a)).toMatchObject({ status: "replied", reply: "My rate is 30,000 PKR per reel." });
     expect(list.find((q) => q.creatorId === b)).toMatchObject({ status: "sent", reply: null });
     expect(await ownerQuery(`select count(*)::int n from wp.approach_messages`)).toEqual([{ n: 0 }]);
+  });
+
+  it("notifies only the CEO once for a creator reply without copying reply contents into the alert", async () => {
+    const { provider, inbox, service } = setup();
+    await addListed(db, { displayName: "Alerted Creator", contacts: [{ kind: "email", value: "alerted@x.pk", trust: "unverified", source: "bio" }] });
+    await service.sendRateQuestions();
+    const token = tokenOf(provider.sent[0]?.replyTo);
+    inbox.push({ token, messageId: "<alert-once@mail>", body: "Private rate details", from: "creator@example.test" });
+    inbox.push({ token, messageId: "<alert-once@mail>", body: "Private rate details", from: "creator@example.test" });
+    await fileReplies(db, inbox, TEST_KEY);
+    const rows = await ownerQuery<{ n: number; emails: number; body: string }>(`select count(*)::int n,
+      (select count(*)::int from staff.notification_emails e join staff.notifications x on x.id = e.notification_id where x.kind = 'creator_reply') emails,
+      max(body) body from staff.notifications where kind = 'creator_reply'`);
+    expect(rows[0]).toEqual({ n: 1, emails: 1, body: "Alerted Creator replied to a rate or catalogue email." });
   });
 
   it("keeps rate reply text behind the explicit CEO database flag", async () => {

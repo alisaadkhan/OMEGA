@@ -348,6 +348,20 @@ function CreatorRate({ id, pkr, canEdit }: { id: string; pkr: number | null; can
       setBusy(false);
     }
   };
+  const archive = async (rate: CreatorRate) => {
+    if (!window.confirm(`Archive “${rate.service}” for this creator? The rate will stop appearing in the catalogue and its history will be retained.`)) return;
+    setBusy(true);
+    try {
+      const input = creatorRateInputV2Schema.parse({ id: rate.id, origin: rate.origin === "legacy" ? "admin" : rate.origin,
+        service: rate.service, amount: rate.amount, currency: rate.currency, deliverables: rate.deliverables, terms: rate.terms,
+        internalNotes: null, publicationStatus: "archived", inquiryId: rate.inquiryId });
+      await adminRequest(`/admin/v1/catalogue/creators/${id}/rates`, z.object({ saved: z.literal(true) }), { method: "PUT", body: input });
+      toast.success(`${rate.service} rate archived; its history was kept`);
+      await qc.invalidateQueries({ queryKey: ["admin"] });
+    } catch (e) {
+      toast.error("Rate not archived", errText(e));
+    } finally { setBusy(false); }
+  };
   return (
     <section aria-label="Creator rate catalogue" className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2"><span className={label}>Rate catalogue</span><div className="flex gap-2">
@@ -356,7 +370,7 @@ function CreatorRate({ id, pkr, canEdit }: { id: string; pkr: number | null; can
       </div></div>
       {rates.isLoading ? <p className="text-xs text-slate-500">Loading rates…</p> : rates.isError ? <p role="alert" className="text-xs text-amber-800">Rates are available to Admin and the designated CEO account. {errText(rates.error)}</p> : rates.data?.rates.length ? <div className="space-y-2">
         {rates.data.rates.map((rate) => <div key={rate.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3">
-          <div className="flex flex-wrap items-start justify-between gap-2"><div><div className="text-xs font-bold text-slate-800">{rate.service} · {rate.currency} {rate.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}</div><div className="mt-1 flex gap-2 text-[10px] text-slate-500"><span>{rate.origin === "creator" ? "Creator-submitted" : rate.origin === "legacy" ? "Legacy · origin unknown" : "Administrator"}</span><span>· {rate.publicationStatus}</span></div></div>{canEdit && <button type="button" onClick={() => startEdit(rate)} className="text-xs font-semibold text-cyan-800 underline">Edit</button>}</div>
+          <div className="flex flex-wrap items-start justify-between gap-2"><div><div className="text-xs font-bold text-slate-800">{rate.service} · {rate.currency} {rate.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}</div><div className="mt-1 flex gap-2 text-[10px] text-slate-500"><span>{rate.origin === "creator" ? "Creator-submitted" : rate.origin === "legacy" ? "Legacy · origin unknown" : "Administrator"}</span><span>· {rate.publicationStatus}</span></div></div>{canEdit && rate.origin !== "legacy" && <div className="flex gap-3"><button type="button" onClick={() => startEdit(rate)} className="text-xs font-semibold text-cyan-800 underline">Edit</button>{rate.publicationStatus !== "archived" && <button type="button" disabled={busy} onClick={() => void archive(rate)} className="text-xs font-semibold text-rose-700 underline disabled:opacity-50">Archive</button>}</div>}</div>
           {rate.deliverables && <p className="mt-1 text-[11px] text-slate-600">Deliverables: {rate.deliverables}</p>}{rate.terms && <p className="mt-1 text-[11px] text-slate-600">Terms: {rate.terms}</p>}
         </div>)}
       </div> : <p className="text-xs text-slate-500">No rate entries. {pkr === null ? "No legacy price recorded." : `Legacy display price: Rs ${fmtNum(pkr)} (authorship unknown).`}</p>}

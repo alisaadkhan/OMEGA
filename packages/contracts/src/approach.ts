@@ -97,6 +97,7 @@ export const rateTargetSchema = z.object({
   creatorId: z.uuid(), name: z.string(), handle: z.string().nullable(), platform: z.string().nullable(),
   inquiryStatus: z.enum(["sending", "sent", "failed", "replied", "priced"]).nullable(),
   publishedRateCount: z.number().int(), draftRateCount: z.number().int(), lastCatalogueChange: z.string().nullable(), lastRateEmailSent: z.string().nullable(),
+  lastCatalogueEmailStatus: z.enum(["sending", "sent", "failed", "unknown"]).nullable().default(null),
 });
 export const rateTargetsSchema = z.object({ targets: z.array(rateTargetSchema) });
 export const rateCataloguePreviewSchema = z.object({

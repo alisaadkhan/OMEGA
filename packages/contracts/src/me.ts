@@ -6,7 +6,7 @@ export const workspaceRoleSchema = z.enum(["owner", "admin", "member"]);
  * The published Terms, Privacy Policy, Refund policy and Creator data notice (audit UX-01). Drafts pending legal review
  * (owner decision D-13): change this whenever their text changes, and everyone is asked to accept again.
  */
-export const LEGAL_VERSION = "2026-12-11-draft";
+export const LEGAL_VERSION = "2026-12-13-draft";
 export const acceptLegalSchema = z.object({ version: z.literal(LEGAL_VERSION, { message: "Please accept the current Terms and Privacy Policy." }) });
 
 export const meResponseSchema = z.object({
