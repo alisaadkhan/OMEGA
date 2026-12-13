@@ -96,7 +96,7 @@ export function createLiveRunner(deps: Deps) {
   async function rerank(tx: TenantTx, job: repo.JobRow, search: LiveSearch): Promise<number> {
     const ids = await repo.resultCreatorIds(tx, job.workspaceId, job.id);
     const [cards, rows, settings] = await Promise.all([
-      rankCards(tx, ids, search.filters, now(), deps.sourcePolicy),
+      rankCards(tx, ids, search.filters, now(), deps.sourcePolicy, true),
       repo.resultsAfter(tx, job.workspaceId, job.id, 0),
       getSearchSettings(tx),
     ]);

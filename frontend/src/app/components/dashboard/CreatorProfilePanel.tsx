@@ -33,6 +33,7 @@ export type Creator = {
   platform: "instagram" | "tiktok" | "youtube";
   city: string;
   niche: string;
+  primaryNiche?: string | null;
   /** "Estimated niche · Based on N recent posts" when the niche was read from posts, not the bio (directive 2026-11-03). */
   nicheNote?: string | null;
   followers: string;
@@ -54,6 +55,9 @@ export type Creator = {
   score: number;
   fitLabel: string;
   verified: boolean;
+  provenCreator?: boolean;
+  approachable?: boolean;
+  creatorTier?: "celebrity_mega" | "macro" | "mid_tier" | "micro" | "nano" | "emerging" | null;
   posts: number;
   avgLikes: string;
   avgComments: string;
@@ -65,6 +69,7 @@ export type Creator = {
 
 const PLATFORM_NAME: Record<Creator["platform"], string> = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube" };
 const COUNTRY: Record<string, string> = { PK: "Pakistan" };
+const CREATOR_TIER_LABEL: Record<NonNullable<Creator["creatorTier"]>, string> = { celebrity_mega: "Celebrity / Mega · 1M+", macro: "Macro", mid_tier: "Mid-tier", micro: "Micro", nano: "Nano", emerging: "Emerging" };
 
 
 /** The API's own reason a metric is missing, never a generic "Unavailable" (master directive 2026-11-03, Part 7). */
@@ -165,7 +170,7 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
               avatar={p?.avatarUrl ?? creator.avatar}
               verified={verified}
               platform={shownPlatform}
-              line={p ? detailsLine(p) : creator.niche && creator.niche !== "Unknown" ? creator.niche : ""}
+  line={p ? detailsLine(p) : [creator.primaryNiche, creator.city, creator.niche].filter((v, i, a) => v && v !== "Unknown" && a.indexOf(v) === i).join(" • ")}
               badge={creator.score > 0 ? (
                 <div className="flex items-center gap-1 rounded-full bg-cyan-50 px-3 py-1.5 text-[#006172]" title="IQ score: how well this creator matches your search.">
                   <Star aria-hidden className="h-4 w-4 fill-[#06B6D4] text-[#06B6D4]" />
@@ -265,6 +270,10 @@ function DetailsCard({ label, onClose, name, avatar, verified, platform, line, b
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="truncate text-xl font-bold tracking-tight text-slate-900">{name}</h2>
                 {verified && <VerifiedBadge platform={platform} />}
+                {creator?.provenCreator && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Verified Creator</span>}
+                {creator?.creatorTier && <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">{CREATOR_TIER_LABEL[creator.creatorTier]}</span>}
+                {creator?.approachable && <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700">Approachable</span>}
+                {creator?.primaryNiche && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">Primary niche: {creator.primaryNiche}</span>}
                 <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700"><PlatformIcon platform={platform} className="h-3.5 w-3.5" />{PLATFORM_LABEL[platform]}</span>
               </div>
               <div className="flex items-center gap-1.5 text-sm text-slate-500">

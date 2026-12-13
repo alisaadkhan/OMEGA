@@ -92,6 +92,8 @@ function leftoverDoc(id: string) {
     has_contact: false,
     has_email: false,
     has_phone: false,
+    search_eligible: false,
+    search_qualifying_platforms: [],
     audience_countries: [],
     followers_updated_epoch: null,
     updated_epoch: 1,

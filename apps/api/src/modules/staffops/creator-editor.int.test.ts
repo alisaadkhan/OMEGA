@@ -212,7 +212,7 @@ describe("staff creator editor (owner, 22 Nov)", () => {
     const before = await page();
     expect(before.counts.wrong_contact).toBe(1);
     expect(before.items[0]).toMatchObject({ id, contactReportedWrong: true, contacts: [expect.objectContaining({ kind: "email", status: "unverified" })] });
-    expect(JSON.stringify(before.items[0]?.contacts)).not.toContain("fixture.invalid"); // masked only
+    expect(JSON.stringify(before.items[0]?.contacts)).not.toContain("fixture.pk"); // masked only
     const old = before.items[0]?.contacts[0]?.id as string;
 
     const why = "Emailed the creator, address bounced";

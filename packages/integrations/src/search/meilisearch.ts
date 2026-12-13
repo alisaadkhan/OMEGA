@@ -22,6 +22,8 @@ const SETTINGS = {
     "eligible",
     "eligible_until",
     "qualifying_platforms",
+    "search_eligible",
+    "search_qualifying_platforms",
     "name_keys",
   ],
   sortableAttributes: ["followers", "engagement_rate", "authenticity_score"],

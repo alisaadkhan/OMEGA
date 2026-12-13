@@ -24,7 +24,7 @@ import type { CreatorDocument } from "@mushin/integrations";
 import type { MatchFields } from "./match-reasons";
 import { creatorEligibility, ELIGIBILITY_VERSION, type CreatorEligibility, type EligibilityProfile, countryLocked } from "./eligibility";
 import { isMinorProtected, maskContact, type FitWeights, type FreshnessThresholds, type LabelThresholds, type SummarySource } from "./rules";
-import { CREATOR_BASE_VISIBLE, CREATOR_VISIBLE } from "./visibility";
+import { CREATOR_BASE_VISIBLE, CREATOR_SEARCH_ELIGIBLE, CREATOR_VISIBLE } from "./visibility";
 
 type Tx = TenantTx | SystemTx;
 type Platform = "instagram" | "tiktok" | "youtube";
@@ -70,6 +70,7 @@ export type CardRow = {
   city: string | null;
   country: string | null;
   niches: string[];
+  primaryNiche: string | null;
   nicheSource: "bio_identified" | "post_estimated" | null;
   nichePostsAssessed: number | null;
   tags: string[];
@@ -92,24 +93,25 @@ export type CardRow = {
 };
 
 /** Card data straight from Postgres; creators the index still lists but Postgres now hides are dropped here. */
-export async function cardRows(tx: Tx, ids: string[]): Promise<CardRow[]> {
+export async function cardRows(tx: Tx, ids: string[], requireSearchEligible = false): Promise<CardRow[]> {
   if (ids.length === 0) return [];
   const rows = await tx.execute<Omit<CardRow, "followersUpdatedAt" | "eligibility"> & { followersUpdatedAt: string | Date | null }>(sql`
     select c.id, c.display_name as "displayName", c.primary_handle as "primaryHandle", c.primary_platform as "primaryPlatform",
-      c.avatar_url as "avatarUrl", c.city, c.country, c.niches, c.niche_source as "nicheSource", c.niche_posts_assessed as "nichePostsAssessed", c.tags,
+      c.avatar_url as "avatarUrl", c.city, c.country, c.niche_main as "primaryNiche", c.niches, c.niche_source as "nicheSource", c.niche_posts_assessed as "nichePostsAssessed", c.tags,
       -- Blue tick (18 Nov): only a platform's own verified flag on one of the creator's profiles (never a MUSHIN assessment).
       exists (select 1 from gcp.creator_profiles vp where vp.creator_id = c.id and vp.verified) as verified,
       c.authenticity_score as "authenticityScore", c.fake_follower_pct as "fakeFollowerPct", c.rate_per_video_pkr as "ratePerVideoPkr",
       case when p.platform = 'youtube' and p.followers = 0 then null else p.followers end as followers,
       p.engagement_rate as "engagementRate", p.median_views::float8 as "medianViews", p.followers_updated_at as "followersUpdatedAt",
-      coalesce((select jsonb_agg(jsonb_build_object('kind', k.kind, 'status', k.status)) from gcp.creator_contacts k where k.creator_id = c.id), '[]'::jsonb) as "contactStates",
+      coalesce((select jsonb_agg(jsonb_build_object('kind', k.kind, 'status', k.status)) from gcp.creator_contacts k where k.creator_id = c.id
+        and (k.kind <> 'email' or not exists (select 1 from platform.email_suppressions s where s.recipient_hash = k.value_hash))), '[]'::jsonb) as "contactStates",
       coalesce((select array_agg(b.bio) from gcp.creator_profiles b where b.creator_id = c.id and b.bio is not null), '{}') as bios
     from gcp.creators c
     left join lateral (
       select pr.platform, pr.followers, pr.engagement_rate, pr.median_views, pr.followers_updated_at from gcp.creator_profiles pr
       where pr.creator_id = c.id order by (pr.platform = c.primary_platform) desc, pr.followers desc limit 1
     ) p on true
-    where c.id in ${ids} and ${VISIBLE}`);
+    where c.id in ${ids} and ${VISIBLE} and (not ${requireSearchEligible} or ${CREATOR_SEARCH_ELIGIBLE})`);
   // Raw queries return timestamps as text.
   const eligibility = await eligibilityOf(tx, rows.map((r) => r.id), new Date());
   return rows.map((r) => ({ ...r, followersUpdatedAt: r.followersUpdatedAt === null ? null : new Date(r.followersUpdatedAt), eligibility: eligibility.get(r.id) ?? notEvaluated() }));
@@ -444,6 +446,10 @@ export type IndexRow = {
   primaryPlatform: Platform;
   city: string | null;
   country: string | null;
+  countrySource: string | null;
+  nicheMain: string | null;
+  accountType: string | null;
+  accountTypeConfidence: string | null;
   niches: string[];
   tags: string[];
   verified: boolean;
@@ -468,13 +474,14 @@ export async function indexRows(tx: SystemTx, ids: string[]): Promise<IndexRow[]
   return tx.execute<IndexRow>(sql`
     select c.id, c.status, c.is_minor as "isMinor", c.minor_override_by_staff_id as "minorOverrideByStaffId", ((c.organisation_category is not null or (c.account_type in ('CELEBRITY_PUBLIC_FIGURE', 'COMPANY_CORPORATE', 'BRAND_ACCOUNT', 'BUSINESS_STORE', 'MEDIA_PUBLICATION', 'FAN_PAGE_AGGREGATOR') and c.account_type_confidence in ('high', 'medium'))) and c.organisation_override_by_staff_id is null) as organisation,
       c.display_name as "displayName", c.name_variants as "nameVariants", c.primary_handle as "primaryHandle",
-      c.primary_platform as "primaryPlatform", c.city, c.country, c.niches, c.tags,
+      c.primary_platform as "primaryPlatform", c.city, c.country, c.country_source as "countrySource", c.niche_main as "nicheMain", c.account_type as "accountType", c.account_type_confidence as "accountTypeConfidence", c.niches, c.tags,
       -- Blue tick (18 Nov): only a platform's own verified flag on one of the creator's profiles (never a MUSHIN assessment).
       exists (select 1 from gcp.creator_profiles vp where vp.creator_id = c.id and vp.verified) as verified,
       c.authenticity_score as "authenticityScore",
       -- A contact shown not to work is not a way to reach the creator (the "has contact" filter).
       exists (select 1 from gcp.creator_contacts k where k.creator_id = c.id and k.status <> 'invalid') as "hasContact",
-      exists (select 1 from gcp.creator_contacts k where k.creator_id = c.id and k.kind = 'email' and k.status <> 'invalid') as "hasEmail",
+      exists (select 1 from gcp.creator_contacts k where k.creator_id = c.id and k.kind = 'email' and k.status <> 'invalid' and k.value_hash is not null
+        and not exists (select 1 from platform.email_suppressions s where s.recipient_hash = k.value_hash)) as "hasEmail",
       exists (select 1 from gcp.creator_contacts k where k.creator_id = c.id and k.kind = 'phone' and k.status <> 'invalid') as "hasPhone",
       coalesce((
         select jsonb_agg(jsonb_build_object('platform', p.platform, 'handle', p.handle, 'canonicalUrl', p.canonical_url, 'lastPostAt', p.last_post_at,
@@ -494,12 +501,12 @@ export async function upsertPostgresSearchDocuments(tx: SystemTx, docs: CreatorD
     insert into gcp.creator_search_documents (
       creator_id, display_name, name_variants, primary_handle, handles, platforms, city, country, niches, tags, bio,
       followers, engagement_rate, verified, authenticity_score, has_contact, followers_updated_epoch, updated_epoch,
-      eligible, eligible_until_epoch, eligibility_version, eligibility_reasons, eligibility_flags, qualifying_platforms, search_text, search_vector
+      eligible, eligible_until_epoch, eligibility_version, eligibility_reasons, eligibility_flags, qualifying_platforms, search_eligible, search_qualifying_platforms, search_text, search_vector
     )
     select d.id, d.display_name, d.name_variants, d.primary_handle, d.handles, d.platforms, d.city, d.country,
       d.niches, d.tags, d.bio, d.followers, d.engagement_rate, d.verified, d.authenticity_score, d.has_contact,
       d.followers_updated_epoch, d.updated_epoch,
-      d.eligible, d.eligible_until, d.eligibility_version, d.eligibility_reasons, d.eligibility_flags, d.qualifying_platforms,
+      d.eligible, d.eligible_until, d.eligibility_version, d.eligibility_reasons, d.eligibility_flags, d.qualifying_platforms, d.search_eligible, d.search_qualifying_platforms,
       coalesce(d.display_name, '') || ' ' || coalesce(array_to_string(d.name_variants, ' '), '') || ' ' || coalesce(d.primary_handle, '') || ' ' ||
         coalesce(array_to_string(d.handles, ' '), '') || ' ' || coalesce(array_to_string(d.handle_words, ' '), '') || ' ' || coalesce(array_to_string(d.niches, ' '), '') || ' ' ||
         coalesce(array_to_string(d.tags, ' '), '') || ' ' || coalesce(d.bio, ''),
@@ -512,7 +519,7 @@ export async function upsertPostgresSearchDocuments(tx: SystemTx, docs: CreatorD
       id uuid, display_name text, name_variants text[], primary_handle text, handles text[], handle_words text[], platforms text[], city text,
       country text, niches text[], tags text[], bio text, followers bigint, engagement_rate double precision,
       verified boolean, authenticity_score smallint, has_contact boolean, followers_updated_epoch bigint, updated_epoch bigint,
-      eligible boolean, eligible_until bigint, eligibility_version text, eligibility_reasons text[], eligibility_flags text[], qualifying_platforms text[]
+      eligible boolean, eligible_until bigint, eligibility_version text, eligibility_reasons text[], eligibility_flags text[], qualifying_platforms text[], search_eligible boolean, search_qualifying_platforms text[]
     )
     on conflict (creator_id) do update set
       display_name = excluded.display_name, name_variants = excluded.name_variants, primary_handle = excluded.primary_handle,
@@ -522,6 +529,7 @@ export async function upsertPostgresSearchDocuments(tx: SystemTx, docs: CreatorD
       has_contact = excluded.has_contact, followers_updated_epoch = excluded.followers_updated_epoch, updated_epoch = excluded.updated_epoch,
       eligible = excluded.eligible, eligible_until_epoch = excluded.eligible_until_epoch, eligibility_version = excluded.eligibility_version,
       eligibility_reasons = excluded.eligibility_reasons, eligibility_flags = excluded.eligibility_flags, qualifying_platforms = excluded.qualifying_platforms,
+      search_eligible = excluded.search_eligible, search_qualifying_platforms = excluded.search_qualifying_platforms,
       search_text = excluded.search_text, search_vector = excluded.search_vector
   `);
 }
@@ -596,6 +604,9 @@ export type NewCreator = {
   /** The country the platform declares (YouTube channel country), used for the YouTube profile. */
   platformCountry?: string | null;
   niches: string[];
+  nicheMain?: string | null;
+  accountType?: string | null;
+  accountTypeConfidence?: string | null;
   tags: string[];
   nameVariants?: string[];
   verified?: boolean;
@@ -626,6 +637,9 @@ export async function insertCreator(tx: SystemTx, c: NewCreator, encryptionKey: 
       platformCountry: c.platformCountry ?? null,
       ...(c.confirmedCountry ? { countrySource: "creator_confirmed" as const } : {}),
       niches: c.niches,
+      nicheMain: c.nicheMain === undefined ? (c.niches[0] ?? null) : c.nicheMain,
+      accountType: c.accountType === undefined ? "INDIVIDUAL_CREATOR" : c.accountType,
+      accountTypeConfidence: c.accountTypeConfidence === undefined ? "high" : c.accountTypeConfidence,
       tags: c.tags,
       nameVariants: c.nameVariants ?? [],
       verified: c.verified ?? false,

@@ -255,7 +255,7 @@ export function createDiscoveryService(deps: DiscoveryDeps) {
       if (!job || job.kind !== "live" || !job.search) throw new AppError("NOT_FOUND", "Job not found");
       const rows = await repo.resultsAfter(tx, ctx.workspaceId, id, after);
       const filters = searchFiltersSchema.parse(job.search.filters);
-      const cards = new Map((await rankCards(tx, rows.map((r) => r.creatorId), filters, now(), deps.sourcePolicy)).map((c) => [c.id, c]));
+      const cards = new Map((await rankCards(tx, rows.map((r) => r.creatorId), filters, now(), deps.sourcePolicy, true)).map((c) => [c.id, c]));
       const settings = await getSearchSettings(tx);
       return {
         results: rows.flatMap((r) => {

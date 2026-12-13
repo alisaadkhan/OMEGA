@@ -36,10 +36,11 @@ function nameTier(text: string, name: string, handle: string): number {
  */
 export const relevanceTier = (score: number): number => Math.floor((score / 0.95) * 10 + 1e-6);
 
-export function toCards(rows: repo.CardRow[], req: { text: string; filters: SearchFilters }, settings: repo.SearchSettings, now: Date, relevance: Map<string, number>, policy: SourcePolicy = DEFAULT_SOURCE_POLICY, o: { byRelevance?: boolean; emailFirst?: boolean } = {}): CreatorCard[] {
+export function toCards(rows: repo.CardRow[], req: { text: string; filters: SearchFilters }, settings: repo.SearchSettings, now: Date, relevance: Map<string, number>, policy: SourcePolicy = DEFAULT_SOURCE_POLICY, o: { byRelevance?: boolean; emailFirst?: boolean; customerSearchEligible?: boolean } = {}): CreatorCard[] {
   const tier = new Map(rows.map((r) => [r.id, nameTier(req.text, r.displayName, r.primaryHandle)]));
   const rel = (id: string) => (o.byRelevance ? relevanceTier(relevance.get(id) ?? 0) : 0);
   const email = new Map(rows.map((r) => [r.id, o.emailFirst ? hasUsableEmail(r.contactStates) : false]));
+  const tierFor = (followers: number | null): CreatorCard["creatorTier"] => followers === null ? null : followers >= 1_000_000 ? "celebrity_mega" : followers >= 100_000 ? "macro" : followers >= 50_000 ? "mid_tier" : followers >= 10_000 ? "micro" : followers >= 1_000 ? "nano" : "emerging";
   return rows
     .map((r) => {
       const followersFreshness = freshnessOf(r.followersUpdatedAt, now, settings.fresh);
@@ -61,11 +62,14 @@ export function toCards(rows: repo.CardRow[], req: { text: string; filters: Sear
         city: r.city,
         country: r.country,
         niches: r.niches,
+        primaryNiche: r.primaryNiche,
         nicheLabels: displayNiches(r.niches, creatorTopics({ niches: r.niches, displayName: r.displayName, handle: r.primaryHandle, tags: r.tags, bios: r.bios ?? [] })),
         nicheSource: r.nicheSource,
         nichePostsAssessed: r.nichePostsAssessed,
         tags: r.tags,
         verified: r.verified,
+        ...(o.customerSearchEligible ? { provenCreator: true, approachable: true } : {}),
+        creatorTier: tierFor(r.followers),
         followers: r.followers,
         engagementRate,
         engagementNote: engagementRate !== null ? null : restricted ? ("policy_restricted" as const) : ("insufficient_posts" as const),
@@ -93,10 +97,10 @@ export function toCards(rows: repo.CardRow[], req: { text: string; filters: Sear
 }
 
 /** Cards for a live run's creators: hidden creators are left out (card rows apply the visibility rule); the AI already judged relevance, so text counts as matched. */
-export async function rankCards(tx: Tx, ids: string[], filters: SearchFilters, now: Date, policy: SourcePolicy = DEFAULT_SOURCE_POLICY): Promise<CreatorCard[]> {
+export async function rankCards(tx: Tx, ids: string[], filters: SearchFilters, now: Date, policy: SourcePolicy = DEFAULT_SOURCE_POLICY, requireSearchEligible = false): Promise<CreatorCard[]> {
   if (ids.length === 0) return [];
   const settings = await repo.getSearchSettings(tx);
-  return toCards(await repo.cardRows(tx, ids), { text: "", filters }, settings, now, new Map(), policy);
+  return toCards(await repo.cardRows(tx, ids, requireSearchEligible), { text: "", filters }, settings, now, new Map(), policy, { customerSearchEligible: requireSearchEligible });
 }
 
 /** The customer-facing part of a creator's eligibility (no per-profile detail). */

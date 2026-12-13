@@ -86,10 +86,10 @@ describe("Meilisearch filter", () => {
       hasContact: true,
       freshOnly: true,
     });
-    const eligibility = ["eligible = true", `eligible_until > ${Math.floor(now.getTime() / 1000)}`, "niches IS NOT EMPTY"];
+    const eligibility = ["search_eligible = true", "niches IS NOT EMPTY"];
     expect(meiliFilter(f, now, 7)).toEqual([
       ...eligibility,
-      'qualifying_platforms = "tiktok"',
+      'search_qualifying_platforms = "tiktok"',
       'country = "PK"',
       'city IN ["La\\"hore", "la hore"]',
       'audience_countries = "AE"',
@@ -102,7 +102,7 @@ describe("Meilisearch filter", () => {
       "has_contact = true",
       `followers_updated_epoch >= ${Math.floor(now.getTime() / 1000) - 7 * 86_400}`,
     ]);
-    // Eligibility (elig-1) is always applied, even with no filters.
+    // The complete, approachable creator-search gate is always applied, even with no filters.
     expect(meiliFilter(searchFiltersSchema.parse({}), now, 7)).toEqual(eligibility);
   });
 

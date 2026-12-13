@@ -106,6 +106,7 @@ export const creatorCardSchema = z.object({
   city: z.string().nullable(),
   country: z.string().nullable(),
   niches: z.array(z.string()),
+  primaryNiche: z.string().nullable().optional(),
   /** The niche line as shown: each niche replaced by the creator's specific topics when named ("PUBG · Comedy", owner 23 Nov). */
   nicheLabels: z.array(z.string()).optional(),
   /** "post_estimated": the card says "Estimated niche · Based on N recent posts". */
@@ -113,6 +114,11 @@ export const creatorCardSchema = z.object({
   nichePostsAssessed: z.number().int().nullable().default(null),
   tags: z.array(z.string()),
   verified: z.boolean(),
+  /** Search-gated, classified as a genuine individual creator. */
+  provenCreator: z.boolean().optional(),
+  /** Search-gated, with an unsuppressed usable email held privately by MUSHIN. */
+  approachable: z.boolean().optional(),
+  creatorTier: z.enum(["celebrity_mega", "macro", "mid_tier", "micro", "nano", "emerging"]).nullable().optional(),
   followers: z.number().int().nullable(),
   engagementRate: z.number().nullable(),
   /** Why the engagement rate is missing, when it is (owner plan 2026-11-14 parity): source policy, or too few posts yet. */

@@ -22,6 +22,7 @@ function row(id: string, displayName: string, primaryHandle: string, strong: boo
     avatarUrl: null,
     city: null,
     country: null,
+    primaryNiche: null,
     niches: [],
     nicheSource: null,
     nichePostsAssessed: null,

@@ -4,6 +4,7 @@ import { handleWords } from "./aliases";
 import { creatorEligibility } from "./eligibility";
 import type { IndexRow } from "./repository";
 import { isMinorProtected, maskBioContacts, nameKey } from "./rules";
+import { isSearchEligible } from "./visibility";
 
 /** Only active creators that are not protected possible minors are searchable (spec §4.3). */
 export function isIndexable(r: IndexRow): boolean {
@@ -25,6 +26,7 @@ export function documentAt(r: IndexRow, now: Date): CreatorDocument {
   const primary = r.profiles.find((p) => p.platform === r.primaryPlatform) ?? r.profiles[0];
   const followersAt = primary?.followersUpdatedAt ? Math.floor(new Date(primary.followersUpdatedAt).getTime() / 1000) : null;
   const knownFollowers = r.profiles.map((p) => (p.platform === "youtube" && p.followers === 0 ? null : p.followers)).filter((v): v is number => v !== null);
+  const searchQualifyingPlatforms = [...new Set(r.profiles.filter((p) => p.followers !== null && p.followers > 0).map((p) => p.platform))];
   return {
     id: r.id,
     display_name: r.displayName,
@@ -48,6 +50,8 @@ export function documentAt(r: IndexRow, now: Date): CreatorDocument {
     has_contact: r.hasContact,
     has_email: r.hasEmail,
     has_phone: r.hasPhone,
+    search_eligible: isSearchEligible({ status: r.status, niche: r.nicheMain, country: r.country, countrySource: r.countrySource, accountType: r.accountType, accountTypeConfidence: r.accountTypeConfidence, organisation: r.organisation, hasEmail: r.hasEmail, profiles: r.profiles }),
+    search_qualifying_platforms: searchQualifyingPlatforms,
     // No source currently supplies creator audience analytics; omit legacy LLM-derived demographic guesses.
     audience_countries: [],
     followers_updated_epoch: followersAt,

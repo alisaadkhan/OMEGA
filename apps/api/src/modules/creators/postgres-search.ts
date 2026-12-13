@@ -6,7 +6,7 @@ import type { SearchHit } from "@mushin/integrations";
 import { cityForms, expandQuery, normalizeQuery, type QueryGroup } from "./aliases";
 import type { PlanGroup } from "./understand-v2";
 import { nameKey as exactNameKey, SEARCH_FLOOR } from "./rules";
-import { CREATOR_VISIBLE } from "./visibility";
+import { CREATOR_SEARCH_ELIGIBLE, CREATOR_VISIBLE } from "./visibility";
 import type { RelevanceGroup, RelevancePlan } from "./relevance";
 
 /** Any form of a group as a tsquery (multi-word forms as phrases). */
@@ -88,10 +88,10 @@ export function createPostgresCatalogSearch(db: Db): CatalogSearch {
   async function search(query: CatalogSearchQuery, ctx: Pick<TenantContext, "userId" | "workspaceId">) {
     const limit = Math.max(1, Math.min(1000, Math.trunc(query.limit)));
     const text = query.text.trim();
-    // Creator eligibility (elig-1) before ranking: eligible documents whose evidence has not expired.
+    // The shared complete, approachable, proven-creator gate. Campaign eligibility is separate from catalogue visibility.
     const conditions = [
       CREATOR_VISIBLE,
-      sql`d.eligible and d.eligible_until_epoch > ${Math.floor(query.now.getTime() / 1000)}`,
+      CREATOR_SEARCH_ELIGIBLE,
     ];
     // The same quality floor as the Meilisearch filter (rules.ts SEARCH_FLOOR).
     // Exception (owner, 17 Nov): a search that is exactly a creator's name or handle finds them without a niche too.
@@ -127,9 +127,8 @@ export function createPostgresCatalogSearch(db: Db): CatalogSearch {
     const rankQuery = sql.join([groups ? sql.join(groups.map((g) => sql`(${anyForm(g)})`), sql` || `) : tsq, ...boost], sql` || `);
 
     const f = query.filters;
-    // A platform filter matches only platforms where the creator itself qualifies (elig-1 is per profile: a 50,000-subscriber
-    // YouTube channel does not make a 2,000-follower Instagram profile eligible for an Instagram search).
-    if (f.platform) conditions.push(sql`d.qualifying_platforms @> array[${f.platform}]::text[]`);
+    // A platform filter matches only platforms with their own positive recorded audience; counts are never combined across profiles.
+    if (f.platform) conditions.push(sql`d.search_qualifying_platforms @> array[${f.platform}]::text[]`);
     if (f.creatorCountry) conditions.push(sql`d.country = ${f.creatorCountry}`);
     if (f.creatorCity) conditions.push(sql`lower(d.city) in (${sql.join(cityForms(f.creatorCity).map((form) => sql`${form}`), sql`, `)})`);
     if (f.followersMin !== undefined) conditions.push(sql`d.followers >= ${f.followersMin}`);
@@ -140,7 +139,6 @@ export function createPostgresCatalogSearch(db: Db): CatalogSearch {
     if (f.verifiedOnly) conditions.push(sql`d.verified`);
     if (f.minAuthenticity !== undefined) conditions.push(sql`d.authenticity_score >= ${f.minAuthenticity}`);
     if (f.hasContact) conditions.push(sql`d.has_contact`);
-    if (f.hasEmail) conditions.push(sql`exists (select 1 from gcp.creator_contacts k where k.creator_id = c.id and k.kind = 'email' and k.status <> 'invalid')`);
     if (f.hasPhone) conditions.push(sql`exists (select 1 from gcp.creator_contacts k where k.creator_id = c.id and k.kind = 'phone' and k.status <> 'invalid')`);
     if (f.rateMinPkr !== undefined) conditions.push(sql`c.rate_per_video_pkr >= ${f.rateMinPkr}`);
     if (f.rateMaxPkr !== undefined) conditions.push(sql`c.rate_per_video_pkr <= ${f.rateMaxPkr}`);

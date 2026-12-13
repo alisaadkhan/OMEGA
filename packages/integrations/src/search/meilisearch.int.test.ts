@@ -26,6 +26,8 @@ const doc = (id: string, over: Partial<CreatorDocument>): CreatorDocument => ({
   has_contact: false,
   has_email: false,
   has_phone: false,
+  search_eligible: true,
+  search_qualifying_platforms: ["instagram"],
   audience_countries: [],
   followers_updated_epoch: 1_790_000_000,
   updated_epoch: 1,

@@ -36,7 +36,7 @@ function SearchCreatorCardView({
   // A stored photo that fails to load shows the initials avatar, like a creator with no photo (never an empty box).
   const [photoFailed, setPhotoFailed] = useState(false);
   const noPhoto = creator.avatar.startsWith("data:") || photoFailed;
-  const place = [creator.city, creator.niche].filter((x) => x && x !== "Unknown").join(" • ");
+  const place = [creator.city, creator.country, creator.niche].filter((x) => x && x !== "Unknown").join(" • ");
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: Math.min(index, 12) * 0.03, ease: "easeOut" }}>
       <div
@@ -87,6 +87,12 @@ function SearchCreatorCardView({
               {creator.verified && <VerifiedBadge platform={creator.platform} />}
             </span>
             <span className="mb-2 block text-xs font-medium text-slate-500">@{creator.handle}</span>
+            <span className="mb-2 flex flex-wrap gap-1.5">
+              {creator.provenCreator && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Verified Creator</span>}
+              {creator.creatorTier && <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">{creator.creatorTier === "celebrity_mega" ? "Celebrity / Mega · 1M+" : creator.creatorTier.replace("_", " ")}</span>}
+              {creator.approachable && <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700">Approachable</span>}
+              {creator.primaryNiche && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">Primary niche: {creator.primaryNiche}</span>}
+            </span>
             <span className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
               <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0 text-slate-400" />
               <span className="truncate">{place || "Place and niche not known yet"}</span>

@@ -24,10 +24,14 @@ export type CreatorDocument = {
   /** At least one email not shown to be invalid (customer catalogue rule, 18 Nov). */
   has_email: boolean;
   has_phone: boolean;
+  /** Complete, approachable, proven creator gate for customer catalogue search. */
+  search_eligible: boolean;
+  /** Profiles with a recorded audience count above zero, independent of campaign eligibility. */
+  search_qualifying_platforms: string[];
   audience_countries: string[];
   followers_updated_epoch: number | null;
   updated_epoch: number;
-  /** Creator eligibility (policy version below): customer-facing searches only return eligible documents whose evidence holds. */
+  /** Legacy outreach/campaign eligibility; customer catalogue visibility is controlled by search_eligible below. */
   eligible: boolean;
   /** Epoch seconds until which the eligibility evidence holds; null when not eligible. */
   eligible_until: number | null;

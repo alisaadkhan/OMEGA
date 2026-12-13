@@ -192,9 +192,9 @@ export function createCreatorsService(deps: CreatorsDeps) {
     );
     const scores = new Map(hits.map((h) => [h.id, h.rankingScore]));
 
-    const rows = await deps.db.withTenant(tenant(ctx), (tx) => repo.cardRows(tx, hits.map((h) => h.id)));
+    const rows = await deps.db.withTenant(tenant(ctx), (tx) => repo.cardRows(tx, hits.map((h) => h.id), true));
     // Only creators with a usable email reach this point (hasEmail above; owner, 1 Dec, now that live holds contacts).
-    const cards = toCards(rows, q, settings, t, scores, policy, { byRelevance: relevance !== null, emailFirst: true });
+    const cards = toCards(rows, q, settings, t, scores, policy, { byRelevance: relevance !== null, emailFirst: true, customerSearchEligible: true });
     const start = decodeCursor(req, req.cursor, settings.pageSize);
     // Paid only once the search has answered with at least one eligible creator (owner decision 2026-10-28: a search
     // that finds none costs nothing); refused (no results returned) when the price or balance does not allow it.
@@ -267,7 +267,7 @@ export function createCreatorsService(deps: CreatorsDeps) {
       )).hits.map((h) => h.id);
     }
     const order = new Map(ids.map((id, i) => [id, i]));
-    const rows = await deps.db.withTenant(tenant(ctx), (tx) => repo.cardRows(tx, ids));
+    const rows = await deps.db.withTenant(tenant(ctx), (tx) => repo.cardRows(tx, ids, true));
     const { refreshCost } = await config(ctx);
     const suppressed = url && ids.length === 0 ? await deps.db.withTenant(tenant(ctx), (tx) => suppressedUrls(tx, [url.canonicalUrl])) : new Set<string>();
     // A profile link MUSHIN does not have yet can be added (a hidden creator's link matched an id, so it is not addable).

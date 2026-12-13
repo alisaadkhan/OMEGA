@@ -103,11 +103,10 @@ export function floorFilter(floor = SEARCH_FLOOR, text = ""): string[] {
 /** Meilisearch filter expressions (ANDed). Strings are JSON-quoted, which is Meilisearch's escaping too. */
 export function meiliFilter(f: SearchFilters, now: Date, freshCurrentDays: number, text = ""): string[] {
   const q = (v: string) => JSON.stringify(v);
-  // Creator eligibility (elig-1) first: only eligible creators whose evidence still holds; documents without the field
-  // (built before the policy) never match, so a stale index fails closed.
-  const out: string[] = ["eligible = true", `eligible_until > ${Math.floor(now.getTime() / 1000)}`, ...floorFilter(SEARCH_FLOOR, text)];
-  // Only platforms where the creator qualifies (elig-1 is per profile; counts are never added across platforms).
-  if (f.platform) out.push(`qualifying_platforms = ${q(f.platform)}`);
+  // One customer-search gate, projected from the shared isSearchEligible predicate. Old documents fail closed.
+  const out: string[] = ["search_eligible = true", ...floorFilter(SEARCH_FLOOR, text)];
+  // A platform qualifies only when that platform's own profile has a recorded audience above zero.
+  if (f.platform) out.push(`search_qualifying_platforms = ${q(f.platform)}`);
   if (f.creatorCountry) out.push(`country = ${q(f.creatorCountry)}`);
   // Any reviewed alias of the city (lhr → Lahore); the stored value and canonical spelling are included as written.
   if (f.creatorCity) out.push(`city IN [${[...new Set([f.creatorCity, ...cityFilterValues(f.creatorCity)])].map(q).join(", ")}]`);
