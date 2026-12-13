@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import type { Logger } from "@mushin/core";
 import type { Db } from "@mushin/db";
 import type { EmailProvider, OutboundEmail, SendResult } from "@mushin/integrations";
-import { maskContact } from "../modules/creators/rules";
+import { maskContact } from "../modules/creators";
 
 const RETENTION_SWEEP_MS = 60 * 60_000;
 let lastSweep = 0;

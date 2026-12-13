@@ -1,4 +1,4 @@
-/* global process, console, URL, fetch, localStorage, setTimeout */
+/* global process, console, URL, fetch, localStorage, setTimeout, Buffer */
 // "Try to break it" journey (owner instruction 2026-10-26): runs after journey.mjs on the same isolated database
 // (mushin_e2e), through the real UI → API → worker → PostgreSQL, with every paid provider blank. Each check has a test
 // id that matches docs/completion/TEST_REGISTER.md. Usage: node breakit.mjs <run-label>

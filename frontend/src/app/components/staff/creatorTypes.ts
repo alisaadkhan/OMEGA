@@ -28,6 +28,7 @@ export const staffCreatorSchema = z.object({
   isMinor: z.boolean(),
   minorReason: z.string().nullable(),
   organisationCategory: z.string().nullable(),
+  ratePerVideoPkr: z.number().int().nullable().default(null),
   accountType: z.string().nullable(),
   nicheMain: z.string().nullable(),
   niches: z.array(z.string()),

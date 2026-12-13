@@ -6,7 +6,11 @@ import { ImapFlow } from "imapflow";
  * an address; each reply is handed to `file` with its token and its own text (the quoted earlier email removed), and
  * marked read only once `file` has saved it (audit 7 Dec: a reply marked read first was lost if saving failed).
  */
-export type InboundReply = { token: string; messageId: string; body: string };
+/**
+ * One email from the mailbox. `token` is set when it answers a MUSHIN email (an Approach conversation or a rate
+ * question); other mail has none and goes only to the staff inbox (owner, 10 Dec). `from` is the sender's address.
+ */
+export type InboundReply = { token: string | null; messageId: string; body: string; from?: string; fromName?: string | null; subject?: string };
 export interface ReplyInbox {
   /** Hands each new reply to `file`; a reply whose `file` throws stays unread and is offered again next time. Returns how many were filed. */
   fetchReplies(file: (r: InboundReply) => Promise<void>): Promise<number>;
@@ -92,7 +96,9 @@ export class ImapReplyInbox implements ReplyInbox {
           const to = [...(msg.envelope?.to ?? []), ...(msg.envelope?.cc ?? [])].map((a) => a.address ?? "");
           const token = tokenFrom([...to, ...headerAddrs], this.o.user);
           const messageId = msg.envelope?.messageId ?? `uid-${uid}`;
-          if (token) {
+          const sender = msg.envelope?.from?.[0];
+          // Every new email is filed now (owner, 10 Dec: staff inbox); mail MUSHIN sent itself is skipped.
+          if (token || (sender?.address && sender.address.toLowerCase() !== this.o.user.toLowerCase())) {
             const plain = findPart(msg.bodyStructure as Part, "text/plain");
             const part = plain ?? findPart(msg.bodyStructure as Part, "text/html");
             let text = "";
@@ -103,7 +109,7 @@ export class ImapReplyInbox implements ReplyInbox {
               text = Buffer.concat(chunks).toString("utf8");
             }
             try {
-              await file({ token, messageId, body: replyText(text, !plain) });
+              await file({ token, messageId, body: replyText(text, !plain), from: sender?.address ?? "", fromName: sender?.name ?? null, subject: msg.envelope?.subject ?? "" });
               filed++;
             } catch {
               continue; // left unread: offered again on the next read

@@ -18,6 +18,8 @@ export const staffUsers = staffSchema.table("staff_users", {
   notifyMuted: text("notify_muted").array().notNull().default(sql`'{}'::text[]`),
   avatar: text("avatar"),
   role: text("role", { enum: ["support", "admin", "super_admin"] }).notNull(),
+  /** Explicit CEO-only access to raw creator conversation content (0143). */
+  canReadCreatorConversations: boolean("can_read_creator_conversations").notNull().default(false),
   status: text("status", { enum: ["active", "disabled", "suspended"] }).notNull().default("active"),
   failedLoginCount: integer("failed_login_count").notNull().default(0),
   lockedUntil: ts("locked_until"),

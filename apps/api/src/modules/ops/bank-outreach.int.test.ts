@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
 import { createLogger } from "@mushin/core";
-import { createTestDatabase, ownerQuery, resetTables } from "@mushin/db/testing";
+import { createTestDatabase, dbError, ownerQuery, resetTables } from "@mushin/db/testing";
 import { MockPayments } from "@mushin/integrations";
 import { createCustomerGuard } from "../../auth/customer-guard";
 import { createCustomerTokenVerifier } from "../../auth/customer-token";
@@ -42,9 +43,9 @@ async function setup() {
     const ws = (await app.inject({ method: "GET", url: "/v1/me", headers: h })).json().workspace.id as string;
     return { h, ws };
   };
-  const keyed = async (role: "admin" | "super_admin") => {
+  const keyed = async (role: "admin" | "super_admin" | "support") => {
     const acct = await staff.createStaffAccount({ email: `${role}-${randomUUID().slice(0, 6)}@mushin.pk`, name: `${role} person`, role });
-    return { authorization: `Bearer ${await staffToken(tokens, acct.id, role)}` };
+    return { id: acct.id, authorization: `Bearer ${await staffToken(tokens, acct.id, role)}` };
   };
   let n = 0;
   const send = (h: Record<string, string>, payload: Record<string, unknown>) =>
@@ -155,7 +156,7 @@ describe("pay by bank transfer (owner, 8 Dec)", () => {
 });
 
 describe("outreach log (owner, 8 Dec)", () => {
-  it("shows Admins every customer conversation with its messages, and staff emails to creators; Support cannot open it", async () => {
+  it("shows metadata to Admins but message contents only to the explicitly designated CEO", async () => {
     const { app, customer, keyed } = await setup();
     const { ws } = await customer("outreach@brand.pk");
     const [u] = await ownerQuery<{ id: string }>(`select user_id id from wp.workspace_members where workspace_id = '${ws}'`);
@@ -167,12 +168,37 @@ describe("outreach log (owner, 8 Dec)", () => {
     await ownerQuery(`insert into wp.approach_messages (approach_id, workspace_id, direction, body, status, provider_message_id) values ('${a?.id}', '${ws}', 'in', 'Sounds great, send details.', 'received', 'm-1')`);
 
     const admin = await keyed("admin");
-    const list = (await app.inject({ method: "GET", url: "/admin/v1/ops/outreach", headers: admin })).json();
+    const deniedList = (await app.inject({ method: "GET", url: "/admin/v1/ops/outreach", headers: admin })).json();
+    expect(deniedList.canReadContent).toBe(false);
+    expect(deniedList.items).toEqual([
+      expect.objectContaining({ id: a?.id, source: "customer", workspaceId: ws, senderEmail: null, subject: null, sent: 1, replies: 1, firstMessage: null }),
+    ]);
+    expect((await app.inject({ method: "GET", url: `/admin/v1/ops/outreach/${a?.id}`, headers: admin })).statusCode).toBe(403);
+    const support = await keyed("support");
+    expect((await app.inject({ method: "GET", url: "/admin/v1/ops/outreach", headers: support })).statusCode).toBe(403);
+
+    const ceo = await keyed("super_admin");
+    await ownerQuery(`update staff.staff_users set email = 'alisaad75878@gmail.com', can_read_creator_conversations = true where id = '${ceo.id}'`);
+    const list = (await app.inject({ method: "GET", url: "/admin/v1/ops/outreach", headers: ceo })).json();
+    expect(list.canReadContent).toBe(true);
     expect(list.items).toEqual([
       expect.objectContaining({ id: a?.id, source: "customer", workspaceId: ws, senderEmail: "outreach@brand.pk", subject: "Collaboration for our summer launch", sent: 1, replies: 1, firstMessage: "Hello, we would love to work with you." }),
     ]);
-    const thread = (await app.inject({ method: "GET", url: `/admin/v1/ops/outreach/${a?.id}`, headers: admin })).json();
+    const thread = (await app.inject({ method: "GET", url: `/admin/v1/ops/outreach/${a?.id}`, headers: ceo })).json();
     expect(thread.messages.map((m: { direction: string }) => m.direction)).toEqual(["out", "in"]);
     expect(await ownerQuery(`select action from staff.audit_log where action = 'ops.outreach.viewed'`)).toHaveLength(1);
+  });
+
+  it("enforces the conversation flag inside the inbox content function", async () => {
+    const { keyed } = await setup();
+    const admin = await keyed("super_admin");
+    const ceo = await keyed("super_admin");
+    await ownerQuery(`update staff.staff_users set email = 'alisaad75878@gmail.com', can_read_creator_conversations = true where id = '${ceo.id}'`);
+    const [message] = await ownerQuery<{ id: string }>(`insert into platform.inbox_messages (message_id, direction, kind, address_encrypted, address_hash, subject, body)
+      values ('ceo-boundary-test', 'in', 'other', 'sealed', repeat('a',64), 'Private subject', 'Private body') returning id`);
+    await expect(db.withStaff(admin.id, async (tx) => tx.execute(sql`select * from platform.staff_inbox_message(${message?.id}, ${admin.id})`)))
+      .rejects.toSatisfy(dbError(/conversation content access denied/));
+    const opened = await db.withStaff(ceo.id, (tx) => tx.execute<{ body: string }>(sql`select * from platform.staff_inbox_message(${message?.id}, ${ceo.id})`));
+    expect(opened[0]?.body).toBe("Private body");
   });
 });

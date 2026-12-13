@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { AppError, encryptSecret, sha256Hex } from "@mushin/core";
 import { writeOutbox, type Db, type SystemTx } from "@mushin/db";
-import { ACCOUNT_TYPES, maskContact, NICHE_TAXONOMY, normPhone } from "../creators";
+import { ACCOUNT_TYPES, maskContact, NICHE_TAXONOMY, normalizeProfileUrl, normPhone } from "../creators";
 import { recordStaffAudit, type StaffPrincipal } from "../staff/index";
 
 type Meta = { ip: string | null; requestId: string | null };
@@ -73,6 +73,11 @@ export const creatorEditSchema = z
   })
   .refine((b) => b.displayName !== undefined || b.city !== undefined || b.nicheMain !== undefined || b.accountType !== undefined, { message: "Change at least one field" });
 export const creatorReasonSchema = z.object({ reason });
+export const creatorManualSocialLinkSchema = z.object({
+  sourceUrl: z.string().trim().min(8).max(500),
+  profileUrl: z.string().trim().min(8).max(500),
+  reason: z.string().trim().min(12).max(500),
+});
 /** Staff add a contact (owner, 29 Nov: "edit them, add contact info"); "verified" when it was confirmed with the creator. */
 export const creatorContactAddSchema = z
   .object({ kind: z.enum(["email", "phone"]), value: z.string().trim().min(3).max(254), verified: z.boolean().default(false), reason })
@@ -240,6 +245,33 @@ export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; rein
         await tx.execute(sql`select platform.staff_resolve_contact_reports(${id}::uuid)`);
         await changed(tx, id, meta);
         await recordStaffAudit(tx, { staffId: staff.staffId, action: verified ? "catalogue.contact_verified" : "catalogue.contact_marked_wrong", metadata: { creatorId: id, contactId, reason: body.reason }, ip: meta.ip, requestId: meta.requestId });
+      });
+      await deps.reindex([id]);
+    },
+
+    /** Attach a social profile only after staff confirm it is linked from one of this creator's stored profiles. */
+    async addManualSocialLink(staff: StaffPrincipal, id: string, body: z.infer<typeof creatorManualSocialLinkSchema>, meta: Meta) {
+      const source = normalizeProfileUrl(body.sourceUrl);
+      const target = normalizeProfileUrl(body.profileUrl);
+      if (!source || !target) throw new AppError("VALIDATION_FAILED", "Enter valid Instagram, TikTok, or YouTube profile URLs.");
+      if (source.platform === target.platform) throw new AppError("VALIDATION_FAILED", "The linked account must be on a different platform.");
+      await deps.db.withSystem(async (tx) => {
+        await exists(tx, id);
+        const [evidence] = await tx.execute<{ present: boolean }>(sql`
+          select exists(select 1 from gcp.creator_profiles where creator_id = ${id} and canonical_url = ${source.canonicalUrl}) present`);
+        if (!evidence?.present) throw new AppError("VALIDATION_FAILED", "Choose a source profile already attached to this creator.");
+        const [owned] = await tx.execute<{ creator_id: string }>(sql`
+          select creator_id from gcp.creator_profiles where canonical_url = ${target.canonicalUrl}
+          union all select creator_id from gcp.creator_links where url = ${target.canonicalUrl}
+          limit 1`);
+        if (owned && owned.creator_id !== id) throw new AppError("CONFLICT", "That profile is already associated with a different creator. Review it manually; identities were not merged.");
+        await tx.execute(sql`
+          insert into gcp.creator_links (creator_id, platform, url, source)
+          values (${id}, ${target.platform}, ${target.canonicalUrl}, 'manual')
+          on conflict (creator_id, url) do update set last_seen_at = now(), source = 'manual'`);
+        await changed(tx, id, meta);
+        await recordStaffAudit(tx, { staffId: staff.staffId, action: "catalogue.social_profile.linked_manually", targetType: "creator", targetId: id,
+          metadata: { sourceUrl: source.canonicalUrl, profileUrl: target.canonicalUrl, reason: body.reason }, ip: meta.ip, requestId: meta.requestId });
       });
       await deps.reindex([id]);
     },

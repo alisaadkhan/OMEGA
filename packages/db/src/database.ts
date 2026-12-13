@@ -9,11 +9,14 @@ export type DbTx = Parameters<Parameters<DrizzleDb["transaction"]>[0]>[0];
 declare const scope: unique symbol;
 export type TenantTx = DbTx & { readonly [scope]: "tenant" };
 export type UserTx = DbTx & { readonly [scope]: "user" };
+export type StaffTx = DbTx & { readonly [scope]: "staff" };
 export type SystemTx = DbTx & { readonly [scope]: "system" };
 
 export type Db = {
   withTenant<T>(ctx: { userId: string; workspaceId: string }, fn: (tx: TenantTx) => Promise<T>): Promise<T>;
   withUser<T>(userId: string, fn: (tx: UserTx) => Promise<T>): Promise<T>;
+  /** Verified staff session context used by database-enforced, staff-specific access checks. */
+  withStaff<T>(staffId: string, fn: (tx: StaffTx) => Promise<T>): Promise<T>;
   withSystem<T>(fn: (tx: SystemTx) => Promise<T>): Promise<T>;
   /** Worker/system code acting inside one workspace: role mushin_worker, workspace RLS context, no user. */
   withWorkspace<T>(workspaceId: string, fn: (tx: TenantTx) => Promise<T>): Promise<T>;
@@ -41,12 +44,12 @@ export function createDatabase(url: string, opts: { max: number; applicationName
       : client;
   const db = drizzle(client, { schema });
 
-  function run<T>(role: "mushin_app" | "mushin_worker", settings: { workspaceId?: string; userId?: string }, fn: (tx: DbTx) => Promise<T>) {
+  function run<T>(role: "mushin_app" | "mushin_worker", settings: { workspaceId?: string; userId?: string; staffId?: string }, fn: (tx: DbTx) => Promise<T>) {
     return db.transaction(async (tx) => {
       // One round trip for the role and the RLS context: set_config('role', …, true) is SET LOCAL ROLE (membership is
       // checked the same way). Each statement costs a full round trip to a remote database (search audit 2026-10-22).
       await tx.execute(
-        sql`select set_config('role', ${role}, true), set_config('app.workspace_id', ${settings.workspaceId ?? ""}, true), set_config('app.user_id', ${settings.userId ?? ""}, true)`,
+        sql`select set_config('role', ${role}, true), set_config('app.workspace_id', ${settings.workspaceId ?? ""}, true), set_config('app.user_id', ${settings.userId ?? ""}, true), set_config('app.staff_id', ${settings.staffId ?? ""}, true)`,
       );
       return fn(tx);
     });
@@ -61,6 +64,10 @@ export function createDatabase(url: string, opts: { max: number; applicationName
     async withUser(userId, fn) {
       assertUuid("userId", userId);
       return run("mushin_app", { userId }, (tx) => fn(tx as UserTx));
+    },
+    async withStaff(staffId, fn) {
+      assertUuid("staffId", staffId);
+      return run("mushin_app", { staffId }, (tx) => fn(tx as StaffTx));
     },
     withSystem(fn) {
       return run("mushin_worker", {}, (tx) => fn(tx as SystemTx));

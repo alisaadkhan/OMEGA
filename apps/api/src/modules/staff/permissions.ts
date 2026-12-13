@@ -66,6 +66,12 @@ export const STAFF_PERMISSIONS = {
   "billing.bank.read": ADMIN,
   // Outreach log (owner, 8 Dec): every customer conversation with a creator and every staff email to one.
   "ops.outreach.read": ADMIN,
+  "ops.outreach.content.read": SUPER,
+  // Creator inbox (owner, 10 Dec): the mailbox and replies are admin-only; sending a reply needs two-factor.
+  "ops.inbox.read": ADMIN,
+  // Content is opened only after a separate DB-level CEO account flag; reply inherits that same check.
+  "ops.inbox.content.read": SUPER,
+  "ops.inbox.reply": SUPER,
   // Suspending or restoring a customer account (owner, 22 Nov), with a reason and the hardware key.
   "ops.account.suspend": ADMIN,
   "staff.list": ADMIN,
@@ -103,7 +109,7 @@ export const isViewOnly = (a: StaffAction): boolean => a.endsWith(".read") || a 
  * and deciding country, brand, age and customer reports. Admin or CEO only, and every change is audited. Passkeys were
  * removed on 9 Dec (owner): no other action asks for more than the role.
  */
-export const TWO_FACTOR_ACTIONS: ReadonlySet<StaffAction> = new Set<StaffAction>(["catalogue.review.decide"]);
+export const TWO_FACTOR_ACTIONS: ReadonlySet<StaffAction> = new Set<StaffAction>(["catalogue.review.decide", "ops.inbox.reply"]);
 
 /**
  * High-impact actions that need a second person (staff spec §2), who may request them, and whether the approver must be

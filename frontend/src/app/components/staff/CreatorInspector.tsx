@@ -1,6 +1,6 @@
 import { Avatar } from "./AccountDrawer";
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { BadgeCheck, Ban, EyeOff, ExternalLink, MapPin, RotateCcw, Save, Send, ShieldOff, Trash2, UserCheck } from "lucide-react";
 import { adminRequest } from "../../admin/adminApi";
@@ -8,7 +8,7 @@ import { useConfirm, useToast } from "../../lib/toast";
 import { withNote } from "../admin/staff-ui";
 import { Badge, errText, fmtNum } from "./kit";
 import { CreatorContacts } from "./CreatorContacts";
-import { bioLinksFrom } from "@mushin/contracts";
+import { bioLinksFrom, creatorRateHistorySchema, creatorRateInputV2Schema, creatorRateListSchema, rateInquiryListSchema, type CreatorRate } from "@mushin/contracts";
 import { CreatorLinkIcons } from "../dashboard/CreatorLinkIcons";
 import { ACCOUNT_TYPES, HIDDEN, NICHES, REPORT_REASON, TRASH_DAYS, trashDaysLeft, type StaffCreator } from "./creatorTypes";
 
@@ -32,6 +32,8 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
   const [type, setType] = useState(c.accountType ?? "UNKNOWN");
   const [country, setCountry] = useState(c.publicCountry ?? "PK");
   const [evidence, setEvidence] = useState(top?.url ?? "");
+  const [linkedSourceUrl, setLinkedSourceUrl] = useState(top?.url ?? "");
+  const [linkedProfileUrl, setLinkedProfileUrl] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const why = withNote(reason, "Creator Checks");
@@ -62,7 +64,7 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
   };
   const dirty = Object.keys(changes).length > 0;
 
-  const social = bioLinksFrom(c.profiles.map((x) => x.url));
+  const social = bioLinksFrom([...c.profiles.map((x) => x.url), ...c.links]);
   const notIn = c.status === "hidden" ? `Hidden by staff${c.hiddenReason ? `: ${c.hiddenReason}` : ""}` : !c.eligible && c.hiddenBecause.length ? `Not in search: ${c.hiddenBecause.map((r) => HIDDEN[r] ?? r.replace(/_/g, " ")).join(", ")}` : null;
   const card = "rounded-xl border border-slate-200/80 p-4 sm:p-5";
   const h3 = "mb-3 text-[12px] font-bold uppercase tracking-wider text-slate-500";
@@ -121,6 +123,26 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
             <CreatorLinkIcons links={bioLinksFrom(c.links)} size="sm" all />
           </div>
         )}
+        {canEdit && c.status !== "trashed" && (
+          <form className="mt-4 rounded-xl border border-cyan-100 bg-cyan-50/40 p-3.5" onSubmit={(e) => {
+            e.preventDefault();
+            void run(() => post("/social-links", { sourceUrl: linkedSourceUrl, profileUrl: linkedProfileUrl.trim(), reason: reason.trim() }), `Linked profile for ${c.displayName}`)
+              .then((ok) => { if (ok) { setLinkedProfileUrl(""); void qc.invalidateQueries({ queryKey: ["admin", "creators"] }); } });
+          }}>
+            <p className="text-xs font-bold text-slate-800">Add a linked social profile</p>
+            <p className="mt-1 text-[11px] text-slate-600">Use a public profile already in this creator’s record as evidence. This records the link and provenance; it does not scrape or merge identities.</p>
+            <div className="mt-3 grid gap-2 md:grid-cols-2">
+              <select aria-label="Evidence profile" value={linkedSourceUrl} onChange={(e) => setLinkedSourceUrl(e.target.value)} className={field}>
+                {c.profiles.map((p) => <option key={p.url} value={p.url}>{p.platform} · @{p.handle}</option>)}
+              </select>
+              <input aria-label="Linked social profile URL" value={linkedProfileUrl} onChange={(e) => setLinkedProfileUrl(e.target.value)} placeholder="instagram.com/creator" className={field} />
+            </div>
+            <div className="mt-2 flex gap-2">
+              <input aria-label="Reason this profile is linked" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="Where the profile link was found (required)" className={`${field} font-normal`} />
+              <button type="submit" disabled={busy || !c.profiles.length || linkedProfileUrl.trim().length < 8 || reason.trim().length < 12} className="shrink-0 rounded-xl bg-[#131b2e] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50">Add link</button>
+            </div>
+          </form>
+        )}
       </div>
 
       {/* Edit creator details */}
@@ -164,6 +186,7 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
       </div>
 
       <CreatorContacts c={c} canEdit={canEdit} busy={busy} run={run} />
+      <CreatorRate id={c.id} pkr={c.ratePerVideoPkr} canEdit={canEdit} />
       {canEdit && <ApproachCreator id={c.id} name={c.displayName} hasEmail={c.contacts.some((k) => k.kind === "email" && k.status !== "invalid")} />}
 
       {/* Moderation actions */}
@@ -275,6 +298,83 @@ function ApproachCreator({ id, name, hasEmail }: { id: string; name: string; has
           </div>
         </form>
       )}
+    </section>
+  );
+}
+
+/** Multi-service catalogue with source separation, publication control and immutable audit history. */
+function CreatorRate({ id, pkr, canEdit }: { id: string; pkr: number | null; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [editing, setEditing] = useState<CreatorRate | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [origin, setOrigin] = useState<"admin" | "creator">("admin");
+  const [service, setService] = useState("Video");
+  const [amount, setAmount] = useState("");
+  const [currency, setCurrency] = useState("PKR");
+  const [deliverables, setDeliverables] = useState("");
+  const [terms, setTerms] = useState("");
+  const [internalNotes, setInternalNotes] = useState("");
+  const [publicationStatus, setPublicationStatus] = useState<"draft" | "published" | "archived">("draft");
+  const [inquiryId, setInquiryId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const rates = useQuery({ queryKey: ["admin", "creator-rates", id], queryFn: () => adminRequest(`/admin/v1/catalogue/creators/${id}/rates`, creatorRateListSchema) });
+  const history = useQuery({ queryKey: ["admin", "creator-rate-history", id], queryFn: () => adminRequest(`/admin/v1/catalogue/creators/${id}/rate-history`, creatorRateHistorySchema), enabled: showHistory });
+  const inquiries = useQuery({ queryKey: ["admin", "rate-questions"], queryFn: () => adminRequest("/admin/v1/catalogue/rate-questions", rateInquiryListSchema), enabled: origin === "creator" });
+
+  const startNew = () => {
+    setEditing(null); setOrigin("admin"); setService("Video"); setAmount(""); setCurrency("PKR"); setDeliverables(""); setTerms("");
+    setInternalNotes(""); setPublicationStatus("draft"); setInquiryId(""); setShowForm(true);
+  };
+  const startEdit = (rate: CreatorRate) => {
+    setEditing(rate); setOrigin(rate.origin === "creator" ? "creator" : "admin"); setService(rate.service); setAmount(String(rate.amount));
+    setCurrency(rate.currency); setDeliverables(rate.deliverables); setTerms(rate.terms); setInternalNotes("");
+    setPublicationStatus(rate.publicationStatus); setInquiryId(rate.inquiryId ?? ""); setShowForm(true);
+  };
+  const save = async () => {
+    const parsed = creatorRateInputV2Schema.safeParse({ id: editing?.id ?? null, origin, service, amount: Number(amount), currency,
+      deliverables, terms, internalNotes: origin === "admin" ? internalNotes || null : null, publicationStatus, inquiryId: origin === "creator" ? inquiryId || null : null });
+    if (!parsed.success) { toast.error("Check the rate details", parsed.error.issues[0]?.message); return; }
+    setBusy(true);
+    try {
+      await adminRequest(`/admin/v1/catalogue/creators/${id}/rates`, z.object({ saved: z.literal(true) }), { method: "PUT", body: parsed.data });
+      toast.success(`${service} rate saved as ${publicationStatus}`);
+      setShowForm(false); setEditing(null);
+      await qc.invalidateQueries({ queryKey: ["admin"] });
+    } catch (e) {
+      toast.error("Rate not saved", errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section aria-label="Creator rate catalogue" className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2"><span className={label}>Rate catalogue</span><div className="flex gap-2">
+        <button type="button" onClick={() => setShowHistory((v) => !v)} className="btn btn-secondary btn-sm">{showHistory ? "Hide history" : "Rate history"}</button>
+        {canEdit && <button type="button" onClick={startNew} className="btn btn-primary btn-sm">Add rate</button>}
+      </div></div>
+      {rates.isLoading ? <p className="text-xs text-slate-500">Loading rates…</p> : rates.isError ? <p role="alert" className="text-xs text-amber-800">Rates are available to Admin and the designated CEO account. {errText(rates.error)}</p> : rates.data?.rates.length ? <div className="space-y-2">
+        {rates.data.rates.map((rate) => <div key={rate.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+          <div className="flex flex-wrap items-start justify-between gap-2"><div><div className="text-xs font-bold text-slate-800">{rate.service} · {rate.currency} {rate.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}</div><div className="mt-1 flex gap-2 text-[10px] text-slate-500"><span>{rate.origin === "creator" ? "Creator-submitted" : rate.origin === "legacy" ? "Legacy · origin unknown" : "Administrator"}</span><span>· {rate.publicationStatus}</span></div></div>{canEdit && <button type="button" onClick={() => startEdit(rate)} className="text-xs font-semibold text-cyan-800 underline">Edit</button>}</div>
+          {rate.deliverables && <p className="mt-1 text-[11px] text-slate-600">Deliverables: {rate.deliverables}</p>}{rate.terms && <p className="mt-1 text-[11px] text-slate-600">Terms: {rate.terms}</p>}
+        </div>)}
+      </div> : <p className="text-xs text-slate-500">No rate entries. {pkr === null ? "No legacy price recorded." : `Legacy display price: Rs ${fmtNum(pkr)} (authorship unknown).`}</p>}
+      {showForm && <div className="mt-4 rounded-xl border border-cyan-200 bg-cyan-50/30 p-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-xs">Source<select value={origin} onChange={(e) => { const next = e.target.value as "admin" | "creator"; setOrigin(next); if (next === "creator") setInternalNotes(""); }} className={`${field} mt-1`}><option value="admin">Administrator managed</option><option value="creator" disabled={!inquiries.data?.canReadReplies}>Creator submitted from outreach · CEO access</option></select></label>
+          <label className="text-xs">Service<input value={service} onChange={(e) => setService(e.target.value)} maxLength={100} className={`${field} mt-1`} /></label>
+          <label className="text-xs">Amount<input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" className={`${field} mt-1`} /></label>
+          <label className="text-xs">Currency<input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase().slice(0, 3))} maxLength={3} className={`${field} mt-1 uppercase`} /></label>
+          <label className="text-xs">Publication<select value={publicationStatus} onChange={(e) => setPublicationStatus(e.target.value as typeof publicationStatus)} className={`${field} mt-1`}><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select></label>
+          {origin === "creator" && <label className="text-xs">Reply that contains this price<select value={inquiryId} onChange={(e) => setInquiryId(e.target.value)} className={`${field} mt-1`}><option value="">Select a replied rate inquiry</option>{(inquiries.data?.inquiries ?? []).filter((q) => q.creatorId === id && (q.status === "replied" || q.status === "priced")).map((q) => <option key={q.inquiryId} value={q.inquiryId}>{q.status} · {q.repliedAt ? new Date(q.repliedAt).toLocaleDateString() : q.name}</option>)}</select></label>}
+          <label className="text-xs sm:col-span-2">Deliverables<textarea value={deliverables} onChange={(e) => setDeliverables(e.target.value)} maxLength={4000} rows={2} className={`${field} mt-1`} /></label>
+          <label className="text-xs sm:col-span-2">Terms<textarea value={terms} onChange={(e) => setTerms(e.target.value)} maxLength={4000} rows={2} className={`${field} mt-1`} /></label>
+          {origin === "admin" && <label className="text-xs sm:col-span-2">Internal notes<textarea value={internalNotes} onChange={(e) => setInternalNotes(e.target.value)} maxLength={4000} rows={2} className={`${field} mt-1`} /></label>}
+        </div>
+        <div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setShowForm(false)} className="btn btn-secondary btn-sm">Cancel</button><button type="button" disabled={busy || !amount || (origin === "creator" && !inquiries.data?.canReadReplies)} onClick={() => void save()} className="btn btn-primary btn-sm"><Save className="h-3.5 w-3.5" />{busy ? "Saving…" : "Save rate"}</button></div>
+      </div>}
+      {showHistory && <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">{history.isLoading ? <p className="text-xs text-slate-500">Loading history…</p> : history.isError ? <p className="text-xs text-rose-700">{errText(history.error)}</p> : history.data?.history.length ? history.data.history.slice(0, 20).map((h, i) => <div key={`${h.rateId}:${h.recordedAt}:${i}`} className="rounded bg-slate-50 p-2 text-[10px] text-slate-600">{h.action} · {new Date(h.recordedAt).toLocaleString()} · {h.actorStaffId ?? "legacy/system"}<pre className="mt-1 whitespace-pre-wrap break-all">{JSON.stringify(h.snapshot, null, 2)}</pre></div>) : <p className="text-xs text-slate-500">No rate changes recorded yet.</p>}</div>}
     </section>
   );
 }

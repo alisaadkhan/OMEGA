@@ -39,6 +39,9 @@ export const searchFiltersShape = z.object({
   hasEmail: z.boolean().optional(),
   hasPhone: z.boolean().optional(),
   freshOnly: z.boolean().default(false),
+  /** Price per video in PKR (owner, 10 Dec): only creators who shared a price within the range. */
+  rateMinPkr: z.number().int().min(0).max(100_000_000).optional(),
+  rateMaxPkr: z.number().int().min(0).max(100_000_000).optional(),
 });
 
 export const searchFiltersSchema = searchFiltersShape
@@ -49,6 +52,10 @@ export const searchFiltersSchema = searchFiltersShape
   .refine((f) => f.engagementMin === undefined || f.engagementMax === undefined || f.engagementMin <= f.engagementMax, {
     message: "engagementMin must not exceed engagementMax",
     path: ["engagementMin"],
+  })
+  .refine((f) => f.rateMinPkr === undefined || f.rateMaxPkr === undefined || f.rateMinPkr <= f.rateMaxPkr, {
+    message: "rateMinPkr must not exceed rateMaxPkr",
+    path: ["rateMinPkr"],
   });
 export type SearchFilters = z.output<typeof searchFiltersSchema>;
 
@@ -123,6 +130,8 @@ export const creatorCardSchema = z.object({
   eligibility: creatorEligibilitySchema,
   /** The main profile's median views per recent post (owner, 25 Nov: "Typical views" beside ER on YouTube and TikTok). */
   typicalViews: z.number().int().nullable().default(null),
+  /** The creator's own price for one video in PKR, as told to MUSHIN (owner, 10 Dec); null when not shared. */
+  ratePerVideoPkr: z.number().int().nullable().optional(),
   /** Profile and bio links as icons, as on the profile: phone-bearing links only after a reveal; a possible minor's own profiles only. */
   bioLinks: z.array(bioLinkSchema).default([]),
 });
@@ -253,6 +262,9 @@ export const approachAction = (followers: number | null): ApproachAction => {
 
 export const creatorProfileSchema = z.object({
   otherAccounts: z.array(otherAccountSchema).default([]),
+  /** Published public rates only; staff notes and draft rates never leave the staff API. */
+  rates: z.array(z.object({ id: z.uuid(), service: z.string(), amount: z.number().nonnegative(), currency: z.string().length(3),
+    deliverables: z.string(), terms: z.string(), source: z.enum(["creator", "catalogue"]), updatedAt: iso })).default([]),
   /** The creator's own price for one video, in PKR, from their reply to MUSHIN's rate question (owner, 10 Dec). */
   ratePerVideoPkr: z.number().int().nullable().default(null),
   id: z.uuid(),

@@ -16,7 +16,7 @@ module.exports = {
       comment: "A module's test-fixtures.ts may be shared with other modules' tests, never with running code.",
       severity: "error",
       // The e2e harnesses seed their throwaway databases with the same fixtures the tests use (audit 2026-11-30).
-      from: { pathNot: ["\\.test\\.ts$", "test-fixtures\\.ts$", "^scripts/e2e"] },
+      from: { pathNot: ["\\.test\\.ts$", "test-fixtures\\.ts$", "^scripts/e2e", "^scripts/stress-test\\.ts$"] },
       to: { path: "^apps/api/src/modules/[^/]+/test-fixtures\\.ts$" },
     },
     {

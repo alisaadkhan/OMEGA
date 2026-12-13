@@ -72,6 +72,7 @@ export function toCards(rows: repo.CardRow[], req: { text: string; filters: Sear
         authenticityScore,
         fakeFollowerPct: restricted ? null : r.fakeFollowerPct,
         typicalViews: restricted || r.medianViews === null ? null : Math.round(r.medianViews),
+        ratePerVideoPkr: r.ratePerVideoPkr ?? null,
         bioLinks: [],
         hasContact: isContactable(contactAvailability(r.contactStates)),
         hasEmail: hasUsableEmail(r.contactStates),

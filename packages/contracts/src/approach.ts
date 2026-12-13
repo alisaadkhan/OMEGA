@@ -57,6 +57,7 @@ export const approachCheckSchema = z.object({ checked: z.boolean() });
 
 /** Rate questions (owner, 10 Dec): each creator MUSHIN asked for their price for one video, their reply and the price set. */
 export const rateInquirySchema = z.object({
+  inquiryId: z.uuid(),
   creatorId: z.uuid(),
   name: z.string(),
   handle: z.string().nullable(),
@@ -64,13 +65,51 @@ export const rateInquirySchema = z.object({
   status: z.enum(["sending", "sent", "failed", "replied", "priced"]),
   sentAt: z.string(),
   repliedAt: z.string().nullable(),
+  hasReply: z.boolean(),
   reply: z.string().nullable(),
   ratePerVideoPkr: z.number().int().nullable(),
 });
 export type RateInquiry = z.infer<typeof rateInquirySchema>;
-export const rateInquiryListSchema = z.object({ inquiries: z.array(rateInquirySchema) });
+export const rateInquiryListSchema = z.object({ inquiries: z.array(rateInquirySchema), canReadReplies: z.boolean().default(false) });
 export const rateSendResultSchema = z.object({ sent: z.number().int(), failed: z.number().int(), remaining: z.number().int() });
 export const creatorRateInputSchema = z.object({ ratePerVideoPkr: z.number().int().min(0).max(100000000).nullable() });
+export const creatorRateSchema = z.object({
+  id: z.uuid(), service: z.string(), amount: z.number().nonnegative(), currency: z.string().length(3),
+  deliverables: z.string(), terms: z.string(), origin: z.enum(["admin", "creator", "legacy"]),
+  publicationStatus: z.enum(["draft", "published", "archived"]), inquiryId: z.uuid().nullable(), updatedAt: z.string(),
+});
+export type CreatorRate = z.output<typeof creatorRateSchema>;
+export const creatorRateInputV2Schema = z.object({
+  id: z.uuid().nullable().optional(), origin: z.enum(["admin", "creator"]), service: z.string().trim().min(1).max(100),
+  amount: z.number().min(0).max(100000000), currency: z.string().trim().regex(/^[A-Z]{3}$/),
+  deliverables: z.string().max(4000).default(""), terms: z.string().max(4000).default(""),
+  internalNotes: z.string().max(4000).nullable().default(null), publicationStatus: z.enum(["draft", "published", "archived"]),
+  inquiryId: z.uuid().nullable().default(null),
+}).superRefine((v, ctx) => {
+  if (v.origin === "creator" && (!v.inquiryId || v.internalNotes !== null)) ctx.addIssue({ code: "custom", message: "Creator-submitted rates need a rate inquiry and cannot contain internal notes." });
+});
+export const creatorRateListSchema = z.object({ rates: z.array(creatorRateSchema) });
+export const creatorRateHistorySchema = z.object({ history: z.array(z.object({
+  rateId: z.uuid(), action: z.enum(["insert", "update", "delete"]), snapshot: z.record(z.string(), z.unknown()),
+  actorStaffId: z.uuid().nullable(), recordedAt: z.string(),
+})) });
+export const rateTargetSchema = z.object({
+  creatorId: z.uuid(), name: z.string(), handle: z.string().nullable(), platform: z.string().nullable(),
+  inquiryStatus: z.enum(["sending", "sent", "failed", "replied", "priced"]).nullable(),
+  publishedRateCount: z.number().int(), draftRateCount: z.number().int(), lastCatalogueChange: z.string().nullable(), lastRateEmailSent: z.string().nullable(),
+});
+export const rateTargetsSchema = z.object({ targets: z.array(rateTargetSchema) });
+export const rateCataloguePreviewSchema = z.object({
+  previews: z.array(z.object({ creatorId: z.uuid(), name: z.string(), subject: z.string(), body: z.string(),
+    rates: z.array(creatorRateSchema), snapshotHash: z.string().regex(/^[0-9a-f]{64}$/) })),
+});
+export const rateCatalogueSendsSchema = z.object({ sends: z.array(z.object({ id: z.uuid(), subject: z.string(), body: z.string(),
+  ratesSnapshot: z.array(creatorRateSchema), status: z.enum(["sending", "sent", "failed", "unknown"]), providerMessageId: z.string().nullable(),
+  errorCode: z.string().nullable(), createdAt: z.string(), sentAt: z.string().nullable() })) });
+export const rateCatalogueSendInputSchema = z.object({ selections: z.array(z.object({
+  creatorId: z.uuid(), snapshotHash: z.string().regex(/^[0-9a-f]{64}$/),
+})).min(1).max(100).refine((rows) => new Set(rows.map((r) => r.creatorId)).size === rows.length) });
+export const rateCatalogueSendResultSchema = z.object({ sent: z.number().int(), failed: z.number().int(), stale: z.array(z.uuid()) });
 export type ApproachSummary = z.infer<typeof approachSummarySchema>;
 export type ApproachThread = z.infer<typeof approachThreadSchema>;
 
@@ -91,3 +130,29 @@ export type MessageTemplate = z.infer<typeof messageTemplateSchema>;
 export function fillTemplate(text: string, values: { creator_name: string; brand: string; campaign: string }): string {
   return text.replace(/{(creator_name|brand|campaign)}/g, (_, k: keyof typeof values) => values[k]);
 }
+
+/** Staff inbox (owner, 10 Dec): mail creators send back to MUSHIN, and staff replies. Never a brand's own conversation. */
+export const inboxMessageSchema = z.object({
+  id: z.uuid(),
+  direction: z.enum(["in", "out"]),
+  kind: z.enum(["rate_reply", "catalogue_reply", "other", "staff_reply"]),
+  address: z.string(),
+  addressHash: z.string(),
+  fromName: z.string().nullable(),
+  subject: z.string(),
+  body: z.string(),
+  creatorId: z.uuid().nullable(),
+  creatorName: z.string().nullable(),
+  ratePerVideoPkr: z.number().int().nullable(),
+  receivedAt: z.string(),
+  read: z.boolean(),
+});
+export type InboxMessage = z.output<typeof inboxMessageSchema>;
+export const inboxMetadataSchema = z.object({
+  id: z.uuid(), direction: z.enum(["in", "out"]), kind: z.enum(["rate_reply", "catalogue_reply", "other", "staff_reply"]),
+  creatorId: z.uuid().nullable(), creatorName: z.string().nullable(), receivedAt: z.string(), read: z.boolean(),
+});
+export type InboxMetadata = z.output<typeof inboxMetadataSchema>;
+export const inboxListSchema = z.object({ messages: z.array(inboxMetadataSchema), canReadContent: z.boolean() });
+export const inboxDetailSchema = z.object({ message: inboxMessageSchema });
+export const inboxReplyInputSchema = z.object({ message: z.string().trim().min(1).max(5000) });

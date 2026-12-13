@@ -98,7 +98,7 @@ const DOCS: Record<LegalDoc, Doc> = {
             <Item label="Account Information">When you sign up, we collect your name, email address, account role, and authentication credentials (such as encrypted passwords or hardware passkey/WebAuthn metadata).</Item>
             <Item label="Billing Information">All paid checkouts are processed by our Merchant of Record, Paddle.com. We do not collect or store your credit card number or banking details. We only receive and store your billing email, subscription plan, payment status, and Paddle order references.</Item>
             <Item label="Usage and Technical Data">We log basic technical data needed to keep the platform fast and secure, including your IP address, browser type, device information, login timestamps, and search or workspace activity.</Item>
-            <Item label="Public Creator Data">Our creator catalogue aggregates publicly available profile details, content categories, and engagement metrics from public social media platforms to power brand discovery and analytics.</Item>
+            <Item label="Public Creator Data">Our creator catalogue uses publicly available Instagram, TikTok, and YouTube profile details and content, including names, handles, bios, public engagement metrics, categories, and public contact routes. It may also record social profiles linked from a creator's public profile or content, along with the source and review status of that link. Language and location observations are stored with their evidence source and confidence.</Item>
           </>
         ),
       },
@@ -114,6 +114,7 @@ const DOCS: Record<LegalDoc, Doc> = {
               "Sync your subscription tier and plan limits with Paddle.",
               "Prevent fraud, abuse, unauthorized scraping, or technical errors.",
               "Send essential service updates, security alerts, and billing receipts.",
+              "Facilitate creator outreach that a workspace user or MUSHIN staff member explicitly chooses to send, and receive replies to those messages.",
             ]} />
           </>
         ),
@@ -129,13 +130,14 @@ const DOCS: Record<LegalDoc, Doc> = {
             <Item label="Cloudflare">Checks that sign-up, sign-in and form submissions come from a person (Turnstile). It sees your IP address and basic browser signals for that check.</Item>
             <Item label="Vercel">Hosts the MUSHIN website and API and processes every request you make to them.</Item>
             <Item label="Google (Gmail)">Carries the emails MUSHIN sends for you when you approach a creator, and the creators' replies.</Item>
+            <Item label="Creator communications">Creator replies, rate details, and customer-to-creator message contents are available only to the designated CEO account. Other staff can see limited activity metadata for support and operations. Emails are sent only after a user or staff member explicitly starts that send; adding or updating a catalogue profile does not send an email by itself.</Item>
             <Item label="Cloud and AI Infrastructure Providers">Process server requests and creator classification workloads under strict data protection obligations.</Item>
             <p>We may also disclose information if required by applicable law or valid legal process.</p>
           </>
         ),
       },
       { id: "cookies", title: "Cookies and Local Storage", body: <p>MUSHIN uses essential cookies and browser storage solely to keep you signed in, verify security sessions, and remember basic workspace preferences. We do not use third-party advertising trackers.</p> },
-      { id: "retention", title: "Data Retention and Security", body: <p>We protect your data using HTTPS encryption in transit, encrypted database storage, hashed authentication credentials, and strict access controls. We keep your account data while your account remains active. If you delete your account, your personal profile and workspace data are removed from active systems within 30 days, except where minimal billing records must be retained for tax and legal compliance.</p> },
+      { id: "retention", title: "Data Retention and Security", body: <p>We protect your data using HTTPS encryption in transit, encrypted database storage, hashed authentication credentials, and strict access controls. We keep your account data while your account remains active. If you delete your account, your personal profile and workspace data are removed from active systems within 30 days, except where minimal billing records must be retained for tax and legal compliance. YouTube API data is refreshed or deleted within 30 days as required by YouTube's API policies. Creator communications are retained only as long as needed for the service, safety, and audit history, subject to applicable deletion and legal requirements.</p> },
       {
         id: "rights",
         title: "Your Privacy Rights",
@@ -157,7 +159,7 @@ const DOCS: Record<LegalDoc, Doc> = {
   },
   "creator-data": {
     sections: [
-      { id: "creators", title: "If you are a creator", body: <p>MUSHIN lists creators from public profiles on Instagram, TikTok and YouTube: name, handle, public counts, bio and public contact details. It does not show creators who may be under 18.</p> },
+      { id: "creators", title: "If you are a creator", body: <p>MUSHIN lists creators from public profiles on Instagram, TikTok and YouTube: name, handle, public counts, bio, public contact details, content categories and supported language or location observations. It may record cross-platform profiles linked from a public profile or content. Staff-recorded links carry manual provenance, and a link already associated with another creator is sent for review rather than merged automatically. It does not show creators who may be under 18.</p> },
       { id: "youtube", title: "Data from YouTube", body: <p>Data MUSHIN receives through the YouTube API is refreshed or deleted within 30 days.</p> },
       { id: "removal", title: "Removal", body: <p>You can ask MUSHIN to remove your profile with the <A href="/remove-my-data">removal form</A>. Your profile is hidden at once while the request is reviewed.</p> },
     ],

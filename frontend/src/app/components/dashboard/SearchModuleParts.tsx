@@ -12,14 +12,14 @@ import {
 } from "lucide-react";
 import { type Creator } from "./CreatorProfilePanel";
 import type { InterpretResponse } from "@mushin/contracts";
-import { extraChips, CITY_FILTER_ENABLED, FILTER_CITIES, type UiFilters, formatEr } from "../../api/search-mapping";
+import { extraChips, CITY_FILTER_ENABLED, FILTER_CITIES, RATE_BANDS, type UiFilters, formatEr } from "../../api/search-mapping";
 import { erLevel, iqLevel } from "../../api/levels";
 import { NICHE_GROUPS, nicheGroupLabel } from "../../api/niche-groups";
 import { PlatformIcon as BrandIcon } from "./PlatformIcon";
 
 export type Platform = "all" | "instagram" | "tiktok" | "youtube";
 export type ViewMode = "grid" | "table";
-export type SortKey = "relevance" | "followers" | "engagement";
+export type SortKey = "relevance" | "followers" | "engagement" | "price_low" | "price_high";
 
 /** Brand-coloured platform mark (owner, 25 Nov): see PlatformIcon.tsx. */
 export function PlatformIcon({ platform }: { platform: Creator["platform"] }) {
@@ -243,6 +243,7 @@ export function AdvancedFilterDrawer(props: {
   city: string | null; setCity: (v: string | null) => void;
   niche: string | null; setNiche: (v: string | null) => void;
   followerBand: string | null; setFollowerBand: (v: string | null) => void;
+  rateBand: string | null; setRateBand: (v: string | null) => void;
   onReset: () => void;
   onSavePreset: () => void;
 }) {
@@ -303,6 +304,15 @@ export function AdvancedFilterDrawer(props: {
               <FilterGroup label="Follower band" icon={Users}>
                 {["10K–100K", "100K–1M", "1M+"].map((b) => (
                   <Chip key={b} active={props.followerBand === b} onClick={() => props.setFollowerBand(props.followerBand === b ? null : b)}>
+                    {b}
+                  </Chip>
+                ))}
+              </FilterGroup>
+
+              {/* Owner, 10 Dec: the price creators told MUSHIN; only creators who shared one match. */}
+              <FilterGroup label="Price per video" icon={Users}>
+                {Object.keys(RATE_BANDS).map((b) => (
+                  <Chip key={b} active={props.rateBand === b} onClick={() => props.setRateBand(props.rateBand === b ? null : b)}>
                     {b}
                   </Chip>
                 ))}

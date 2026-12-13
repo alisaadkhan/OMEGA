@@ -7,6 +7,7 @@
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sql } from "drizzle-orm";
 import { loadApiConfig } from "@mushin/core";
 import { creatorProfileReviews, createDatabase, supportMessages, supportTickets, users, workspaceMembers, workspaces } from "@mushin/db";
 import { addCreator } from "../../apps/api/src/modules/creators/test-fixtures";
@@ -16,10 +17,14 @@ if (!/mushin_e2e_team$/.test(process.env["DATABASE_URL"] ?? "")) throw new Error
 const config = loadApiConfig(process.env);
 const db = createDatabase(config.databaseUrl, { max: 1, applicationName: "mushin-e2e-staff-seed", caPem: null });
 try {
-  const staff = createStaffModule({ db, tokens: createStaffTokens(config.staffJwtSecret), encryptionKey: config.dataEncryptionKey, webauthn: config.webauthn });
+  const staff = createStaffModule({ db, tokens: createStaffTokens(config.staffJwtSecret), encryptionKey: config.dataEncryptionKey });
   const out: Record<string, { id: string; email: string; password: string; totpSecret: string; role: string}> = {};
   const s1 = await staff.bootstrapSuperAdmin({ email: "owner1@mushin.test", name: "Owner One", operator: "E2E harness", reason: "Staff E2E: first platform owner", recovery: false });
   out["super1"] = { id: s1.id, email: "owner1@mushin.test", password: s1.password, totpSecret: s1.totpSecret, role: "super_admin" };
+  // The first disposable E2E super-admin is the explicitly designated CEO test actor; the second remains denied.
+  await db.withSystem((tx) => tx.execute(sql`update staff.staff_users set can_read_creator_conversations = true where id = ${s1.id} and status = 'active' and role = 'super_admin'`));
+  // If the real CEO account is also present in this local-only seed database, explicitly enable the same flag for it.
+  await db.withSystem((tx) => tx.execute(sql`update staff.staff_users set can_read_creator_conversations = true where lower(email) = 'alisaad75878@gmail.com' and status = 'active' and role = 'super_admin'`));
   const s2 = await staff.bootstrapSuperAdmin({ email: "owner2@mushin.test", name: "Owner Two", operator: "E2E harness", reason: "Staff E2E: second owner for co-sign", recovery: true });
   out["super2"] = { id: s2.id, email: "owner2@mushin.test", password: s2.password, totpSecret: s2.totpSecret, role: "super_admin" };
   for (const [key, role, name] of [["admin", "admin", "Adam Ops"], ["support", "support", "Sam Support"]] as const) {

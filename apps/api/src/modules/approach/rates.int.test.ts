@@ -10,7 +10,11 @@ const db = createTestDatabase();
 const logger = createLogger({ level: "silent" });
 const payments = new MockPayments({ webhookSecret: "s".repeat(40), publicApiUrl: "http://api.test", deliver: async () => {} });
 const billing = createBillingService({ db, payments, cache: new MemoryAccessCache(), logger });
-beforeEach(resetTables);
+beforeEach(async () => {
+  await resetTables();
+  await ownerQuery(`insert into staff.staff_users (id, email, name, password_hash, totp_secret_encrypted, role, can_read_creator_conversations)
+    values ('00000000-0000-4000-8000-000000000001', 'alisaad75878@gmail.com', 'Test CEO', 'hash', 'encrypted', 'super_admin', true)`);
+});
 afterAll(() => db.close());
 
 function setup(o: { failNext?: string; testRecipient?: string } = {}) {
@@ -22,6 +26,7 @@ function setup(o: { failNext?: string; testRecipient?: string } = {}) {
 }
 const tokenOf = (replyTo: string | undefined) => /\+r_([a-z0-9]+)@/.exec(replyTo ?? "")?.[1] ?? "";
 const STAFF = "00000000-0000-4000-8000-000000000001";
+const ADMIN = "00000000-0000-4000-8000-000000000002";
 /** Only creators customers can find in search are asked (owner, 10 Dec): put one in search. */
 const inSearch = (id: string) => ownerQuery(`insert into gcp.creator_search_documents (creator_id, display_name, primary_handle, updated_epoch, search_text, search_vector, eligible, eligible_until_epoch)
   values ('${id}', 'x', 'x', 0, 'x', to_tsvector('x'), true, extract(epoch from now())::bigint + 86400)
@@ -56,9 +61,9 @@ describe("rate questions (owner, 10 Dec)", () => {
     expect(toA?.text).toContain("Hi Ayesha Bakes,");
     expect(toA?.replyTo).toMatch(/^mushin\.app\+r_[a-z0-9]{30}@gmail\.com$/);
     expect(toA?.unsubscribeUrl).toContain("https://mushin.test/unsubscribe?t=");
-    const list = await service.rateInquiries();
-    expect(list.map((q) => q.status).sort()).toEqual(["failed", "sent", "sent"]);
-    expect(list.find((q) => q.creatorId === two)?.status).toBe("failed");
+    const { inquiries: list } = await service.rateInquiries(STAFF);
+    expect(list.map((q) => q.status).sort()).toEqual(["sent", "sent"]);
+    expect(list.find((q) => q.creatorId === two)).toBeUndefined();
     expect(list.find((q) => q.creatorId === a)?.ratePerVideoPkr).toBeNull();
   });
 
@@ -72,10 +77,91 @@ describe("rate questions (owner, 10 Dec)", () => {
     inbox.push({ token: ta, messageId: "<a1@mail>", body: "My rate is 30,000 PKR per reel." });
     inbox.push({ token: "z".repeat(30), messageId: "<x@mail>", body: "unknown" });
     await fileReplies(db, inbox);
-    const list = await service.rateInquiries();
+    const { inquiries: list } = await service.rateInquiries(STAFF);
     expect(list.find((q) => q.creatorId === a)).toMatchObject({ status: "replied", reply: "My rate is 30,000 PKR per reel." });
     expect(list.find((q) => q.creatorId === b)).toMatchObject({ status: "sent", reply: null });
     expect(await ownerQuery(`select count(*)::int n from wp.approach_messages`)).toEqual([{ n: 0 }]);
+  });
+
+  it("keeps rate reply text behind the explicit CEO database flag", async () => {
+    const { provider, inbox, service } = setup();
+    const creator = await addListed(db, { displayName: "Ayesha", contacts: [{ kind: "email", value: "a@x.pk", trust: "unverified", source: "bio" }] });
+    await service.sendRateQuestions();
+    inbox.push({ token: tokenOf(provider.sent[0]?.replyTo), messageId: "<ceo-only@mail>", body: "My fee is confidential." });
+    await fileReplies(db, inbox);
+    await ownerQuery(`insert into staff.staff_users (id, email, name, password_hash, totp_secret_encrypted, role)
+      values ('${ADMIN}', 'admin@test.mushin.pk', 'Test Admin', 'hash', 'encrypted', 'admin')`);
+
+    const adminView = await service.rateInquiries(ADMIN);
+    expect(adminView.canReadReplies).toBe(false);
+    expect(adminView.inquiries.find((q) => q.creatorId === creator)).toMatchObject({ hasReply: true, reply: null });
+    const ceoView = await service.rateInquiries(STAFF);
+    expect(ceoView.inquiries.find((q) => q.creatorId === creator)?.reply).toBe("My fee is confidential.");
+  });
+
+  it("keeps administrator rate history and the exact catalogue email snapshot", async () => {
+    const { service, provider } = setup();
+    const creator = await addListed(db, { displayName: "Snapshot Creator", contacts: [{ kind: "email", value: "snapshot@x.test", trust: "unverified", source: "bio" }] });
+    await service.saveCreatorRate({ creatorId: creator, origin: "admin", service: "Video", amount: 25000, currency: "PKR",
+      deliverables: "One 30-second integration", terms: "Usage rights excluded", internalNotes: "Owner-approved test rate", publicationStatus: "published", inquiryId: null }, STAFF);
+    await service.sendRateQuestions();
+    const [inquiry] = await ownerQuery<{ id: string }>(`select id from platform.rate_inquiries where creator_id = '${creator}'`);
+    if (!inquiry) throw new Error("Expected a rate inquiry for the creator submission");
+    await ownerQuery(`update platform.rate_inquiries set status = 'replied' where id = '${inquiry.id}'`);
+    await service.saveCreatorRate({ creatorId: creator, origin: "creator", service: "Story", amount: 12000, currency: "PKR",
+      deliverables: "One story set", terms: "Creator quote", internalNotes: null, publicationStatus: "draft", inquiryId: inquiry.id }, STAFF);
+
+    const rates = await service.creatorRates(creator, STAFF);
+    expect(new Set(rates.map((rate) => rate.origin))).toEqual(new Set(["admin", "creator"]));
+    expect(rates.find((rate) => rate.origin === "creator")).toMatchObject({ amount: 12000, origin: "creator", publicationStatus: "draft" });
+    const provenance = await ownerQuery<{ origin: string; no_internal_notes: boolean; has_submission_time: boolean }>(
+      `select origin, internal_notes is null as no_internal_notes, creator_submitted_at is not null as has_submission_time
+       from platform.creator_rates where creator_id = '${creator}'`,
+    );
+    expect(provenance).toEqual(expect.arrayContaining([
+      { origin: "admin", no_internal_notes: false, has_submission_time: false },
+      { origin: "creator", no_internal_notes: true, has_submission_time: true },
+    ]));
+    const history = await service.creatorRateHistory(creator, STAFF);
+    expect(history).toEqual(expect.arrayContaining([
+      expect.objectContaining({ action: "insert", snapshot: expect.objectContaining({ origin: "admin", amount: 25000, internal_notes: "Owner-approved test rate" }), actorStaffId: STAFF }),
+      expect.objectContaining({ action: "insert", snapshot: expect.objectContaining({ origin: "creator", amount: 12000, internal_notes: null }), actorStaffId: STAFF }),
+    ]));
+
+    const [preview] = await service.previewRateCatalogue([creator], STAFF);
+    if (!preview) throw new Error("Expected a rate catalogue preview");
+    expect(preview?.body).toContain("Video: PKR 25,000");
+    expect(preview?.body).toContain("One 30-second integration");
+    const sent = await service.sendRateCatalogue([{ creatorId: creator, snapshotHash: preview.snapshotHash }], STAFF);
+    expect(sent).toEqual({ sent: 1, failed: 0, stale: [] });
+    expect(provider.sent.at(-1)).toMatchObject({ to: "snapshot@x.test", text: preview?.body });
+
+    const snapshots = await service.rateCatalogueSends(creator, STAFF);
+    expect(snapshots[0]).toMatchObject({ status: "sent", subject: preview?.subject, body: preview?.body, ratesSnapshot: preview?.rates });
+    const adminRate = rates.find((rate) => rate.origin === "admin");
+    if (!adminRate) throw new Error("Expected the administrator rate to remain separately addressable");
+    await service.saveCreatorRate({ id: adminRate.id, creatorId: creator, origin: "admin", service: adminRate.service, amount: 30000, currency: adminRate.currency,
+      deliverables: adminRate.deliverables, terms: adminRate.terms, internalNotes: "Updated after send", publicationStatus: adminRate.publicationStatus, inquiryId: null }, STAFF);
+    const sentAgain = await service.rateCatalogueSends(creator, STAFF);
+    expect(sentAgain[0]).toMatchObject({ subject: preview?.subject, body: preview?.body, ratesSnapshot: preview?.rates });
+    const adminId = "00000000-0000-4000-8000-000000000002";
+    await ownerQuery(`insert into staff.staff_users (id, email, name, password_hash, totp_secret_encrypted, role)
+      values ('${adminId}', 'snapshot-admin@test.mushin.pk', 'Snapshot Admin', 'hash', 'encrypted', 'admin')`);
+    await expect(service.rateCatalogueSends(creator, adminId)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("atomically claims each eligible creator once across concurrent outreach batches", async () => {
+    const creator = await addListed(db, { displayName: "Claim Once", contacts: [{ kind: "email", value: "claim@x.test", trust: "unverified", source: "bio" }] });
+    const [tokenA, tokenB] = ["a".repeat(32), "b".repeat(32)];
+    const [batchA, batchB] = await Promise.all([
+      ownerQuery<{ creator_id: string; reply_token: string }>(`select * from platform.rate_inquiry_claim(1, array['${tokenA}'])`),
+      ownerQuery<{ creator_id: string; reply_token: string }>(`select * from platform.rate_inquiry_claim(1, array['${tokenB}'])`),
+    ]);
+    const claimed = [...batchA, ...batchB];
+    expect(claimed).toHaveLength(1);
+    expect(claimed[0]?.creator_id).toBe(creator);
+    expect(await ownerQuery(`select * from platform.rate_inquiry_claim(1, array['${"c".repeat(32)}'])`)).toEqual([]);
+    expect(await ownerQuery(`select creator_id from platform.rate_inquiries where creator_id = '${creator}'`)).toHaveLength(1);
   });
 
   it("staff set the price; it shows on the creator; clearing removes it; an unknown creator is refused", async () => {
@@ -86,9 +172,9 @@ describe("rate questions (owner, 10 Dec)", () => {
     await fileReplies(db, inbox);
     await service.setCreatorRate(a, 25000, STAFF);
     expect(await ownerQuery(`select rate_per_video_pkr pkr from gcp.creators where id = '${a}'`)).toEqual([{ pkr: 25000 }]);
-    expect((await service.rateInquiries())[0]).toMatchObject({ status: "priced", ratePerVideoPkr: 25000 });
+    expect((await service.rateInquiries(STAFF)).inquiries[0]).toMatchObject({ status: "priced", ratePerVideoPkr: 25000 });
     await service.setCreatorRate(a, null, STAFF);
-    expect((await service.rateInquiries())[0]).toMatchObject({ status: "replied", ratePerVideoPkr: null });
+    expect((await service.rateInquiries(STAFF)).inquiries[0]).toMatchObject({ status: "replied", ratePerVideoPkr: null });
     await expect(service.setCreatorRate("00000000-0000-4000-8000-0000000000ff", 1000, STAFF)).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
@@ -97,7 +183,7 @@ describe("rate questions (owner, 10 Dec)", () => {
     await addListed(db, { displayName: "Ayesha", contacts: [{ kind: "email", value: "a@x.pk", trust: "unverified", source: "bio" }] });
     provider.failNext = "boom";
     expect(await service.sendRateQuestions()).toEqual({ sent: 0, failed: 1, remaining: 0 });
-    expect((await service.rateInquiries())[0]?.status).toBe("failed");
+    expect((await service.rateInquiries(STAFF)).inquiries[0]?.status).toBe("failed");
     expect(await service.retryFailedRateQuestions()).toEqual({ reset: 1 });
     expect(await service.sendRateQuestions()).toEqual({ sent: 1, failed: 0, remaining: 0 });
     expect(provider.sent.at(-1)).toMatchObject({ to: "owner@test.pk", subject: "[TEST, for Ayesha] Quick question: your rate for one video" });

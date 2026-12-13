@@ -32,6 +32,7 @@ function row(id: string, displayName: string, primaryHandle: string, strong: boo
     followers: 100_000,
     engagementRate: strong ? 9 : 0.5,
     medianViews: null,
+    ratePerVideoPkr: null,
     followersUpdatedAt: strong ? now : null,
     contactStates: [],
     bios: [],

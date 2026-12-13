@@ -88,7 +88,7 @@ export const staffOutreachItemSchema = z.object({
   firstMessage: z.string().nullable(),
 });
 export type StaffOutreachItem = z.infer<typeof staffOutreachItemSchema>;
-export const staffOutreachListSchema = z.object({ items: z.array(staffOutreachItemSchema) });
+export const staffOutreachListSchema = z.object({ items: z.array(staffOutreachItemSchema), canReadContent: z.boolean().default(false) });
 export const staffOutreachThreadSchema = z.object({
   messages: z.array(
     z.object({

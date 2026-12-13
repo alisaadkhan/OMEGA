@@ -290,7 +290,7 @@ export const creatorLinks = gcp.table("creator_links", {
   creatorId: uuid("creator_id").notNull(),
   platform: text("platform", { enum: ["instagram", "tiktok", "youtube", "website"] }).notNull(),
   url: text("url").notNull(),
-  source: text("source", { enum: ["bio", "profile_link", "video_description", "post_caption"] }).notNull(),
+  source: text("source", { enum: ["bio", "profile_link", "video_description", "post_caption", "youtube_channel_description", "manual"] }).notNull(),
   firstSeenAt: ts("first_seen_at").notNull().defaultNow(),
   lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
 });

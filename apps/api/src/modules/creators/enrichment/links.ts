@@ -6,7 +6,7 @@ export type ExtractedContact = { kind: "email" | "phone"; value: string; trust: 
 /** whatsapp_link: a wa.me / api.whatsapp.com link the creator set; linked_profile: the creator's own profile on another
  * platform, linked from this one; bio_link_page: the creator's own website or link page (owner, 22 Nov). */
 export type ContactSource = "business_field" | "bio" | "video_description" | "post_caption" | "whatsapp_link" | "linked_profile" | "bio_link_page";
-export type ExtractedLink = { platform: "instagram" | "tiktok" | "youtube" | "website"; url: string; source: "bio" | "profile_link" | "video_description" | "post_caption" };
+export type ExtractedLink = { platform: "instagram" | "tiktok" | "youtube" | "website"; url: string; source: "bio" | "profile_link" | "video_description" | "post_caption" | "youtube_channel_description" };
 
 const EMAIL_RE = /[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,}/gi;
 // A phone number: optional +, then 10–13 digits with common separators; long plain numbers like follower counts have commas.
@@ -105,8 +105,10 @@ export function extractLinks(p: StandardProfile, ownCanonicalUrl: string): Extra
     seen.add(url);
     out.push({ platform: social ? social.platform : "website", url, source });
   };
-  for (const u of p.websiteUrls) add(u, "profile_link");
-  for (const u of p.bio.match(URL_RE) ?? []) add(u, "bio");
+  const aboutSource = p.platform === "youtube" ? "youtube_channel_description" : "profile_link";
+  const bioSource = p.platform === "youtube" ? "youtube_channel_description" : "bio";
+  for (const u of p.websiteUrls) add(u, aboutSource);
+  for (const u of p.bio.match(URL_RE) ?? []) add(u, bioSource);
   // The creator's own social profiles linked under their videos: only social profiles that recur in 3+ of the last 5
   // (a collaborator's channel may appear once or twice; links feed identity and location evidence).
   const counts = new Map<string, number>();

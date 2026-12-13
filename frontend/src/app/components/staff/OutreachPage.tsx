@@ -9,28 +9,28 @@ import { Badge, Card, DataTable, Drawer, Empty, Kpi, PageHeader, Pills, SearchIn
 type Source = "all" | "customer" | "staff";
 const PAGE = 25;
 
-function ThreadDrawer({ item, onClose }: { item: StaffOutreachItem; onClose: () => void }) {
+function ThreadDrawer({ item, onClose, canReadContent }: { item: StaffOutreachItem; onClose: () => void; canReadContent: boolean }) {
   // Staff emails have one message (kept in the audit log); customer conversations load their full thread (audited).
   const thread = useQuery({
     queryKey: ["admin", "outreach", item.id],
     queryFn: () => adminRequest(`/admin/v1/ops/outreach/${item.id}`, staffOutreachThreadSchema),
-    enabled: item.source === "customer",
+    enabled: canReadContent && item.source === "customer",
   });
   const creator = `${item.creatorName ?? "Creator"}${item.creatorHandle ? ` (@${item.creatorHandle.replace(/^@/, "")}${item.creatorPlatform ? `, ${item.creatorPlatform}` : ""})` : ""}`;
   return (
     <Drawer eyebrow={item.source === "staff" ? "Staff email" : "Customer outreach"} title={creator} sub={`Started ${fmtWhen(item.createdAt)}`} onClose={onClose}>
       <dl className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm">
         {[
-          ["Sent by", `${item.senderName ?? "Unknown"}${item.senderEmail ? ` (${item.senderEmail})` : ""}`],
+          ["Sent by", canReadContent ? `${item.senderName ?? "Unknown"}${item.senderEmail ? ` (${item.senderEmail})` : ""}` : "Restricted"],
           ...(item.workspaceName ? [["Account", item.workspaceName]] : []),
           ...(item.campaignName ? [["Campaign", item.campaignName]] : []),
-          ["Subject", item.subject ?? "No subject"],
+          ["Subject", canReadContent ? item.subject ?? "No subject" : "Restricted to the designated CEO account"],
           ["Status", item.status],
         ].map(([k, v]) => (
           <div key={k} className="flex justify-between gap-4"><dt className="text-slate-500">{k}</dt><dd className="break-words text-right font-semibold text-slate-900">{v}</dd></div>
         ))}
       </dl>
-      {item.source === "staff" ? (
+      {!canReadContent ? <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Message contents and sender details are available only to the designated CEO account.</p> : item.source === "staff" ? (
         <div className="whitespace-pre-wrap rounded-2xl border border-slate-200 p-4 text-[13px] text-slate-800">{item.firstMessage ?? "The message was not recorded (sent before 8 Dec)."}</div>
       ) : thread.isPending ? <LoadingBlock lines={3} /> : thread.isError ? <p className="text-rose-700">{errText(thread.error)}</p> : (
         <ol className="space-y-3">
@@ -74,7 +74,7 @@ export function OutreachPage() {
   const replied = items.filter((i) => i.replies > 0).length;
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Team & Logs" title="Outreach" sub="Every creator approached: who sent it, what was sent and whether they replied." />
+      <PageHeader eyebrow="Team & Logs" title="Outreach" sub="Creator outreach activity, with message contents available only to the designated CEO account." />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Kpi label="Conversations" value={fmtNum(items.length)} icon={<Inbox className="h-4 w-4" />} />
         <Kpi label="Messages sent" value={fmtNum(sent)} icon={<Send className="h-4 w-4" />} tone="cyan" />
@@ -91,8 +91,8 @@ export function OutreachPage() {
             {shown.slice(at * PAGE, at * PAGE + PAGE).map((i) => (
               <tr key={i.id} onClick={() => setOpen(i)} className="cursor-pointer border-t border-slate-100 hover:bg-slate-50">
                 <td className="px-4 py-3"><span className="font-semibold text-slate-900">{i.creatorName ?? "Creator"}</span>{i.creatorHandle && <span className="block text-[11px] text-slate-500">@{i.creatorHandle.replace(/^@/, "")}{i.creatorPlatform ? ` · ${i.creatorPlatform}` : ""}</span>}</td>
-                <td className="px-4 py-3 text-slate-600">{i.source === "staff" ? <Badge tone="indigo">Staff</Badge> : i.workspaceName}<span className="block text-[11px] text-slate-500">{i.senderName ?? i.senderEmail}</span></td>
-                <td className="max-w-[260px] truncate px-4 py-3 text-slate-700">{i.subject ?? "No subject"}</td>
+                <td className="px-4 py-3 text-slate-600">{i.source === "staff" ? <Badge tone="indigo">Staff</Badge> : i.workspaceName}<span className="block text-[11px] text-slate-500">{q.data.canReadContent ? i.senderName ?? i.senderEmail : "Restricted"}</span></td>
+                <td className="max-w-[260px] truncate px-4 py-3 text-slate-700">{q.data.canReadContent ? i.subject ?? "No subject" : "Restricted"}</td>
                 <td className="px-4 py-3 tabular-nums text-slate-600">{i.sent} sent{i.replies ? `, ${i.replies} repl${i.replies === 1 ? "y" : "ies"}` : ""}{i.failed ? `, ${i.failed} failed` : ""}</td>
                 <td className="px-4 py-3 text-slate-500">{fmtWhen(i.lastAt)}</td>
                 <td className="px-4 py-3"><Badge tone={i.replies ? "emerald" : i.failed ? "rose" : "slate"} dot>{i.replies ? "Replied" : i.status}</Badge></td>
@@ -108,7 +108,7 @@ export function OutreachPage() {
           </div>
         )}
       </Card>
-      {open && <ThreadDrawer item={open} onClose={() => setOpen(null)} />}
+      {open && <ThreadDrawer item={open} canReadContent={q.data.canReadContent} onClose={() => setOpen(null)} />}
     </div>
   );
 }

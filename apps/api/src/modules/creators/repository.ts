@@ -80,6 +80,8 @@ export type CardRow = {
   engagementRate: number | null;
   /** The main profile's median views per recent post. */
   medianViews: number | null;
+  /** The creator's own price for one video in PKR, from their reply to MUSHIN (0138). */
+  ratePerVideoPkr: number | null;
   followersUpdatedAt: Date | null;
   /** Kind and status of each stored contact (never the value). */
   contactStates: { kind: "email" | "phone"; status: string }[];
@@ -97,7 +99,7 @@ export async function cardRows(tx: Tx, ids: string[]): Promise<CardRow[]> {
       c.avatar_url as "avatarUrl", c.city, c.country, c.niches, c.niche_source as "nicheSource", c.niche_posts_assessed as "nichePostsAssessed", c.tags,
       -- Blue tick (18 Nov): only a platform's own verified flag on one of the creator's profiles (never a MUSHIN assessment).
       exists (select 1 from gcp.creator_profiles vp where vp.creator_id = c.id and vp.verified) as verified,
-      c.authenticity_score as "authenticityScore", c.fake_follower_pct as "fakeFollowerPct",
+      c.authenticity_score as "authenticityScore", c.fake_follower_pct as "fakeFollowerPct", c.rate_per_video_pkr as "ratePerVideoPkr",
       case when p.platform = 'youtube' and p.followers = 0 then null else p.followers end as followers,
       p.engagement_rate as "engagementRate", p.median_views::float8 as "medianViews", p.followers_updated_at as "followersUpdatedAt",
       coalesce((select jsonb_agg(jsonb_build_object('kind', k.kind, 'status', k.status)) from gcp.creator_contacts k where k.creator_id = c.id), '[]'::jsonb) as "contactStates",

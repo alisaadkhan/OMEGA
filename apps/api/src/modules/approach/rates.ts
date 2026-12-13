@@ -1,10 +1,11 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
 import type { RateInquiry } from "@mushin/contracts";
 import { AppError, decryptSecret, type Logger } from "@mushin/core";
 import type { Db } from "@mushin/db";
 import { replyAddress, type EmailProvider } from "@mushin/integrations";
 import { creatorRateQuestionEmail } from "../../email/templates/creator-rate-question";
+import { creatorTeamMessageEmail } from "../../email/templates/creator-team-message";
 
 /** What rate questions need from the Approach setup (the same mailbox, sender and keys). */
 export type RateQuestionDeps = { db: Db; provider: EmailProvider | null; mailbox: string | null; from: string; encryptionKey: Buffer; appUrl: string; logger: Logger };
@@ -53,12 +54,7 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
         else failed++;
       }
       const [left] = await deps.db.withSystem((tx) => tx.execute<{ n: number }>(sql`
-        select count(distinct k.creator_id)::int n from gcp.creator_contacts k
-        join gcp.creators cr on cr.id = k.creator_id and cr.status = 'active' and not (cr.is_minor and cr.minor_override_by_staff_id is null)
-        join gcp.creator_search_documents d on d.creator_id = k.creator_id and d.eligible and d.eligible_until_epoch > extract(epoch from now())
-        where k.kind = 'email' and k.status <> 'invalid'
-          and not exists (select 1 from platform.rate_inquiries q where q.creator_id = k.creator_id)
-          and not exists (select 1 from platform.email_suppressions s where s.recipient_hash = k.value_hash)`));
+        select platform.rate_inquiry_remaining() n`));
       return { sent, failed, remaining: left?.n ?? 0 };
     },
 
@@ -69,15 +65,141 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
     },
 
     /** Every creator asked, newest reply first, with their current price. */
-    async rateInquiries(): Promise<RateInquiry[]> {
-      const rows = await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; name: string | null; handle: string | null; platform: string | null; status: RateInquiry["status"]; sent_at: string; replied_at: string | null; reply_body: string | null; rate: number | null }>(sql`
-        select q.creator_id, c.display_name name, c.primary_handle handle, c.primary_platform platform, q.status, q.sent_at, q.replied_at, q.reply_body, c.rate_per_video_pkr rate
-        from platform.rate_inquiries q join gcp.creators c on c.id = q.creator_id
-        order by q.replied_at desc nulls last, q.sent_at desc limit 2000`));
-      return rows.map((r) => ({
-        creatorId: r.creator_id, name: r.name ?? "Creator", handle: r.handle, platform: r.platform, status: r.status,
-        sentAt: new Date(r.sent_at).toISOString(), repliedAt: r.replied_at ? new Date(r.replied_at).toISOString() : null, reply: r.reply_body, ratePerVideoPkr: r.rate,
-      }));
+    async rateInquiries(staffId: string): Promise<{ inquiries: RateInquiry[]; canReadReplies: boolean }> {
+      const rows = await deps.db.withStaff(staffId, (tx) => tx.execute<{ inquiry_id: string; creator_id: string; name: string; handle: string | null; primary_platform: string | null; status: RateInquiry["status"]; sent_at: string; replied_at: string | null; has_reply: boolean; rate: number | null }>(sql`select * from platform.staff_rate_inquiry_metadata(${staffId})`));
+      const [permission] = await deps.db.withStaff(staffId, (tx) => tx.execute<{ allowed: boolean }>(sql`select platform.staff_can_read_creator_conversations(${staffId}) allowed`));
+      const replies = permission?.allowed ? await deps.db.withStaff(staffId, (tx) => tx.execute<{ inquiry_id: string; reply_body: string }>(sql`select * from platform.staff_rate_inquiry_replies(${staffId})`)) : [];
+      const replyById = new Map(replies.map((r) => [r.inquiry_id, r.reply_body]));
+      return { inquiries: rows.map((r) => ({
+        inquiryId: r.inquiry_id, creatorId: r.creator_id, name: r.name, handle: r.handle, platform: r.primary_platform, status: r.status,
+        sentAt: new Date(r.sent_at).toISOString(), repliedAt: r.replied_at ? new Date(r.replied_at).toISOString() : null,
+        hasReply: r.has_reply, reply: permission?.allowed ? replyById.get(r.inquiry_id) ?? null : null, ratePerVideoPkr: r.rate,
+      })), canReadReplies: permission?.allowed === true };
+    },
+
+    /** The eligible/searchable outreach pool, status, and publication coverage. No addresses or message contents. */
+    async rateTargets(staffId: string) {
+      const rows = await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; name: string; handle: string | null; primary_platform: string | null; rate_inquiry_status: RateInquiry["status"] | null; published_rate_count: number; draft_rate_count: number; last_catalogue_change: string | null; last_rate_email_sent: string | null }>(sql`select * from platform.staff_rate_targets(${staffId})`));
+      return rows.map((r) => ({ creatorId: r.creator_id, name: r.name, handle: r.handle, platform: r.primary_platform,
+        inquiryStatus: r.rate_inquiry_status, publishedRateCount: Number(r.published_rate_count), draftRateCount: Number(r.draft_rate_count),
+        lastCatalogueChange: r.last_catalogue_change ? new Date(r.last_catalogue_change).toISOString() : null,
+        lastRateEmailSent: r.last_rate_email_sent ? new Date(r.last_rate_email_sent).toISOString() : null }));
+    },
+
+    /** Staff-only catalogue editor; customer profile reads are separately protected by published-only RLS. */
+    async creatorRates(creatorId: string, staffId: string) {
+      const rows = await deps.db.withSystem((tx) => tx.execute<{ id: string; service: string; amount: string | number; currency: string; deliverables: string; terms: string; origin: "admin" | "creator" | "legacy"; publication_status: "draft" | "published" | "archived"; inquiry_id: string | null; updated_at: string }>(sql`select * from platform.staff_creator_rates(${creatorId}, ${staffId})`));
+      return rows.map((r) => ({ id: r.id, service: r.service, amount: Number(r.amount), currency: r.currency, deliverables: r.deliverables,
+        terms: r.terms, origin: r.origin, publicationStatus: r.publication_status, inquiryId: r.inquiry_id, updatedAt: new Date(r.updated_at).toISOString() }));
+    },
+
+    async saveCreatorRate(input: { id?: string | null; creatorId: string; origin: "admin" | "creator"; service: string; amount: number; currency: string;
+      deliverables: string; terms: string; internalNotes: string | null; publicationStatus: "draft" | "published" | "archived"; inquiryId: string | null }, staffId: string) {
+      await deps.db.withStaff(staffId, (tx) => tx.execute(sql`select platform.staff_creator_rate_save(
+        ${input.id ?? null}, ${input.creatorId}, ${input.origin}, ${input.service}, ${input.amount}, ${input.currency},
+        ${input.deliverables}, ${input.terms}, ${input.internalNotes}, ${input.publicationStatus}, ${input.inquiryId}, ${staffId})`)).catch((err: unknown) => {
+        const code = (err as { code?: string; cause?: { code?: string } }).cause?.code ?? (err as { code?: string }).code;
+        if (code === "P0002") throw new AppError("NOT_FOUND", "Creator or rate not found");
+        if (code === "22023") throw new AppError("VALIDATION_FAILED", "Check the rate details and publication status");
+        if (code === "42501") throw new AppError("FORBIDDEN", "Rate catalogue access is not allowed");
+        throw err;
+      });
+    },
+
+    async creatorRateHistory(creatorId: string, staffId: string) {
+      const rows = await deps.db.withSystem((tx) => tx.execute<{ rate_id: string; action: "insert" | "update" | "delete"; snapshot: Record<string, unknown>; actor_staff_id: string | null; recorded_at: string }>(sql`select * from platform.staff_creator_rate_history(${creatorId}, ${staffId})`));
+      return rows.map((r) => ({ rateId: r.rate_id, action: r.action, snapshot: r.snapshot, actorStaffId: r.actor_staff_id, recordedAt: new Date(r.recorded_at).toISOString() }));
+    },
+
+    async previewRateCatalogue(creatorIds: string[], staffId: string) {
+      const selected = new Set(creatorIds);
+      const eligible = new Map((await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; name: string; handle: string | null; primary_platform: string | null; rate_inquiry_status: RateInquiry["status"] | null; published_rate_count: number; draft_rate_count: number; last_catalogue_change: string | null; last_rate_email_sent: string | null }>(sql`select * from platform.staff_rate_targets(${staffId})`)))
+        .filter((x) => selected.has(x.creator_id)).map((x) => [x.creator_id, {
+          creatorId: x.creator_id, name: x.name, handle: x.handle, platform: x.primary_platform, inquiryStatus: x.rate_inquiry_status,
+          publishedRateCount: Number(x.published_rate_count), draftRateCount: Number(x.draft_rate_count), lastCatalogueChange: x.last_catalogue_change,
+          lastRateEmailSent: x.last_rate_email_sent,
+        }]));
+      const previews = [];
+      for (const creatorId of selected) {
+        const target = eligible.get(creatorId);
+        if (!target || target.publishedRateCount === 0) continue;
+        const [to] = await deps.db.withSystem((tx) => tx.execute<{ value_encrypted: string; value_hash: string }>(sql`select value_encrypted, value_hash from gcp.approach_recipient(${creatorId})`));
+        if (!to) continue;
+        const [suppressed] = await deps.db.withSystem((tx) => tx.execute(sql`select 1 from platform.email_suppressions where recipient_hash = ${to.value_hash}`));
+        if (suppressed) continue;
+        const rateRows = await deps.db.withSystem((tx) => tx.execute<{ id: string; service: string; amount: string | number; currency: string; deliverables: string; terms: string; origin: "admin" | "creator" | "legacy"; publication_status: "draft" | "published" | "archived"; inquiry_id: string | null; updated_at: string }>(sql`select * from platform.staff_creator_rates(${creatorId}, ${staffId})`));
+        const rates = rateRows.map((r) => ({ id: r.id, service: r.service, amount: Number(r.amount), currency: r.currency, deliverables: r.deliverables,
+          terms: r.terms, origin: r.origin, publicationStatus: r.publication_status, inquiryId: r.inquiry_id, updatedAt: new Date(r.updated_at).toISOString() }));
+        const published = rates.filter((r) => r.publicationStatus === "published");
+        if (!published.length) continue;
+        const message = [
+          `Hello ${target.name},`, "", "Here are the current published rates in your MUSHIN creator catalogue:", "",
+          ...published.map((r) => [`${r.service}: ${r.currency} ${r.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`,
+            ...(r.deliverables ? [`Deliverables: ${r.deliverables}`] : []), ...(r.terms ? [`Terms: ${r.terms}`] : [])].join("\n")),
+          "", "Please reply if any of these details need an update.",
+        ].join("\n\n");
+        const d = h.deliver("preview@mushin.invalid", `Your MUSHIN creator rate catalogue`, target.name);
+        const mail = creatorTeamMessageEmail.render({ subject: d.subject, message, unsubscribeUrl: h.unsubscribeUrl(to.value_hash) }, deps.appUrl);
+        const snapshot = { creatorId, name: target.name, subject: mail.subject, body: mail.text, rates: published };
+        const snapshotHash = createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
+        previews.push({ creatorId, name: target.name, subject: mail.subject, body: mail.text, rates: published, snapshotHash });
+      }
+      return previews;
+    },
+
+    /** Explicitly selected and preview-hash-bound sends only; rate changes never trigger this method automatically. */
+    async sendRateCatalogue(selections: { creatorId: string; snapshotHash: string }[], staffId: string) {
+      if (!deps.provider || !deps.mailbox) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
+      const fresh = await this.previewRateCatalogue(selections.map((x) => x.creatorId), staffId);
+      const byCreator = new Map(fresh.map((x) => [x.creatorId, x]));
+      const stale: string[] = [];
+      let sent = 0;
+      let failed = 0;
+      for (const selection of selections) {
+        const preview = byCreator.get(selection.creatorId);
+        if (!preview || preview.snapshotHash !== selection.snapshotHash) { stale.push(selection.creatorId); continue; }
+        const [recipient] = await deps.db.withSystem((tx) => tx.execute<{ value_encrypted: string; value_hash: string }>(sql`select value_encrypted, value_hash from gcp.approach_recipient(${selection.creatorId})`));
+        if (!recipient) { stale.push(selection.creatorId); continue; }
+        const [suppressed] = await deps.db.withSystem((tx) => tx.execute<{ reason: string }>(sql`select reason from platform.email_suppressions where recipient_hash = ${recipient.value_hash}`));
+        if (suppressed) { stale.push(selection.creatorId); continue; }
+        const token = randomBytes(15).toString("hex");
+        const sendKey = `rate-catalogue:${selection.creatorId}:${token}`;
+        const [record] = await deps.db.withSystem((tx) => tx.execute<{ id: string }>(sql`select platform.staff_rate_send_record(
+          ${selection.creatorId}, ${recipient.value_hash}, ${preview.subject}, ${preview.body}, ${JSON.stringify(preview.rates)}::jsonb,
+          ${token}, 'sending', null, null, ${staffId}) id`));
+        if (!record) { failed++; continue; }
+        let status: "sent" | "failed" | "unknown" = "unknown";
+        let providerId: string | null = null;
+        let errorCode: string | null = null;
+        try {
+          const d = h.deliver(decryptSecret(recipient.value_encrypted, deps.encryptionKey), preview.subject, preview.name);
+          const result = await deps.provider.send({ sendId: sendKey, from: deps.from, replyTo: replyAddress(deps.mailbox, token),
+            to: d.to, subject: d.subject, text: preview.body,
+            unsubscribeUrl: h.unsubscribeUrl(recipient.value_hash), template: "creator_rate_catalogue_update" });
+          if (result.ok) { status = "sent"; providerId = result.messageId; sent++; }
+          else { status = "failed"; errorCode = result.reason.slice(0, 80); failed++; }
+        } catch (err) {
+          status = "unknown";
+          errorCode = err instanceof Error ? err.name.slice(0, 80) : "send_unknown";
+          failed++;
+          deps.logger.warn({ creatorId: selection.creatorId }, "catalogue rate email outcome is unknown");
+        }
+        await deps.db.withSystem((tx) => tx.execute(sql`select platform.staff_rate_send_finish(${record.id}, ${status}, ${providerId}, ${errorCode}, ${staffId})`));
+      }
+      return { sent, failed, stale };
+    },
+
+    async rateCatalogueSends(creatorId: string, staffId: string) {
+      try {
+        const rows = await deps.db.withStaff(staffId, (tx) => tx.execute<{ id: string; subject: string; body: string; rates_snapshot: Array<{ id: string; service: string; amount: number; currency: string; deliverables: string; terms: string; origin: "admin" | "creator" | "legacy"; publicationStatus: "draft" | "published" | "archived"; inquiryId: string | null; updatedAt: string }>; status: "sending" | "sent" | "failed" | "unknown"; provider_message_id: string | null; error_code: string | null; created_at: string; sent_at: string | null }>(sql`select * from platform.staff_rate_sends(${creatorId}, ${staffId})`));
+        return rows.map((r) => ({ id: r.id, subject: r.subject, body: r.body, ratesSnapshot: r.rates_snapshot, status: r.status,
+          providerMessageId: r.provider_message_id, errorCode: r.error_code, createdAt: new Date(r.created_at).toISOString(),
+          sentAt: r.sent_at ? new Date(r.sent_at).toISOString() : null }));
+      } catch (err) {
+        const code = (err as { code?: string; cause?: { code?: string } }).cause?.code ?? (err as { code?: string }).code;
+        if (code === "42501") throw new AppError("FORBIDDEN", "Only the designated CEO account can read creator conversations.");
+        throw err;
+      }
     },
 
     /** Puts (or clears, with null) the creator's price for one video, in PKR. */

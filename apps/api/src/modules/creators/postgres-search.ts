@@ -142,6 +142,8 @@ export function createPostgresCatalogSearch(db: Db): CatalogSearch {
     if (f.hasContact) conditions.push(sql`d.has_contact`);
     if (f.hasEmail) conditions.push(sql`exists (select 1 from gcp.creator_contacts k where k.creator_id = c.id and k.kind = 'email' and k.status <> 'invalid')`);
     if (f.hasPhone) conditions.push(sql`exists (select 1 from gcp.creator_contacts k where k.creator_id = c.id and k.kind = 'phone' and k.status <> 'invalid')`);
+    if (f.rateMinPkr !== undefined) conditions.push(sql`c.rate_per_video_pkr >= ${f.rateMinPkr}`);
+    if (f.rateMaxPkr !== undefined) conditions.push(sql`c.rate_per_video_pkr <= ${f.rateMaxPkr}`);
     if (f.freshOnly) conditions.push(sql`d.followers_updated_epoch >= ${Math.floor(query.now.getTime() / 1000) - query.freshCurrentDays * 86_400}`);
 
     type Row = { id: string; rankingScore: number; updatedEpoch: number | string; exactTotal: number | string };

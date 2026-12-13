@@ -40,7 +40,7 @@ import { createCachedSearch, createDiscoveryRunner, createDiscoveryService, crea
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { handles: { type: "string" }, "missing-avatars": { type: "boolean", default: false }, "min-refs": { type: "string", default: "2" }, manifest: { type: "string" }, db: { type: "string" }, cap: { type: "string", default: "20" }, platform: { type: "string" }, limit: { type: "string" }, niches: { type: "string" }, cities: { type: "string" }, size: { type: "string", default: "10" }, label: { type: "string", default: "main" }, "llm-dump": { type: "string" }, "llm-answers": { type: "string" }, "include-locked": { type: "boolean", default: false }, matrix: { type: "boolean", default: false }, offset: { type: "string" }, quota: { type: "string", default: "9000" }, featured: { type: "string", default: "150" }, "ingest-limit": { type: "string" }, headroom: { type: "string", default: "1" } },
+  options: { handles: { type: "string" }, "missing-avatars": { type: "boolean", default: false }, "min-refs": { type: "string", default: "2" }, manifest: { type: "string" }, db: { type: "string" }, cap: { type: "string", default: "20" }, platform: { type: "string" }, limit: { type: "string" }, niches: { type: "string" }, cities: { type: "string" }, size: { type: "string", default: "10" }, label: { type: "string", default: "main" }, "llm-dump": { type: "string" }, "llm-answers": { type: "string" }, "include-locked": { type: "boolean", default: false }, "allow-enrichment": { type: "boolean", default: false }, matrix: { type: "boolean", default: false }, offset: { type: "string" }, quota: { type: "string", default: "9000" }, featured: { type: "string", default: "150" }, "ingest-limit": { type: "string" }, headroom: { type: "string", default: "1" } },
 });
 const mode = positionals[0];
 if (mode !== "refresh" && mode !== "discover" && mode !== "reassess" && mode !== "seed" && mode !== "expand" && mode !== "reprocess" && mode !== "youtube") throw new Error("usage: build.ts <refresh|discover|reassess|seed|expand|youtube> --db <catalogue db> --cap <usd> [--manifest <seed.json>] [--limit n] [--min-refs n]");
@@ -236,7 +236,13 @@ if (mode === "reassess") {
   report.push({ mode, pending: rows.length, outcome });
 } else if (mode === "seed") {
   if (!values.manifest) throw new Error("seed needs --manifest <file>");
-  const manifest = JSON.parse(readFileSync(values.manifest, "utf8")) as { candidates: { handle: string; url: string }[] };
+  const manifest = JSON.parse(readFileSync(values.manifest, "utf8")) as { platform?: string; candidates: { handle: string; url: string }[]; deleteAfter?: string };
+  if (manifest.platform === "youtube" && !values["allow-enrichment"]) {
+    throw new Error("YouTube seed runs the enrichment pipeline and may call other providers; add --allow-enrichment only after approving those providers and costs");
+  }
+  if (manifest.deleteAfter && new Date(manifest.deleteAfter).getTime() <= Date.now()) {
+    throw new Error("seed manifest has expired YouTube API data; delete it and prepare fresh candidates");
+  }
   const limit = Number(values.limit ?? manifest.candidates.length);
   for (const [i, c] of manifest.candidates.slice(0, limit).entries()) {
     if ((await spentUsd()) >= capUsd - JOB_HEADROOM_USD) {

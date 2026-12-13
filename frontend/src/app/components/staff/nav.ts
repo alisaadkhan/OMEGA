@@ -9,7 +9,7 @@ import { adminRequest } from "../../admin/adminApi";
 export type StaffView =
   | "overview" | "users" | "subscriptions" | "tickets" | "scans"
   | "checks" | "reports"
-  | "stats" | "staff" | "trials" | "activity" | "outreach" | "rates" | "emails" | "settings";
+  | "stats" | "staff" | "trials" | "activity" | "outreach" | "rates" | "inbox" | "emails" | "settings";
 
 const ALL: AdminRole[] = ["support", "admin", "super_admin"];
 const ADMINS: AdminRole[] = ["admin", "super_admin"];
@@ -45,6 +45,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
       // Every creator approached, by whom and with what (owner, 8 Dec).
       { id: "outreach", label: "Outreach", icon: Send, roles: ADMINS },
       { id: "rates", label: "Rate Questions", icon: BadgeDollarSign, roles: ADMINS },
+      { id: "inbox", label: "Creator Inbox", icon: Mail, roles: ADMINS },
       // Every email, previewed and test-sent to yourself (owner, 8 Dec).
       { id: "emails", label: "Emails", icon: Mail, roles: ADMINS },
       { id: "settings", label: "Settings", icon: Settings, roles: ALL },

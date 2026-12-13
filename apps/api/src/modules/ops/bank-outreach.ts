@@ -50,14 +50,26 @@ export function registerBankOutreachRoutes(app: FastifyInstance, o: { db: Db; re
     return sendOk(reply, z.object({ status: z.enum(["approved", "rejected"]) }), { status: r.status });
   });
 
-  app.get("/admin/v1/ops/outreach", { preHandler: o.requireStaff("ops.outreach.read") }, async (_req, reply) => {
-    const [row] = await o.db.withSystem((tx) => tx.execute<{ v: unknown }>(sql`select platform.staff_outreach(500) v`));
-    return sendOk(reply, staffOutreachListSchema, { items: staffOutreachListSchema.shape.items.parse(row?.v ?? []) });
+  app.get("/admin/v1/ops/outreach", { preHandler: o.requireStaff("ops.outreach.read") }, async (req, reply) => {
+    const id = staffId(req);
+    const [row] = await o.db.withStaff(id, (tx) => tx.execute<{ v: unknown }>(sql`select platform.staff_outreach(500, ${id}) v`));
+    const [access] = await o.db.withStaff(id, (tx) => tx.execute<{ allowed: boolean }>(sql`select platform.staff_can_read_creator_conversations(${id}) allowed`));
+    const items = staffOutreachListSchema.shape.items.parse(row?.v ?? []);
+    await audit(req, "ops.outreach.metadata.read", { count: items.length, canReadContent: access?.allowed === true });
+    return sendOk(reply, staffOutreachListSchema, { items, canReadContent: access?.allowed === true });
   });
 
-  app.get("/admin/v1/ops/outreach/:id", { preHandler: o.requireStaff("ops.outreach.read") }, async (req, reply) => {
+  app.get("/admin/v1/ops/outreach/:id", { preHandler: o.requireStaff("ops.outreach.content.read") }, async (req, reply) => {
     const { id } = parseInput(idParams, req.params);
-    const [row] = await o.db.withSystem((tx) => tx.execute<{ v: unknown }>(sql`select platform.staff_outreach_thread(${id}) v`));
+    const staff = staffId(req);
+    let row: { v: unknown } | undefined;
+    try {
+      [row] = await o.db.withStaff(staff, (tx) => tx.execute<{ v: unknown }>(sql`select platform.staff_outreach_thread_for_staff(${id}, ${staff}) v`));
+    } catch (err) {
+      const code = (err as { code?: string; cause?: { code?: string } }).cause?.code ?? (err as { code?: string }).code;
+      if (code === "42501") throw new AppError("FORBIDDEN", "Only the designated CEO account can read creator conversations.");
+      throw err;
+    }
     await audit(req, "ops.outreach.viewed", { approachId: id });
     return sendOk(reply, staffOutreachThreadSchema, { messages: staffOutreachThreadSchema.shape.messages.parse(row?.v ?? []) });
   });

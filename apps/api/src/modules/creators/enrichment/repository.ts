@@ -355,7 +355,7 @@ export async function saveEnrichment(tx: Tx, i: SaveInput): Promise<{ creatorId:
     await tx
       .insert(creatorLinks)
       .values({ creatorId, platform: l.platform, url: l.url, source: l.source })
-      .onConflictDoUpdate({ target: [creatorLinks.creatorId, creatorLinks.url], set: { lastSeenAt: sql`now()` } });
+      .onConflictDoUpdate({ target: [creatorLinks.creatorId, creatorLinks.url], set: { lastSeenAt: sql`now()`, source: l.source } });
   }
   if (a) await insertSnapshot(tx, creatorId, a, i.report, i.modelVersion, i.assessment?.model ?? "");
   if (i.attributes) await replaceAttributeEvidence(tx, creatorId, i.attributes, i.payloadId, { keepNiches });

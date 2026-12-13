@@ -1,7 +1,7 @@
 import { randomBytes, createHmac } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { approachAction, fillTemplate, type ApproachSummary, type ApproachThread, type MessageTemplate } from "@mushin/contracts";
-import { AppError, decryptSecret, type Logger, type NotifyEmailConfig, type TenantContext } from "@mushin/core";
+import { AppError, decryptSecret, encryptSecret, sha256Hex, type Logger, type NotifyEmailConfig, type TenantContext } from "@mushin/core";
 import type { Db, TenantTx } from "@mushin/db";
 import { ImapReplyInbox, replyAddress, type EmailAttachment, type EmailProvider, type ReplyInbox } from "@mushin/integrations";
 import type { BillingService } from "../billing/index";
@@ -11,6 +11,7 @@ import { ineligibleCreatorIds, ineligibleError, isVisibleCreator, lockedForWorks
 import { creatorApproachEmail } from "../../email/templates/creator-approach";
 import type { ApproachFiles } from "./files";
 import { createRateQuestions } from "./rates";
+import { createStaffInbox } from "./staff-inbox";
 import { creatorTeamMessageEmail } from "../../email/templates/creator-team-message";
 
 /**
@@ -66,12 +67,19 @@ export function approachReplyInbox(c: { notifyEmail: NotifyEmailConfig; approach
 }
 
 /** Files every new reply in its conversation (contact details hidden); a known message id is skipped. Returns how many. */
-export async function fileReplies(db: Db, inbox: ReplyInbox): Promise<number> {
+export async function fileReplies(db: Db, inbox: ReplyInbox, encryptionKey?: Buffer): Promise<number> {
   return inbox.fetchReplies(async (r) => {
     // The token is either a conversation's or a rate question's (owner, 10 Dec); each function ignores tokens not its own.
     await db.withSystem(async (tx) => {
-      await tx.execute(sql`select platform.approach_receive(${r.token}, ${r.messageId}, ${hideContacts(r.body)})`);
-      await tx.execute(sql`select platform.rate_inquiry_receive(${r.token}, ${r.messageId}, ${r.body})`);
+      if (r.token) {
+        await tx.execute(sql`select platform.approach_receive(${r.token}, ${r.messageId}, ${hideContacts(r.body)})`);
+        await tx.execute(sql`select platform.rate_inquiry_receive(${r.token}, ${r.messageId}, ${r.body})`);
+      }
+      // Staff inbox (owner, 10 Dec): everything but a brand's own conversation, the sender's address sealed like a contact.
+      const from = (r.from ?? "").trim().toLowerCase();
+      if (encryptionKey && from.includes("@")) {
+        await tx.execute(sql`select platform.inbox_receive(${r.token}, ${r.messageId}, ${encryptSecret(from, encryptionKey)}, ${sha256Hex(from)}, ${r.fromName ?? null}, ${r.subject ?? ""}, ${r.body})`);
+      }
     });
   });
 }
@@ -103,7 +111,7 @@ export function createApproachService(deps: ApproachDeps) {
     inboxRun ??= (async () => {
       try {
         // Each reply is saved before it is marked read; saving twice is harmless (approach_receive skips a known message id).
-        const filed = await fileReplies(deps.db, inbox);
+        const filed = await fileReplies(deps.db, inbox, deps.encryptionKey);
         if (filed) deps.logger.info({ replies: filed }, "approach replies filed");
       } catch (err) {
         deps.logger.warn({ err }, "approach inbox could not be read");
@@ -207,6 +215,7 @@ export function createApproachService(deps: ApproachDeps) {
 
   return {
     ...createRateQuestions(deps, { unsubscribeUrl, deliver }),
+    ...createStaffInbox(deps, { unsubscribeUrl, deliver }),
     syncInbox,
 
     /** Outreach templates (owner, 7 Dec): the workspace's reusable messages, newest first. */

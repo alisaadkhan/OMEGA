@@ -15,6 +15,8 @@ export type UiFilters = {
   verifiedOnly: boolean;
   contactOnly: boolean;
   freshOnly: boolean;
+  /** Price per video band (owner, 10 Dec), e.g. "Under Rs 25k"; optional so saved searches from before still load. */
+  rateBand?: string | null;
   /** Filters the screen has no control for (e.g. from AI chips): sent as-is and shown as removable chips. */
   extra: Partial<SearchFilters>;
 };
@@ -23,6 +25,14 @@ const BANDS: Record<string, { followersMin: number; followersMax?: number }> = {
   "10K–100K": { followersMin: 10_000, followersMax: 99_999 },
   "100K–1M": { followersMin: 100_000, followersMax: 999_999 },
   "1M+": { followersMin: 1_000_000 },
+};
+/** Price per video bands in PKR (owner, 10 Dec): only creators who shared a price. */
+export const RATE_BANDS: Record<string, { rateMinPkr?: number; rateMaxPkr?: number }> = {
+  "Under Rs 25k": { rateMaxPkr: 24_999 },
+  "Rs 25k–75k": { rateMinPkr: 25_000, rateMaxPkr: 75_000 },
+  "Rs 75k–200k": { rateMinPkr: 75_001, rateMaxPkr: 200_000 },
+  "Over Rs 200k": { rateMinPkr: 200_001 },
+  "Price shared": { rateMinPkr: 0 },
 };
 const PERCENT = (v: string | null) => (v ? Number.parseInt(v, 10) : undefined);
 const ENGAGEMENT_PRESETS = [2, 5, 8];
@@ -146,6 +156,7 @@ export function toFilters(s: UiFilters): SearchFilters {
     // A niche group searches every catalogue niche in it (owner directive 2026-11-15 §4).
     niches: s.niche ? expandNiche(s.niche) : (extra.niches ?? []),
     ...(band ? band : {}),
+    ...(s.rateBand && RATE_BANDS[s.rateBand] ? RATE_BANDS[s.rateBand] : {}),
     ...(engagementMin !== undefined ? { engagementMin } : {}),
     ...(minAuthenticity !== undefined ? { minAuthenticity } : {}),
     verifiedOnly: s.verifiedOnly,
@@ -239,6 +250,7 @@ export function toCreator(c: CreatorCard): Creator {
     engagement: c.engagementRate, // unknown stays unknown, never 0
     engagementNote: c.engagementNote ?? null,
     typicalViews: c.typicalViews ?? null,
+    ratePerVideoPkr: c.ratePerVideoPkr ?? null,
     bioLinks: c.bioLinks ?? [],
     authenticity: c.authenticityScore,
     fake: c.fakeFollowerPct,

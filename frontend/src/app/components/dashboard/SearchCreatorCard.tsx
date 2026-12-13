@@ -110,6 +110,11 @@ function SearchCreatorCardView({
                 )}
               </div>
             </dl>
+            {creator.ratePerVideoPkr != null && (
+              <p className="mb-3 -mt-1 text-[12px] text-slate-600" title="The creator's own price for one video, as told to MUSHIN">
+                <span className="font-bold tabular-nums text-slate-900">Rs {creator.ratePerVideoPkr.toLocaleString("en-PK")}</span> per video
+              </p>
+            )}
             <div className="flex items-center gap-2 border-t border-slate-100 pt-3">
               <button onClick={onOpen} className="group/btn flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0A0F24] px-3 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-[#06B6D4]/50 disabled:opacity-50">
                 View Profile

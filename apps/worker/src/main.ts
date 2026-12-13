@@ -118,7 +118,7 @@ const worker = await startWorker({
     // Creator replies every minute (owner, 10 Dec). Without a reply mailbox this does nothing.
     "system.approach_replies": async (_d, { logger: l }) => {
       if (!replyInbox) return;
-      const filed = await fileReplies(db, replyInbox);
+      const filed = await fileReplies(db, replyInbox, config.dataEncryptionKey);
       if (filed) l.info({ replies: filed }, "approach replies filed");
     }, ...contactCheckHandlers({ checker: contactChecker }), ...audienceHandlers({ runner: audienceRunner }) },
 });

@@ -2,13 +2,85 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { Send } from "lucide-react";
-import { rateInquiryListSchema, rateSendResultSchema, type RateInquiry } from "@mushin/contracts";
+import { rateCataloguePreviewSchema, rateCatalogueSendInputSchema, rateCatalogueSendResultSchema, rateInquiryListSchema, rateSendResultSchema, rateTargetsSchema, type RateInquiry } from "@mushin/contracts";
 import { adminRequest } from "../../admin/adminApi";
 import { useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { Badge, Card, DataTable, Empty, Kpi, PageHeader, Pills, errText, fmtNum, fmtWhen } from "./kit";
 
 type Filter = "replied" | "priced" | "failed" | "all";
+type CataloguePreview = z.infer<typeof rateCataloguePreviewSchema>["previews"];
+
+function CatalogueUpdates() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [selected, setSelected] = useState<string[]>([]);
+  const [previews, setPreviews] = useState<CataloguePreview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState("");
+  const targets = useQuery({ queryKey: ["admin", "rate-targets"], queryFn: () => adminRequest("/admin/v1/catalogue/rate-targets", rateTargetsSchema), refetchInterval: 60_000 });
+
+  const rows = (targets.data?.targets ?? []).filter((t) => `${t.name} ${t.handle ?? ""} ${t.platform ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const canSelect = rows.filter((t) => t.publishedRateCount > 0);
+  const selectedWithRates = selected.filter((id) => (targets.data?.targets ?? []).some((t) => t.creatorId === id && t.publishedRateCount > 0));
+
+  async function prepare() {
+    if (!selectedWithRates.length) return;
+    setBusy(true);
+    try {
+      const result = await adminRequest("/admin/v1/catalogue/rates/preview", rateCataloguePreviewSchema, { method: "POST", body: { creatorIds: selectedWithRates } });
+      setPreviews(result.previews);
+      if (result.previews.length < selectedWithRates.length) toast.error("Some selections are no longer eligible", "Only eligible creators with published rates can receive an update.");
+    } catch (err) { toast.error("Couldn't prepare the preview", errText(err)); }
+    finally { setBusy(false); }
+  }
+
+  async function send() {
+    if (!previews?.length) return;
+    if (!window.confirm(`Send these exact rate catalogue emails to ${previews.length} selected creator${previews.length === 1 ? "" : "s"}?`)) return;
+    setBusy(true);
+    try {
+      const input = rateCatalogueSendInputSchema.parse({ selections: previews.map((p) => ({ creatorId: p.creatorId, snapshotHash: p.snapshotHash })) });
+      const result = await adminRequest("/admin/v1/catalogue/rates/send", rateCatalogueSendResultSchema, { method: "POST", body: input });
+      toast.success(`Accepted by email provider: ${fmtNum(result.sent)}`, result.failed || result.stale.length ? `${result.failed} failed or uncertain; ${result.stale.length} changed or became ineligible.` : undefined);
+      setSelected([]); setPreviews(null);
+      await qc.invalidateQueries({ queryKey: ["admin", "rate-targets"] });
+    } catch (err) { toast.error("Catalogue updates stopped", errText(err)); }
+    finally { setBusy(false); }
+  }
+
+  if (targets.isLoading) return <LoadingBlock />;
+  if (targets.isError) return <ErrorState title="Couldn't load rate outreach eligibility" body={errText(targets.error) ?? ""} onRetry={() => void targets.refetch()} />;
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><h2 className="text-sm font-bold text-slate-900">Rate catalogue updates</h2><p className="mt-1 text-xs text-slate-500">Eligible creators only. Nothing is emailed when rates change; select recipients, inspect the exact message, then send.</p></div>
+        <div className="flex gap-2">
+          <button type="button" disabled={busy || !selectedWithRates.length} onClick={() => void prepare()} className="btn btn-secondary btn-sm">{busy ? "Working…" : `Preview ${selectedWithRates.length} selected`}</button>
+          {previews?.length ? <button type="button" disabled={busy} onClick={() => void send()} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />Send exact preview</button> : null}
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <input aria-label="Search eligible creators" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, handle or platform" className="min-w-[220px] flex-1 rounded-lg border border-slate-200 px-3 py-2 text-xs" />
+        <button type="button" onClick={() => { setSelected(canSelect.map((t) => t.creatorId)); setPreviews(null); }} className="btn btn-secondary btn-sm">Select visible with rates</button>
+        <button type="button" onClick={() => { setSelected([]); setPreviews(null); }} className="btn btn-secondary btn-sm">Clear</button>
+      </div>
+      <div className="mt-3 max-h-72 overflow-auto rounded-lg border border-slate-200">
+        <table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-50 text-slate-500"><tr><th className="p-2">Select</th><th className="p-2">Creator</th><th className="p-2">Rate / outreach status</th><th className="p-2">Last rate update</th></tr></thead>
+          <tbody>{rows.map((t) => {
+            const state = t.inquiryStatus === null ? "Never asked" : t.publishedRateCount === 0 ? "No published rate" : t.draftRateCount ? "Incomplete draft rates" : t.lastCatalogueChange && (!t.lastRateEmailSent || t.lastCatalogueChange > t.lastRateEmailSent) ? "New catalogue entries" : t.inquiryStatus === "replied" ? "Rate reply received" : "Rates available";
+            return <tr key={t.creatorId} className="border-t border-slate-100"><td className="p-2"><input aria-label={`Select ${t.name}`} type="checkbox" disabled={!t.publishedRateCount} checked={selected.includes(t.creatorId)} onChange={(e) => { setSelected((old) => e.target.checked ? [...old, t.creatorId] : old.filter((id) => id !== t.creatorId)); setPreviews(null); }} /></td>
+              <td className="p-2 font-medium text-slate-800">{t.name}<span className="ml-1 text-slate-400">{t.handle ? `@${t.handle.replace(/^@/, "")}` : ""} · {t.platform ?? ""}</span></td>
+              <td className="p-2 text-slate-600">{state} · {t.publishedRateCount} published{t.draftRateCount ? `, ${t.draftRateCount} draft` : ""}</td><td className="p-2 text-slate-500">{t.lastCatalogueChange ? fmtWhen(t.lastCatalogueChange) : "—"}</td></tr>;
+          })}</tbody>
+        </table>
+      </div>
+      {previews && <div className="mt-4 space-y-3"><h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Exact email preview · {previews.length} recipients</h3>
+        {previews.map((p) => <article key={p.creatorId} className="rounded-xl border border-cyan-200 bg-white p-4"><h4 className="text-sm font-bold text-slate-900">{p.name}</h4><p className="mt-1 text-xs"><strong>Subject:</strong> {p.subject}</p><pre className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">{p.body}</pre></article>)}
+      </div>}
+    </Card>
+  );
+}
 const STATUS: Record<RateInquiry["status"], { label: string; tone: "slate" | "amber" | "rose" | "cyan" | "emerald" }> = {
   sending: { label: "Sending", tone: "amber" },
   sent: { label: "Asked", tone: "slate" },
@@ -18,18 +90,22 @@ const STATUS: Record<RateInquiry["status"], { label: string; tone: "slate" | "am
 };
 
 /** One creator's reply and the price box (PKR for one video). Empty saves "no price". */
-function RateRow({ q }: { q: RateInquiry }) {
+function RateRow({ q, canReadReplies }: { q: RateInquiry; canReadReplies: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [value, setValue] = useState(q.ratePerVideoPkr == null ? "" : String(q.ratePerVideoPkr));
   const [saving, setSaving] = useState(false);
   async function save() {
     const digits = value.replace(/[^0-9]/g, "");
+    if (!digits) { toast.error("Enter the rate the creator gave you"); return; }
     setSaving(true);
     try {
-      await adminRequest(`/admin/v1/catalogue/creators/${q.creatorId}/rate`, z.object({ saved: z.literal(true) }), { method: "PUT", body: { ratePerVideoPkr: digits ? Number(digits) : null } });
-      toast.success(digits ? `Saved Rs ${Number(digits).toLocaleString("en-PK")} for ${q.name}` : `Price cleared for ${q.name}`);
-      await qc.invalidateQueries({ queryKey: ["admin", "rate-questions"] });
+      await adminRequest(`/admin/v1/catalogue/creators/${q.creatorId}/rates`, z.object({ saved: z.literal(true) }), { method: "PUT", body: {
+        origin: "creator", service: "Video", amount: Number(digits), currency: "PKR", deliverables: "", terms: "", internalNotes: null,
+        publicationStatus: "draft", inquiryId: q.inquiryId,
+      } });
+      toast.success(`Saved creator-submitted draft for ${q.name}`);
+      await qc.invalidateQueries({ queryKey: ["admin"] });
     } catch (err) {
       toast.error("Couldn't save the price", errText(err));
     } finally {
@@ -44,14 +120,14 @@ function RateRow({ q }: { q: RateInquiry }) {
       </td>
       <td className="px-3 py-3"><Badge tone={STATUS[q.status].tone}>{STATUS[q.status].label}</Badge></td>
       <td className="max-w-[28rem] px-3 py-3 text-[12.5px] text-slate-700">
-        {q.reply ? <p className="whitespace-pre-wrap break-words">{q.reply}</p> : <span className="text-slate-400">No reply yet · asked {fmtWhen(q.sentAt)}</span>}
+        {q.reply ? <p className="whitespace-pre-wrap break-words">{q.reply}</p> : q.hasReply ? <span className="text-slate-500">Reply received · content restricted to the designated CEO account</span> : <span className="text-slate-400">No reply yet · asked {fmtWhen(q.sentAt)}</span>}
       </td>
       <td className="px-3 py-3">
-        <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        {canReadReplies && q.hasReply ? <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <span className="text-[12px] text-slate-500">Rs</span>
           <input aria-label={`Price per video for ${q.name}`} inputMode="numeric" value={value} onChange={(e) => setValue(e.target.value)} placeholder="e.g. 25000" className="w-28 rounded-lg border border-slate-200 px-2 py-1.5 text-[13px] focus:border-cyan-400 focus:outline-none" />
           <button type="submit" disabled={saving} className="btn btn-primary btn-sm">{saving ? "Saving…" : "Save"}</button>
-        </form>
+        </form> : <span className="text-[11px] text-slate-400">{q.hasReply ? "CEO access required" : "Waiting for reply"}</span>}
       </td>
     </tr>
   );
@@ -120,6 +196,7 @@ export function RateQuestionsPage() {
         }
       />
       {progress && <Card><p className="text-sm text-slate-700">Sent {fmtNum(progress.sent)}{progress.failed ? `, ${fmtNum(progress.failed)} not sent` : ""}. {fmtNum(progress.remaining)} creators still to ask.</p></Card>}
+      <CatalogueUpdates />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Kpi label="Asked" value={fmtNum(all.length - count("failed"))} />
         <Kpi label="Replied" value={fmtNum(count("replied") + count("priced"))} tone="cyan" />
@@ -132,7 +209,7 @@ export function RateQuestionsPage() {
           <Empty title={filter === "replied" ? "No replies waiting" : "Nothing here yet"} body="Replies are read from the reply mailbox each time this page loads, and every minute while it is open." />
         ) : (
           <DataTable head={["Creator", "Status", "Their reply", "Price per video"]} minWidth={860}>
-            {shown.map((q) => <RateRow key={q.creatorId} q={q} />)}
+            {shown.map((q) => <RateRow key={q.creatorId} q={q} canReadReplies={list.data?.canReadReplies ?? false} />)}
           </DataTable>
         )}
       </Card>

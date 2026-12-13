@@ -17,11 +17,9 @@ import { CampaignDrawer } from "./CampaignDrawer";
 import { ShortlistDrawer, type DrawerCreator } from "./ShortlistDrawer";
 import { PLATFORM_LABEL, PlatformIcon } from "./PlatformIcon";
 import { VerifiedBadge } from "./VerifiedBadge";
-import { meResponseSchema, type BioLink } from "@mushin/contracts";
+import type { BioLink } from "@mushin/contracts";
 import { ApproachPicker } from "./Approach";
 import { OtherAccountsRow, type OpenedAccount } from "./LinkedAccounts";
-import { useQuery } from "@tanstack/react-query";
-import { apiRequest } from "../../api/client";
 
 export type Creator = {
   /** Set on catalogue search cards: why the creator matched the query (CAT-005). */
@@ -43,6 +41,8 @@ export type Creator = {
   engagement: number | null;
   /** Median views per recent post on the main profile (search cards show it for YouTube and TikTok). */
   typicalViews?: number | null;
+  /** The creator's own price for one video in PKR, as told to MUSHIN (owner, 10 Dec). */
+  ratePerVideoPkr?: number | null;
   /** Profile and bio links as icons (search cards, owner 25 Nov). */
   bioLinks?: BioLink[];
   /** Why engagement is missing on the card: the API's own reason, never assumed from the platform. */
@@ -118,7 +118,6 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
   // Owner, 6 Dec: another account of this creator, opened beside this card.
   const [side, setSide] = useState<OpenedAccount | null>(null);
   useEffect(() => setSide(null), [id]);
-  const me = useQuery({ queryKey: ["me"], queryFn: () => apiRequest("/v1/me", meResponseSchema) });
   const p = profile.data;
   const primary = p?.profiles.find((x) => x.platform === p.platform) ?? p?.profiles[0];
   const shownPlatform = primary?.platform ?? creator?.platform ?? "instagram";
@@ -308,7 +307,26 @@ function Figures({ p, platform, fallbackFollowers = null }: { p: Profile; platfo
       <Tile label="Audience authenticity" value={authenticity.value} valueIcon={auth?.status === "assessed"} note={authenticity.note} />
       <Tile label="Content consistency" value={steady.value} note={steady.note} />
       {/* The creator's own price for one video, from their reply to MUSHIN (owner, 10 Dec). */}
-      <Tile label="Rate per video" value={p.ratePerVideoPkr == null ? "—" : `Rs ${p.ratePerVideoPkr.toLocaleString("en-PK")}`} note={p.ratePerVideoPkr == null ? "Not shared yet" : "As told to MUSHIN by the creator"} />
+      {p.rates.length ? (
+        <div className="col-span-full rounded-xl border border-slate-200 bg-white p-3.5">
+          <div className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">Published rates</div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {p.rates.map((rate) => (
+              <div key={rate.id} className="rounded-lg bg-slate-50 px-3 py-2.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-[12px] font-semibold text-slate-700">{rate.service}</span>
+                  <span className="text-[13px] font-bold tabular-nums text-slate-900">{rate.currency} {rate.amount.toLocaleString(rate.currency === "PKR" ? "en-PK" : undefined, { maximumFractionDigits: 2 })}</span>
+                </div>
+                {rate.deliverables && <p className="mt-1 text-[11px] text-slate-600">{rate.deliverables}</p>}
+                {rate.terms && <p className="mt-1 text-[11px] text-slate-500">{rate.terms}</p>}
+                <p className="mt-1 text-[10px] text-slate-400">{rate.source === "creator" ? "Creator-submitted" : "Catalogue rate"}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <Tile label="Rate per video" value={p.ratePerVideoPkr == null ? "—" : `Rs ${p.ratePerVideoPkr.toLocaleString("en-PK")}`} note={p.ratePerVideoPkr == null ? "No published rate" : "Legacy rate"} />
+      )}
     </div>
   );
 }

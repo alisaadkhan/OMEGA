@@ -37,6 +37,8 @@ export const reviewItemSchema = z.object({
   isMinor: z.boolean(),
   minorReason: z.string().nullable(),
   organisationCategory: z.string().nullable(),
+  /** The creator's own price for one video in PKR (owner, 10 Dec). */
+  ratePerVideoPkr: z.number().int().nullable().default(null),
   assessmentStatus: z.string().nullable(),
   profiles: z.array(profileSchema),
 });
@@ -73,7 +75,7 @@ function nameOrHandle(text: string) {
 /** One creator as staff see it: identity, flags and every profile (shared by the review queues and the catalogue search). */
 const ITEM_COLUMNS = sql.raw(`c.id, c.display_name as "displayName", c.avatar_url as "avatarUrl", c.city, c.country,
             c.public_country as "publicCountry", c.public_country_source as "publicCountrySource",
-            c.is_minor as "isMinor", c.minor_reason as "minorReason", coalesce(c.organisation_category, case when c.account_type in ('CELEBRITY_PUBLIC_FIGURE', 'COMPANY_CORPORATE', 'BRAND_ACCOUNT', 'BUSINESS_STORE', 'MEDIA_PUBLICATION', 'FAN_PAGE_AGGREGATOR') then initcap(replace(lower(c.account_type), '_', ' ')) end) as "organisationCategory", c.assessment_status as "assessmentStatus",
+            c.is_minor as "isMinor", c.minor_reason as "minorReason", c.rate_per_video_pkr as "ratePerVideoPkr", coalesce(c.organisation_category, case when c.account_type in ('CELEBRITY_PUBLIC_FIGURE', 'COMPANY_CORPORATE', 'BRAND_ACCOUNT', 'BUSINESS_STORE', 'MEDIA_PUBLICATION', 'FAN_PAGE_AGGREGATOR') then initcap(replace(lower(c.account_type), '_', ' ')) end) as "organisationCategory", c.assessment_status as "assessmentStatus",
             coalesce((select jsonb_agg(jsonb_build_object('platform', p.platform, 'handle', p.handle, 'url', p.canonical_url, 'followers', p.followers,
               'countryStatus', p.country_status, 'country', p.country, 'countrySource', p.country_source, 'bio', left(p.bio, 400)) order by p.followers desc nulls last)
               from gcp.creator_profiles p where p.creator_id = c.id), '[]'::jsonb) as profiles`);

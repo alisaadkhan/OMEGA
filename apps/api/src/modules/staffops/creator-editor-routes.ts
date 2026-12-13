@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { PreHandler } from "../../http/types";
 import { parseInput, sendOk } from "../../http/validate";
 import type { StaffAction, StaffPrincipal } from "../staff/index";
-import { creatorContactAddSchema, creatorContactSetSchema, creatorEditSchema, creatorListQuerySchema, creatorReasonSchema, creatorTrashSchema, staffCreatorListSchema, type createCreatorEditor } from "./creator-editor";
+import { creatorContactAddSchema, creatorContactSetSchema, creatorEditSchema, creatorListQuerySchema, creatorManualSocialLinkSchema, creatorReasonSchema, creatorTrashSchema, staffCreatorListSchema, type createCreatorEditor } from "./creator-editor";
 
 const idParams = z.object({ id: z.uuid() });
 const ok = z.object({ ok: z.literal(true) });
@@ -30,6 +30,11 @@ export function registerCreatorEditorRoutes(
   app.patch("/admin/v1/catalogue/creators/:id/contacts/:contactId", { preHandler: o.r("catalogue.review.decide") }, async (req, reply) => {
     const { id, contactId } = parseInput(idParams.extend({ contactId: z.uuid() }), req.params);
     await o.editor.setContact(o.staffOf(req), id, contactId, parseInput(creatorContactSetSchema, req.body), o.meta(req));
+    return sendOk(reply, ok, { ok: true });
+  });
+  app.post("/admin/v1/catalogue/creators/:id/social-links", { preHandler: o.r("catalogue.review.decide") }, async (req, reply) => {
+    const { id } = parseInput(idParams, req.params);
+    await o.editor.addManualSocialLink(o.staffOf(req), id, parseInput(creatorManualSocialLinkSchema, req.body), o.meta(req));
     return sendOk(reply, ok, { ok: true });
   });
   for (const [path, hidden] of [["hide", true], ["unhide", false]] as const) {
