@@ -68,10 +68,25 @@ export const rateInquirySchema = z.object({
   hasReply: z.boolean(),
   reply: z.string().nullable(),
   ratePerVideoPkr: z.number().int().nullable(),
+  publishedRateCount: z.number().int().nonnegative().default(0),
+  draftRateCount: z.number().int().nonnegative().default(0),
+  lastRateEmailSent: z.string().nullable().default(null),
 });
 export type RateInquiry = z.infer<typeof rateInquirySchema>;
 export const rateInquiryListSchema = z.object({ inquiries: z.array(rateInquirySchema), canReadReplies: z.boolean().default(false) });
 export const rateSendResultSchema = z.object({ sent: z.number().int(), failed: z.number().int(), remaining: z.number().int() });
+export const rateQuestionSendInputSchema = z.object({
+  creatorIds: z.array(z.uuid()).min(1).max(200),
+  subject: z.string().trim().min(3).max(200),
+  messageTemplate: z.string().trim().min(10).max(5000),
+  includeRecentlyEmailed: z.boolean().default(false),
+});
+export const rateQuestionPreviewSchema = z.object({
+  recipients: z.array(z.object({ creatorId: z.uuid(), name: z.string(), platform: z.string().nullable(), handle: z.string().nullable(),
+    subject: z.string(), message: z.string(), lastEmailedAt: z.string().nullable(), recentlyEmailed: z.boolean() })),
+  skippedRecentlyEmailed: z.number().int().nonnegative(),
+  skippedIneligible: z.number().int().nonnegative(),
+});
 export const creatorRateInputSchema = z.object({ ratePerVideoPkr: z.number().int().min(0).max(100000000).nullable() });
 export const creatorRateSchema = z.object({
   id: z.uuid(), service: z.string(), amount: z.number().nonnegative(), currency: z.string().length(3),

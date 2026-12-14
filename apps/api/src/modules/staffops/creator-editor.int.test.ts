@@ -189,17 +189,32 @@ describe("staff creator editor (owner, 22 Nov)", () => {
     const noLocation = await addIndexedCreator(db, { displayName: "Needs Location" });
     await addIndexedCreator(db, { displayName: "Needs Metrics", profiles: [{ followers: 0 }] });
     const unverified = await addIndexedCreator(db, { displayName: "Needs Verification" });
+    const inactiveMetrics = await addIndexedCreator(db, { displayName: "Inactive Missing Metrics", profiles: [{ followers: 0 }] });
     await ownerQuery(`update gcp.creators set niche_main = null, niches = '{}' where id = '${noNiche}'`);
     await ownerQuery(`update gcp.creators set country = null, country_source = null, confirmed_country = null where id = '${noLocation}'`);
     await ownerQuery(`update gcp.creator_profiles set country = null, country_source = null, country_status = 'unknown' where creator_id = '${noLocation}'`);
     await ownerQuery(`update gcp.creators set account_type = null, account_type_confidence = null where id = '${unverified}'`);
+    await ownerQuery(`update gcp.creators set status='hidden' where id='${inactiveMetrics}'`);
 
     const get = async (qs: string) => app.inject({ method: "GET", url: `/admin/v1/catalogue/all?${qs}`, headers: support });
-    const page = (await get("filter=search_incomplete")).json() as { items: { displayName: string }[]; total: number; problems: Record<string, number> };
+    const page = (await get("filter=search_incomplete")).json() as { items: { displayName: string }[]; total: number; problems: Record<string, number>; counts: Record<string, number> };
     expect(page.items.map((i) => i.displayName).sort()).toEqual(["Needs Email", "Needs Location", "Needs Metrics", "Needs Niche", "Needs Verification"].sort());
     expect(page).toMatchObject({ total: 5, problems: { search_missing_email: 1, search_missing_niche: 1, search_missing_location: 1, search_missing_metrics: 1, search_unverified_creator: 1 } });
+    expect(page.counts).toMatchObject({ search_incomplete: 5, search_missing_email: 1, search_missing_niche: 1, search_missing_location: 1, search_missing_metrics: 1, search_unverified_creator: 1 });
+    const hiddenMetrics = (await get("filter=search_missing_metrics")).json() as { total: number; items: { displayName: string }[] };
+    expect(hiddenMetrics).toMatchObject({ total: 1, items: [{ displayName: "Needs Metrics" }] });
     const narrowed = (await get("filter=search_incomplete&platform=youtube&niche=Bridal")).json() as { items: { displayName: string }[]; total: number };
     expect(narrowed).toMatchObject({ total: 1, items: [{ displayName: "Needs Email" }] });
+  });
+
+  it("counts Needs review as unique creators while search-failure pills remain independently filterable", async () => {
+    const { app, as } = await setup();
+    const support = await as("support");
+    const review = await addCreator(db, { displayName: "Multiple Review Reasons" });
+    await ownerQuery(`update gcp.creators set is_minor=true, organisation_category='brand', assessment_status='pending' where id='${review}'`);
+    const result = await app.inject({ method: "GET", url: "/admin/v1/catalogue/all?filter=needs_review", headers: support });
+    const page = result.json() as { total: number; items: { id: string }[]; counts: Record<string, number> };
+    expect(page).toMatchObject({ total: 1, items: [{ id: review }], counts: { needs_review: 1 } });
   });
 
   it("fewer tabs (owner, 7 Dec): Follower count holds creators too small or with unknown counts; No niche holds active creators without one", async () => {

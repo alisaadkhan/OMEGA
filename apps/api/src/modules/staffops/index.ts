@@ -57,7 +57,8 @@ import {
   type InboxMetadata,
   type RateInquiry,
   rateInquiryListSchema,
-  rateSendResultSchema,
+  rateQuestionPreviewSchema,
+  rateQuestionSendInputSchema,
 } from "@mushin/contracts";
 import { AppError } from "@mushin/core";
 import type { Db } from "@mushin/db";
@@ -102,6 +103,8 @@ export function createStaffOpsModule(o: {
   /** Rate questions (owner, 10 Dec): ask every creator their price for one video, then set it on their profile. */
   rates?: {
     sendRateQuestions: (limit?: number) => Promise<{ sent: number; failed: number; remaining: number }>;
+    previewSelectedRateQuestions: (input: z.infer<typeof rateQuestionSendInputSchema>, staffId: string) => Promise<z.infer<typeof rateQuestionPreviewSchema>>;
+    sendSelectedRateQuestions: (input: z.infer<typeof rateQuestionSendInputSchema>, staffId: string) => Promise<{ sent: number; failed: number; skippedRecentlyEmailed: number; skippedIneligible: number }>;
     retryFailedRateQuestions: () => Promise<{ reset: number }>;
     rateInquiries: (staffId: string) => Promise<{ inquiries: RateInquiry[]; canReadReplies: boolean }>;
     setCreatorRate: (creatorId: string, pkr: number | null, staffId: string) => Promise<void>;
@@ -266,7 +269,7 @@ export function createStaffOpsModule(o: {
       return sendOk(reply, z.object({ sent: z.literal(true) }), out);
     });
 
-    // Rate questions (owner, 10 Dec). Sending is batched: the page calls send until nothing remains.
+    // Rate questions (owner, 10 Dec): the UI previews explicit selections before any outbound send.
     app.get("/admin/v1/catalogue/rate-questions", { preHandler: r("catalogue.review.read") }, async (req, reply) => {
       if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
       await o.rates.checkReplies().catch(() => undefined);
@@ -274,11 +277,17 @@ export function createStaffOpsModule(o: {
       if (canReadReplies) await o.db.withSystem((tx) => recordStaffAudit(tx, { staffId: staffOf(req).staffId, action: "catalogue.rate_replies.read", metadata: { count: inquiries.filter((q) => q.hasReply).length }, ...meta(req) }));
       return sendOk(reply, rateInquiryListSchema, { inquiries, canReadReplies });
     });
-    app.post("/admin/v1/catalogue/rate-questions/send", { preHandler: r("catalogue.review.decide") }, async (req, reply) => {
+    app.post("/admin/v1/catalogue/rate-questions/preview-selected", { preHandler: r("catalogue.review.read") }, async (req, reply) => {
       if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
-      const out = await o.rates.sendRateQuestions();
-      if (out.sent + out.failed > 0) await o.db.withSystem((tx) => recordStaffAudit(tx, { staffId: staffOf(req).staffId, action: "catalogue.rate_questions.sent", targetType: "creator", metadata: out, ...meta(req) }));
-      return sendOk(reply, rateSendResultSchema, out);
+      const input = parseInput(rateQuestionSendInputSchema, req.body);
+      return sendOk(reply, rateQuestionPreviewSchema, await o.rates.previewSelectedRateQuestions(input, staffOf(req).staffId));
+    });
+    app.post("/admin/v1/catalogue/rate-questions/send-selected", { preHandler: r("catalogue.review.decide") }, async (req, reply) => {
+      if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
+      const input = parseInput(rateQuestionSendInputSchema, req.body);
+      const out = await o.rates.sendSelectedRateQuestions(input, staffOf(req).staffId);
+      if (out.sent + out.failed > 0) await o.db.withSystem((tx) => recordStaffAudit(tx, { staffId: staffOf(req).staffId, action: "catalogue.rate_questions.sent", targetType: "creator", metadata: { ...out, selected: input.creatorIds.length }, ...meta(req) }));
+      return sendOk(reply, z.object({ sent: z.number().int(), failed: z.number().int(), skippedRecentlyEmailed: z.number().int(), skippedIneligible: z.number().int() }), out);
     });
     app.post("/admin/v1/catalogue/rate-questions/retry-failed", { preHandler: r("catalogue.review.decide") }, async (_req, reply) => {
       if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");

@@ -12,6 +12,18 @@ export type RateQuestionDeps = { db: Db; provider: EmailProvider | null; mailbox
 
 /** At most this many emails per request, so one request stays well inside the hosting time limit. */
 export const RATE_BATCH = 20;
+const RATE_QUESTION_COOLDOWN_DAYS = 7;
+export type RateQuestionBulkInput = { creatorIds: string[]; subject: string; messageTemplate: string; includeRecentlyEmailed: boolean };
+type RateQuestionPreview = { recipients: { creatorId: string; name: string; platform: string | null; handle: string | null; subject: string; message: string; lastEmailedAt: string | null; recentlyEmailed: boolean }[]; skippedRecentlyEmailed: number; skippedIneligible: number };
+
+function personalize(template: string, creator: { name: string; platform: string | null; handle: string | null }) {
+  return template.replace(/\{\{\s*(name|platform|handle)\s*\}\}/gi, (_match, key: string) =>
+    key.toLowerCase() === "name" ? creator.name : key.toLowerCase() === "platform" ? creator.platform ?? "social" : (creator.handle ?? "").replace(/^@/, ""));
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char).replace(/\n/g, "<br>");
+}
 
 /**
  * Rate questions (owner, 10 Dec): MUSHIN asks every creator with a usable email, once, their price for one video.
@@ -70,6 +82,8 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
       const [permission] = await deps.db.withStaff(staffId, (tx) => tx.execute<{ allowed: boolean }>(sql`select platform.staff_can_read_creator_conversations(${staffId}) allowed`));
       const replies = permission?.allowed ? await deps.db.withStaff(staffId, (tx) => tx.execute<{ inquiry_id: string; reply_body: string }>(sql`select * from platform.staff_rate_inquiry_replies(${staffId})`)) : [];
       const replyById = new Map(replies.map((r) => [r.inquiry_id, r.reply_body]));
+      const targets = await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; published_rate_count: number; draft_rate_count: number; last_rate_email_sent: string | null }>(sql`select creator_id, published_rate_count, draft_rate_count, last_rate_email_sent from platform.staff_rate_targets(${staffId})`));
+      const targetById = new Map(targets.map((r) => [r.creator_id, r]));
       const eligible = await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; name: string; handle: string | null; primary_platform: string | null; rate: number | null }>(sql`
         select c.id creator_id, coalesce(c.display_name, 'Creator') name, c.primary_handle handle, c.primary_platform,
           c.rate_per_video_pkr rate
@@ -84,15 +98,88 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
       const byCreator = new Map(rows.map((r) => [r.creator_id, r]));
       return { inquiries: eligible.map((creator) => {
         const r = byCreator.get(creator.creator_id);
+        const target = targetById.get(creator.creator_id);
+        const inquirySentAt = r?.sent_at ? new Date(r.sent_at).toISOString() : null;
+        const catalogueSentAt = target?.last_rate_email_sent ? new Date(target.last_rate_email_sent).toISOString() : null;
+        const lastRateEmailSent = inquirySentAt && catalogueSentAt ? (inquirySentAt > catalogueSentAt ? inquirySentAt : catalogueSentAt) : inquirySentAt ?? catalogueSentAt;
         return r ? {
           inquiryId: r.inquiry_id, creatorId: r.creator_id, name: r.name, handle: r.handle, platform: r.primary_platform, status: r.status,
-          sentAt: new Date(r.sent_at).toISOString(), repliedAt: r.replied_at ? new Date(r.replied_at).toISOString() : null,
+          sentAt: inquirySentAt, repliedAt: r.replied_at ? new Date(r.replied_at).toISOString() : null,
           hasReply: r.has_reply, reply: permission?.allowed ? replyById.get(r.inquiry_id) ?? null : null, ratePerVideoPkr: r.rate ?? creator.rate,
+          publishedRateCount: Number(target?.published_rate_count ?? 0), draftRateCount: Number(target?.draft_rate_count ?? 0), lastRateEmailSent,
         } : {
           inquiryId: null, creatorId: creator.creator_id, name: creator.name, handle: creator.handle, platform: creator.primary_platform,
           status: "not_sent" as const, sentAt: null, repliedAt: null, hasReply: false, reply: null, ratePerVideoPkr: creator.rate,
+          publishedRateCount: Number(target?.published_rate_count ?? 0), draftRateCount: Number(target?.draft_rate_count ?? 0), lastRateEmailSent,
         };
       }), canReadReplies: permission?.allowed === true };
+    },
+
+    async previewSelectedRateQuestions(input: RateQuestionBulkInput, staffId: string): Promise<RateQuestionPreview> {
+      const { inquiries } = await this.rateInquiries(staffId);
+      const byId = new Map(inquiries.map((q) => [q.creatorId, q]));
+      const cutoff = Date.now() - RATE_QUESTION_COOLDOWN_DAYS * 24 * 60 * 60 * 1000;
+      const recipients: RateQuestionPreview["recipients"] = [];
+      let skippedRecentlyEmailed = 0;
+      let skippedIneligible = 0;
+      for (const creatorId of [...new Set(input.creatorIds)]) {
+        const q = byId.get(creatorId);
+        if (!q || q.status !== "not_sent") { skippedIneligible++; continue; }
+        const last = q.lastRateEmailSent;
+        const recentlyEmailed = Boolean(last && new Date(last).getTime() >= cutoff);
+        if (recentlyEmailed && !input.includeRecentlyEmailed) { skippedRecentlyEmailed++; continue; }
+        if (q.publishedRateCount > 0) { skippedIneligible++; continue; }
+        const [recipient] = await deps.db.withSystem((tx) => tx.execute<{ value_hash: string }>(sql`select value_hash from gcp.approach_recipient(${creatorId})`));
+        if (!recipient) { skippedIneligible++; continue; }
+        const creator = { name: q.name || "there", platform: q.platform, handle: q.handle };
+        const message = `${personalize(input.messageTemplate, creator).trim()}\n\n—\nSent by the MUSHIN team. MUSHIN Technologies · Karachi, Pakistan\nTo stop receiving emails from MUSHIN: ${h.unsubscribeUrl(recipient.value_hash)}`;
+        recipients.push({ creatorId, name: creator.name, platform: q.platform, handle: q.handle,
+          subject: personalize(input.subject, creator).trim(), message, lastEmailedAt: last, recentlyEmailed });
+      }
+      return { recipients, skippedRecentlyEmailed, skippedIneligible };
+    },
+
+    /** Sends only recipients from the explicit staff selection after its preview, in atomic batches of 20. */
+    async sendSelectedRateQuestions(input: RateQuestionBulkInput, staffId: string): Promise<{ sent: number; failed: number; skippedRecentlyEmailed: number; skippedIneligible: number }> {
+      const { provider, mailbox } = deps;
+      if (!provider || !mailbox) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
+      const preview = await this.previewSelectedRateQuestions(input, staffId);
+      const previewById = new Map(preview.recipients.map((recipient) => [recipient.creatorId, recipient]));
+      let sent = 0; let failed = 0; let claimedCount = 0;
+      for (let i = 0; i < preview.recipients.length; i += RATE_BATCH) {
+        const batch = preview.recipients.slice(i, i + RATE_BATCH);
+        const tokens = batch.map(() => randomBytes(15).toString("hex"));
+        const creatorIdsJson = JSON.stringify(batch.map((x) => x.creatorId));
+        const tokensJson = JSON.stringify(tokens);
+        const claimed = await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; reply_token: string }>(sql`select * from platform.rate_inquiry_claim_selected(
+          array(select jsonb_array_elements_text(${creatorIdsJson}::jsonb)::uuid),
+          array(select jsonb_array_elements_text(${tokensJson}::jsonb)))`));
+        claimedCount += claimed.length;
+        for (const c of claimed) {
+          let ok = false;
+          try {
+            const info = await deps.db.withSystem(async (tx) => {
+              const [r] = await tx.execute<{ value_encrypted: string; value_hash: string }>(sql`select value_encrypted, value_hash from gcp.approach_recipient(${c.creator_id})`);
+              const [cr] = await tx.execute<{ name: string | null }>(sql`select display_name name from gcp.creators where id=${c.creator_id} and status='active'`);
+              const [sup] = r ? await tx.execute(sql`select 1 from platform.email_suppressions where recipient_hash=${r.value_hash}`) : [];
+              return r && cr && !sup ? { to: decryptSecret(r.value_encrypted, deps.encryptionKey), hash: r.value_hash, name: (cr.name ?? "").trim() || "there" } : null;
+            });
+            const item = previewById.get(c.creator_id);
+            if (info && item) {
+              const text = item.message;
+              const d = h.deliver(info.to, item.subject, info.name);
+              const result = await provider.send({ sendId: `rate-question:${c.creator_id}`, from: deps.from,
+                replyTo: replyAddress(mailbox, c.reply_token), to: d.to, subject: d.subject, text, html: `<div style="font-family:Arial,sans-serif;line-height:1.6">${escapeHtml(text)}</div>`,
+                unsubscribeUrl: h.unsubscribeUrl(info.hash) });
+              ok = result.ok;
+            }
+          } catch (err) { deps.logger.warn({ err, creatorId: c.creator_id }, "selected rate question could not be sent"); }
+          await deps.db.withSystem((tx) => tx.execute(sql`select platform.rate_inquiry_sent(${c.creator_id}, ${ok})`));
+          if (ok) sent++; else failed++;
+        }
+      }
+      return { sent, failed, skippedRecentlyEmailed: preview.skippedRecentlyEmailed,
+        skippedIneligible: preview.skippedIneligible + Math.max(0, preview.recipients.length - claimedCount) };
     },
 
     /** The eligible/searchable outreach pool, status, and publication coverage. No addresses or message contents. */

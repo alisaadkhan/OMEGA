@@ -11,7 +11,7 @@ import { FILTER_HELP, FILTER_LABEL, FILTERS, NICHES, REVIEW_FILTERS, TABS, probl
 import { navigate, routeQuery } from "../../lib/route";
 
 const PAGE = 50;
-const GAP_LABEL: Record<string, string> = { gap_niche: "Niche not identified", gap_city: "City not known", gap_contact: "Not reachable (no email or phone)", gap_assessment: "Not assessed yet", search_missing_email: "Needs contact email", search_missing_niche: "Needs niche categorization", search_missing_location: "Needs verified location", search_missing_metrics: "Needs metrics", search_unverified_creator: "Needs creator verification" };
+const GAP_LABEL: Record<string, string> = { gap_niche: "Niche not identified", gap_city: "City not known", gap_contact: "Not reachable (no email or phone)", gap_assessment: "Not assessed yet", search_missing_email: "Missing email", search_missing_niche: "No niche", search_missing_location: "Missing location", search_missing_metrics: "Missing followers", search_unverified_creator: "Not a creator / Unverified" };
 
 /** The line under a creator's name: what needs attention first. */
 function note(c: StaffCreator): string {
@@ -109,21 +109,25 @@ export function CreatorChecksPage({ canEdit, canManageRates = false }: { canEdit
         )}
         <div className="flex flex-wrap items-center gap-1.5">
           {TABS.map((tab) => {
-            const inReview = (REVIEW_FILTERS as readonly string[]).includes(filter);
-            const on = !only && (tab === "review" ? inReview : filter === tab);
-            const n = counts ? (tab === "review" ? REVIEW_FILTERS.reduce((s, f) => s + (counts[f] ?? 0), 0) : counts[tab]) : null;
-            const go: Filter = tab === "review" ? (REVIEW_FILTERS.find((f) => (counts?.[f] ?? 0) > 0) ?? "country") : tab;
-            const alert = tab === "review" && (counts?.reported ?? 0) > 0;
+            const inReview = filter === "needs_review" || (REVIEW_FILTERS as readonly string[]).includes(filter);
+            const on = !only && (tab === "needs_review" ? inReview : filter === tab);
+            const n = counts ? counts[tab] : null;
+            const go: Filter = tab;
+            const alert = tab === "needs_review" && (counts?.reported ?? 0) > 0;
             return (
               <button key={tab} type="button" aria-pressed={on} onClick={() => { setOnly(null); setFilter(go); setProblem(null); setOffset(0); setSelected(null); }}
                 className={`rounded-xl px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${on ? "bg-[#131b2e] text-white" : alert ? "bg-rose-50 text-rose-800 ring-1 ring-rose-200 hover:bg-rose-100" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"}`}>
-                {tab === "review" ? "Needs review" : FILTER_LABEL[tab]}{n !== null ? ` (${fmtNum(n)})` : ""}
+                {FILTER_LABEL[tab]}{n !== null ? ` (${fmtNum(n)})` : ""}
               </button>
             );
           })}
         </div>
-        {!only && (REVIEW_FILTERS as readonly string[]).includes(filter) && (
+        {!only && (filter === "needs_review" || (REVIEW_FILTERS as readonly string[]).includes(filter)) && (
           <div role="group" aria-label="Needs review" className="flex flex-wrap items-center gap-1.5">
+            <button type="button" aria-pressed={filter === "needs_review"} onClick={() => { setFilter("needs_review"); setOffset(0); setSelected(null); }}
+              className={`rounded-lg px-2.5 py-1 text-[11.5px] font-semibold ${filter === "needs_review" ? "bg-[#00687a] text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"}`}>
+              All needs review{counts ? ` (${fmtNum(counts.needs_review)})` : ""}
+            </button>
             {REVIEW_FILTERS.map((f) => (
               <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setProblem(null); setOffset(0); setSelected(null); }}
                 className={`rounded-lg px-2.5 py-1 text-[11.5px] font-semibold ${filter === f ? "bg-[#00687a] text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"}`}>

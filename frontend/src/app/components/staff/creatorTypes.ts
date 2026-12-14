@@ -47,13 +47,19 @@ export type StaffCreator = z.infer<typeof staffCreatorSchema>;
 export const TRASH_DAYS = 45;
 export const trashDaysLeft = (trashedAt: string | null): number | null =>
   trashedAt === null ? null : Math.max(0, TRASH_DAYS - Math.floor((Date.now() - new Date(trashedAt).getTime()) / 86_400_000));
-export const FILTERS = ["in_search", "search_incomplete", "qualified", "unreachable", "unqualified", "refresh", "country", "organisation", "assessment", "minor", "reported", "wrong_contact", "hidden", "trash", "all", "no_niche", "followers"] as const;
+export const FILTERS = ["in_search", "search_incomplete", "search_missing_email", "search_missing_niche", "search_missing_location", "search_missing_metrics", "search_unverified_creator", "needs_review", "qualified", "unreachable", "unqualified", "refresh", "country", "organisation", "assessment", "minor", "reported", "wrong_contact", "hidden", "trash", "all", "no_niche", "followers"] as const;
 export type Filter = (typeof FILTERS)[number];
 export const staffCreatorListSchema = z.object({ items: z.array(staffCreatorSchema), total: z.number(), counts: z.record(z.enum(FILTERS), z.number()), problems: z.record(z.string(), z.number()).default({}) });
 
 export const FILTER_LABEL: Record<Filter, string> = {
   in_search: "In search",
   search_incomplete: "Search incomplete",
+  search_missing_email: "Missing email",
+  search_missing_niche: "No niche",
+  search_missing_location: "Missing location",
+  search_missing_metrics: "Missing followers",
+  search_unverified_creator: "Not a creator / Unverified",
+  needs_review: "Needs review",
   qualified: "Qualifies",
   unreachable: "Not approachable",
   unqualified: "Doesn't qualify",
@@ -74,12 +80,18 @@ export const FILTER_LABEL: Record<Filter, string> = {
  * The tabs (owner, 7 Dec: "make them less"). "review" groups the checks that still need a person: location, minors,
  * reports, wrong contacts, staff-hidden and not yet assessed; it opens on the first that has creators.
  */
-export const TABS = ["in_search", "search_incomplete", "unreachable", "no_niche", "followers", "unqualified", "organisation", "review", "trash"] as const;
+export const TABS = ["in_search", "search_incomplete", "search_missing_email", "search_missing_niche", "search_missing_location", "search_missing_metrics", "search_unverified_creator", "unreachable", "no_niche", "followers", "unqualified", "organisation", "needs_review", "trash"] as const;
 export const REVIEW_FILTERS = ["country", "minor", "reported", "wrong_contact", "hidden", "assessment"] as const satisfies readonly Filter[];
 /** What each sub-page holds, shown under the page tabs. */
 export const FILTER_HELP: Record<Filter, string> = {
   in_search: "Every creator customers can find in search right now, with or without an email or phone.",
   search_incomplete: "Active creators kept for staff and enrichment, grouped by the field each profile needs before customer search.",
+  search_missing_email: "Active creators failing search eligibility because they have no valid, unsuppressed contact email.",
+  search_missing_niche: "Active creators failing search eligibility because their primary niche is missing or unknown.",
+  search_missing_location: "Active creators failing search eligibility because no verified country is recorded.",
+  search_missing_metrics: "Active creators failing search eligibility because no profile has a follower or subscriber count above zero.",
+  search_unverified_creator: "Active creators failing search eligibility because creator classification or required verification is incomplete.",
+  needs_review: "Unique active or hidden creators needing at least one staff review; each creator is counted once.",
   qualified: "Customers can find these creators, and they have an email or phone.",
   unreachable: "They qualify but have no email or phone yet, so customers cannot approach them.",
   unqualified: "They do not meet a rule yet: follower count unknown, Pakistan not proven, or a brand page. Review them here.",

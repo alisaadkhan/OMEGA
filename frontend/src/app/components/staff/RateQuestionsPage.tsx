@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { Archive, Pencil, Plus, Save, Send } from "lucide-react";
-import { creatorRateInputV2Schema, creatorRateListSchema, inboxDetailSchema, inboxListSchema, inboxReplyInputSchema, rateCataloguePreviewSchema, rateCatalogueSendInputSchema, rateCatalogueSendResultSchema, rateInquiryListSchema, rateSendResultSchema, rateTargetsSchema, type CreatorRate, type InboxMetadata, type RateInquiry } from "@mushin/contracts";
+import { creatorRateInputV2Schema, creatorRateListSchema, inboxDetailSchema, inboxListSchema, inboxReplyInputSchema, rateCataloguePreviewSchema, rateCatalogueSendInputSchema, rateCatalogueSendResultSchema, rateInquiryListSchema, rateQuestionPreviewSchema, rateQuestionSendInputSchema, type CreatorRate, type InboxMetadata, type RateInquiry } from "@mushin/contracts";
 import { adminRequest } from "../../admin/adminApi";
 import { useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
@@ -10,93 +10,9 @@ import { Badge, Card, DataTable, Empty, Kpi, PageHeader, Pills, errText, fmtNum,
 
 type Filter = "not_sent" | "sent" | "replied" | "priced" | "failed" | "all";
 type CataloguePreview = z.infer<typeof rateCataloguePreviewSchema>["previews"];
+const DEFAULT_RATE_SUBJECT = "Quick question: your rate for one video";
+const DEFAULT_RATE_MESSAGE = "Hi {{name}},\n\nMUSHIN helps brands in Pakistan find creators to work with. Your {{platform}} profile (@{{handle}}) is listed on MUSHIN.\n\nWhat is your usual price for one video? Please reply with your rate and currency. We will show it on your MUSHIN profile so brands know before they contact you.";
 
-function CatalogueUpdates() {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [selected, setSelected] = useState<string[]>([]);
-  const [previews, setPreviews] = useState<CataloguePreview | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [query, setQuery] = useState("");
-  const targets = useQuery({ queryKey: ["admin", "rate-targets"], queryFn: () => adminRequest("/admin/v1/catalogue/rate-targets", rateTargetsSchema), refetchInterval: 60_000 });
-
-  const rows = (targets.data?.targets ?? []).filter((t) => `${t.name} ${t.handle ?? ""} ${t.platform ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const canSelect = rows.filter((t) => t.publishedRateCount > 0);
-  const selectedWithRates = selected.filter((id) => (targets.data?.targets ?? []).some((t) => t.creatorId === id && t.publishedRateCount > 0));
-  const queueCounts = {
-    needs: rows.filter((t) => t.inquiryStatus === null).length,
-    sent: rows.filter((t) => t.inquiryStatus === "sent" || t.inquiryStatus === "sending").length,
-    received: rows.filter((t) => t.inquiryStatus === "replied").length,
-    published: rows.filter((t) => t.publishedRateCount > 0).length,
-    update: rows.filter((t) => t.lastCatalogueChange && t.lastRateEmailSent && t.lastCatalogueChange > t.lastRateEmailSent).length,
-    failed: rows.filter((t) => t.inquiryStatus === "failed" || t.lastCatalogueEmailStatus === "failed").length,
-  };
-
-  async function prepare() {
-    if (!selectedWithRates.length) return;
-    setBusy(true);
-    try {
-      const result = await adminRequest("/admin/v1/catalogue/rates/preview", rateCataloguePreviewSchema, { method: "POST", body: { creatorIds: selectedWithRates } });
-      setPreviews(result.previews);
-      if (result.previews.length < selectedWithRates.length) toast.error("Some selections are no longer eligible", "Only eligible creators with published rates can receive an update.");
-    } catch (err) { toast.error("Couldn't prepare the preview", errText(err)); }
-    finally { setBusy(false); }
-  }
-
-  async function send() {
-    if (!previews?.length) return;
-    if (!window.confirm(`Send these exact rate catalogue emails to ${previews.length} selected creator${previews.length === 1 ? "" : "s"}?`)) return;
-    setBusy(true);
-    try {
-      const input = rateCatalogueSendInputSchema.parse({ selections: previews.map((p) => ({ creatorId: p.creatorId, snapshotHash: p.snapshotHash })) });
-      const result = await adminRequest("/admin/v1/catalogue/rates/send", rateCatalogueSendResultSchema, { method: "POST", body: input });
-      toast.success(`Accepted by email provider: ${fmtNum(result.sent)}`, result.failed || result.stale.length ? `${result.failed} failed or uncertain; ${result.stale.length} changed or became ineligible.` : undefined);
-      setSelected([]); setPreviews(null);
-      await qc.invalidateQueries({ queryKey: ["admin", "rate-targets"] });
-    } catch (err) { toast.error("Catalogue updates stopped", errText(err)); }
-    finally { setBusy(false); }
-  }
-
-  if (targets.isLoading) return <LoadingBlock />;
-  if (targets.isError) return <ErrorState title="Couldn't load rate outreach eligibility" body={errText(targets.error) ?? ""} onRetry={() => void targets.refetch()} />;
-  return (
-    <Card>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h2 className="text-sm font-bold text-slate-900">Reach Out · completed creators</h2><p className="mt-1 text-xs text-slate-500">Every searchable creator is listed here, including people with no rates yet. Email is sent only after you choose a send action.</p></div>
-        <div className="flex gap-2">
-          <button type="button" disabled={busy || !selectedWithRates.length} onClick={() => void prepare()} className="btn btn-secondary btn-sm">{busy ? "Working…" : `Preview ${selectedWithRates.length} selected`}</button>
-          {previews?.length ? <button type="button" disabled={busy} onClick={() => void send()} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />Send exact preview</button> : null}
-        </div>
-      </div>
-      <div className="mt-3 flex flex-wrap gap-2" aria-label="Completed creator rate statuses">
-        <Badge tone="amber">Needs Rate Inquiry · {fmtNum(queueCounts.needs)}</Badge>
-        <Badge tone="slate">Rate Inquiry Sent · {fmtNum(queueCounts.sent)}</Badge>
-        <Badge tone="cyan">Rates Received · {fmtNum(queueCounts.received)}</Badge>
-        <Badge tone="emerald">Rates Published · {fmtNum(queueCounts.published)}</Badge>
-        <Badge tone="amber">Rate Update Needed · {fmtNum(queueCounts.update)}</Badge>
-        <Badge tone="rose">Outreach Failed · {fmtNum(queueCounts.failed)}</Badge>
-      </div>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <input aria-label="Search eligible creators" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, handle or platform" className="min-w-[220px] flex-1 rounded-lg border border-slate-200 px-3 py-2 text-xs" />
-        <button type="button" onClick={() => { setSelected(canSelect.map((t) => t.creatorId)); setPreviews(null); }} className="btn btn-secondary btn-sm">Select visible with rates</button>
-        <button type="button" onClick={() => { setSelected([]); setPreviews(null); }} className="btn btn-secondary btn-sm">Clear</button>
-      </div>
-      <div className="mt-3 max-h-72 overflow-auto rounded-lg border border-slate-200">
-        <table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-50 text-slate-500"><tr><th className="p-2">Select</th><th className="p-2">Creator</th><th className="p-2">Rate / outreach status</th><th className="p-2">Last rate update</th></tr></thead>
-          <tbody>{rows.map((t) => {
-            const state = t.inquiryStatus === "failed" || t.lastCatalogueEmailStatus === "failed" ? "Outreach Failed" : t.inquiryStatus === "replied" ? "Rates Received" : t.inquiryStatus === "sending" || t.inquiryStatus === "sent" ? "Rate Inquiry Sent" : t.lastCatalogueChange && t.lastRateEmailSent && t.lastCatalogueChange > t.lastRateEmailSent ? "Rate Update Needed" : t.publishedRateCount > 0 ? "Rates Published" : "Needs Rate Inquiry";
-            return <tr key={t.creatorId} className="border-t border-slate-100"><td className="p-2"><input aria-label={`Select ${t.name}`} type="checkbox" disabled={!t.publishedRateCount} checked={selected.includes(t.creatorId)} onChange={(e) => { setSelected((old) => e.target.checked ? [...old, t.creatorId] : old.filter((id) => id !== t.creatorId)); setPreviews(null); }} /></td>
-              <td className="p-2 font-medium text-slate-800">{t.name}<span className="ml-1 text-slate-400">{t.handle ? `@${t.handle.replace(/^@/, "")}` : ""} · {t.platform ?? ""}</span></td>
-              <td className="p-2 text-slate-600">{state} · {t.publishedRateCount} published{t.draftRateCount ? `, ${t.draftRateCount} draft` : ""}</td><td className="p-2 text-slate-500">{t.lastCatalogueChange ? fmtWhen(t.lastCatalogueChange) : "—"}</td></tr>;
-          })}</tbody>
-        </table>
-      </div>
-      {previews && <div className="mt-4 space-y-3"><h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Exact email preview · {previews.length} recipients</h3>
-        {previews.map((p) => <article key={p.creatorId} className="rounded-xl border border-cyan-200 bg-white p-4"><h4 className="text-sm font-bold text-slate-900">{p.name}</h4><p className="mt-1 text-xs"><strong>Subject:</strong> {p.subject}</p><pre className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">{p.body}</pre></article>)}
-      </div>}
-    </Card>
-  );
-}
 const STATUS: Record<RateInquiry["status"], { label: string; tone: "slate" | "amber" | "rose" | "cyan" | "emerald" }> = {
   not_sent: { label: "Not Sent", tone: "amber" },
   sending: { label: "Sending", tone: "amber" },
@@ -204,11 +120,11 @@ function RateReplyThread({ q, canReadContent, canReply }: { q: RateInquiry; canR
   </div>;
 }
 
-function RateRow({ q, canReadReplies, canReadContent, canReply }: { q: RateInquiry; canReadReplies: boolean; canReadContent: boolean; canReply: boolean }) {
-  return <tr className="align-top border-t border-slate-100"><td className="px-3 py-3"><div className="font-semibold text-slate-900">{q.name}</div><div className="text-[11px] text-slate-500">{q.handle ? `@${q.handle.replace(/^@/, "")}` : ""}{q.platform ? ` · ${q.platform}` : ""}</div></td>
-    <td className="px-3 py-3"><Badge tone={STATUS[q.status].tone}>{STATUS[q.status].label}</Badge>{q.sentAt && <div className="mt-1 text-[10px] text-slate-500">{fmtWhen(q.sentAt)}</div>}</td>
+function RateRow({ q, canReadReplies, canReadContent, canReply, selected, onSelect }: { q: RateInquiry; canReadReplies: boolean; canReadContent: boolean; canReply: boolean; selected: boolean; onSelect: (checked: boolean) => void }) {
+  return <tr className="align-top border-t border-slate-100"><td className="px-3 py-3"><input aria-label={`Select ${q.name}`} type="checkbox" checked={selected} onChange={(e) => onSelect(e.target.checked)} /></td><td className="px-3 py-3"><div className="font-semibold text-slate-900">{q.name}</div><div className="text-[11px] text-slate-500">{q.handle ? `@${q.handle.replace(/^@/, "")}` : ""}{q.platform ? ` · ${q.platform}` : ""}</div></td>
+    <td className="px-3 py-3"><Badge tone={STATUS[q.status].tone}>{STATUS[q.status].label}</Badge>{q.sentAt && <div className="mt-1 text-[10px] text-slate-500">{fmtWhen(q.sentAt)}</div>}{q.lastRateEmailSent && <div className="mt-1 text-[10px] text-slate-500">Last emailed {fmtWhen(q.lastRateEmailSent)}</div>}</td>
     <td className="max-w-[26rem] space-y-2 px-3 py-3 text-xs text-slate-700">{q.reply ? <p className="whitespace-pre-wrap break-words">{q.reply}</p> : q.hasReply ? <span className="text-slate-500">Reply received · content restricted to the designated CEO account</span> : <span className="text-slate-400">{q.status === "not_sent" ? "No inquiry sent yet" : "Waiting for a reply"}</span>}<RateReplyThread q={q} canReadContent={canReadContent} canReply={canReply} /></td>
-    <td className="min-w-[20rem] px-3 py-3"><RateComposer creatorId={q.creatorId} />{!canReadReplies && q.hasReply && <p className="mt-1 text-[10px] text-slate-500">Creator-submitted rates require CEO access.</p>}</td></tr>;
+    <td className="min-w-[20rem] px-3 py-3"><p className="mb-2 text-[10px] text-slate-500">{q.publishedRateCount ? `${q.publishedRateCount} published rate${q.publishedRateCount === 1 ? "" : "s"}` : "No published price"}{q.draftRateCount ? ` · ${q.draftRateCount} draft` : ""}</p><RateComposer creatorId={q.creatorId} />{!canReadReplies && q.hasReply && <p className="mt-1 text-[10px] text-slate-500">Creator-submitted rates require CEO access.</p>}</td></tr>;
 }
 
 /**
@@ -219,78 +135,103 @@ export function RateQuestionsPage({ canReply }: { canReply: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [filter, setFilter] = useState<Filter>("not_sent");
-  const [progress, setProgress] = useState<{ sent: number; failed: number; remaining: number } | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
   const [running, setRunning] = useState(false);
+  const [questionModal, setQuestionModal] = useState(false);
+  const [subject, setSubject] = useState(DEFAULT_RATE_SUBJECT);
+  const [messageTemplate, setMessageTemplate] = useState(DEFAULT_RATE_MESSAGE);
+  const [includeRecent, setIncludeRecent] = useState(false);
+  const [questionPreview, setQuestionPreview] = useState<z.infer<typeof rateQuestionPreviewSchema> | null>(null);
+  const [cataloguePreview, setCataloguePreview] = useState<CataloguePreview | null>(null);
   const list = useQuery({ queryKey: ["admin", "rate-questions"], queryFn: () => adminRequest("/admin/v1/catalogue/rate-questions", rateInquiryListSchema), refetchInterval: 60_000 });
+  const all = list.data?.inquiries ?? [];
+  const byId = new Map(all.map((q) => [q.creatorId, q]));
+  const selectedUnpriced = selected.filter((id) => (byId.get(id)?.publishedRateCount ?? 0) === 0);
+  const selectedWithRates = selected.filter((id) => (byId.get(id)?.publishedRateCount ?? 0) > 0);
+  const askInput = () => rateQuestionSendInputSchema.parse({ creatorIds: selectedUnpriced, subject, messageTemplate, includeRecentlyEmailed: includeRecent });
 
-  async function sendAll() {
-    if (!window.confirm("Email every creator who has not been asked yet, asking their price for one video? This can't be undone.")) return;
+  async function previewQuestions() {
     setRunning(true);
-    let sent = 0;
-    let failed = 0;
     try {
-      // Batches of 20 until none remain; a batch where nothing could be sent stops the run (e.g. the daily email limit).
-      for (;;) {
-        const r = await adminRequest("/admin/v1/catalogue/rate-questions/send", rateSendResultSchema, { method: "POST" });
-        sent += r.sent;
-        failed += r.failed;
-        setProgress({ sent, failed, remaining: r.remaining });
-        if (r.remaining === 0 || r.sent === 0) break;
-      }
-      toast.success(`Sent ${fmtNum(sent)} rate questions`, failed ? `${fmtNum(failed)} could not be sent; use "Try failed again" later.` : undefined);
-    } catch (err) {
-      toast.error("Sending stopped", errText(err));
-    } finally {
-      setRunning(false);
-      await qc.invalidateQueries({ queryKey: ["admin", "rate-questions"] });
-    }
+      setQuestionPreview(await adminRequest("/admin/v1/catalogue/rate-questions/preview-selected", rateQuestionPreviewSchema, { method: "POST", body: askInput() }));
+    } catch (err) { toast.error("Couldn't prepare the rate inquiry preview", errText(err)); }
+    finally { setRunning(false); }
+  }
+  async function sendSelectedQuestions() {
+    if (!questionPreview?.recipients.length || !window.confirm(`Send the previewed rate inquiry to ${questionPreview.recipients.length} selected creator${questionPreview.recipients.length === 1 ? "" : "s"}?`)) return;
+    setRunning(true);
+    try {
+      const result = await adminRequest("/admin/v1/catalogue/rate-questions/send-selected", z.object({ sent: z.number().int(), failed: z.number().int(), skippedRecentlyEmailed: z.number().int(), skippedIneligible: z.number().int() }), { method: "POST", body: askInput() });
+      toast.success(`Sent ${fmtNum(result.sent)} rate questions`, result.failed || result.skippedRecentlyEmailed || result.skippedIneligible ? `${result.failed} failed; ${result.skippedRecentlyEmailed} recent emails skipped; ${result.skippedIneligible} no longer eligible.` : undefined);
+      setQuestionModal(false); setQuestionPreview(null); setSelected([]);
+    } catch (err) { toast.error("Sending stopped", errText(err)); }
+    finally { setRunning(false); await qc.invalidateQueries({ queryKey: ["admin", "rate-questions"] }); }
+  }
+  async function previewCatalogue() {
+    setRunning(true);
+    try {
+      const result = await adminRequest("/admin/v1/catalogue/rates/preview", rateCataloguePreviewSchema, { method: "POST", body: { creatorIds: selectedWithRates } });
+      setCataloguePreview(result.previews);
+      if (result.previews.length < selectedWithRates.length) toast.error("Some selections are no longer eligible", "Only currently searchable creators with published rates can receive a catalogue update.");
+    } catch (err) { toast.error("Couldn't prepare the catalogue preview", errText(err)); }
+    finally { setRunning(false); }
+  }
+  async function sendCatalogue() {
+    if (!cataloguePreview?.length || !window.confirm(`Send the exact catalogue preview to ${cataloguePreview.length} selected creators?`)) return;
+    setRunning(true);
+    try {
+      const body = rateCatalogueSendInputSchema.parse({ selections: cataloguePreview.map((p) => ({ creatorId: p.creatorId, snapshotHash: p.snapshotHash })) });
+      const result = await adminRequest("/admin/v1/catalogue/rates/send", rateCatalogueSendResultSchema, { method: "POST", body });
+      toast.success(`Sent ${fmtNum(result.sent)} catalogue updates`, result.failed || result.stale.length ? `${result.failed} failed or uncertain; ${result.stale.length} became ineligible or changed.` : undefined);
+      setCataloguePreview(null); setSelected([]); await qc.invalidateQueries({ queryKey: ["admin", "rate-questions"] });
+    } catch (err) { toast.error("Catalogue updates stopped", errText(err)); }
+    finally { setRunning(false); }
   }
   async function retryFailed() {
     try {
       const r = await adminRequest("/admin/v1/catalogue/rate-questions/retry-failed", z.object({ reset: z.number().int() }), { method: "POST" });
       toast.success(`${fmtNum(r.reset)} creators will be asked again on the next send`);
       await qc.invalidateQueries({ queryKey: ["admin", "rate-questions"] });
-    } catch (err) {
-      toast.error("Couldn't reset", errText(err));
-    }
+    } catch (err) { toast.error("Couldn't reset", errText(err)); }
   }
 
   if (list.isLoading) return <LoadingBlock />;
   if (list.isError) return <ErrorState title="Couldn't load rate questions" body={errText(list.error) ?? ""} onRetry={() => void list.refetch()} />;
-  const all = list.data?.inquiries ?? [];
   const count = (s: RateInquiry["status"]) => all.filter((q) => q.status === s).length;
   const shown = all.filter((q) => filter === "all" || (filter === "sent" ? q.status === "sent" || q.status === "sending" : q.status === filter));
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="Creators"
-        title="Rate Questions"
-        sub="Every creator currently visible in customer Search appears here. Unsent creators are never emailed until you choose a send action."
-        actions={
-          <div className="flex gap-2">
-            {count("failed") > 0 && <button type="button" onClick={() => void retryFailed()} className="btn btn-secondary btn-sm">Try failed again</button>}
-            <button type="button" onClick={() => void sendAll()} disabled={running || count("not_sent") === 0} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />{running ? "Sending…" : `Send to all Not Sent (${fmtNum(count("not_sent"))})`}</button>
-          </div>
-        }
-      />
-      {progress && <Card><p className="text-sm text-slate-700">Sent {fmtNum(progress.sent)}{progress.failed ? `, ${fmtNum(progress.failed)} not sent` : ""}. {fmtNum(progress.remaining)} creators still to ask.</p></Card>}
-      <CatalogueUpdates />
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Kpi label="Searchable creators" value={fmtNum(all.length)} />
-        <Kpi label="Replied" value={fmtNum(count("replied") + count("priced"))} tone="cyan" />
-        <Kpi label="Price set" value={fmtNum(count("priced"))} tone="emerald" />
-        <Kpi label="Not Sent" value={fmtNum(count("not_sent"))} tone="amber" />
+      <PageHeader eyebrow="Creators" title="Rate Questions" sub="One row per currently searchable creator. Nothing is emailed until you review a preview and confirm Send."
+        actions={<div className="flex gap-2">{count("failed") > 0 && <button type="button" onClick={() => void retryFailed()} className="btn btn-secondary btn-sm">Try failed again</button>}
+          <button type="button" onClick={() => { setQuestionModal(true); setQuestionPreview(null); }} disabled={running || !selectedUnpriced.length} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />Email Selected (Ask for Rates) · {fmtNum(selectedUnpriced.length)}</button></div>} />
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <Kpi label="All searchable" value={fmtNum(all.length)} /><Kpi label="Not Sent" value={fmtNum(count("not_sent"))} tone="amber" />
+        <Kpi label="Waiting for price" value={fmtNum(count("sent") + count("sending"))} /><Kpi label="Replied" value={fmtNum(count("replied"))} tone="cyan" />
+        <Kpi label="Price set" value={fmtNum(count("priced"))} tone="emerald" /><Kpi label="Failed to send" value={fmtNum(count("failed"))} tone="rose" />
       </div>
       <Card>
-        <div className="mb-3"><Pills<Filter> value={filter} onChange={setFilter} label="Show" options={[{ id: "not_sent", label: `Not Sent (${count("not_sent")})` }, { id: "sent", label: `Waiting for a price (${count("sent") + count("sending")})` }, { id: "replied", label: `Replied (${count("replied")})` }, { id: "priced", label: `Price set (${count("priced")})` }, { id: "failed", label: `Failed to send (${count("failed")})` }, { id: "all", label: `All searchable (${all.length})` }]} /></div>
-        {shown.length === 0 ? (
-          <Empty title={filter === "replied" ? "No replies waiting" : "Nothing here yet"} body="Replies are read from the reply mailbox each time this page loads, and every minute while it is open." />
-        ) : (
-          <DataTable head={["Creator", "Status", "Email thread / reply", "Rates plus details"]} minWidth={1120}>
-            {shown.map((q) => <RateRow key={q.creatorId} q={q} canReadReplies={list.data?.canReadReplies ?? false} canReadContent={list.data?.canReadReplies ?? false} canReply={canReply} />)}
-          </DataTable>
-        )}
+        <div className="mb-3 flex flex-wrap gap-2">
+          <button type="button" onClick={() => { setSelected(all.filter((q) => q.publishedRateCount === 0).map((q) => q.creatorId)); setCataloguePreview(null); }} className="btn btn-secondary btn-sm">Select all without prices</button>
+          <button type="button" onClick={() => { setSelected(all.filter((q) => q.status === "not_sent").map((q) => q.creatorId)); setCataloguePreview(null); }} className="btn btn-secondary btn-sm">Select all Not Sent</button>
+          <button type="button" onClick={() => { setSelected(all.filter((q) => q.publishedRateCount > 0).map((q) => q.creatorId)); setCataloguePreview(null); }} className="btn btn-secondary btn-sm">Select with rates</button>
+          <button type="button" onClick={() => { setSelected([]); setCataloguePreview(null); }} disabled={!selected.length} className="btn btn-secondary btn-sm">Clear selection · {fmtNum(selected.length)}</button>
+          <button type="button" onClick={() => void previewCatalogue()} disabled={running || !selectedWithRates.length} className="btn btn-secondary btn-sm">{running ? "Working…" : `Preview Catalogue Update · ${fmtNum(selectedWithRates.length)}`}</button>
+        </div>
+        {cataloguePreview && <div className="mb-4 space-y-3 rounded-xl border border-cyan-200 bg-cyan-50/40 p-3"><div className="flex items-center justify-between"><h3 className="text-xs font-bold">Catalogue email preview · {cataloguePreview.length} creators</h3><button type="button" onClick={() => void sendCatalogue()} disabled={running || !cataloguePreview.length} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />Send exact preview</button></div>{cataloguePreview.map((p) => <details key={p.creatorId} className="rounded-lg bg-white p-3"><summary className="cursor-pointer text-xs font-semibold">{p.name} · {p.subject}</summary><pre className="mt-2 whitespace-pre-wrap text-xs">{p.body}</pre></details>)}</div>}
+        <div className="mb-3"><Pills<Filter> value={filter} onChange={setFilter} label="Show creators" options={[{ id: "not_sent", label: `Not Sent (${fmtNum(count("not_sent"))})` }, { id: "sent", label: `Waiting for a price (${fmtNum(count("sent") + count("sending"))})` }, { id: "replied", label: `Replied (${fmtNum(count("replied"))})` }, { id: "priced", label: `Price set (${fmtNum(count("priced"))})` }, { id: "failed", label: `Failed to send (${fmtNum(count("failed"))})` }, { id: "all", label: `All searchable (${fmtNum(all.length)})` }]} /></div>
+        {shown.length === 0 ? <Empty title={filter === "replied" ? "No replies waiting" : "Nothing here yet"} body="Replies are read from the reply mailbox each time this page loads, and every minute while it is open." /> :
+          <DataTable head={["Select", "Creator", "Status / last emailed", "Email thread / reply", "Rates plus details"]} minWidth={1200}>
+            {shown.map((q) => <RateRow key={q.creatorId} q={q} selected={selected.includes(q.creatorId)} onSelect={(checked) => { setSelected((old) => checked ? [...new Set([...old, q.creatorId])] : old.filter((id) => id !== q.creatorId)); setCataloguePreview(null); }} canReadReplies={list.data?.canReadReplies ?? false} canReadContent={list.data?.canReadReplies ?? false} canReply={canReply} />)}
+          </DataTable>}
       </Card>
+      {questionModal && <div role="dialog" aria-modal="true" aria-labelledby="rate-question-dialog-title" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"><div className="max-h-[90vh] w-full max-w-3xl overflow-auto rounded-2xl bg-white p-5 shadow-2xl">
+        <div className="flex items-start justify-between gap-4"><div><h2 id="rate-question-dialog-title" className="text-lg font-bold">Ask selected creators for rates</h2><p className="mt-1 text-xs text-slate-600">{selectedUnpriced.length} selected without published prices. Review a preview before sending.</p></div><button type="button" onClick={() => { setQuestionModal(false); setQuestionPreview(null); }} className="btn btn-secondary btn-sm">Close</button></div>
+        <label className="mt-4 block text-xs font-semibold">Subject<input value={subject} onChange={(e) => { setSubject(e.target.value); setQuestionPreview(null); }} maxLength={200} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2" /></label>
+        <label className="mt-3 block text-xs font-semibold">Message template <span className="font-normal text-slate-500">Use {"{{name}}"}, {"{{platform}}"}, {"{{handle}}"}</span><textarea value={messageTemplate} onChange={(e) => { setMessageTemplate(e.target.value); setQuestionPreview(null); }} rows={7} maxLength={5000} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
+        <label className="mt-3 flex items-center gap-2 text-xs"><input type="checkbox" checked={includeRecent} onChange={(e) => { setIncludeRecent(e.target.checked); setQuestionPreview(null); }} />Include creators emailed within the last 7 days (normally skipped)</label>
+        <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => void previewQuestions()} disabled={running || !selectedUnpriced.length || subject.trim().length < 3 || messageTemplate.trim().length < 10} className="btn btn-secondary btn-sm">{running ? "Preparing…" : "Preview selected recipients"}</button>{questionPreview && <button type="button" onClick={() => void sendSelectedQuestions()} disabled={running || !questionPreview.recipients.length} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />{running ? "Sending…" : `Send to ${questionPreview.recipients.length}`}</button>}</div>
+        {questionPreview && <div className="mt-4 space-y-3"><p className="text-xs text-slate-700">Preview recipients: {questionPreview.recipients.length} · skipped recent: {questionPreview.skippedRecentlyEmailed} · ineligible/already asked: {questionPreview.skippedIneligible}</p>{questionPreview.recipients.map((p) => <article key={p.creatorId} className="rounded-xl border border-slate-200 p-3"><h3 className="text-sm font-semibold">{p.name}{p.lastEmailedAt ? <span className="ml-2 text-[11px] font-normal text-slate-500">Last emailed {fmtWhen(p.lastEmailedAt)}{p.recentlyEmailed ? " · recent" : ""}</span> : null}</h3><p className="mt-1 text-xs"><strong>Subject:</strong> {p.subject}</p><pre className="mt-2 whitespace-pre-wrap text-xs text-slate-700">{p.message}</pre></article>)}</div>}
+      </div></div>}
     </div>
   );
 }

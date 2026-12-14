@@ -47,6 +47,30 @@ describe("rate questions (owner, 10 Dec)", () => {
     expect(inquiries[0]).toMatchObject({ inquiryId: null, status: "not_sent", sentAt: null, hasReply: false, reply: null });
   });
 
+  it("previews and sends only the selected rate-question recipients", async () => {
+    const { provider, service } = setup();
+    const chosen = await addListed(db, { displayName: "Selected Creator", contacts: [{ kind: "email", value: "selected@x.pk", trust: "unverified", source: "bio" }] });
+    await addListed(db, { displayName: "Unselected Creator", contacts: [{ kind: "email", value: "unselected@x.pk", trust: "unverified", source: "bio" }] });
+    const input = { creatorIds: [chosen], subject: "Rates for {{name}}", messageTemplate: "Hi {{name}}, what are your {{platform}} rates?", includeRecentlyEmailed: false };
+    const preview = await service.previewSelectedRateQuestions(input, STAFF);
+    expect(preview).toMatchObject({ skippedIneligible: 0, skippedRecentlyEmailed: 0, recipients: [{ creatorId: chosen, subject: "Rates for Selected Creator" }] });
+    expect(preview.recipients[0]?.message).toContain("Hi Selected Creator, what are your instagram rates?");
+    expect((await service.sendSelectedRateQuestions(input, STAFF))).toMatchObject({ sent: 1, failed: 0, skippedIneligible: 0 });
+    expect(provider.sent.map((m) => m.to)).toEqual(["selected@x.pk"]);
+  });
+
+  it("warns on recent catalogue mail but never asks again when a published price is already present", async () => {
+    const { provider, service } = setup();
+    const creator = await addListed(db, { displayName: "Recently Emailed", contacts: [{ kind: "email", value: "recent@x.pk", trust: "unverified", source: "bio" }] });
+    await service.saveCreatorRate({ creatorId: creator, origin: "admin", service: "Short", amount: 10000, currency: "PKR", deliverables: "One short", terms: "", internalNotes: null, publicationStatus: "published", inquiryId: null }, STAFF);
+    const catalogue = await service.previewRateCatalogue([creator], STAFF);
+    await service.sendRateCatalogue(catalogue.map((p) => ({ creatorId: p.creatorId, snapshotHash: p.snapshotHash })), STAFF);
+    const input = { creatorIds: [creator], subject: "Rates", messageTemplate: "Hi {{name}}, tell us your rate.", includeRecentlyEmailed: false };
+    expect(await service.previewSelectedRateQuestions(input, STAFF)).toMatchObject({ recipients: [], skippedRecentlyEmailed: 1, skippedIneligible: 0 });
+    expect(await service.previewSelectedRateQuestions({ ...input, includeRecentlyEmailed: true }, STAFF)).toMatchObject({ recipients: [], skippedRecentlyEmailed: 0, skippedIneligible: 1 });
+    expect(provider.sent).toHaveLength(1);
+  });
+
   it("asks each creator with a usable email once, in batches; skips no-email, dead-email and unsubscribed creators", async () => {
     const { provider, service } = setup();
     const a = await addListed(db, { displayName: "Ayesha Bakes", contacts: [{ kind: "email", value: "ayesha@bakes.pk", trust: "unverified", source: "bio" }] });

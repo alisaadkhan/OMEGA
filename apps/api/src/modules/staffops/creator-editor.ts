@@ -8,7 +8,7 @@ import { recordStaffAudit, type StaffPrincipal } from "../staff/index";
 type Meta = { ip: string | null; requestId: string | null };
 const reason = z.string().trim().min(12, "Give a reason of at least 12 characters").max(500);
 
-export const creatorFilterSchema = z.enum(["in_search", "search_incomplete", "qualified", "unreachable", "unqualified", "refresh", "all", "reported", "country", "minor", "organisation", "assessment", "hidden", "trash", "wrong_contact", "no_niche", "followers"]);
+export const creatorFilterSchema = z.enum(["in_search", "search_incomplete", "search_missing_email", "search_missing_niche", "search_missing_location", "search_missing_metrics", "search_unverified_creator", "needs_review", "qualified", "unreachable", "unqualified", "refresh", "all", "reported", "country", "minor", "organisation", "assessment", "hidden", "trash", "wrong_contact", "no_niche", "followers"]);
 export const creatorListQuerySchema = z.object({
   q: z.string().trim().max(80).default(""),
   filter: creatorFilterSchema.default("qualified"),
@@ -111,6 +111,22 @@ const WHERE: Record<z.infer<typeof creatorFilterSchema>, ReturnType<typeof sql>>
   // Every creator customers can find in search (owner, 1 Dec), reachable or not.
   in_search: sql`c.status = 'active' and ${SEARCH_ELIGIBLE}`,
   search_incomplete: SEARCH_INCOMPLETE,
+  search_missing_email: sql`${SEARCH_INCOMPLETE} and ${SEARCH_GAPS.search_missing_email}`,
+  search_missing_niche: sql`${SEARCH_INCOMPLETE} and ${SEARCH_GAPS.search_missing_niche}`,
+  search_missing_location: sql`${SEARCH_INCOMPLETE} and ${SEARCH_GAPS.search_missing_location}`,
+  search_missing_metrics: sql`${SEARCH_INCOMPLETE} and ${SEARCH_GAPS.search_missing_metrics}`,
+  search_unverified_creator: sql`${SEARCH_INCOMPLETE} and ${SEARCH_GAPS.search_unverified_creator}`,
+  // One unique queue count, not the sum of overlapping review reasons.
+  needs_review: sql`c.status in ('active','hidden') and (
+    c.status='hidden'
+    or (c.status='active' and c.is_minor and c.minor_override_by_staff_id is null)
+    or (c.status in ('active','hidden') and coalesce(r.pending,0)>0)
+    or (c.status in ('active','hidden') and c.id=any(platform.staff_wrong_contact_ids()))
+    or (c.status='active' and exists(select 1 from gcp.creator_profiles p where p.creator_id=c.id and p.followers>=5000 and p.country_status in ('unknown','conflicting'))
+      and not exists(select 1 from gcp.creator_profiles p where p.creator_id=c.id and p.country_status='pakistan'))
+    or (c.status='active' and (c.assessment_status is null or c.assessment_status in ('pending','insufficient_data'))
+      and exists(select 1 from gcp.creator_profiles p where p.creator_id=c.id and p.followers>=5000))
+  )`,
   qualified: sql`c.status = 'active' and coalesce(d.eligible, false) and coalesce(d.has_contact, false)`,
   unreachable: sql`c.status = 'active' and coalesce(d.eligible, false) and not coalesce(d.has_contact, false)`,
   unqualified: sql`c.status = 'active' and not coalesce(d.eligible, false)`,
@@ -200,7 +216,7 @@ export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; rein
           union all select ${LOCATION_ONLY}, count(*)::int from ${FROM} where ${WHERE.unqualified} and ${ONLY_LOCATION}
           ${sql.join(Object.entries(GAPS).map(([k, g]) => sql`union all select ${k}, count(*)::int from ${FROM} where ${gapBase} and ${g}`), sql` `)}
           ${sql.join(Object.entries(SEARCH_GAPS).map(([k, g]) => sql`union all select ${k}, count(*)::int from ${FROM} where ${WHERE.search_incomplete} and ${g}`), sql` `)}`);
-        return { items: [...items], total: t?.n ?? 0, problems: Object.fromEntries(problems.map((p) => [p.r, p.n])), counts: cnt ?? { no_niche: 0, followers: 0, in_search: 0, search_incomplete: 0, qualified: 0, unreachable: 0, unqualified: 0, refresh: 0, all: 0, reported: 0, country: 0, minor: 0, organisation: 0, assessment: 0, hidden: 0, trash: 0, wrong_contact: 0 } };
+        return { items: [...items], total: t?.n ?? 0, problems: Object.fromEntries(problems.map((p) => [p.r, p.n])), counts: cnt ?? { no_niche: 0, followers: 0, in_search: 0, search_incomplete: 0, search_missing_email: 0, search_missing_niche: 0, search_missing_location: 0, search_missing_metrics: 0, search_unverified_creator: 0, needs_review: 0, qualified: 0, unreachable: 0, unqualified: 0, refresh: 0, all: 0, reported: 0, country: 0, minor: 0, organisation: 0, assessment: 0, hidden: 0, trash: 0, wrong_contact: 0 } };
       });
     },
 
