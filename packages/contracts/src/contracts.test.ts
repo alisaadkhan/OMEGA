@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorEnvelopeSchema, meResponseSchema, staffLoginRequestSchema, staffTotpRequestSchema } from "./index";
+import { acceptLegalSchema, errorEnvelopeSchema, LEGAL_VERSION, meResponseSchema, staffLoginRequestSchema, staffTotpRequestSchema } from "./index";
 
 describe("contracts", () => {
   it("accepts a valid error envelope and rejects unknown codes", () => {
@@ -26,5 +26,11 @@ describe("contracts", () => {
     expect(ok.success).toBe(true);
     // Audit UX-01: the response always says which Terms version was accepted.
     expect(meResponseSchema.safeParse({ user: { id: "6f1c2a4e-8a51-4c0e-9d0a-2b7f4f1e9a10", email: "a@b.pk", displayName: null, avatarUrl: null }, workspace: { id: "0b7d7c3e-5d1a-4f7e-8c2b-9a1e3f4d5c6b", name: "A", role: "owner" } }).success).toBe(false);
+  });
+
+  it("requires acceptance of the current published policy version", () => {
+    expect(LEGAL_VERSION).toBe("2026-12-14");
+    expect(acceptLegalSchema.safeParse({ version: LEGAL_VERSION }).success).toBe(true);
+    expect(acceptLegalSchema.safeParse({ version: "2026-12-13-draft" }).success).toBe(false);
   });
 });
