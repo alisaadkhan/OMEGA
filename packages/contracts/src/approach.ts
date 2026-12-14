@@ -57,13 +57,13 @@ export const approachCheckSchema = z.object({ checked: z.boolean() });
 
 /** Rate questions (owner, 10 Dec): each creator MUSHIN asked for their price for one video, their reply and the price set. */
 export const rateInquirySchema = z.object({
-  inquiryId: z.uuid(),
+  inquiryId: z.uuid().nullable(),
   creatorId: z.uuid(),
   name: z.string(),
   handle: z.string().nullable(),
   platform: z.string().nullable(),
-  status: z.enum(["sending", "sent", "failed", "replied", "priced"]),
-  sentAt: z.string(),
+  status: z.enum(["not_sent", "sending", "sent", "failed", "replied", "priced"]),
+  sentAt: z.string().nullable(),
   repliedAt: z.string().nullable(),
   hasReply: z.boolean(),
   reply: z.string().nullable(),

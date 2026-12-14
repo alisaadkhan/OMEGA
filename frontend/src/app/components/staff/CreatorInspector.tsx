@@ -130,7 +130,7 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
             void run(() => post("/social-links", { sourceUrl: linkedSourceUrl, profileUrl: linkedProfileUrl.trim(), ...(linkedPlatform !== "auto" ? { platform: linkedPlatform } : {}), reason: reason.trim() }), `Linked profile for ${c.displayName}; enrichment queued`)
               .then((ok) => { if (ok) { setLinkedProfileUrl(""); setLinkedPlatform("auto"); void qc.invalidateQueries({ queryKey: ["admin", "creators"] }); } });
           }}>
-            <p className="text-xs font-bold text-slate-800">Add a linked social profile</p>
+            <p className="text-xs font-bold text-slate-800">Add Other Socials</p>
             <p className="mt-1 text-[11px] text-slate-600">Use a public profile already in this creator’s record as evidence. URLs are detected automatically. For a bare @handle, select its platform. MUSHIN enriches only this submitted profile; conflicting identities are blocked.</p>
             <div className="mt-3 grid gap-2 md:grid-cols-2">
               <select aria-label="Evidence profile" value={linkedSourceUrl} onChange={(e) => setLinkedSourceUrl(e.target.value)} className={field}>

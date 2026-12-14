@@ -64,22 +64,40 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
       return { reset: r?.n ?? 0 };
     },
 
-    /** Every creator asked, newest reply first, with their current price. */
+    /** Exactly the creators currently visible in customer search, with existing inquiries joined when present. */
     async rateInquiries(staffId: string): Promise<{ inquiries: RateInquiry[]; canReadReplies: boolean }> {
       const rows = await deps.db.withStaff(staffId, (tx) => tx.execute<{ inquiry_id: string; creator_id: string; name: string; handle: string | null; primary_platform: string | null; status: RateInquiry["status"]; sent_at: string; replied_at: string | null; has_reply: boolean; rate: number | null }>(sql`select * from platform.staff_rate_inquiry_metadata(${staffId})`));
       const [permission] = await deps.db.withStaff(staffId, (tx) => tx.execute<{ allowed: boolean }>(sql`select platform.staff_can_read_creator_conversations(${staffId}) allowed`));
       const replies = permission?.allowed ? await deps.db.withStaff(staffId, (tx) => tx.execute<{ inquiry_id: string; reply_body: string }>(sql`select * from platform.staff_rate_inquiry_replies(${staffId})`)) : [];
       const replyById = new Map(replies.map((r) => [r.inquiry_id, r.reply_body]));
-      return { inquiries: rows.map((r) => ({
-        inquiryId: r.inquiry_id, creatorId: r.creator_id, name: r.name, handle: r.handle, platform: r.primary_platform, status: r.status,
-        sentAt: new Date(r.sent_at).toISOString(), repliedAt: r.replied_at ? new Date(r.replied_at).toISOString() : null,
-        hasReply: r.has_reply, reply: permission?.allowed ? replyById.get(r.inquiry_id) ?? null : null, ratePerVideoPkr: r.rate,
-      })), canReadReplies: permission?.allowed === true };
+      const eligible = await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; name: string; handle: string | null; primary_platform: string | null; rate: number | null }>(sql`
+        select c.id creator_id, coalesce(c.display_name, 'Creator') name, c.primary_handle handle, c.primary_platform,
+          c.rate_per_video_pkr rate
+        from gcp.creators c
+        join gcp.creator_search_documents d on d.creator_id = c.id and d.search_eligible
+        cross join lateral gcp.approach_recipient(c.id) recipient
+        where c.status = 'active' and not (c.is_minor and c.minor_override_by_staff_id is null)
+          and platform.creator_is_search_eligible(c.id)
+          and not exists (select 1 from platform.email_suppressions s where s.recipient_hash = recipient.value_hash)
+        order by c.display_name, c.id
+      `));
+      const byCreator = new Map(rows.map((r) => [r.creator_id, r]));
+      return { inquiries: eligible.map((creator) => {
+        const r = byCreator.get(creator.creator_id);
+        return r ? {
+          inquiryId: r.inquiry_id, creatorId: r.creator_id, name: r.name, handle: r.handle, platform: r.primary_platform, status: r.status,
+          sentAt: new Date(r.sent_at).toISOString(), repliedAt: r.replied_at ? new Date(r.replied_at).toISOString() : null,
+          hasReply: r.has_reply, reply: permission?.allowed ? replyById.get(r.inquiry_id) ?? null : null, ratePerVideoPkr: r.rate ?? creator.rate,
+        } : {
+          inquiryId: null, creatorId: creator.creator_id, name: creator.name, handle: creator.handle, platform: creator.primary_platform,
+          status: "not_sent" as const, sentAt: null, repliedAt: null, hasReply: false, reply: null, ratePerVideoPkr: creator.rate,
+        };
+      }), canReadReplies: permission?.allowed === true };
     },
 
     /** The eligible/searchable outreach pool, status, and publication coverage. No addresses or message contents. */
     async rateTargets(staffId: string) {
-      const rows = await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; name: string; handle: string | null; primary_platform: string | null; rate_inquiry_status: RateInquiry["status"] | null; published_rate_count: number; draft_rate_count: number; last_catalogue_change: string | null; last_rate_email_sent: string | null; last_catalogue_email_status: "sending" | "sent" | "failed" | "unknown" | null }>(sql`select * from platform.staff_rate_targets(${staffId})`));
+      const rows = await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; name: string; handle: string | null; primary_platform: string | null; rate_inquiry_status: Exclude<RateInquiry["status"], "not_sent"> | null; published_rate_count: number; draft_rate_count: number; last_catalogue_change: string | null; last_rate_email_sent: string | null; last_catalogue_email_status: "sending" | "sent" | "failed" | "unknown" | null }>(sql`select * from platform.staff_rate_targets(${staffId})`));
       return rows.map((r) => ({ creatorId: r.creator_id, name: r.name, handle: r.handle, platform: r.primary_platform,
         inquiryStatus: r.rate_inquiry_status, publishedRateCount: Number(r.published_rate_count), draftRateCount: Number(r.draft_rate_count),
         lastCatalogueChange: r.last_catalogue_change ? new Date(r.last_catalogue_change).toISOString() : null,

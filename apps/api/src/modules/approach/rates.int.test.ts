@@ -3,7 +3,7 @@ import { createLogger } from "@mushin/core";
 import { createTestDatabase, ownerQuery, resetTables } from "@mushin/db/testing";
 import { MockEmailProvider, MockPayments, MockReplyInbox } from "@mushin/integrations";
 import { createBillingService, MemoryAccessCache } from "../billing/index";
-import { addCreator, TEST_KEY } from "../creators/test-fixtures";
+import { addCreator, addIndexedCreator, TEST_KEY } from "../creators/test-fixtures";
 import { createApproachService, fileReplies } from "./service";
 
 const db = createTestDatabase();
@@ -34,6 +34,19 @@ const inSearch = (id: string) => ownerQuery(`insert into gcp.creator_search_docu
 const addListed = async (...a: Parameters<typeof addCreator>) => { const id = await addCreator(...a); await inSearch(id); return id; };
 
 describe("rate questions (owner, 10 Dec)", () => {
+  it("lists every searchable creator exactly once, including Not Sent, and drops creators outside the search gate", async () => {
+    const { service } = setup();
+    const notSent = await addIndexedCreator(db, { displayName: "Not Sent Creator" });
+    const hidden = await addIndexedCreator(db, { displayName: "Hidden Creator" });
+    await ownerQuery(`update gcp.creators set status = 'hidden' where id = '${hidden}'`);
+    const suppressed = await addIndexedCreator(db, { displayName: "Suppressed Creator" });
+    await ownerQuery(`insert into platform.email_suppressions (recipient_hash, reason) select value_hash, 'unsubscribed' from gcp.creator_contacts where creator_id = '${suppressed}'`);
+
+    const { inquiries } = await service.rateInquiries(STAFF);
+    expect(inquiries.map((q) => q.creatorId)).toEqual([notSent]);
+    expect(inquiries[0]).toMatchObject({ inquiryId: null, status: "not_sent", sentAt: null, hasReply: false, reply: null });
+  });
+
   it("asks each creator with a usable email once, in batches; skips no-email, dead-email and unsubscribed creators", async () => {
     const { provider, service } = setup();
     const a = await addListed(db, { displayName: "Ayesha Bakes", contacts: [{ kind: "email", value: "ayesha@bakes.pk", trust: "unverified", source: "bio" }] });

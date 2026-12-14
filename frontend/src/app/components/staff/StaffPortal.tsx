@@ -77,7 +77,7 @@ export function StaffPortal() {
       {current === "trials" && <TrialRequests role={role} />}
       {current === "stats" && <StatsPage role={role} />}
       {current === "outreach" && <OutreachPage />}
-      {current === "rates" && <RateQuestionsPage />}
+      {current === "rates" && <RateQuestionsPage canReply={isAdmin} />}
       {current === "inbox" && <StaffInboxPage canReply={isAdmin} />}
       {current === "activity" && <ActivityLogPage meName={admin.name ?? undefined} />}
       {current === "emails" && <EmailsPage />}
