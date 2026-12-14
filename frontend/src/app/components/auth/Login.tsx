@@ -6,6 +6,8 @@ import { AuthAlert, AuthShell, FormField, StaggerItem } from "./AuthShell";
 import { useAuth } from "../../auth/AuthContext";
 import { takeSessionExpired } from "../../api/session";
 import { humanCheckLabel, useHumanCheckSlot, useHumanCheckState } from "../../lib/turnstile";
+import { GoogleOAuthButton } from "./GoogleOAuthButton";
+import { routeQuery } from "../../lib/route";
 
 type Props = {
   onSuccess: () => void;
@@ -20,7 +22,7 @@ export function Login({ onSuccess, goSignup, goForgot }: Props) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() => routeQuery().get("error") === "oauth_failed" ? "Google sign-in failed. Please try again." : null);
   const [done, setDone] = useState(false);
   const [touched, setTouched] = useState(false);
   // Read once: after a session expired on its own, say so (AUTH-08).
@@ -63,6 +65,12 @@ export function Login({ onSuccess, goSignup, goForgot }: Props) {
         </>
       }
     >
+      <div className="space-y-4">
+        <GoogleOAuthButton />
+        <div className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.12em] text-slate-400" aria-hidden="true">
+          <span className="h-px flex-1 bg-slate-200" />or continue with email<span className="h-px flex-1 bg-slate-200" />
+        </div>
+      </div>
       <form onSubmit={submit} className="space-y-4" noValidate>
         {expired && (
           <AuthAlert kind="info">

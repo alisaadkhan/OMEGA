@@ -11,6 +11,7 @@ import { checkEmailText } from "../../api/signup-outcome";
 import { PASSWORD_HINT, passwordMeetsRules } from "../../auth/password-rules";
 import { PasswordChecklist } from "./PasswordChecklist";
 import { useTrialTerms } from "../../api/public-plans";
+import { GoogleOAuthButton } from "./GoogleOAuthButton";
 
 type Props = {
   onSuccess: () => void;
@@ -148,6 +149,12 @@ export function Signup({ onSuccess, goLogin, goForgot }: Props) {
             </span>
           </label>
         </StaggerItem>
+        <div className="space-y-4">
+          <GoogleOAuthButton disabled={!agreed || submitting} beforeRedirect={rememberLegalAcceptance} />
+          <div className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.12em] text-slate-400" aria-hidden="true">
+            <span className="h-px flex-1 bg-slate-200" />or create with email<span className="h-px flex-1 bg-slate-200" />
+          </div>
+        </div>
         <div ref={humanCheck} className="w-full empty:hidden" />
         <StaggerItem index={5}>
           <motion.div whileTap={{ scale: 0.98 }}>

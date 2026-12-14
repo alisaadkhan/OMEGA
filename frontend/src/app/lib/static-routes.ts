@@ -3,7 +3,7 @@
  * page to each of these (vite.config.ts); any other address gets the same page as 404.html and shows "Page not found".
  * Kept free of imports so vite.config.ts can read it; static-routes.test.ts checks it lists every page of the app.
  */
-export const PUBLIC_ROUTES = ["login", "signup", "forgot", "reset-password", "confirmed", "auth/confirm", "unsubscribe", "remove-my-data", "free-trial", "terms", "privacy", "refunds", "creator-data", "pay"] as const;
+export const PUBLIC_ROUTES = ["login", "signup", "forgot", "reset-password", "confirmed", "auth/confirm", "auth/callback", "unsubscribe", "remove-my-data", "free-trial", "terms", "privacy", "refunds", "creator-data", "pay"] as const;
 export const DASHBOARD_PAGES = ["overview", "search", "lists", "campaigns", "messages", "billing", "settings", "support", "approach"] as const;
 export const STAFF_PAGES = ["overview", "users", "subscriptions", "tickets", "scans", "checks", "reports", "staff", "trials", "stats", "activity", "outreach", "rates", "inbox", "emails", "settings", "reset"] as const;
 

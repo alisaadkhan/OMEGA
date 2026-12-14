@@ -1,4 +1,4 @@
-import { AuthClient } from "@supabase/auth-js";
+import { AuthClient, type Session } from "@supabase/auth-js";
 import { navigate, routePath, routeQuery } from "./route";
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -15,7 +15,7 @@ if (!url || !key) {
  * the same `apikey`/Bearer headers and the same storage key `sb-<project ref>-auth-token`.
  *
  * PKCE flow (audit UX-02): email links (sign-up confirmation, password recovery) come back with `?code=` in the query
- * string, which the client exchanges for a session (clean addresses since 8 Dec: /reset-password?code=…).
+ * string; `exchangeCodeFromCurrentUrl` explicitly exchanges it (clean addresses since 8 Dec: /reset-password?code=…).
  */
 const base = new URL(url.endsWith("/") ? url : `${url}/`);
 export const supabase = {
@@ -25,10 +25,41 @@ export const supabase = {
     storageKey: `sb-${base.hostname.split(".")[0]}-auth-token`,
     persistSession: true,
     autoRefreshToken: true,
-    detectSessionInUrl: true,
+    // MUSHIN exchanges PKCE codes explicitly so the OAuth callback and the global auth bootstrap cannot race.
+    detectSessionInUrl: false,
     flowType: "pkce",
   }),
 };
+
+let currentCodeExchange: { code: string; result: Promise<{ session: Session | null; error: string | null }> } | null = null;
+
+/** Explicitly exchanges a PKCE code from the current URL, once even if the auth provider and callback both call it. */
+export function exchangeCodeFromCurrentUrl(): Promise<{ session: Session | null; error: string | null }> {
+  if (typeof window === "undefined") return Promise.resolve({ session: null, error: "No browser session is available." });
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get("code");
+  if (!code) return Promise.resolve({ session: null, error: null });
+  if (currentCodeExchange?.code === code) return currentCodeExchange.result;
+
+  const result = (async () => {
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    // The code is one-use. Remove it while preserving callback parameters such as `next`.
+    params.delete("code");
+    params.delete("flow_id");
+    const query = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+    return { session: data.session, error: error?.message ?? null };
+  })().catch((error: unknown) => {
+    const current = new URLSearchParams(window.location.search);
+    current.delete("code");
+    current.delete("flow_id");
+    const query = current.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+    return { session: null, error: error instanceof Error ? error.message : "Could not exchange the sign-in code." };
+  });
+  currentCodeExchange = { code, result };
+  return result;
+}
 
 /**
  * Which kind of email link this browser asked for last (gap UX-08). A failed link comes back with only an error in the

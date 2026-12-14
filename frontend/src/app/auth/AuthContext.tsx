@@ -6,11 +6,11 @@ import type { Session } from "@supabase/auth-js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { meResponseSchema, type MeResponse } from "@mushin/contracts";
 import { apiRequest } from "../api/client";
-import { linkResultFromUrl, rememberEmailLink, supabase } from "../lib/supabase";
+import { exchangeCodeFromCurrentUrl, linkResultFromUrl, rememberEmailLink, supabase } from "../lib/supabase";
 import { humanToken } from "../lib/turnstile";
 import { clearSessionNotice, markSessionExpired } from "../api/session";
 import { announceSignOut, onSignOutAnnounced, onTabShown, signedOutOnPurpose } from "../lib/auth-sync";
-import { navigate } from "../lib/route";
+import { navigate, routePath } from "../lib/route";
 
 // Set while the person signs out on purpose, so that sign-out is not reported as an expired session.
 let signingOut = false;
@@ -22,6 +22,7 @@ type AuthContextValue = {
   status: AuthStatus;
   user: AuthUser | null;
   login: (email: string, password: string) => Promise<void>;
+  loginWithGoogle: () => Promise<void>;
   signup: (name: string, email: string, password: string) => Promise<SignupOutcome>;
   logout: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
@@ -74,8 +75,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    // getSession waits for the client's own code exchange from the URL; only then is the code removed from it.
-    void supabase.auth.getSession().then(({ data }) => {
+    // Complete email confirmation/recovery and OAuth PKCE links before reading the restored session.
+    void exchangeCodeFromCurrentUrl().then(async (exchange) => {
+      if (exchange.error && routePath() !== "auth/callback") setLinkError("This link has expired or was already used. Request a new link to continue.");
+      const { data } = await supabase.auth.getSession();
       const { error } = linkResultFromUrl();
       if (error) setLinkError(error); // kept: a second run (StrictMode) finds the address already cleaned
       setSession(data.session);
@@ -144,6 +147,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async login(email, password) {
       const captchaToken = await humanToken("sign_in");
       const { error } = await supabase.auth.signInWithPassword({ email: normalizeEmail(email), password, options: { captchaToken } });
+      if (error) throw new Error(messageOf(error));
+    },
+    async loginWithGoogle() {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: `${window.location.origin}/auth/callback` },
+      });
       if (error) throw new Error(messageOf(error));
     },
     async signup(name, email, password) {
