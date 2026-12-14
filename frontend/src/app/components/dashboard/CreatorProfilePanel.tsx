@@ -32,6 +32,7 @@ export type Creator = {
   avatar: string;
   platform: "instagram" | "tiktok" | "youtube";
   city: string;
+  country?: string | null;
   niche: string;
   primaryNiche?: string | null;
   /** "Estimated niche · Based on N recent posts" when the niche was read from posts, not the bio (directive 2026-11-03). */
@@ -169,6 +170,10 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
               name={p?.displayName ?? creator.name}
               avatar={p?.avatarUrl ?? creator.avatar}
               verified={verified}
+              provenCreator={creator.provenCreator}
+              creatorTier={creator.creatorTier}
+              approachable={creator.approachable}
+              primaryNiche={p?.nicheClassification?.main ?? creator.primaryNiche}
               platform={shownPlatform}
   line={p ? detailsLine(p) : [creator.primaryNiche, creator.city, creator.niche].filter((v, i, a) => v && v !== "Unknown" && a.indexOf(v) === i).join(" • ")}
               badge={creator.score > 0 ? (
@@ -245,7 +250,7 @@ function detailsLine(p: Profile): string {
  * One creator card (owner, 7 Dec): large and centred, the same for the opened profile and for each of the creator's
  * other accounts beside it. No handle or profile link is shown (owner, 7 Dec); the platform shows as its logo.
  */
-function DetailsCard({ label, onClose, name, avatar, verified, platform, line, badge, updated, children }: { label: string; onClose: () => void; name: string; avatar: string | null; verified: boolean; platform: Creator["platform"]; line: string; badge?: ReactNode; updated?: ReactNode; children: ReactNode }) {
+function DetailsCard({ label, onClose, name, avatar, verified, provenCreator, creatorTier, approachable, primaryNiche, platform, line, badge, updated, children }: { label: string; onClose: () => void; name: string; avatar: string | null; verified: boolean; provenCreator?: boolean; creatorTier?: Creator["creatorTier"]; approachable?: boolean; primaryNiche?: string | null; platform: Creator["platform"]; line: string; badge?: ReactNode; updated?: ReactNode; children: ReactNode }) {
   return (
     <motion.div
       initial={{ opacity: 0, scale: 0.96, y: 12 }}
@@ -270,10 +275,10 @@ function DetailsCard({ label, onClose, name, avatar, verified, platform, line, b
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="truncate text-xl font-bold tracking-tight text-slate-900">{name}</h2>
                 {verified && <VerifiedBadge platform={platform} />}
-                {creator?.provenCreator && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Verified Creator</span>}
-                {creator?.creatorTier && <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">{CREATOR_TIER_LABEL[creator.creatorTier]}</span>}
-                {creator?.approachable && <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700">Approachable</span>}
-                {creator?.primaryNiche && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">Primary niche: {creator.primaryNiche}</span>}
+                {provenCreator && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Verified Creator</span>}
+                {creatorTier && <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">{CREATOR_TIER_LABEL[creatorTier]}</span>}
+                {approachable && <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700">Approachable</span>}
+                {primaryNiche && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">Primary niche: {primaryNiche}</span>}
                 <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700"><PlatformIcon platform={platform} className="h-3.5 w-3.5" />{PLATFORM_LABEL[platform]}</span>
               </div>
               <div className="flex items-center gap-1.5 text-sm text-slate-500">

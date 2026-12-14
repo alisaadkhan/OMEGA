@@ -109,8 +109,8 @@ const STATUS: Record<RateInquiry["status"], { label: string; tone: "slate" | "am
 function RateComposer({ creatorId }: { creatorId: string }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const rates = useQuery({ queryKey: ["admin", "creator-rates", creatorId], queryFn: () => adminRequest(`/admin/v1/catalogue/creators/${creatorId}/rates`, creatorRateListSchema), enabled: open });
   const [open, setOpen] = useState(false);
+  const rates = useQuery({ queryKey: ["admin", "creator-rates", creatorId], queryFn: () => adminRequest(`/admin/v1/catalogue/creators/${creatorId}/rates`, creatorRateListSchema), enabled: open });
   const [editing, setEditing] = useState<CreatorRate | null>(null);
   const [service, setService] = useState("Short");
   const [amount, setAmount] = useState("");

@@ -19,7 +19,7 @@ export function emailLogTemplate(email: OutboundEmail): string {
  * random send id in the log (security review, 8 Dec): creator contacts stay hidden from staff (6 Dec), and a removal
  * request must not leave the address behind. Customer and staff addresses are kept as they are.
  */
-const MASKED = new Set(["approach", "staff-approach", "outreach", "removal-done", "trial-received"]);
+const MASKED = new Set(["approach", "staff-approach", "outreach", "removal-done", "trial-received", "rate-question", "rate-catalogue", "creator_rate_catalogue_update", "inbox-reply"]);
 /** A provider's error text without any email address in it (the address may be a creator's). */
 export function emailLogError(reason: string): string {
   return reason.replace(/[^\s@<>"']+@[^\s@<>"']+/g, (m) => maskContact("email", m)).slice(0, 500);

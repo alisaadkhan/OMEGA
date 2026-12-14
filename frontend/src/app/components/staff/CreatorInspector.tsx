@@ -21,7 +21,7 @@ const okSchema = z.looseObject({});
  * minor flag or an organisation mark with a reason; hide from customers or remove for good. Every change needs a reason,
  * is audited, and updates customer search at once.
  */
-export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boolean }) {
+export function CreatorInspector({ c, canEdit, canManageRates = canEdit }: { c: StaffCreator; canEdit: boolean; canManageRates?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const confirm = useConfirm();
@@ -193,7 +193,7 @@ export function CreatorInspector({ c, canEdit }: { c: StaffCreator; canEdit: boo
       </div>
 
       <CreatorContacts c={c} canEdit={canEdit} busy={busy} run={run} />
-      <CreatorRate id={c.id} pkr={c.ratePerVideoPkr} canEdit={canEdit} />
+      <CreatorRate id={c.id} pkr={c.ratePerVideoPkr} canEdit={canManageRates} />
       {canEdit && <ApproachCreator id={c.id} name={c.displayName} hasEmail={c.contacts.some((k) => k.kind === "email" && k.status !== "invalid")} />}
 
       {/* Moderation actions */}

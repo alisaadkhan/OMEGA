@@ -243,6 +243,7 @@ export function toCreator(c: CreatorCard): Creator {
     avatar: c.avatarUrl ?? initialsAvatar(c.displayName),
     platform: c.platform,
     city: c.city ?? "",
+    country: c.country ?? null,
     niche: (c.nicheLabels ?? c.niches).join(" · "),
     primaryNiche: c.primaryNiche ?? null,
     nicheNote: c.niches.length > 0 && c.nicheSource === "post_estimated" ? (c.nichePostsAssessed === 0 ? "Estimated niche · AI estimate" : c.platform === "youtube" ? `Estimated niche · Based on ${c.nichePostsAssessed ?? "recent"} recent video titles` : `Estimated niche · Based on tags in ${c.nichePostsAssessed ?? "recent"} recent posts`) : null,

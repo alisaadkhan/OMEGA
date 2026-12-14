@@ -71,7 +71,7 @@ export function StaffPortal() {
       {current === "subscriptions" && <SubscriptionsPage canEditPricing={role === "super_admin"} />}
       {current === "tickets" && <SupportQueue me={admin.id} canAssignOthers={isAdmin} role={role} />}
       {current === "scans" && <YouTubeCreatorsPage canAct={isAdmin} />}
-      {current === "checks" && <CreatorChecksPage canEdit />}
+      {current === "checks" && <CreatorChecksPage canEdit canManageRates={isAdmin} />}
       {current === "reports" && <CreatorFlags canDecide />}
       {current === "staff" && <StaffTeamPage me={admin.id} role={role} />}
       {current === "trials" && <TrialRequests role={role} />}

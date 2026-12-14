@@ -10,13 +10,14 @@ describe("email send log (0132)", () => {
   });
   it("keeps customer addresses, but masks creators and outsiders and hashes their send id (security review, 8 Dec)", () => {
     expect(emailLogParty(mail("notification:1", "owner@brand.pk"))).toEqual({ recipient: "owner@brand.pk", sendId: "notification:1" });
-    for (const id of ["approach:9", "staff-approach:c:1", "removal-done:7", "trial-received:visitor@x.pk:2026-12-08T10"]) {
+    for (const id of ["approach:9", "staff-approach:c:1", "removal-done:7", "trial-received:visitor@x.pk:2026-12-08T10", "rate-question:c1", "rate-catalogue:c1:tok", "inbox-reply:m1"]) {
       const p = emailLogParty(mail(id, "creator.name@gmail.com"));
       expect(p.recipient).toBe("c***@g***.com");
       expect(p.sendId).not.toContain("@");
       expect(p.sendId).not.toContain("creator");
     }
     expect(emailLogParty(mail("uuid-1", "creator@x.pk", "outreach")).recipient).toBe("c***@x***.pk");
+    expect(emailLogParty(mail("uuid-2", "creator@x.pk", "creator_rate_catalogue_update")).recipient).toBe("c***@x***.pk");
   });
   it("never keeps an email address from a provider's error, and gives masked sends a random id", () => {
     expect(emailLogError("550 mailbox creator.name@gmail.com does not exist")).toBe("550 mailbox c***@g***.com does not exist");

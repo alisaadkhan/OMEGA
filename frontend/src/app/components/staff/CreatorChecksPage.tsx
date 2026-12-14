@@ -38,7 +38,7 @@ function fromHash(): { q: string; filter: Filter | null; id: string | null } {
   return { q: (p.get("q") ?? "").slice(0, 100), filter: (FILTERS as readonly string[]).includes(f ?? "") ? (f as Filter) : null, id: id && /^[0-9a-f-]{36}$/i.test(id) ? id : null };
 }
 
-export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
+export function CreatorChecksPage({ canEdit, canManageRates = false }: { canEdit: boolean; canManageRates?: boolean }) {
   const [start] = useState(fromHash);
   const [filter, setFilter] = useState<Filter>(start.filter ?? "in_search");
   // One problem at a time inside "Doesn't qualify" (owner, 25 Nov), so each kind is verified together.
@@ -223,7 +223,7 @@ export function CreatorChecksPage({ canEdit }: { canEdit: boolean }) {
             </div>
           </div>
         </section>
-        {current ? <CreatorInspector key={current.id} c={current} canEdit={canEdit} /> : <div className="flex-1"><Empty title="Pick a creator" body="Their details open here." /></div>}
+        {current ? <CreatorInspector key={current.id} c={current} canEdit={canEdit} canManageRates={canManageRates} /> : <div className="flex-1"><Empty title="Pick a creator" body="Their details open here." /></div>}
       </div>
     </div>
   );
