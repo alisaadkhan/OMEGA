@@ -1,13 +1,13 @@
 /**
- * Activity for the 12 demo customers (owner, 9 Dec): searches, profiles opened, contacts revealed, lists, campaigns
- * and outreach logged by hand, through 15 Dec (owner's choice: written now, so dates after today show ahead of time).
+ * Activity for explicitly flagged demo customers: searches, profiles opened, contacts revealed, lists, campaigns
+ * and outreach logged by hand. The production run must pass its intended cutoff with --until.
  * Every credit spent is written the way the app writes it (a committed reservation, its reserve and spend lines, the
  * lot lowered), so balances still equal the ledger. Creators come from the live catalogue (active, not hidden, not a
  * possible minor); reveals only pick creators with contact details. Nothing is sent: outreach is the "logged by hand"
  * kind (wp.outreach_events), never an email, approach or queued message.
  *
- *   DATABASE_URL=… node --import tsx scripts/seed-demo-activity.ts [--apply] [--ca prod-ca-2021.crt] [--set-role postgres]
- * Dry run by default. A workspace that already has searches is skipped, so a second run changes nothing.
+ *   DIRECT_URL=… node --import tsx scripts/seed-demo-activity.ts [--apply] [--until 2026-12-14T17:00:00+05:00] [--ca prod-ca-2021.crt] [--set-role postgres]
+ * Dry run by default. Only wp.users.is_demo accounts are eligible; a workspace that already has searches is skipped.
  */
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -15,12 +15,13 @@ import { parseArgs } from "node:util";
 import postgres from "postgres";
 import { PERSONAS } from "./seed-realistic-users";
 
-const { values } = parseArgs({ options: { apply: { type: "boolean", default: false }, ca: { type: "string" }, "set-role": { type: "string" }, until: { type: "string", default: "2026-12-15T22:30:00+05:00" } } });
-const url = process.env.DATABASE_URL;
-if (!url) throw new Error("DATABASE_URL is required");
+const { values } = parseArgs({ options: { apply: { type: "boolean", default: false }, ca: { type: "string" }, "set-role": { type: "string" }, until: { type: "string", default: "2026-12-14T17:00:00+05:00" } } });
+const url = process.env.DIRECT_URL ?? process.env.DATABASE_URL;
+if (!url) throw new Error("DIRECT_URL (or DATABASE_URL for local use) is required");
 const caPem = values.ca ? readFileSync(values.ca, "utf8") : null;
 const sql = postgres(url, { max: 1, ssl: caPem ? { ca: caPem } : url.includes("localhost") ? false : "require", onnotice: () => {} });
 const UNTIL = new Date(values.until);
+if (!Number.isFinite(UNTIL.getTime())) throw new Error("--until must be a valid timestamp");
 const MIN = 60_000;
 const DAY = 86_400_000;
 /** Listed prices; a search charges a random whole number from SEARCH_MIN up to its listed price, as the app does (0127). */
@@ -79,10 +80,11 @@ try {
     const plan = PLAN[persona.first];
     if (!plan) throw new Error(`no plan for ${persona.first}`);
     const [acct] = await sql<{ user_id: string; ws: string; joined: Date; trial_end: Date | null; status: string }[]>`
-      select u.id user_id, w.id ws, u.created_at joined, s.trial_ends_at trial_end, s.status
-      from wp.users u join wp.workspaces w on w.owner_user_id = u.id join wp.subscriptions s on s.workspace_id = w.id where u.email = ${persona.email}`;
+      select u.id user_id, w.id ws, u.created_at joined, s.trial_ends_at trial_end, s.status, u.is_demo
+      from wp.users u join wp.workspaces w on w.owner_user_id = u.id join wp.subscriptions s on s.workspace_id = w.id
+      where u.email = ${persona.email} and u.is_demo is true and lower(u.email) <> 'alisaad75878@gmail.com'`;
     if (!acct) {
-      console.log(`missing ${persona.email}: run seed-realistic-users.ts first`);
+      console.log(`skip  ${persona.email.padEnd(32)} not an active flagged demo account`);
       continue;
     }
     const [done] = await sql`select 1 from wp.search_events where workspace_id = ${acct.ws} limit 1`;
@@ -138,7 +140,7 @@ try {
       const listIds: string[] = [];
       for (const [i, name] of plan.lists.entries()) {
         const id = randomUUID();
-        const at = new Date(first.getTime() + (25 + i * 3 * 60 * 24 * r.next()) * MIN);
+        const at = new Date(Math.min(first.getTime() + (25 + i * 3 * 60 * 24 * r.next()) * MIN, end.getTime()));
         await tx`insert into wp.lists (id, workspace_id, name, favorite, created_by, created_at, updated_at) values (${id}, ${acct.ws}, ${name}, ${i === 0}, ${acct.user_id}, ${at}, ${at})`;
         listIds.push(id);
         out.lists++;
@@ -147,10 +149,11 @@ try {
       for (const [i, name] of plan.campaigns.entries()) {
         const id = randomUUID();
         const at = new Date(Math.max(start.getTime(), Math.min(first.getTime() - (i === 0 ? 20 * MIN : -i * r.int(2, 6) * DAY), end.getTime() - DAY)));
-        const startDate = new Date(at.getTime() + r.int(3, 10) * DAY);
+        const startDate = new Date(Math.min(at.getTime() + r.int(3, 10) * DAY, end.getTime()));
+        const endDate = new Date(Math.min(startDate.getTime() + r.int(14, 30) * DAY, end.getTime()));
         await tx`insert into wp.campaigns (id, workspace_id, name, status, platform, client, objective, budget_minor, currency, start_date, end_date, created_by, created_at, updated_at)
           values (${id}, ${acct.ws}, ${name}, ${i === 0 ? "active" : r.pick(["active", "draft"])}, ${plan.platform}, ${plan.client ?? ""}, ${""}, ${r.int(15, 60) * 10_000 * 100}, 'PKR',
-            ${startDate.toISOString().slice(0, 10)}, ${new Date(startDate.getTime() + r.int(14, 30) * DAY).toISOString().slice(0, 10)}, ${acct.user_id}, ${at}, ${at})`;
+            ${startDate.toISOString().slice(0, 10)}, ${endDate.toISOString().slice(0, 10)}, ${acct.user_id}, ${at}, ${at})`;
         campaigns.push({ id, at });
         out.campaigns++;
       }
@@ -183,19 +186,22 @@ try {
           if (seen.has(c.id)) continue;
           seen.add(c.id);
           const list = listIds.length > 0 && r.next() < 0.6 ? r.pick(listIds) : null;
-          if (list) {
+          if (list && t + MIN <= end.getTime()) {
             await tx`insert into wp.list_members (list_id, workspace_id, creator_id, added_by, added_at) values (${list}, ${acct.ws}, ${c.id}, ${acct.user_id}, ${new Date(t + MIN)}) on conflict do nothing`;
             out.members++;
           }
           // Saved for a campaign without contacting yet.
           const openCamps = campaigns.filter((k) => k.at.getTime() <= t);
           if ((!c.contactable || revealsLeft <= 0) && openCamps.length > 0 && r.next() < 0.3) {
+            const addedAt = new Date(t + MIN);
+            if (addedAt.getTime() > end.getTime()) continue;
             await tx`insert into wp.campaign_creators (campaign_id, workspace_id, creator_id, stage, priority, added_by, added_at, updated_at)
-              values (${r.pick(openCamps).id}, ${acct.ws}, ${c.id}, 'identified', ${r.pick(["low", "med", "high"])}, ${acct.user_id}, ${new Date(t + MIN)}, ${new Date(t + MIN)}) on conflict do nothing`;
+              values (${r.pick(openCamps).id}, ${acct.ws}, ${c.id}, 'identified', ${r.pick(["low", "med", "high"])}, ${acct.user_id}, ${addedAt}, ${addedAt}) on conflict do nothing`;
             out.added++;
           }
           if (!c.contactable || revealsLeft <= 0 || r.next() < 0.15) continue;
           const at2 = new Date(t + 2 * MIN);
+          if (at2.getTime() > end.getTime()) continue;
           const rid = await spend("reveal_contact", at2, "creator", c.id);
           if (!rid) continue;
           await tx`insert into wp.contact_reveals (workspace_id, creator_id, revealed_by, ledger_reservation_id, created_at) values (${acct.ws}, ${c.id}, ${acct.user_id}, ${rid}, ${at2})`;
@@ -208,10 +214,11 @@ try {
           const outcome = r.pick(["attempted", "attempted", "replied", "no_response", "agreed", "declined"] as const);
           const stage = outcome === "agreed" ? "confirmed" : outcome === "replied" ? "negotiating" : "contacted";
           const fee = r.int(15, 120) * 1_000 * 100;
-          const contactedAt = new Date(Math.min(at2.getTime() + r.int(30, 60 * 30) * MIN, end.getTime()));
+          const addedAt = new Date(Math.min(at2.getTime() + MIN, end.getTime()));
+          const contactedAt = new Date(Math.max(addedAt.getTime(), Math.min(at2.getTime() + r.int(30, 60 * 30) * MIN, end.getTime())));
           const added = await tx`insert into wp.campaign_creators (campaign_id, workspace_id, creator_id, stage, outcome, content_status, priority, fee_minor, fee_kind, added_by, added_at, updated_at)
             values (${k.id}, ${acct.ws}, ${c.id}, ${stage}, ${outcome === "declined" ? "declined" : "open"}, ${outcome === "agreed" ? "content_pending" : "none"}, ${r.pick(["low", "med", "med", "high"])},
-              ${fee}, ${outcome === "agreed" ? "agreed" : outcome === "replied" ? "quoted" : "estimated"}, ${acct.user_id}, ${new Date(at2.getTime() + MIN)}, ${contactedAt}) on conflict do nothing returning 1`;
+              ${fee}, ${outcome === "agreed" ? "agreed" : outcome === "replied" ? "quoted" : "estimated"}, ${acct.user_id}, ${addedAt}, ${contactedAt}) on conflict do nothing returning 1`;
           if (added.length === 0) continue;
           out.added++;
           const channel = c.platform === "youtube" ? r.pick(["email", "whatsapp"]) : r.pick([c.platform, "whatsapp", "email"]);
