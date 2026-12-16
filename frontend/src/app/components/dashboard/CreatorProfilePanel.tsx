@@ -329,7 +329,7 @@ function Figures({ p, platform, fallbackFollowers = null }: { p: Profile; platfo
               <div key={rate.id} className="rounded-lg bg-slate-50 px-3 py-2.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-[12px] font-semibold text-slate-700">{rate.service}</span>
-                  <span className="text-[13px] font-bold tabular-nums text-slate-900">{rate.currency} {rate.amount.toLocaleString(rate.currency === "PKR" ? "en-PK" : undefined, { maximumFractionDigits: 2 })}</span>
+                  <span className="text-[13px] font-bold tabular-nums text-slate-900">{rate.currency} {rate.amountLabel ?? rate.amount.toLocaleString(rate.currency === "PKR" ? "en-PK" : undefined, { maximumFractionDigits: 2 })}</span>
                 </div>
                 {rate.deliverables && <p className="mt-1 text-[11px] text-slate-600">{rate.deliverables}</p>}
                 {rate.terms && <p className="mt-1 text-[11px] text-slate-500">{rate.terms}</p>}

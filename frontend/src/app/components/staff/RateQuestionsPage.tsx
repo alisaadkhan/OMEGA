@@ -37,13 +37,17 @@ function RateComposer({ creatorId }: { creatorId: string }) {
   const [publicationStatus, setPublicationStatus] = useState<"draft" | "published" | "archived">("draft");
   const [saving, setSaving] = useState(false);
   const begin = (rate?: CreatorRate) => {
-    setEditing(rate ?? null); setService(rate?.service ?? "Short"); setAmount(rate ? String(rate.amount) : "");
+    setEditing(rate ?? null); setService(rate?.service ?? "Short"); setAmount(rate ? (rate.amountLabel ?? String(rate.amount)) : "");
     setCurrency(rate?.currency ?? "PKR"); setDeliverables(rate?.deliverables ?? ""); setTerms(rate?.terms ?? "");
     setInternalNotes(""); setPublicationStatus(rate?.publicationStatus ?? "draft"); setOpen(true);
   };
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const parsed = creatorRateInputV2Schema.safeParse({ id: editing?.id ?? null, origin: "admin", service, amount: Number(amount), currency,
+    const displayAmount = amount.trim();
+    const firstNumber = displayAmount.match(/\d+(?:[,.]\d+)?/)?.[0]?.replace(/,/g, "") ?? "0";
+    const shorthand = displayAmount.match(/\d+(?:[,.]\d+)?\s*([kKmM])\b/)?.[1]?.toLowerCase();
+    const numericAmount = Number(firstNumber) * (shorthand === "k" ? 1000 : shorthand === "m" ? 1_000_000 : 1);
+    const parsed = creatorRateInputV2Schema.safeParse({ id: editing?.id ?? null, origin: "admin", service, amount: numericAmount, amountLabel: displayAmount, currency,
       deliverables, terms, internalNotes: internalNotes || null, publicationStatus, inquiryId: editing?.inquiryId ?? null });
     if (!parsed.success) { toast.error("Check the rate details", parsed.error.issues[0]?.message); return; }
     setSaving(true);
@@ -71,14 +75,14 @@ function RateComposer({ creatorId }: { creatorId: string }) {
   return (
     <div className="space-y-2">
       {rates.data?.rates.filter((r) => r.publicationStatus !== "archived").map((r) => <div key={r.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-slate-100 bg-white p-2.5">
-        <div className="min-w-0"><p className="text-xs font-semibold text-slate-800">{r.service} · {r.currency} {r.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })} <span className="font-normal text-slate-500">· {r.publicationStatus}</span></p>{r.deliverables && <p className="mt-1 text-[11px] text-slate-600">{r.deliverables}</p>}{r.terms && <p className="mt-1 text-[11px] text-slate-500">Terms: {r.terms}</p>}</div>
+        <div className="min-w-0"><p className="text-xs font-semibold text-slate-800">{r.service} · {r.currency} {r.amountLabel ?? r.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })} <span className="font-normal text-slate-500">· {r.publicationStatus}</span></p>{r.deliverables && <p className="mt-1 text-[11px] text-slate-600">{r.deliverables}</p>}{r.terms && <p className="mt-1 text-[11px] text-slate-500">Terms: {r.terms}</p>}</div>
         <span className="flex gap-2"><button type="button" onClick={() => begin(r)} className="text-[11px] font-semibold text-cyan-800"><Pencil className="mr-1 inline h-3 w-3" />Edit</button><button type="button" disabled={saving} onClick={() => void archive(r)} className="text-[11px] font-semibold text-rose-700"><Archive className="mr-1 inline h-3 w-3" />Archive</button></span>
       </div>)}
       {rates.isLoading && <p className="text-xs text-slate-500">Loading rates…</p>}{rates.isError && <p role="alert" className="text-xs text-rose-700">{errText(rates.error)}</p>}
       {!open && <button type="button" onClick={() => begin()} className="btn btn-secondary btn-sm"><Plus className="h-3.5 w-3.5" />Add / Edit Rates &amp; Details</button>}
       {open && <form className="grid gap-2 rounded-lg border border-cyan-200 bg-cyan-50/40 p-3 sm:grid-cols-2" onSubmit={(e) => void save(e)}>
         <label className="text-[11px] font-semibold">Service / tier<input value={service} onChange={(e) => setService(e.target.value)} maxLength={100} placeholder="Short, Long, Dedicated…" className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs" /></label>
-        <label className="text-[11px] font-semibold">Amount<input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs" /></label>
+        <label className="text-[11px] font-semibold">Amount / range<input value={amount} onChange={(e) => setAmount(e.target.value)} maxLength={200} placeholder="100000 - 250000, 100k–250k, or custom text" className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs" /></label>
         <label className="text-[11px] font-semibold">Currency<input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase().slice(0, 3))} maxLength={3} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs" /></label>
         <label className="text-[11px] font-semibold">Visibility<select value={publicationStatus} onChange={(e) => setPublicationStatus(e.target.value as typeof publicationStatus)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs"><option value="draft">Draft</option><option value="published">Published</option></select></label>
         <label className="text-[11px] font-semibold sm:col-span-2">Deliverables / explanation<textarea value={deliverables} onChange={(e) => setDeliverables(e.target.value)} rows={2} maxLength={4000} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs" /></label>
@@ -141,6 +145,7 @@ export function RateQuestionsPage({ canReply }: { canReply: boolean }) {
   const [subject, setSubject] = useState(DEFAULT_RATE_SUBJECT);
   const [messageTemplate, setMessageTemplate] = useState(DEFAULT_RATE_MESSAGE);
   const [includeRecent, setIncludeRecent] = useState(false);
+  const [includeAlreadyAsked, setIncludeAlreadyAsked] = useState(false);
   const [questionPreview, setQuestionPreview] = useState<z.infer<typeof rateQuestionPreviewSchema> | null>(null);
   const [cataloguePreview, setCataloguePreview] = useState<CataloguePreview | null>(null);
   const list = useQuery({ queryKey: ["admin", "rate-questions"], queryFn: () => adminRequest("/admin/v1/catalogue/rate-questions", rateInquiryListSchema), refetchInterval: 60_000 });
@@ -148,7 +153,7 @@ export function RateQuestionsPage({ canReply }: { canReply: boolean }) {
   const byId = new Map(all.map((q) => [q.creatorId, q]));
   const selectedUnpriced = selected.filter((id) => (byId.get(id)?.publishedRateCount ?? 0) === 0);
   const selectedWithRates = selected.filter((id) => (byId.get(id)?.publishedRateCount ?? 0) > 0);
-  const askInput = () => rateQuestionSendInputSchema.parse({ creatorIds: selectedUnpriced, subject, messageTemplate, includeRecentlyEmailed: includeRecent });
+  const askInput = () => rateQuestionSendInputSchema.parse({ creatorIds: selectedUnpriced, subject, messageTemplate, includeRecentlyEmailed: includeRecent, includeAlreadyAsked });
 
   async function previewQuestions() {
     setRunning(true);
@@ -203,7 +208,7 @@ export function RateQuestionsPage({ canReply }: { canReply: boolean }) {
     <div className="space-y-6">
       <PageHeader eyebrow="Creators" title="Rate Questions" sub="One row per currently searchable creator. Nothing is emailed until you review a preview and confirm Send."
         actions={<div className="flex gap-2">{count("failed") > 0 && <button type="button" onClick={() => void retryFailed()} className="btn btn-secondary btn-sm">Try failed again</button>}
-          <button type="button" onClick={() => { setQuestionModal(true); setQuestionPreview(null); }} disabled={running || !selectedUnpriced.length} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />Email Selected (Ask for Rates) · {fmtNum(selectedUnpriced.length)}</button></div>} />
+          <button type="button" onClick={() => { setQuestionModal(true); setQuestionPreview(null); }} disabled={running || !selectedUnpriced.length} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />Email {fmtNum(selectedUnpriced.length)} selected</button></div>} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Kpi label="All searchable" value={fmtNum(all.length)} /><Kpi label="Not Sent" value={fmtNum(count("not_sent"))} tone="amber" />
         <Kpi label="Waiting for price" value={fmtNum(count("sent") + count("sending"))} /><Kpi label="Replied" value={fmtNum(count("replied"))} tone="cyan" />
@@ -228,6 +233,7 @@ export function RateQuestionsPage({ canReply }: { canReply: boolean }) {
         <div className="flex items-start justify-between gap-4"><div><h2 id="rate-question-dialog-title" className="text-lg font-bold">Ask selected creators for rates</h2><p className="mt-1 text-xs text-slate-600">{selectedUnpriced.length} selected without published prices. Review a preview before sending.</p></div><button type="button" onClick={() => { setQuestionModal(false); setQuestionPreview(null); }} className="btn btn-secondary btn-sm">Close</button></div>
         <label className="mt-4 block text-xs font-semibold">Subject<input value={subject} onChange={(e) => { setSubject(e.target.value); setQuestionPreview(null); }} maxLength={200} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2" /></label>
         <label className="mt-3 block text-xs font-semibold">Message template <span className="font-normal text-slate-500">Use {"{{name}}"}, {"{{platform}}"}, {"{{handle}}"}</span><textarea value={messageTemplate} onChange={(e) => { setMessageTemplate(e.target.value); setQuestionPreview(null); }} rows={7} maxLength={5000} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" /></label>
+        <label className="mt-3 flex items-center gap-2 text-xs"><input type="checkbox" checked={includeAlreadyAsked} onChange={(e) => { setIncludeAlreadyAsked(e.target.checked); setQuestionPreview(null); }} />Include creators already sent a rate inquiry (send follow-up)</label>
         <label className="mt-3 flex items-center gap-2 text-xs"><input type="checkbox" checked={includeRecent} onChange={(e) => { setIncludeRecent(e.target.checked); setQuestionPreview(null); }} />Include creators emailed within the last 7 days (normally skipped)</label>
         <div className="mt-3 flex flex-wrap gap-2"><button type="button" onClick={() => void previewQuestions()} disabled={running || !selectedUnpriced.length || subject.trim().length < 3 || messageTemplate.trim().length < 10} className="btn btn-secondary btn-sm">{running ? "Preparing…" : "Preview selected recipients"}</button>{questionPreview && <button type="button" onClick={() => void sendSelectedQuestions()} disabled={running || !questionPreview.recipients.length} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />{running ? "Sending…" : `Send to ${questionPreview.recipients.length}`}</button>}</div>
         {questionPreview && <div className="mt-4 space-y-3"><p className="text-xs text-slate-700">Preview recipients: {questionPreview.recipients.length} · skipped recent: {questionPreview.skippedRecentlyEmailed} · ineligible/already asked: {questionPreview.skippedIneligible}</p>{questionPreview.recipients.map((p) => <article key={p.creatorId} className="rounded-xl border border-slate-200 p-3"><h3 className="text-sm font-semibold">{p.name}{p.lastEmailedAt ? <span className="ml-2 text-[11px] font-normal text-slate-500">Last emailed {fmtWhen(p.lastEmailedAt)}{p.recentlyEmailed ? " · recent" : ""}</span> : null}</h3><p className="mt-1 text-xs"><strong>Subject:</strong> {p.subject}</p><pre className="mt-2 whitespace-pre-wrap text-xs text-slate-700">{p.message}</pre></article>)}</div>}

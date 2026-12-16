@@ -90,6 +90,7 @@ export const billingSummarySchema = z.object({
     base: z.number().int().nonnegative(),
     meter: meterStateSchema,
   }),
+  creditsUsedThisPeriod: z.number().int().nonnegative().default(0),
   canPurchase: z.boolean(),
   lostAccess: z.array(lostAccessItemSchema),
   /**

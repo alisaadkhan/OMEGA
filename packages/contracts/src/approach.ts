@@ -80,6 +80,7 @@ export const rateQuestionSendInputSchema = z.object({
   subject: z.string().trim().min(3).max(200),
   messageTemplate: z.string().trim().min(10).max(5000),
   includeRecentlyEmailed: z.boolean().default(false),
+  includeAlreadyAsked: z.boolean().default(false),
 });
 export const rateQuestionPreviewSchema = z.object({
   recipients: z.array(z.object({ creatorId: z.uuid(), name: z.string(), platform: z.string().nullable(), handle: z.string().nullable(),
@@ -89,14 +90,14 @@ export const rateQuestionPreviewSchema = z.object({
 });
 export const creatorRateInputSchema = z.object({ ratePerVideoPkr: z.number().int().min(0).max(100000000).nullable() });
 export const creatorRateSchema = z.object({
-  id: z.uuid(), service: z.string(), amount: z.number().nonnegative(), currency: z.string().length(3),
+  id: z.uuid(), service: z.string(), amount: z.number().nonnegative(), amountLabel: z.string().nullable().default(null), currency: z.string().length(3),
   deliverables: z.string(), terms: z.string(), origin: z.enum(["admin", "creator", "legacy"]),
   publicationStatus: z.enum(["draft", "published", "archived"]), inquiryId: z.uuid().nullable(), updatedAt: z.string(),
 });
 export type CreatorRate = z.output<typeof creatorRateSchema>;
 export const creatorRateInputV2Schema = z.object({
   id: z.uuid().nullable().optional(), origin: z.enum(["admin", "creator"]), service: z.string().trim().min(1).max(100),
-  amount: z.number().min(0).max(100000000), currency: z.string().trim().regex(/^[A-Z]{3}$/),
+  amount: z.number().min(0).max(100000000), amountLabel: z.string().trim().max(200).nullable().default(null), currency: z.string().trim().regex(/^[A-Z]{3}$/),
   deliverables: z.string().max(4000).default(""), terms: z.string().max(4000).default(""),
   internalNotes: z.string().max(4000).nullable().default(null), publicationStatus: z.enum(["draft", "published", "archived"]),
   inquiryId: z.uuid().nullable().default(null),

@@ -269,7 +269,7 @@ export const approachAction = (followers: number | null): ApproachAction => {
 export const creatorProfileSchema = z.object({
   otherAccounts: z.array(otherAccountSchema).default([]),
   /** Published public rates only; staff notes and draft rates never leave the staff API. */
-  rates: z.array(z.object({ id: z.uuid(), service: z.string(), amount: z.number().nonnegative(), currency: z.string().length(3),
+  rates: z.array(z.object({ id: z.uuid(), service: z.string(), amount: z.number().nonnegative(), amountLabel: z.string().nullable().default(null), currency: z.string().length(3),
     deliverables: z.string(), terms: z.string(), source: z.enum(["creator", "catalogue"]), updatedAt: iso })).default([]),
   /** The creator's own price for one video, in PKR, from their reply to MUSHIN's rate question (owner, 10 Dec). */
   ratePerVideoPkr: z.number().int().nullable().default(null),

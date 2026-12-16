@@ -60,6 +60,19 @@ describe("summary and plans", () => {
     expect((await billing.summary({ ...c, role: "member" })).canPurchase).toBe(false);
   });
 
+  it("counts current-cycle debit ledger entries and ignores top-ups and prior-period spend", async () => {
+    const c = await trialCustomer();
+    await ownerQuery(`insert into wp.credit_ledger (workspace_id, amount, kind, lot_id, source_ref, note, created_at)
+      select '${c.workspaceId}', -125, 'spend', id, 'test-cycle-spend', 'test debit', '${clock.toISOString()}'::timestamptz
+      from wp.credit_lots where workspace_id='${c.workspaceId}' limit 1`);
+    await ownerQuery(`insert into wp.credit_ledger (workspace_id, amount, kind, source_ref, note, created_at)
+      values ('${c.workspaceId}', 500, 'adjust', 'test-topup', 'manual top-up', '${clock.toISOString()}'::timestamptz)`);
+    await ownerQuery(`insert into wp.credit_ledger (workspace_id, amount, kind, lot_id, source_ref, note, created_at)
+      select '${c.workspaceId}', -300, 'spend', id, 'test-prior-spend', 'prior period debit', '${new Date(clock.getTime() - 40 * 86400000).toISOString()}'::timestamptz
+      from wp.credit_lots where workspace_id='${c.workspaceId}' limit 1`);
+    expect((await billing.summary(c)).creditsUsedThisPeriod).toBe(125);
+  });
+
   it("shows a trial past its end as expired before the trial-end job runs", async () => {
     const c = await trialCustomer();
     clock = days(15);

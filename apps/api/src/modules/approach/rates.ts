@@ -13,7 +13,7 @@ export type RateQuestionDeps = { db: Db; provider: EmailProvider | null; mailbox
 /** At most this many emails per request, so one request stays well inside the hosting time limit. */
 export const RATE_BATCH = 20;
 const RATE_QUESTION_COOLDOWN_DAYS = 7;
-export type RateQuestionBulkInput = { creatorIds: string[]; subject: string; messageTemplate: string; includeRecentlyEmailed: boolean };
+export type RateQuestionBulkInput = { creatorIds: string[]; subject: string; messageTemplate: string; includeRecentlyEmailed: boolean; includeAlreadyAsked?: boolean };
 type RateQuestionPreview = { recipients: { creatorId: string; name: string; platform: string | null; handle: string | null; subject: string; message: string; lastEmailedAt: string | null; recentlyEmailed: boolean }[]; skippedRecentlyEmailed: number; skippedIneligible: number };
 
 function personalize(template: string, creator: { name: string; platform: string | null; handle: string | null }) {
@@ -124,7 +124,7 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
       let skippedIneligible = 0;
       for (const creatorId of [...new Set(input.creatorIds)]) {
         const q = byId.get(creatorId);
-        if (!q || q.status !== "not_sent") { skippedIneligible++; continue; }
+        if (!q || (q.status !== "not_sent" && !(input.includeAlreadyAsked === true && (q.status === "sent" || q.status === "replied" || q.status === "failed")))) { skippedIneligible++; continue; }
         const last = q.lastRateEmailSent;
         const recentlyEmailed = Boolean(last && new Date(last).getTime() >= cutoff);
         if (recentlyEmailed && !input.includeRecentlyEmailed) { skippedRecentlyEmailed++; continue; }
@@ -151,9 +151,9 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
         const tokens = batch.map(() => randomBytes(15).toString("hex"));
         const creatorIdsJson = JSON.stringify(batch.map((x) => x.creatorId));
         const tokensJson = JSON.stringify(tokens);
-        const claimed = await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; reply_token: string }>(sql`select * from platform.rate_inquiry_claim_selected(
+        const claimed = await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; reply_token: string; attempt: number }>(sql`select * from platform.rate_inquiry_claim_selected(
           array(select jsonb_array_elements_text(${creatorIdsJson}::jsonb)::uuid),
-          array(select jsonb_array_elements_text(${tokensJson}::jsonb)))`));
+          array(select jsonb_array_elements_text(${tokensJson}::jsonb)), ${input.includeAlreadyAsked === true})`));
         claimedCount += claimed.length;
         for (const c of claimed) {
           let ok = false;
@@ -168,13 +168,13 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
             if (info && item) {
               const text = item.message;
               const d = h.deliver(info.to, item.subject, info.name);
-              const result = await provider.send({ sendId: `rate-question:${c.creator_id}`, from: deps.from,
+              const result = await provider.send({ sendId: `rate-question:${c.creator_id}:${c.attempt}`, from: deps.from,
                 replyTo: replyAddress(mailbox, c.reply_token), to: d.to, subject: d.subject, text, html: `<div style="font-family:Arial,sans-serif;line-height:1.6">${escapeHtml(text)}</div>`,
                 unsubscribeUrl: h.unsubscribeUrl(info.hash) });
               ok = result.ok;
             }
           } catch (err) { deps.logger.warn({ err, creatorId: c.creator_id }, "selected rate question could not be sent"); }
-          await deps.db.withSystem((tx) => tx.execute(sql`select platform.rate_inquiry_sent(${c.creator_id}, ${ok})`));
+          await deps.db.withSystem((tx) => tx.execute(sql`select platform.rate_inquiry_sent(${c.creator_id}, ${ok}, ${c.attempt})`));
           if (ok) sent++; else failed++;
         }
       }
@@ -194,16 +194,19 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
 
     /** Staff-only catalogue editor; customer profile reads are separately protected by published-only RLS. */
     async creatorRates(creatorId: string, staffId: string) {
-      const rows = await deps.db.withSystem((tx) => tx.execute<{ id: string; service: string; amount: string | number; currency: string; deliverables: string; terms: string; origin: "admin" | "creator" | "legacy"; publication_status: "draft" | "published" | "archived"; inquiry_id: string | null; updated_at: string }>(sql`select * from platform.staff_creator_rates(${creatorId}, ${staffId})`));
-      return rows.map((r) => ({ id: r.id, service: r.service, amount: Number(r.amount), currency: r.currency, deliverables: r.deliverables,
+      const rows = await deps.db.withSystem((tx) => tx.execute<{ id: string; service: string; amount: string | number; amount_label: string | null; currency: string; deliverables: string; terms: string; origin: "admin" | "creator" | "legacy"; publication_status: "draft" | "published" | "archived"; inquiry_id: string | null; updated_at: string }>(sql`select * from platform.staff_creator_rates(${creatorId}, ${staffId})`));
+      return rows.map((r) => ({ id: r.id, service: r.service, amount: Number(r.amount), amountLabel: r.amount_label, currency: r.currency, deliverables: r.deliverables,
         terms: r.terms, origin: r.origin, publicationStatus: r.publication_status, inquiryId: r.inquiry_id, updatedAt: new Date(r.updated_at).toISOString() }));
     },
 
-    async saveCreatorRate(input: { id?: string | null; creatorId: string; origin: "admin" | "creator"; service: string; amount: number; currency: string;
+    async saveCreatorRate(input: { id?: string | null; creatorId: string; origin: "admin" | "creator"; service: string; amount: number; amountLabel?: string | null; currency: string;
       deliverables: string; terms: string; internalNotes: string | null; publicationStatus: "draft" | "published" | "archived"; inquiryId: string | null }, staffId: string) {
-      await deps.db.withStaff(staffId, (tx) => tx.execute(sql`select platform.staff_creator_rate_save(
-        ${input.id ?? null}, ${input.creatorId}, ${input.origin}, ${input.service}, ${input.amount}, ${input.currency},
-        ${input.deliverables}, ${input.terms}, ${input.internalNotes}, ${input.publicationStatus}, ${input.inquiryId}, ${staffId})`)).catch((err: unknown) => {
+      await deps.db.withStaff(staffId, async (tx) => {
+        const [saved] = await tx.execute<{ id: string }>(sql`select platform.staff_creator_rate_save(
+          ${input.id ?? null}, ${input.creatorId}, ${input.origin}, ${input.service}, ${input.amount}, ${input.currency},
+          ${input.deliverables}, ${input.terms}, ${input.internalNotes}, ${input.publicationStatus}, ${input.inquiryId}, ${staffId}) id`);
+        if (saved?.id) await tx.execute(sql`select platform.staff_creator_rate_label(${saved.id}, ${input.amountLabel ?? null}, ${staffId})`);
+      }).catch((err: unknown) => {
         const code = (err as { code?: string; cause?: { code?: string } }).cause?.code ?? (err as { code?: string }).code;
         if (code === "P0002") throw new AppError("NOT_FOUND", "Creator or rate not found");
         if (code === "22023") throw new AppError("VALIDATION_FAILED", "Check the rate details and publication status");
@@ -233,14 +236,14 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
         if (!to) continue;
         const [suppressed] = await deps.db.withSystem((tx) => tx.execute(sql`select 1 from platform.email_suppressions where recipient_hash = ${to.value_hash}`));
         if (suppressed) continue;
-        const rateRows = await deps.db.withSystem((tx) => tx.execute<{ id: string; service: string; amount: string | number; currency: string; deliverables: string; terms: string; origin: "admin" | "creator" | "legacy"; publication_status: "draft" | "published" | "archived"; inquiry_id: string | null; updated_at: string }>(sql`select * from platform.staff_creator_rates(${creatorId}, ${staffId})`));
-        const rates = rateRows.map((r) => ({ id: r.id, service: r.service, amount: Number(r.amount), currency: r.currency, deliverables: r.deliverables,
+        const rateRows = await deps.db.withSystem((tx) => tx.execute<{ id: string; service: string; amount: string | number; amount_label: string | null; currency: string; deliverables: string; terms: string; origin: "admin" | "creator" | "legacy"; publication_status: "draft" | "published" | "archived"; inquiry_id: string | null; updated_at: string }>(sql`select * from platform.staff_creator_rates(${creatorId}, ${staffId})`));
+        const rates = rateRows.map((r) => ({ id: r.id, service: r.service, amount: Number(r.amount), amountLabel: r.amount_label, currency: r.currency, deliverables: r.deliverables,
           terms: r.terms, origin: r.origin, publicationStatus: r.publication_status, inquiryId: r.inquiry_id, updatedAt: new Date(r.updated_at).toISOString() }));
         const published = rates.filter((r) => r.publicationStatus === "published");
         if (!published.length) continue;
         const message = [
           `Hello ${target.name},`, "", "Here are the current published rates in your MUSHIN creator catalogue:", "",
-          ...published.map((r) => [`${r.service}: ${r.currency} ${r.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`,
+          ...published.map((r) => [`${r.service}: ${r.currency} ${r.amountLabel ?? r.amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`,
             ...(r.deliverables ? [`Deliverables: ${r.deliverables}`] : []), ...(r.terms ? [`Terms: ${r.terms}`] : [])].join("\n")),
           "", "Please reply if any of these details need an update.",
         ].join("\n\n");
@@ -297,8 +300,8 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
 
     async rateCatalogueSends(creatorId: string, staffId: string) {
       try {
-        const rows = await deps.db.withStaff(staffId, (tx) => tx.execute<{ id: string; subject: string; body: string; rates_snapshot: Array<{ id: string; service: string; amount: number; currency: string; deliverables: string; terms: string; origin: "admin" | "creator" | "legacy"; publicationStatus: "draft" | "published" | "archived"; inquiryId: string | null; updatedAt: string }>; status: "sending" | "sent" | "failed" | "unknown"; provider_message_id: string | null; error_code: string | null; created_at: string; sent_at: string | null }>(sql`select * from platform.staff_rate_sends(${creatorId}, ${staffId})`));
-        return rows.map((r) => ({ id: r.id, subject: r.subject, body: r.body, ratesSnapshot: r.rates_snapshot, status: r.status,
+        const rows = await deps.db.withStaff(staffId, (tx) => tx.execute<{ id: string; subject: string; body: string; rates_snapshot: Array<{ id: string; service: string; amount: number; amountLabel?: string | null; currency: string; deliverables: string; terms: string; origin: "admin" | "creator" | "legacy"; publicationStatus: "draft" | "published" | "archived"; inquiryId: string | null; updatedAt: string }>; status: "sending" | "sent" | "failed" | "unknown"; provider_message_id: string | null; error_code: string | null; created_at: string; sent_at: string | null }>(sql`select * from platform.staff_rate_sends(${creatorId}, ${staffId})`));
+        return rows.map((r) => ({ id: r.id, subject: r.subject, body: r.body, ratesSnapshot: r.rates_snapshot.map((rate) => ({ ...rate, amountLabel: rate.amountLabel ?? null })), status: r.status,
           providerMessageId: r.provider_message_id, errorCode: r.error_code, createdAt: new Date(r.created_at).toISOString(),
           sentAt: r.sent_at ? new Date(r.sent_at).toISOString() : null }));
       } catch (err) {

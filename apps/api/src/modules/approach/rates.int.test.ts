@@ -59,6 +59,21 @@ describe("rate questions (owner, 10 Dec)", () => {
     expect(provider.sent.map((m) => m.to)).toEqual(["selected@x.pk"]);
   });
 
+  it("sends an explicit follow-up to an already-asked creator while preserving the reply token", async () => {
+    const { provider, service } = setup();
+    const creator = await addListed(db, { displayName: "Follow-up Creator", contacts: [{ kind: "email", value: "followup@x.pk", trust: "unverified", source: "bio" }] });
+    const input = { creatorIds: [creator], subject: "Rates follow-up", messageTemplate: "Hi {{name}}, could you share your rate?", includeRecentlyEmailed: true };
+    await service.sendSelectedRateQuestions(input, STAFF);
+    const originalToken = tokenOf(provider.sent[0]?.replyTo);
+    const preview = await service.previewSelectedRateQuestions({ ...input, includeAlreadyAsked: true }, STAFF);
+    expect(preview.recipients).toHaveLength(1);
+    expect((await service.sendSelectedRateQuestions({ ...input, includeAlreadyAsked: true }, STAFF))).toMatchObject({ sent: 1, failed: 0, skippedIneligible: 0 });
+    expect(provider.sent).toHaveLength(2);
+    expect(tokenOf(provider.sent[1]?.replyTo)).toBe(originalToken);
+    expect(await ownerQuery(`select follow_up_count from platform.rate_inquiries where creator_id='${creator}'`)).toEqual([{ follow_up_count: 1 }]);
+    expect(await ownerQuery(`select status from platform.rate_inquiry_followups f join platform.rate_inquiries q on q.id=f.inquiry_id where q.creator_id='${creator}'`)).toEqual([{ status: "sent" }]);
+  });
+
   it("warns on recent catalogue mail but never asks again when a published price is already present", async () => {
     const { provider, service } = setup();
     const creator = await addListed(db, { displayName: "Recently Emailed", contacts: [{ kind: "email", value: "recent@x.pk", trust: "unverified", source: "bio" }] });
@@ -69,6 +84,13 @@ describe("rate questions (owner, 10 Dec)", () => {
     expect(await service.previewSelectedRateQuestions(input, STAFF)).toMatchObject({ recipients: [], skippedRecentlyEmailed: 1, skippedIneligible: 0 });
     expect(await service.previewSelectedRateQuestions({ ...input, includeRecentlyEmailed: true }, STAFF)).toMatchObject({ recipients: [], skippedRecentlyEmailed: 0, skippedIneligible: 1 });
     expect(provider.sent).toHaveLength(1);
+  });
+
+  it("preserves flexible rate range labels with the numeric amount", async () => {
+    const { service } = setup();
+    const creator = await addListed(db, { displayName: "Range Rate Creator" });
+    await service.saveCreatorRate({ creatorId: creator, origin: "admin", service: "Short", amount: 100000, amountLabel: "100k–250k", currency: "PKR", deliverables: "One short video", terms: "", internalNotes: null, publicationStatus: "published", inquiryId: null }, STAFF);
+    expect(await service.creatorRates(creator, STAFF)).toMatchObject({ rates: [{ amount: 100000, amountLabel: "100k–250k" }] });
   });
 
   it("asks each creator with a usable email once, in batches; skips no-email, dead-email and unsubscribed creators", async () => {

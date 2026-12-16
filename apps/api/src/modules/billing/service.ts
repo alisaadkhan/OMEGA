@@ -1,4 +1,5 @@
 import { TIKTOK_LIVE_MINIMUM_CREDITS } from "@mushin/contracts";
+import { sql } from "drizzle-orm";
 import type { BillingInterval, BillingPlans, BillingSummary, Capabilities, CheckoutRequest, CreditAction, InvoicesResponse, LedgerPage, PlanChangeRequest, PlanChangeResponse } from "@mushin/contracts";
 import { AppError, type TenantContext } from "@mushin/core";
 import { writeOutbox, type TenantTx } from "@mushin/db";
@@ -76,6 +77,9 @@ export function createBillingService(deps: BillingDeps) {
     return deps.db.withTenant(tenant(ctx), async (tx) => {
       const sub = await repo.getSubscription(tx, ctx.workspaceId);
       const b = await engine.balance(tx, ctx.workspaceId);
+      const periodStart = sub?.currentPeriodStart ?? karachiMonth(now()).start;
+      const [periodUsage] = await tx.execute<{ used: number }>(sql`select coalesce(sum(-amount) filter (where amount < 0), 0)::int as used
+        from wp.credit_ledger where workspace_id = ${ctx.workspaceId} and created_at >= ${periodStart.toISOString()}::timestamptz and created_at <= ${now().toISOString()}::timestamptz`);
       const plan = isPaying(sub) && sub?.planId ? await repo.getPlan(tx, sub.planId) : null;
       const enrolled = (await repo.testingAllowanceOf(tx, ctx.workspaceId)).since !== null;
       return {
@@ -93,6 +97,7 @@ export function createBillingService(deps: BillingDeps) {
         bankTransfer: plan !== null && isBank(sub),
         scheduledChange: sub?.scheduledPlanId && sub.scheduledInterval ? { planId: sub.scheduledPlanId, interval: sub.scheduledInterval } : null,
         balance: { available: b.available, reserved: b.reserved, base: b.base, meter: b.meter },
+        creditsUsedThisPeriod: Number(periodUsage?.used ?? 0),
         canPurchase: BILLING_ROLES.has(ctx.role),
         // Testing credits still pay for catalogue search and contact reveal (0061), so those are not lost.
         lostAccess: lostAccessFor(b.status, b.topupRemaining).filter((k) => !(enrolled && (TESTING_ACTIONS as readonly string[]).includes(k))),

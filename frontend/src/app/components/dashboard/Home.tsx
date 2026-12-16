@@ -152,7 +152,7 @@ function PlanCard({ setView }: { setView: (v: DashView) => void }) {
   if (!s) return <Skeleton className="h-40 rounded-2xl" />;
   const allowance = s.plan?.monthlyCredits ?? s.testingAllowance?.monthlyCredits ?? 0;
   const left = s.testingAllowance && !s.plan ? s.testingAllowance.remaining : s.balance.available;
-  const used = allowance ? Math.max(0, allowance - Math.min(left, allowance)) : 0;
+  const used = s.creditsUsedThisPeriod;
   const ends = s.currentPeriodEnd ?? s.trialEndsAt ?? s.testingAllowance?.renewsAt ?? null;
   const days = ends ? Math.max(0, Math.ceil((Date.parse(ends) - Date.now()) / 86_400_000)) : null;
   return (
@@ -167,10 +167,11 @@ function PlanCard({ setView }: { setView: (v: DashView) => void }) {
       {allowance > 0 && (
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-ink-soft">Monthly credits</span>
+            <span className="font-medium text-ink-soft">{s.interval === "year" ? "Annual credits" : "Cycle credits"}</span>
             <span className="font-semibold tabular-nums text-on">{used.toLocaleString("en-PK")} / {allowance.toLocaleString("en-PK")} used</span>
           </div>
           <Progress value={(used / allowance) * 100} bar="bg-black" />
+          <span className="text-[10px] text-ink-soft">{left.toLocaleString("en-PK")} remaining</span>
           {days !== null && <span className="text-[10px] font-semibold tracking-wide text-faint">Resets in {days} day{days === 1 ? "" : "s"}</span>}
         </div>
       )}

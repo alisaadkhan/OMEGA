@@ -391,13 +391,13 @@ export function createCreatorsService(deps: CreatorsDeps) {
       const evidence = snap?.evidenceBreakdown ?? [];
       const iso = (d: Date | null) => d?.toISOString() ?? null;
       const [rate] = await tx.execute<{ pkr: number | null }>(sql`select rate_per_video_pkr pkr from gcp.creators where id = ${id}`);
-      const publishedRates = await tx.execute<{ id: string; service: string; amount: number; currency: string; deliverables: string; terms: string; origin: "admin" | "creator" | "legacy"; updated_at: string }>(sql`
-        select id, service, amount::float8 amount, currency, deliverables, terms, origin, updated_at
+      const publishedRates = await tx.execute<{ id: string; service: string; amount: number; amount_label: string | null; currency: string; deliverables: string; terms: string; origin: "admin" | "creator" | "legacy"; updated_at: string }>(sql`
+        select id, service, amount::float8 amount, amount_label, currency, deliverables, terms, origin, updated_at
         from platform.creator_rates where creator_id = ${id} and publication_status = 'published'
         order by service, amount, currency, updated_at desc`);
       return {
         ratePerVideoPkr: rate?.pkr ?? null,
-        rates: publishedRates.map((r) => ({ id: r.id, service: r.service, amount: r.amount, currency: r.currency,
+        rates: publishedRates.map((r) => ({ id: r.id, service: r.service, amount: r.amount, amountLabel: r.amount_label, currency: r.currency,
           deliverables: r.deliverables, terms: r.terms, source: r.origin === "creator" ? "creator" as const : "catalogue" as const,
           updatedAt: new Date(r.updated_at).toISOString() })),
         id: c.id,
