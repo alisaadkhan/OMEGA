@@ -71,7 +71,7 @@ describe("rate questions (owner, 10 Dec)", () => {
     expect(provider.sent).toHaveLength(2);
     expect(tokenOf(provider.sent[1]?.replyTo)).toBe(originalToken);
     expect(await ownerQuery(`select follow_up_count from platform.rate_inquiries where creator_id='${creator}'`)).toEqual([{ follow_up_count: 1 }]);
-    expect(await ownerQuery(`select status from platform.rate_inquiry_followups f join platform.rate_inquiries q on q.id=f.inquiry_id where q.creator_id='${creator}'`)).toEqual([{ status: "sent" }]);
+    expect(await ownerQuery(`select f.status from platform.rate_inquiry_followups f join platform.rate_inquiries q on q.id=f.inquiry_id where q.creator_id='${creator}'`)).toEqual([{ status: "sent" }]);
   });
 
   it("warns on recent catalogue mail but never asks again when a published price is already present", async () => {
@@ -90,7 +90,7 @@ describe("rate questions (owner, 10 Dec)", () => {
     const { service } = setup();
     const creator = await addListed(db, { displayName: "Range Rate Creator" });
     await service.saveCreatorRate({ creatorId: creator, origin: "admin", service: "Short", amount: 100000, amountLabel: "100k–250k", currency: "PKR", deliverables: "One short video", terms: "", internalNotes: null, publicationStatus: "published", inquiryId: null }, STAFF);
-    expect(await service.creatorRates(creator, STAFF)).toMatchObject({ rates: [{ amount: 100000, amountLabel: "100k–250k" }] });
+    expect(await service.creatorRates(creator, STAFF)).toMatchObject([{ amount: 100000, amountLabel: "100k–250k" }]);
   });
 
   it("asks each creator with a usable email once, in batches; skips no-email, dead-email and unsubscribed creators", async () => {
