@@ -141,6 +141,7 @@ export function ListDetail({ id, onBack, onOpenCreator, onGoToSearch }: { id: st
                   <th className="px-2 py-2">Platform</th>
                   <th className="px-2 py-2 text-right">Followers</th>
                   <th className="px-2 py-2 text-right">Avg. ER</th>
+                  <th className="px-2 py-2 text-right" title="The creator's own price for one video">Price / video</th>
                   <th className="px-3 py-2">Notes</th>
                   <th className="w-24 px-2 py-2 text-center">Actions</th>
                 </tr>
@@ -168,6 +169,7 @@ export function ListDetail({ id, onBack, onOpenCreator, onGoToSearch }: { id: st
                       <td className="px-2 py-2"><span className="inline-flex items-center rounded bg-white px-2 py-0.5 text-[10px] font-semibold text-on shadow-sm ring-1 ring-surface-mid">{PLATFORM_LABEL[m.creator.platform]}</span></td>
                       <td className="px-2 py-2 text-right text-[15px] font-semibold tabular-nums">{formatCount(m.creator.followers)}</td>
                       <td className="px-2 py-2 text-right">{m.creator.engagementRate === null ? <span className="text-ink-soft">—</span> : <span className={`inline-block rounded px-1.5 py-0.5 text-[15px] font-semibold tabular-nums ${erLevel(m.creator.engagementRate, m.creator.platform).chip}`} title={`${erLevel(m.creator.engagementRate, m.creator.platform).word} engagement`}>{formatEr(m.creator.engagementRate)}</span>}</td>
+                      <td className="px-2 py-2 text-right text-[14px] font-semibold tabular-nums">{m.creator.ratePerVideoPkr == null ? <span className="text-ink-soft">—</span> : `Rs ${m.creator.ratePerVideoPkr.toLocaleString("en-PK")}`}</td>
                       <td className="px-3 py-2">
                         {m.note ? (
                           <div className="flex max-w-md items-center justify-between gap-2">

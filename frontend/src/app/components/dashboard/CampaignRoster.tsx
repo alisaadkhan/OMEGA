@@ -103,7 +103,7 @@ export function RosterTab({ c, onOpenCreator, onGoToSearch }: { c: CampaignDetai
                   <td className="px-4 py-3.5"><Who m={m} onOpen={() => onOpenCreator(toCreator(m.creator))} /></td>
                   <td className="px-4 py-3.5"><span className="rounded bg-surface-mid px-2 py-1 text-[10px] font-semibold">{PLATFORM_NAME[m.creator.platform]}</span></td>
                   <td className="px-4 py-3.5 text-right text-[15px] font-semibold tabular-nums">{formatCount(m.creator.followers)}</td>
-                  <td className="px-4 py-3.5 text-right"><span className="text-[15px] font-semibold tabular-nums">{rupees(m.feeMinor)}</span><span className="block text-[10px] text-ink-soft">{FEE_LABEL[m.feeKind]}</span></td>
+                  <td className="px-4 py-3.5 text-right"><span className="text-[15px] font-semibold tabular-nums">{rupees(m.feeMinor)}</span><span className="block text-[10px] text-ink-soft">{FEE_LABEL[m.feeKind]}</span>{m.creator.ratePerVideoPkr != null && <span className="block text-[10px] text-ink-soft" title="The creator's own price for one video">Own price Rs {m.creator.ratePerVideoPkr.toLocaleString("en-PK")}</span>}</td>
                   <td className="px-4 py-3.5"><StagePill m={m} /></td>
                   <td className="px-4 py-3.5"><span className="rounded bg-surface-high px-2 py-0.5 text-[10px] text-ink-soft">{CONTENT_LABEL[m.contentStatus]}</span></td>
                   <td className="px-4 py-3.5 text-right">
