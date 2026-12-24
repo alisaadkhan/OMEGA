@@ -1,9 +1,16 @@
 # Owner to-do list
 
 Things only you (the owner / CEO) can do or decide. Claude reminds you of these and keeps this file up to date.
-Last updated: 9 Dec 2026.
+Last updated: 24 Dec 2026.
 
 ## Do soon
+
+- [ ] **Creator Portal / Facebook database changes start at migration `0155`** (24 Dec). `0154` is already taken by
+  `0154_fix_rate_inquiry_claim_conflict.sql`. Adding Facebook also needs the `gcp.creator_profiles_platform_check`
+  rule changed (today it allows only instagram, tiktok, youtube). Full audit: `docs/audit/` (verdict CONDITIONAL GO).
+- [ ] **Check the per-IP request limit on Vercel (24 Dec audit, PERF-004):** `RATE_LIMIT_MAX_REQUESTS` (requests per
+  `RATE_LIMIT_WINDOW_MS`, default 120 per 60,000 ms) applies to every request from one IP address, signed in or not
+  (`apps/api/src/rate-limit/plugin.ts:23`). An office or a mobile network that shares one address shares that limit.
 
 - [x] **Passkeys removed (LIVE 9 Dec, 4f2b9ca).** No passkey sign-in, adding or confirming. Signed in with the right role is enough for every console action (your choice); Creator Checks changes still need the two-factor sign-in. This also fixes "failed to send test email" (it was a 403 asking for the passkey).
 - [x] **Prices are $17 / $30 / $50 a month (LIVE 9 Dec, database update 0134, backup `backups/live-before-0134-seed-20261209.dump`).** Annual: $13.60 / $24 / $40 a month. Credits unchanged.
