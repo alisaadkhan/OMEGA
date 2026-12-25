@@ -47,6 +47,10 @@ export const STAFF_PERMISSIONS = {
   // Seeing the removal queue is viewing, so it needs no key (button sweep, 29 Nov); approving and rejecting still do.
   "creators.removal.read": ADMIN,
   "ops.providers.read": ADMIN,
+  // Advisory AI review (CP-3): its status (configured or not, never the token) like Providers; any reviewer may ask for
+  // a second opinion on a case they can already see. Model, budget and policy are deployment settings only the owner sets.
+  "ai_review.status.read": ADMIN,
+  "ai_review.request": ALL,
   // YouTube Creators (6 Dec): Admin-only like its menu entry; it names the customer who asked for each refresh.
   "ops.youtube.read": ADMIN,
   // Staff "Refresh now" (6 Dec): YouTube API only, a per-staff daily cap, audited as youtube.channel.refreshed.

@@ -6,6 +6,7 @@ import { TwoFactorCard } from "./TwoFactorCard";
 import { NotificationEmailToggle } from "./NotificationBell";
 import { AvatarUpload } from "./StaffAvatar";
 import { AlertPreferencesCard, PasswordCard, SessionsCard } from "./SettingsSections";
+import { AiReviewCard } from "./AiReviewCard";
 
 const ROLE = { super_admin: "CEO", admin: "Admin", support: "Support" } as const;
 
@@ -13,13 +14,15 @@ const ROLE = { super_admin: "CEO", admin: "Admin", support: "Support" } as const
  * Settings (owner design, 22 Nov): who is signed in, the password and two-factor. Passkeys were removed (owner, 9 Dec). Name, email and role are set when a Super
  * Admin creates the staff account and cannot be edited here. Two-factor sign-in is each person's own setting.
  */
-type Section = "all" | "profile" | "password" | "sessions" | "alerts";
+type Section = "all" | "profile" | "password" | "sessions" | "alerts" | "ai";
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "all", label: "All sections" },
   { id: "profile", label: "Profile" },
   { id: "password", label: "Password" },
   { id: "sessions", label: "Active sessions" },
   { id: "alerts", label: "Alert preferences" },
+  // AI review status (CP-3): Admin and CEO only, like the server permission.
+  { id: "ai", label: "AI review" },
 ];
 
 export function SettingsPage({ admin }: { admin: AdminUser }) {
@@ -34,7 +37,7 @@ export function SettingsPage({ admin }: { admin: AdminUser }) {
         sub="Your profile, password, signed-in devices and alert preferences."
         actions={
           <div role="tablist" aria-label="Settings sections" className="flex flex-wrap gap-1 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm">
-            {SECTIONS.map((s) => <button key={s.id} type="button" role="tab" aria-selected={section === s.id} onClick={() => setSection(s.id)} className={`rounded-xl px-3 py-1.5 text-[12.5px] font-semibold ${section === s.id ? "bg-[#0A0F24] text-white" : "text-slate-700 hover:bg-slate-100"}`}>{s.label}</button>)}
+            {SECTIONS.filter((s) => s.id !== "ai" || admin.role !== "support").map((s) => <button key={s.id} type="button" role="tab" aria-selected={section === s.id} onClick={() => setSection(s.id)} className={`rounded-xl px-3 py-1.5 text-[12.5px] font-semibold ${section === s.id ? "bg-[#0A0F24] text-white" : "text-slate-700 hover:bg-slate-100"}`}>{s.label}</button>)}
           </div>
         }
       />
@@ -65,6 +68,7 @@ export function SettingsPage({ admin }: { admin: AdminUser }) {
           <NotificationEmailToggle />
         </>
       )}
+      {show("ai") && admin.role !== "support" && <AiReviewCard />}
     </div>
   );
 }

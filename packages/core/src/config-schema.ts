@@ -250,6 +250,16 @@ export const apiSchema = sharedObject
     NOTIFY_EMAIL_FROM_CREATORS: z.string().min(3).max(200).optional(),
     // Testing (owner, 9 Dec): every email meant for a creator goes to this address instead. Unset = the creator.
     APPROACH_TEST_RECIPIENT: z.string().trim().email().max(200).optional(),
+    // AI review (CP-3, 25 Dec): advisory Hugging Face second opinion for staff queues. Off by default; it runs only with
+    // AI_REVIEW_ENABLED=true, a token, a model and a daily call cap above 0 (each a deliberate step, never a default).
+    // The token is a server secret: never stored in the database, never returned to the browser.
+    AI_REVIEW_ENABLED: z.enum(["true", "false"]).default("false"),
+    HF_TOKEN: z.string().regex(/^hf_[A-Za-z0-9]{20,}$/, "must be a Hugging Face access token (hf_…)").optional(),
+    AI_REVIEW_MODEL: z.string().regex(/^[\w.-]+\/[\w.-]+(?::[\w.-]+)?$/, "must be a Hub model id, e.g. org/model").optional(),
+    AI_REVIEW_MODEL_REVISION: z.string().regex(/^[\w.-]{1,64}$/).optional(),
+    AI_REVIEW_TASKS: z.string().default(""),
+    AI_REVIEW_DAILY_CALLS: z.coerce.number().int().min(0).max(10_000).default(0),
+    AI_REVIEW_MIN_CONFIDENCE: z.coerce.number().min(0).max(1).default(0.6),
     // Approach replies (owner, 9 Dec): emails to creators go out through Resend, and creators reply to this Gmail inbox
     // (an app password; the password is a secret), which MUSHIN reads to show replies in the app. Both or neither.
     // A value that is not an email leaves Approach off rather than stopping the whole app (outage 9 Dec).

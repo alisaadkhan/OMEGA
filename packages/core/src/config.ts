@@ -196,6 +196,8 @@ export type ApiConfig = {
   emailSenders: { staff: string | null; creators: string | null };
   /** When set, emails meant for creators go here instead (testing, owner 9 Dec). */
   approachTestRecipient: string | null;
+  /** Advisory AI review (CP-3). `enabled` is true only when every switch, the token and the model are set. */
+  aiReview: AiReviewConfig;
   /** The inbox creators reply to when email goes out through Resend (owner, 9 Dec); null = not set (both values needed). */
   approachMailbox: { user: string; pass: string; imapHost: string } | null;
   /** Incoming-webhook URL for alerts (audit OPS-03); null = logged only. */
@@ -266,6 +268,7 @@ export function loadApiConfig(env: Env): ApiConfig {
           : { mode: "off" },
     emailSenders: { staff: sender(v.NOTIFY_EMAIL_FROM_STAFF), creators: sender(v.NOTIFY_EMAIL_FROM_CREATORS) },
     approachTestRecipient: v.APPROACH_TEST_RECIPIENT ?? null,
+    aiReview: aiReviewFrom(v),
     approachMailbox: approachMailboxFrom(v),
     outreachEmail:
       v.OUTREACH_EMAIL_MODE === "resend" && v.RESEND_API_KEY && v.RESEND_WEBHOOK_SECRET && v.OUTREACH_EMAIL_FROM && v.OUTREACH_POSTAL_ADDRESS
@@ -317,6 +320,33 @@ function approachMailboxFrom(v: { APPROACH_MAILBOX_USER?: string | undefined; AP
   return v.APPROACH_MAILBOX_USER && z.email().safeParse(v.APPROACH_MAILBOX_USER).success && v.APPROACH_MAILBOX_PASS
     ? { user: v.APPROACH_MAILBOX_USER, pass: v.APPROACH_MAILBOX_PASS.replace(/\s+/g, ""), imapHost: v.APPROACH_IMAP_HOST }
     : null;
+}
+
+export const AI_REVIEW_TASKS = ["claim_evidence", "demographics_evidence", "profile_moderation", "creator_checks", "moderation", "case_summary"] as const;
+export type AiReviewTask = (typeof AI_REVIEW_TASKS)[number];
+/** The token travels only to the provider adapter; status answers say "configured" or "missing", never the value. */
+export type AiReviewConfig = {
+  enabled: boolean;
+  token: string | null;
+  model: string | null;
+  revision: string | null;
+  tasks: AiReviewTask[];
+  dailyCallCap: number;
+  minConfidence: number;
+};
+
+/** Fails closed: enabled only with the switch on, a token, a model and a daily cap above 0; unknown task names are dropped. */
+function aiReviewFrom(v: {
+  AI_REVIEW_ENABLED: "true" | "false"; HF_TOKEN?: string | undefined; AI_REVIEW_MODEL?: string | undefined; AI_REVIEW_MODEL_REVISION?: string | undefined;
+  AI_REVIEW_TASKS: string; AI_REVIEW_DAILY_CALLS: number; AI_REVIEW_MIN_CONFIDENCE: number;
+}): AiReviewConfig {
+  const tasks = v.AI_REVIEW_TASKS.split(",").map((t) => t.trim()).filter((t): t is AiReviewTask => (AI_REVIEW_TASKS as readonly string[]).includes(t));
+  const token = v.HF_TOKEN ?? null;
+  const model = v.AI_REVIEW_MODEL ?? null;
+  return {
+    enabled: v.AI_REVIEW_ENABLED === "true" && token !== null && model !== null && v.AI_REVIEW_DAILY_CALLS > 0,
+    token, model, revision: v.AI_REVIEW_MODEL_REVISION ?? null, tasks, dailyCallCap: v.AI_REVIEW_DAILY_CALLS, minConfidence: v.AI_REVIEW_MIN_CONFIDENCE,
+  };
 }
 
 export function loadWorkerConfig(env: Env): WorkerConfig {

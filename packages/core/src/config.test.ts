@@ -412,3 +412,31 @@ describe("email senders (9 Dec)", () => {
     expect(isEmailSender(tidySender("<hello@mail.mushiniq.com>"))).toBe(true);
   });
 });
+
+describe("AI review config (CP-3): off unless every switch is set", () => {
+  const TOKEN = "hf_" + "a".repeat(30);
+  it("is off by default, with no token, model or call budget", () => {
+    expect(loadApiConfig(valid).aiReview).toEqual({ enabled: false, token: null, model: null, revision: null, tasks: [], dailyCallCap: 0, minConfidence: 0.6 });
+  });
+  it("a token and model alone do not turn it on; the switch and a daily cap above 0 are both needed", () => {
+    expect(loadApiConfig({ ...valid, HF_TOKEN: TOKEN, AI_REVIEW_MODEL: "org/model" }).aiReview.enabled).toBe(false);
+    expect(loadApiConfig({ ...valid, HF_TOKEN: TOKEN, AI_REVIEW_MODEL: "org/model", AI_REVIEW_ENABLED: "true" }).aiReview.enabled).toBe(false);
+    expect(loadApiConfig({ ...valid, HF_TOKEN: TOKEN, AI_REVIEW_MODEL: "org/model", AI_REVIEW_DAILY_CALLS: "50" }).aiReview.enabled).toBe(false);
+    const on = loadApiConfig({ ...valid, HF_TOKEN: TOKEN, AI_REVIEW_MODEL: "org/model", AI_REVIEW_ENABLED: "true", AI_REVIEW_DAILY_CALLS: "50", AI_REVIEW_TASKS: "creator_checks, nonsense,moderation" }).aiReview;
+    expect(on).toMatchObject({ enabled: true, dailyCallCap: 50, tasks: ["creator_checks", "moderation"] });
+  });
+  it("refuses a token or model that is not shaped like one", () => {
+    expect(() => loadApiConfig({ ...valid, HF_TOKEN: "sk-not-hf" })).toThrow(ConfigError);
+    expect(() => loadApiConfig({ ...valid, AI_REVIEW_MODEL: "https://evil.example/model" })).toThrow(ConfigError);
+    expect(() => loadApiConfig({ ...valid, AI_REVIEW_ENABLED: "yes" })).toThrow(ConfigError);
+  });
+  it("a refused token is never echoed in the error", () => {
+    const bad = "hf_short";
+    try {
+      loadApiConfig({ ...valid, HF_TOKEN: bad });
+      expect.unreachable();
+    } catch (e) {
+      expect(String((e as Error).message)).not.toContain(bad);
+    }
+  });
+});

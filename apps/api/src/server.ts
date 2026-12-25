@@ -4,7 +4,7 @@ import { createHmac } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createLogger, loadApiConfig, loadWorkerConfig } from "@mushin/core";
 import { createDatabase, createDbProviderCallSink, llmSpendSince, providerPaused, purgeExpiredRecords, recordAlertEvent, UNVERIFIED_TLS_WARNING, workerHeartbeatAgeSeconds } from "@mushin/db";
-import { createLlm, renewGmailWatch, createObjectStorage, createProfileScraper, createPayments, createSearchIndex, MockEmailProvider, notifyEmailProvider, pausableLlm, ResendEmailProvider } from "@mushin/integrations";
+import { createAiReviewProvider, createLlm, renewGmailWatch, createObjectStorage, createProfileScraper, createPayments, createSearchIndex, MockEmailProvider, notifyEmailProvider, pausableLlm, ResendEmailProvider } from "@mushin/integrations";
 import { buildApp } from "./app";
 import { createSupabaseEmailVerification, createSupabaseIdentityDeletion, createSupabasePasswordSet, createSupabaseTwoStepStatus } from "./auth/auth-admin";
 import { createCustomerGuard } from "./auth/customer-guard";
@@ -37,6 +37,7 @@ import { createStaffModule, createStaffTokens, recordStaffAudit } from "./module
 import { createAlertNotifier, createLogSender, createStaffActions, createStaffOpsModule, createWebhookSender } from "./modules/staffops";
 import { createTrialService, createTrialsModule } from "./modules/trials";
 import { createInsightsModule } from "./modules/insights";
+import { createAiReviewModule } from "./modules/ai-review/index";
 import { MemoryRateLimiter } from "./rate-limit/memory";
 import { ipRateLimitHook } from "./rate-limit/plugin";
 import { PostgresRateLimiter } from "./rate-limit/postgres";
@@ -323,6 +324,8 @@ const app = await buildApp({
     // Instant Approach replies (owner, 8 Dec): Gmail → Pub/Sub → this webhook → the usual mailbox read.
     ...(config.gmailPush ? [createGmailPushModule({ config: { ...config.gmailPush, mailbox: config.notifyEmail.mode === "smtp" ? config.notifyEmail.user : null }, onPush: () => approach.service.syncInbox({ minGapMs: 5_000 }), logger })] : []),
     createInsightsModule({ db, requireStaff: staff.requireStaff }),
+    // Advisory AI review (CP-3): off unless AI_REVIEW_ENABLED, HF_TOKEN, AI_REVIEW_MODEL and a daily cap are all set.
+    createAiReviewModule({ db, provider: createAiReviewProvider(config.aiReview), requireStaff: staff.requireStaff }),
     createFeaturedModule({ db }),
     createStaffOpsModule({ db, billing, creators: staffCreators, youtubeRefresher, attachments: supportAttachments, requireStaff: staff.requireStaff, createStaffAccount: staff.createStaffAccount, alerts: { notifier: alertNotifier, channel: config.alertWebhookUrl ? "webhook" : "log" }, staffMailer, emailCreator: (id, subject, message) => approach.service.staffSend(id, subject, message), rates: approach.service, emailPreview: config.notifyEmail.mode === "off" ? { provider: null, from: "", appUrl: config.appUrl } : { provider: notifyMail, from: config.notifyEmail.from, appUrl: config.appUrl } }),
     createAudienceModule({ service: createAudienceService({ db, billing, sources: config.audienceSources }), limiter }),
