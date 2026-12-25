@@ -194,7 +194,13 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
 
     /** Staff-only catalogue editor; customer profile reads are separately protected by published-only RLS. */
     async creatorRates(creatorId: string, staffId: string) {
-      const rows = await deps.db.withSystem((tx) => tx.execute<{ id: string; service: string; amount: string | number; amount_label: string | null; currency: string; deliverables: string; terms: string; origin: "admin" | "creator" | "legacy"; publication_status: "draft" | "published" | "archived"; inquiry_id: string | null; updated_at: string }>(sql`select * from platform.staff_creator_rates(${creatorId}, ${staffId})`));
+      // The database allows Admin and CEO only (0142); Support gets a 403 like the save path, never a 500 (staff E2E, 25 Dec).
+      const rows = await deps.db.withSystem((tx) => tx.execute<{ id: string; service: string; amount: string | number; amount_label: string | null; currency: string; deliverables: string; terms: string; origin: "admin" | "creator" | "legacy"; publication_status: "draft" | "published" | "archived"; inquiry_id: string | null; updated_at: string }>(sql`select * from platform.staff_creator_rates(${creatorId}, ${staffId})`))
+        .catch((err: unknown) => {
+          const code = (err as { code?: string; cause?: { code?: string } }).cause?.code ?? (err as { code?: string }).code;
+          if (code === "42501") throw new AppError("FORBIDDEN", "Rate catalogue access is not allowed");
+          throw err;
+        });
       return rows.map((r) => ({ id: r.id, service: r.service, amount: Number(r.amount), amountLabel: r.amount_label, currency: r.currency, deliverables: r.deliverables,
         terms: r.terms, origin: r.origin, publicationStatus: r.publication_status, inquiryId: r.inquiry_id, updatedAt: new Date(r.updated_at).toISOString() }));
     },

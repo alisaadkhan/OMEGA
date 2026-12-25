@@ -209,7 +209,12 @@ for (const who of ["super1", "support"]) {
     await contacts.getByLabel("Reason for the contact change").fill("Staff E2E: creator replied from this address").catch(() => {});
     await contacts.getByRole("button", { name: "Add contact" }).click().catch(() => {});
     await p.getByText("Contact added").first().waitFor({ timeout: 20000 }).catch(() => {});
-    check("creators", "Creator Checks shows a creator's contacts and an Admin adds one with a reason", await p.getByText("Contact added").first().isVisible().catch(() => false) && /e\*\*\*@s\*\*\*\.pk/.test(await contacts.innerText().catch(() => "")));
+    // On a failure, say which half failed (25 Dec): the confirmation, or the masked address in the list.
+    // The list reloads after the confirmation (about 0.4 s in the 25 Dec run), so wait for the address, not one read.
+    const contactToast = await p.getByText("Contact added").first().isVisible().catch(() => false);
+    await contacts.getByText(/e\*\*\*@s\*\*\*\.pk/).first().waitFor({ timeout: 15000 }).catch(() => {});
+    const contactText = (await contacts.innerText().catch(() => "")).replace(/\s+/g, " ");
+    check("creators", "Creator Checks shows a creator's contacts and an Admin adds one with a reason", contactToast && /e\*\*\*@s\*\*\*\.pk/.test(contactText), `toast=${contactToast} | ${contactText.slice(0, 300)}`);
     await open("Reported Profiles");
     const flag = p.getByRole("listitem", { name: "Report on E2E Flagged Shop" });
     await flag.waitFor({ timeout: 20000 }).catch(() => {});

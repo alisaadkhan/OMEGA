@@ -86,6 +86,14 @@ describe("rate questions (owner, 10 Dec)", () => {
     expect(provider.sent).toHaveLength(1);
   });
 
+  it("Support is refused the rate catalogue with a 403, never a server error (staff E2E, 25 Dec)", async () => {
+    const { service } = setup();
+    const creator = await addListed(db, { displayName: "Support Rate Creator" });
+    const SUPPORT = "00000000-0000-4000-8000-000000000009";
+    await ownerQuery(`insert into staff.staff_users (id, email, name, password_hash, totp_secret_encrypted, role) values ('${SUPPORT}', 'support-rates@mushin.pk', 'Support', 'hash', 'encrypted', 'support')`);
+    await expect(service.creatorRates(creator, SUPPORT)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
   it("preserves flexible rate range labels with the numeric amount", async () => {
     const { service } = setup();
     const creator = await addListed(db, { displayName: "Range Rate Creator" });
