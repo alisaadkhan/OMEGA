@@ -25,7 +25,16 @@ export function createCustomerGuard(o: {
   return async (req, reply) => {
     const token = bearerToken(req);
     if (!token) throw new AppError("UNAUTHENTICATED", "Authentication required");
-    const identity = await o.verify(token);
+    let identity: CustomerIdentity;
+    try {
+      identity = await o.verify(token);
+    } catch (err) {
+      // These routes skip the per-IP bucket for signed-in requests, so a rejected token is charged to the address like
+      // an anonymous request: a flood of forged tokens is limited exactly as before.
+      const ip = await o.limiter.limit("ip", req.ip);
+      if (!ip.allowed) throw rateLimitError(ip.retryAfterSeconds);
+      throw err;
+    }
     const r = await o.limiter.limit("user", identity.userId);
     if (!r.allowed) throw rateLimitError(r.retryAfterSeconds);
     req.customer = identity;

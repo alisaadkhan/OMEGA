@@ -263,9 +263,9 @@ describe("catalogue query-variation matrix (VAR-C)", () => {
     user = await newUser();
   });
 
-  // KNOWN DEFECT (reported FAIL): "YouTubers" is a role word, not a platform word, so VAR-C05 is not limited to
-  // YouTube. Not fixed: query understanding is frozen with Search. `it.fails` keeps the suite runnable.
-  const knownDefects = new Set(["VAR-C05"]);
+  // VAR-C05 was a known defect until 25 Dec ("YouTubers" read only as a role word); it now passes as an ordinary case.
+  // The set stays so a future known defect can be recorded the same way without hiding it.
+  const knownDefects = new Set<string>([]);
   for (const v of matrix) {
     (knownDefects.has(v.id) ? it.fails : it)(`${v.id}${knownDefects.has(v.id) ? " KNOWN DEFECT" : ""} ${v.intent}: "${v.text}"`, async () => {
       const r = await query(user.headers, v.text, v.filters ?? {});

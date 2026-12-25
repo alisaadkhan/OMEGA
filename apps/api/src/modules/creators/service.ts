@@ -96,12 +96,22 @@ export function createCreatorsService(deps: CreatorsDeps) {
     return cached;
   }
 
-  /** Meilisearch first when it is the backend; only its unavailability (not a bad request) falls back to PostgreSQL. */
+  /**
+   * Meilisearch first when it is the backend; only its unavailability (not a bad request) falls back to PostgreSQL.
+   * `needsPostgres`: the request uses a filter Meilisearch documents cannot answer (the price range: the rate lives on
+   * gcp.creators, not in the document), so it goes to the PostgreSQL projection instead of ignoring the filter and
+   * showing creators outside the range (FUNC-001, 25 Dec).
+   */
   async function fromIndex(
     meili: () => Promise<{ hits: SearchHit[]; total: number }>,
     native: (s: CatalogSearch) => Promise<{ hits: SearchHit[]; total: number }>,
+    o: { needsPostgres?: boolean } = {},
   ): Promise<{ hits: SearchHit[]; total: number; backend: "postgres" | "meilisearch" }> {
     if (deps.nativeSearch) return { ...(await native(deps.nativeSearch)), backend: "postgres" };
+    if (o.needsPostgres) {
+      if (!deps.fallbackSearch) throw new AppError("PROVIDER_UNAVAILABLE", "The price filter is not available right now. Remove it or try again later.");
+      return { ...(await native(deps.fallbackSearch)), backend: "postgres" };
+    }
     try {
       return { ...(await meili()), backend: "meilisearch" };
     } catch (err) {
@@ -189,6 +199,7 @@ export function createCreatorsService(deps: CreatorsDeps) {
           ...(q.text ? {} : { sort: FILTER_ONLY_SORT }),
         }),
       (s) => s.search({ text: q.text, boost: understood.optional, filters: q.filters, freshCurrentDays: settings.fresh.agingDays, now: t, limit: settings.candidatePool, relevance, ...(v2?.groups.length ? { plan: v2.groups } : {}) }, tenant(ctx)),
+      { needsPostgres: q.filters.rateMinPkr !== undefined || q.filters.rateMaxPkr !== undefined },
     );
     const scores = new Map(hits.map((h) => [h.id, h.rankingScore]));
 

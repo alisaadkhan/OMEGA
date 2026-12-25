@@ -16,7 +16,8 @@ export function createCreatorIndexer(o: { db: Db; index: SearchIndex | null; log
     const rows = await o.db.withSystem((tx) => repo.indexRows(tx, creatorIds));
     const keep = rows.filter(isIndexable);
     const docs = keep.map((r) => applyDocumentPolicy(toDocument(r), policy));
-    await o.db.withSystem((tx) => repo.upsertPostgresSearchDocuments(tx, docs));
+    const changed = new Map(keep.map((r) => [r.id, String(r.changedMicros)]));
+    await o.db.withSystem((tx) => repo.upsertPostgresSearchDocuments(tx, docs, changed));
     if (o.index) await o.index.upsert(docs);
     // A creator hidden while we were writing may have had its own sync's removal applied before our upsert.
     // The upsert has been applied by now, so re-checking closes that gap: a later hide syncs after this point.
@@ -27,9 +28,15 @@ export function createCreatorIndexer(o: { db: Db; index: SearchIndex | null; log
   }
 
   async function reconcile(): Promise<{ upserted: number; removed: number }> {
-    const wanted = new Map((await o.db.withSystem((tx) => repo.indexState(tx))).map((r) => [r.id, r.updatedEpoch]));
-    const postgres = new Map((await o.db.withSystem((tx) => repo.postgresSearchState(tx, ELIGIBILITY_VERSION))).map((r) => [r.id, r.updatedEpoch]));
-    const postgresOutdated = [...wanted].filter(([id, at]) => postgres.get(id) !== at).map(([id]) => id);
+    const state = await o.db.withSystem((tx) => repo.indexState(tx));
+    const wanted = new Map(state.map((r) => [r.id, r.updatedEpoch]));
+    const wantedMicros = new Map(state.map((r) => [r.id, String(r.changedMicros)]));
+    const postgres = new Map((await o.db.withSystem((tx) => repo.postgresSearchState(tx, ELIGIBILITY_VERSION))).map((r) => [r.id, r]));
+    // Whole seconds and the exact source change both must match: a change in the same second as the last indexing,
+    // made without a change event, used to look current forever (IDX-07b, migration 0155).
+    const postgresOutdated = [...wanted]
+      .filter(([id, at]) => postgres.get(id)?.updatedEpoch !== at || postgres.get(id)?.changedMicros !== wantedMicros.get(id))
+      .map(([id]) => id);
     const postgresLeftover = [...postgres.keys()].filter((id) => !wanted.has(id));
     for (let i = 0; i < postgresOutdated.length; i += BATCH) await sync(postgresOutdated.slice(i, i + BATCH));
     await o.db.withSystem((tx) => repo.removePostgresSearchDocuments(tx, postgresLeftover));

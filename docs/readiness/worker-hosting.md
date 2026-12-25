@@ -87,3 +87,33 @@ staging variables come from a file only the owner holds. Script: `scripts/ops/az
 - When the Azure for Students credit or its 12 months run out, Azure disables the subscription and its resources stop;
   continuing needs an upgrade to pay-as-you-go (not approved).
 - Stop it whenever testing is not active (`stop`); delete everything with `az group delete -n roster-staging-rg`.
+
+## Production readiness and hosting recommendation (overnight CP-2, 25 Dec)
+
+Nothing was provisioned or deployed. Production still runs **no worker** (audit REL-001, P0): Live Discovery,
+indexing after changes, creator-reply filing, scheduled billing jobs and retention purges do not run there.
+
+What the code already provides (Verified by reading `Dockerfile.worker`, `apps/worker/src/{main,boss,schedules,relay}.ts`):
+
+| Need | State |
+|---|---|
+| Container image | `Dockerfile.worker` (Node 24 slim, non-root `node` user, no `.env` copied) |
+| Graceful stop | `SIGTERM`/`SIGINT` stop the worker and pg-boss gracefully, then close the pool |
+| Liveness | heartbeat written at start-up and every minute (`platform.process_heartbeats`); the API refuses Live Discovery when it is stale |
+| Connections | pg-boss pool `max: 3` plus the relay's `LISTEN mushin_outbox`: needs `DIRECT_URL` on the Supabase **session** pooler (5432); queries use `DATABASE_URL` (transaction pooler 6543) |
+| Duplicates | safe with more than one instance (pg-boss gives each job to one worker; cron entries are keyed), but one is enough |
+| Inbound traffic | none: no port to expose |
+
+Recommendation (Proposed; the host is the owner's decision, D-01):
+
+1. One always-on container (no scale-to-zero), about 0.25–0.5 vCPU and 0.5–1 GiB, exactly one replica, in or near the
+   Supabase region (`ap-northeast-2`, Seoul) like the API (`icn1`).
+2. Use the host that is already prepared: `scripts/ops/azure-worker-staging.sh` (Azure Container Apps) refuses paid
+   provider keys and `NODE_ENV=production` by design, so a production run needs a reviewed copy of it, not a flag
+   change. Railway, Fly.io and Render background workers run the same image. Current prices were **not** checked
+   tonight (no web lookups for pricing): read them before choosing.
+3. Production variables as in the table above, plus `DATABASE_SSL_CA_FILE` (required when `NODE_ENV=production`) and
+   the same `DATA_ENCRYPTION_KEY` as the API. Paid provider keys stay out until a budget is approved.
+4. After the first start, use "Verifying after deployment" above, then watch one night of schedules (03:00–04:20 jobs).
+
+Blocked on the owner: host choice and account, the production variables (only the owner holds them), and any spend.

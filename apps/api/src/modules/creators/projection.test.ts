@@ -28,6 +28,7 @@ const row: IndexRow = {
   profiles: [{ platform: "youtube", handle: "hidden", canonicalUrl: "https://youtube.com/@hidden", followers: 0, engagementRate: null, bio: null, followersUpdatedAt: "2026-10-10T00:00:00Z", lastPostAt: null }],
   audience: null,
   updatedEpoch: 1,
+  changedMicros: "1000000",
 };
 
 describe("creator index projection", () => {

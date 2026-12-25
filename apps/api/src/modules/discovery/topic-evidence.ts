@@ -42,6 +42,19 @@ const TOPIC_ALIASES: Record<string, string[]> = {
   finance: ["finance", "money", "invest", "investing", "investment", "stocks", "stock market", "psx", "crypto", "trading", "savings", "banking", "paisa", "پیسہ", "real estate", "property", "financial"],
   lifestyle: ["lifestyle", "vlog", "daily vlog", "routine", "day in my life", "family", "home", "motherhood", "mom", "parenting", "life"],
 };
+// The Roman Urdu and Urdu names of each concept name it as its English key does: a "khana" brief was matched only on
+// the word "khana", so food creators posting in English were all "off topic" (VAR-L03, fixed 25 Dec). Only the names
+// of the concept, not every related word: "mobile" or "tour" must not turn a brief into a whole concept.
+for (const [names, concept] of [
+  [["khana", "khaana", "کھانا", "کھانے", "pakwan", "پکوان"], "food"],
+  [["safar", "سفر", "musafirat"], "travel"],
+  [["warzish", "ورزش", "sehat", "صحت"], "wellness"],
+  [["takneek", "ٹیکنالوجی"], "technology"],
+  [["khubsurti", "khubsuratee", "خوبصورتی"], "beauty"],
+  [["libaas", "لباس", "kapray", "kapre", "کپڑے"], "fashion"],
+  [["dulhan", "دلہن", "shaadi", "shadi", "شادی"], "bridal"],
+  [["mazak", "mazaq", "مزاحیہ"], "comedy"],
+] as const) for (const name of names) TOPIC_ALIASES[name] ??= TOPIC_ALIASES[concept] ?? [];
 
 export function norm(value: string): string {
   return value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/gu, " ").trim();

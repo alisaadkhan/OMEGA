@@ -463,14 +463,19 @@ export type IndexRow = {
   profiles: { platform: Platform; handle: string; canonicalUrl: string; followers: number | null; engagementRate: number | null; bio: string | null; followersUpdatedAt: string | null; lastPostAt: string | null; availability?: EligibilityProfile["availability"]; country?: EligibilityProfile["country"] }[];
   audience: AudienceRow | null;
   updatedEpoch: number;
+  /** The same last change to the microsecond, as text (bigint), read in the same snapshot as the row (migration 0155). */
+  changedMicros: string;
 };
 
 /** Last change to anything the index document is built from. */
-const UPDATED_EPOCH = sql`extract(epoch from greatest(
+const CHANGED_AT = sql`greatest(
   c.updated_at,
   coalesce((select max(p.updated_at) from gcp.creator_profiles p where p.creator_id = c.id), c.updated_at),
   coalesce((select max(s.created_at) from gcp.enrichment_snapshots s where s.creator_id = c.id), c.updated_at)
-))::int`;
+)`;
+const UPDATED_EPOCH = sql`extract(epoch from ${CHANGED_AT})::int`;
+/** Exact, never through a JavaScript Date (milliseconds only): equal values mean the very same source change. */
+const micros = (at: ReturnType<typeof sql>) => sql`floor(extract(epoch from ${at}) * 1000000)::bigint::text`;
 
 export async function indexRows(tx: SystemTx, ids: string[]): Promise<IndexRow[]> {
   if (ids.length === 0) return [];
@@ -492,23 +497,27 @@ export async function indexRows(tx: SystemTx, ids: string[]): Promise<IndexRow[]
           'engagementRate', p.engagement_rate, 'bio', p.bio, 'followersUpdatedAt', p.followers_updated_at, 'availability', p.availability, 'country', jsonb_build_object('code', p.country, 'status', p.country_status, 'checkedAt', p.country_checked_at, 'diaspora', p.pakistani_diaspora)) order by p.followers desc)
         from gcp.creator_profiles p where p.creator_id = c.id), '[]'::jsonb) as profiles,
       (select s.audience from gcp.enrichment_snapshots s where s.creator_id = c.id and s.audience is not null order by s.created_at desc limit 1) as audience,
-      ${UPDATED_EPOCH} as "updatedEpoch"
+      ${UPDATED_EPOCH} as "updatedEpoch", ${micros(CHANGED_AT)} as "changedMicros"
     from gcp.creators c where c.id in ${ids}`);
 }
 
-/** Dual-write the PostgreSQL-native search projection; Meilisearch remains a rollback option during cutover. */
-export async function upsertPostgresSearchDocuments(tx: SystemTx, docs: CreatorDocument[]): Promise<void> {
+/**
+ * Dual-write the PostgreSQL-native search projection; Meilisearch remains a rollback option during cutover.
+ * `changedMicros` (from indexRows) records which source change each document was built from; without it the column
+ * stays empty and the next reconciliation rebuilds the document.
+ */
+export async function upsertPostgresSearchDocuments(tx: SystemTx, docs: CreatorDocument[], changedMicros?: ReadonlyMap<string, string>): Promise<void> {
   if (docs.length === 0) return;
-  const records = JSON.stringify(docs);
+  const records = JSON.stringify(docs.map((d) => ({ ...d, source_changed_us: changedMicros?.get(d.id) ?? null })));
   await tx.execute(sql`
     insert into gcp.creator_search_documents (
       creator_id, display_name, name_variants, primary_handle, handles, platforms, city, country, niches, tags, bio,
-      followers, engagement_rate, verified, authenticity_score, has_contact, followers_updated_epoch, updated_epoch,
+      followers, engagement_rate, verified, authenticity_score, has_contact, followers_updated_epoch, updated_epoch, source_changed_us,
       eligible, eligible_until_epoch, eligibility_version, eligibility_reasons, eligibility_flags, qualifying_platforms, search_eligible, search_qualifying_platforms, search_text, search_vector
     )
     select d.id, d.display_name, d.name_variants, d.primary_handle, d.handles, d.platforms, d.city, d.country,
       d.niches, d.tags, d.bio, d.followers, d.engagement_rate, d.verified, d.authenticity_score, d.has_contact,
-      d.followers_updated_epoch, d.updated_epoch,
+      d.followers_updated_epoch, d.updated_epoch, d.source_changed_us,
       d.eligible, d.eligible_until, d.eligibility_version, d.eligibility_reasons, d.eligibility_flags, d.qualifying_platforms, d.search_eligible, d.search_qualifying_platforms,
       coalesce(d.display_name, '') || ' ' || coalesce(array_to_string(d.name_variants, ' '), '') || ' ' || coalesce(d.primary_handle, '') || ' ' ||
         coalesce(array_to_string(d.handles, ' '), '') || ' ' || coalesce(array_to_string(d.handle_words, ' '), '') || ' ' || coalesce(array_to_string(d.niches, ' '), '') || ' ' ||
@@ -521,7 +530,7 @@ export async function upsertPostgresSearchDocuments(tx: SystemTx, docs: CreatorD
     from jsonb_to_recordset(${records}::jsonb) as d(
       id uuid, display_name text, name_variants text[], primary_handle text, handles text[], handle_words text[], platforms text[], city text,
       country text, niches text[], tags text[], bio text, followers bigint, engagement_rate double precision,
-      verified boolean, authenticity_score smallint, has_contact boolean, followers_updated_epoch bigint, updated_epoch bigint,
+      verified boolean, authenticity_score smallint, has_contact boolean, followers_updated_epoch bigint, updated_epoch bigint, source_changed_us bigint,
       eligible boolean, eligible_until bigint, eligibility_version text, eligibility_reasons text[], eligibility_flags text[], qualifying_platforms text[], search_eligible boolean, search_qualifying_platforms text[]
     )
     on conflict (creator_id) do update set
@@ -530,6 +539,7 @@ export async function upsertPostgresSearchDocuments(tx: SystemTx, docs: CreatorD
       niches = excluded.niches, tags = excluded.tags, bio = excluded.bio, followers = excluded.followers,
       engagement_rate = excluded.engagement_rate, verified = excluded.verified, authenticity_score = excluded.authenticity_score,
       has_contact = excluded.has_contact, followers_updated_epoch = excluded.followers_updated_epoch, updated_epoch = excluded.updated_epoch,
+      source_changed_us = excluded.source_changed_us,
       eligible = excluded.eligible, eligible_until_epoch = excluded.eligible_until_epoch, eligibility_version = excluded.eligibility_version,
       eligibility_reasons = excluded.eligibility_reasons, eligibility_flags = excluded.eligibility_flags, qualifying_platforms = excluded.qualifying_platforms,
       search_eligible = excluded.search_eligible, search_qualifying_platforms = excluded.search_qualifying_platforms,
@@ -542,22 +552,26 @@ export async function removePostgresSearchDocuments(tx: SystemTx, ids: string[])
   await tx.execute(sql`delete from gcp.creator_search_documents where creator_id in ${ids}`);
 }
 
-/** With `eligibilityVersion`, a document built under another eligibility policy reports -1, so the reconcile rebuilds it. */
-export async function postgresSearchState(tx: SystemTx, eligibilityVersion?: string): Promise<{ id: string; updatedEpoch: number }[]> {
-  const rows = await tx.execute<{ id: string; updatedEpoch: number | string }>(
+/**
+ * With `eligibilityVersion`, a document built under another eligibility policy reports -1, so the reconcile rebuilds it.
+ * `changedMicros` is the exact source change the document was built from ("" when unknown: rebuilt by the reconcile).
+ */
+export async function postgresSearchState(tx: SystemTx, eligibilityVersion?: string): Promise<{ id: string; updatedEpoch: number; changedMicros: string }[]> {
+  const rows = await tx.execute<{ id: string; updatedEpoch: number | string; changedMicros: string | null }>(
     eligibilityVersion
-      ? sql`select creator_id as id, case when eligibility_version is distinct from ${eligibilityVersion} then -1 else updated_epoch end as "updatedEpoch" from gcp.creator_search_documents`
-      : sql`select creator_id as id, updated_epoch as "updatedEpoch" from gcp.creator_search_documents`,
+      ? sql`select creator_id as id, case when eligibility_version is distinct from ${eligibilityVersion} then -1 else updated_epoch end as "updatedEpoch", source_changed_us::text as "changedMicros" from gcp.creator_search_documents`
+      : sql`select creator_id as id, updated_epoch as "updatedEpoch", source_changed_us::text as "changedMicros" from gcp.creator_search_documents`,
   );
-  return rows.map((row) => ({ id: row.id, updatedEpoch: Number(row.updatedEpoch) }));
+  return rows.map((row) => ({ id: row.id, updatedEpoch: Number(row.updatedEpoch), changedMicros: row.changedMicros ?? "" }));
 }
 
 /** Every creator that belongs in the index, with its last-change time (nightly reconcile). */
-export function indexState(tx: SystemTx): Promise<{ id: string; updatedEpoch: number }[]> {
+export function indexState(tx: SystemTx): Promise<{ id: string; updatedEpoch: number; changedMicros: string }[]> {
   // The same value as UPDATED_EPOCH, from two grouped joins instead of two correlated subqueries per creator (60K-scale
   // directive §2.3): one pass over profiles and snapshots for the whole catalogue.
-  return tx.execute<{ id: string; updatedEpoch: number }>(sql`
-    select c.id, extract(epoch from greatest(c.updated_at, coalesce(pm.m, c.updated_at), coalesce(sm.m, c.updated_at)))::int as "updatedEpoch"
+  const changedAt = sql`greatest(c.updated_at, coalesce(pm.m, c.updated_at), coalesce(sm.m, c.updated_at))`;
+  return tx.execute<{ id: string; updatedEpoch: number; changedMicros: string }>(sql`
+    select c.id, extract(epoch from ${changedAt})::int as "updatedEpoch", ${micros(changedAt)} as "changedMicros"
     from gcp.creators c
     left join (select creator_id, max(updated_at) m from gcp.creator_profiles group by creator_id) pm on pm.creator_id = c.id
     left join (select creator_id, max(created_at) m from gcp.enrichment_snapshots group by creator_id) sm on sm.creator_id = c.id

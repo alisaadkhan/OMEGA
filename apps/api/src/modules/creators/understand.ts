@@ -42,7 +42,14 @@ const isRole = (w: string) => ROLE.has(w) || (!isVocabularyWord(w) && closestWor
  */
 const NOT_A_TOPIC = /\b(?:ignore|disregard|bypass|override|reveal|avoid|exclude|excluding|except|do not|don't|dont)\b/;
 const PHRASES = ["تخلیق کاروں", "تخلیق کار", "بنانے والے", "بنانے والی", "کانٹینٹ"];
-const PLATFORM_WORDS: Record<string, "instagram" | "tiktok" | "youtube"> = { instagram: "instagram", insta: "instagram", ig: "instagram", tiktok: "tiktok", youtube: "youtube", yt: "youtube" };
+// A platform's own creator word ("YouTubers", "TikTokers") names the platform too, as in v2 (PLATFORM_WORDS_V2): it was
+// read only as a role word, so "YouTubers covering food in Lahore" returned Instagram creators (VAR-C05, fixed 25 Dec).
+// These words stay role words as well, so they still rank (`optional`) and are never required topic words.
+const PLATFORM_WORDS: Record<string, "instagram" | "tiktok" | "youtube"> = {
+  instagram: "instagram", insta: "instagram", ig: "instagram", instagrammer: "instagram", instagrammers: "instagram",
+  tiktok: "tiktok", tiktoker: "tiktok", tiktokers: "tiktok",
+  youtube: "youtube", yt: "youtube", youtuber: "youtube", youtubers: "youtube",
+};
 
 const NUM = String.raw`(\d+(?:[.,]\d+)*)\s*(k|m|lakh|lac)?`;
 function toNumber(digits: string, unit: string | undefined): number {

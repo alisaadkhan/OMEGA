@@ -77,6 +77,15 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     });
   }
 
+  // Routes behind the customer guard are throttled per account by the guard (user bucket), so a signed-in request skips
+  // the shared per-IP bucket there: offices, campuses and mobile carriers put many people behind one address (overnight
+  // CP-2, 25 Dec). Marked at registration from the route's own preHandler list, never from its path.
+  const customerGuard = deps.guards.customer;
+  app.addHook("onRoute", (route) => {
+    const pre = route.preHandler;
+    const list = Array.isArray(pre) ? pre : pre ? [pre] : [];
+    if (list.includes(customerGuard)) route.config = { ...(route.config ?? {}), customerAuth: true } as typeof route.config;
+  });
   registerHealth(app, deps.readiness);
   for (const mod of deps.modules) mod.register(app, deps.guards);
 

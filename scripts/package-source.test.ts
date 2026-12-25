@@ -53,5 +53,6 @@ describe("source packaging secret scan", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+    // git archive of the whole tree, like the scan above: the same 60 s allowance (it timed out at 5 s under load, 24 Dec).
+  }, 60_000);
 });

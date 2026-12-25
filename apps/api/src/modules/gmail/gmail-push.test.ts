@@ -38,5 +38,7 @@ describe("Gmail push webhook (owner, 8 Dec)", () => {
     expect(await s.post(await s.token(), s.body("someone@else.com"))).toBe(204);
     expect(await s.post(await s.token(), { hello: "world" })).toBe(204);
     expect(s.pushes()).toBe(1);
-  });
+    // Two RSA key pairs and several signatures: well under a second alone, but it timed out at the 5 s default when the
+    // whole unit project ran under load (audit 24 Dec). The checks themselves are unchanged.
+  }, 30_000);
 });

@@ -517,15 +517,14 @@ describe("live query variations (VAR-L)", () => {
     expect(new Set(seen.values()).size).toBe(seen.size);
   });
 
-  // KNOWN DEFECT (reported FAIL): Brain 1 reads the Roman Urdu "khana" as food, but the Live Discovery fit check does
-  // not, so the same food creators (English bios, food posts) are not delivered for a "khana" brief. Not fixed: Live
-  // Discovery selection and Campaign Fit are frozen with Search. `it.fails` keeps the suite runnable.
-  it.fails("VAR-L03 KNOWN DEFECT a Roman Urdu brief (khana, Lahore) delivers the food creators an English brief delivers", async () => {
+  // Was a known defect until 25 Dec: the Live Discovery fit check read "khana" only as the literal word, so food creators
+  // posting in English were rejected as off topic. The brief has three words, as live briefs now require.
+  it("VAR-L03 a Roman Urdu brief (khana, Lahore) delivers the food creators an English brief delivers", async () => {
     const api = await buildApi({ fixtures: { web: web() } });
     const c = await customer(api, 20_000);
     const en = await api.startLive(c.ctx, "food vlogger creators", { platform: "instagram", creatorCity: "Lahore" }, 10);
     const ren = await runToEnd(api, c.ctx, en.jobId);
-    const ru = await api.startLive(c.ctx, "khana creators", { platform: "instagram", creatorCity: "Lahore" }, 10);
+    const ru = await api.startLive(c.ctx, "khana vlogger creators", { platform: "instagram", creatorCity: "Lahore" }, 10);
     const rru = await runToEnd(api, c.ctx, ru.jobId);
     const reasons = await owner<{ stage: string; decision: string; reason: string | null; n: number }>(`select stage, decision, reason, count(*)::int n from wp.discovery_candidates where job_id = '${ru.jobId}' group by 1,2,3 order by 4 desc`);
     evidence("VAR-L03", { english: { outcome: ren.job.outcome, delivered: ren.results.length }, romanUrdu: { outcome: rru.job.outcome, delivered: rru.results.length, charged: rru.job.live?.creditsCharged }, romanUrduReasons: reasons });

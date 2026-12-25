@@ -147,21 +147,24 @@ describe("outbox and search projection (IDX)", () => {
     expect(Number(fresh[0]?.followers)).toBe(99_000);
   });
 
-  // KNOWN DEFECT (reported FAIL, low severity): freshness is compared in whole seconds, so an event-less change made in
-  // the same second as the last indexing is never repaired. Not fixed: updated_epoch is also a ranking tie-breaker and
-  // Search is frozen. `it.fails` keeps the suite runnable while the defect stands; it will flag when fixed.
-  it.fails("IDX-07b KNOWN DEFECT: an event-less change in the same second as the last indexing is repaired by reconciliation", async () => {
+  // Was a known defect until 25 Dec: freshness was compared in whole seconds only. Migration 0155 keeps the exact source
+  // change (microseconds) beside updated_epoch, which stays the ranking tie-breaker, and reconciliation compares both.
+  it("IDX-07b an event-less change in the same second as the last indexing is repaired by reconciliation", async () => {
     const id = await synthetic({ name: "Same second", niches: ["Food"], bio: "food", followers: 30_000 });
-    // Made deterministic (2026-10-21): the change is stamped exactly at the indexed second instead of hoping now() lands
-    // in it, which made this expected failure pass on some runs. Triggers are off for this one owner statement only, so
-    // set_updated_at does not overwrite the stamp; the connection ends with the call.
+    // Deterministic: the change is stamped one microsecond after the source change the document was built from, so it
+    // falls in the same whole second (the old comparison saw no change) yet is later, as every real write is. Stamping
+    // the bare second (until 25 Dec) could date the change before the creator's own last change, which no timestamp
+    // comparison can see. Triggers are off for this one owner statement only, so set_updated_at does not overwrite the
+    // stamp; the connection ends with the call.
+    const [before] = await owner<{ us: string; epoch: string }>(`select source_changed_us::text us, updated_epoch::text epoch from gcp.creator_search_documents where creator_id = '${id}'`);
     await owner(`set session_replication_role = replica;
       update gcp.creator_profiles set followers = 99000,
-        updated_at = to_timestamp((select updated_epoch from gcp.creator_search_documents where creator_id = '${id}'))
+        updated_at = timestamptz 'epoch' + (${before?.us} + 1) * interval '1 microsecond'
       where creator_id = '${id}'`);
+    const [after] = await owner<{ epoch: string }>(`select extract(epoch from max(updated_at))::int::text epoch from gcp.creator_profiles where creator_id = '${id}'`);
     await indexer.reconcile();
     const fresh = await doc(id);
-    evidence("IDX-07b", { afterReconcile: fresh[0]?.followers, expected: 99_000 });
+    evidence("IDX-07b", { afterReconcile: fresh[0]?.followers, expected: 99_000, sameWholeSecond: after?.epoch === before?.epoch });
     expect(Number(fresh[0]?.followers)).toBe(99_000);
   });
 

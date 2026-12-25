@@ -1,5 +1,9 @@
+import { randomUUID } from "node:crypto";
+import { AppError, type TenantContext } from "@mushin/core";
 import { describe, expect, it } from "vitest";
-import { buildTestApp } from "../test-support/app";
+import { createCustomerGuard } from "../auth/customer-guard";
+import type { CustomerIdentity } from "../auth/customer-token";
+import { buildTestApp, noGuards } from "../test-support/app";
 import { MemoryRateLimiter } from "./memory";
 import { ipRateLimitHook } from "./plugin";
 import { bucketsFromConfig, limitPaidStart, type RateLimitBuckets } from "./types";
@@ -61,6 +65,58 @@ describe("IP rate limit hook", () => {
       expect((await app.inject({ method: "POST", url: variant })).statusCode).toBe(200);
       expect((await app.inject({ method: "POST", url: variant })).statusCode).toBe(429);
     }
+  });
+});
+
+describe("signed-in requests are limited per account, not per address (overnight CP-2)", () => {
+  // ip limit 3, user limit 2 (buckets above). Two accounts share one address, as behind an office or carrier NAT.
+  async function shared() {
+    const limiter = new MemoryRateLimiter(buckets);
+    const customer = createCustomerGuard({
+      verify: async (token) => {
+        if (!token.startsWith("good-")) throw new AppError("UNAUTHENTICATED", "Invalid token");
+        return { userId: token.slice(5), email: `${token.slice(5)}@e2e.test`, fullName: null } satisfies CustomerIdentity;
+      },
+      resolveTenant: async (identity, requestId): Promise<TenantContext> => ({ requestId, userId: identity.userId, workspaceId: randomUUID(), role: "owner" }),
+      limiter,
+    });
+    const app = await buildTestApp({
+      onRequestHooks: [ipRateLimitHook(limiter)],
+      guards: { ...noGuards(), customer },
+      modules: [{
+        name: "probe",
+        register(a, guards) {
+          a.get("/v1/private", { preHandler: guards.customer }, async () => ({ ok: true }));
+          a.get("/v1/public", async () => ({ ok: true }));
+        },
+      }],
+    });
+    const get = async (url: string, token?: string) =>
+      (await app.inject({ method: "GET", url, headers: token ? { authorization: `Bearer ${token}` } : {} })).statusCode;
+    return { get };
+  }
+
+  it("gives each signed-in account its own allowance on guarded routes", async () => {
+    const { get } = await shared();
+    // Six signed-in requests from one address pass (twice the address limit); each account stops at its own limit.
+    for (const user of ["a", "b", "c"]) for (let i = 0; i < 2; i++) expect(await get("/v1/private", `good-${user}`)).toBe(200);
+    expect(await get("/v1/private", "good-a")).toBe(429);
+    // The address allowance was not spent by them: an anonymous request still gets through.
+    expect(await get("/v1/public")).toBe(200);
+  });
+
+  it("charges forged tokens to the address, so they cannot flood a guarded route", async () => {
+    const { get } = await shared();
+    for (let i = 0; i < 3; i++) expect(await get("/v1/private", `forged-${i}`)).toBe(401);
+    expect(await get("/v1/private", "forged-x")).toBe(429);
+    // Requests without a token were limited there all along.
+    expect(await get("/v1/private")).toBe(429);
+  });
+
+  it("keeps the address limit on public routes even when a token is sent", async () => {
+    const { get } = await shared();
+    for (let i = 0; i < 3; i++) expect(await get("/v1/public", "good-a")).toBe(200);
+    expect(await get("/v1/public", "good-a")).toBe(429);
   });
 });
 
