@@ -3,7 +3,7 @@
 # Starts everything a run needs and nothing remote: the E2E sign-in stub, Vite pointed at that stub (so the browser
 # never contacts a hosted Supabase project), the synthetic template (rebuilt from the migrations and the fictional
 # catalogue), then the suite's run.sh for each run, and stops only what it started.
-# Needs: PostgreSQL on localhost:54330 (PG_BIN, or psql on PATH), Chrome (CHROME_PATH or the default install path),
+# Needs: PostgreSQL on localhost:54330, or E2E_PG_PORT for a disposable cluster (PG_BIN, or psql on PATH), Chrome (CHROME_PATH or the default install path),
 # `npm install` in scripts/e2e-customer (playwright-core, axe-core). No .env is read for the browser settings.
 set -u
 SUITE="${1:?usage: run-suite.sh customer|staff [runs]}"

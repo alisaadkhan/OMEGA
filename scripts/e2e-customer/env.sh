@@ -1,6 +1,6 @@
 # Customer E2E runs: isolated database mushin_e2e (reset from mushin_e2e_template before every run).
-export DATABASE_URL=postgres://postgres@localhost:54330/mushin_e2e
-export DIRECT_URL=postgres://postgres@localhost:54330/mushin_e2e
+export DATABASE_URL=postgres://postgres@localhost:${E2E_PG_PORT:-54330}/mushin_e2e
+export DIRECT_URL=postgres://postgres@localhost:${E2E_PG_PORT:-54330}/mushin_e2e
 export DATABASE_SSL_CA_FILE=
 export NODE_ENV=development
 export PORT=4000
@@ -33,6 +33,9 @@ export RATE_LIMIT_MAX_REQUESTS=2000
 export OUTREACH_EMAIL_MODE=test
 # Customer notification emails: recorded by the mock provider, never delivered.
 export NOTIFY_EMAIL_MODE=test
+# No real mailbox in a test run (overnight 25 Dec): run.sh also loads .env, and without these blanks the reply inbox
+# would fall back to a real APPROACH_MAILBOX_* or SMTP_* login from .env. Blank = unset.
+export APPROACH_MAILBOX_USER= APPROACH_MAILBOX_PASS= SMTP_USER= SMTP_PASS= RESEND_API_KEY= RESEND_WEBHOOK_SECRET=
 # Supabase Auth admin lookups go to the auth stub (trusted email verification, audit SEC-03); a fixed test key, never a real one.
 export SUPABASE_URL=http://localhost:4999
 export SUPABASE_SERVICE_ROLE_KEY=e2e-service-key-not-a-secret

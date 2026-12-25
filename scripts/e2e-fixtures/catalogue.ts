@@ -2,7 +2,8 @@ import type { NewCreator, NewProfile } from "../../apps/api/src/modules/creators
 
 /**
  * Synthetic creator catalogue for the browser E2E (audit OPS-02). Every creator here is invented: the names say
- * "Fixture", handles start with "fx", contact details use the reserved example.com domain and an unassigned number
+ * "Fixture", handles start with "fx", emails use e2e-fixtures.mushiniq.com (the owner's own domain; that name has no mail
+ * server, and reserved domains such as example.com are refused by the search gate since 0148), phones an unassigned number
  * range, and nothing comes from a platform or a provider (no YouTube API data, so no retention duty). It replaces the
  * template copied from a developer's own catalogue, so a fresh clone (and CI) can build the same E2E database.
  *
@@ -25,9 +26,14 @@ const ig = (handle: string, followers: number, bio: string): NewProfile => ({
 const tt = (handle: string, followers: number, bio: string): NewProfile => ({
   platform: "tiktok", handle, followers, engagementRate: 6.5, posts: 500, avgLikes: Math.round(followers * 0.08), avgComments: Math.round(followers * 0.003), bio,
 });
-const email = (handle: string) => ({ kind: "email" as const, value: `${handle}@example.com`, trust: "likely" as const, source: "bio (synthetic fixture)" });
+const email = (handle: string) => ({ kind: "email" as const, value: `${handle}@e2e-fixtures.mushiniq.com`, trust: "likely" as const, source: "bio (synthetic fixture)" });
 const phone = (n: number) => ({ kind: "phone" as const, value: `+92 300 00000${String(n).padStart(2, "0")}`, trust: "unverified" as const, source: "bio (synthetic fixture)" });
-const creator = (c: Omit<NewCreator, "country" | "tags"> & { tags?: string[] }): NewCreator => ({ country: "PK", confirmedCountry: "PK", tags: [], ...c });
+// The search gate (migrations 0148-0150) also needs a main niche and a proven individual-creator classification, as the
+// catalogue pipeline records for real creators; the gate itself still hides the fixtures without an email, abroad,
+// possible minors and accounts below the follower minimum.
+const creator = (c: Omit<NewCreator, "country" | "tags"> & { tags?: string[] }): NewCreator => ({
+  country: "PK", confirmedCountry: "PK", tags: [], nicheMain: c.niches[0] ?? null, accountType: "INDIVIDUAL_CREATOR", accountTypeConfidence: "high", ...c,
+});
 
 export const FIXTURE_CREATORS: NewCreator[] = [
   // Food

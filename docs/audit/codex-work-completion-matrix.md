@@ -31,7 +31,7 @@ that rejects placeholder email addresses and its test (`fake@example.invalid`).
 |---|---|---|---|---|
 | `9087928` | catalogue expansion + outreach workflows | API + staff UI + tests | PASS | — |
 | `e5067ed`, `a1f3207` | guarded live YouTube discovery | quota reader + gates; official API only | PARTIAL | runs only with a worker (none in production, REL-001) |
-| `8f4f5f0`, `411059b`, `4ae8376` | search gate (0148–0150): complete, approachable, proven creators only | DB function + indexer + API | PASS (code) / FAIL (test data) | E2E synthetic template has 0 eligible creators (FUNC-003) — fix in CP-2 |
+| `8f4f5f0`, `411059b`, `4ae8376` | search gate (0148–0150): complete, approachable, proven creators only | DB function + indexer + API | PASS | FUNC-003 fixed 25 Dec (CP-1): the E2E fictional catalogue now sets niche and account type and uses a deliverable owner subdomain; 8 of 22 fixtures pass the gate; customer journey 84 PASS / 0 FAIL |
 | `1279e56`, `fff7b1c`, `babe471` | rate questions connected to the search gate; unified staff queues | API + staff UI | PASS | 0154 fixed the claim conflict (live since 24 Dec) |
 | `cc94b81` | Creator Checks enrich staff-linked social profiles | API + staff UI | PASS (int tests) | — |
 | `8a6bb56` | legal copy + version (`2026-12-14`) | public pages | PASS | must stay intact (protected) |
@@ -51,6 +51,6 @@ that rejects placeholder email addresses and its test (`fake@example.invalid`).
 
 ## 5. Work queued for CP-1 / CP-2
 
-1. FUNC-003 — make the E2E fictional catalogue pass the search gate (CP-2).
+1. ~~FUNC-003 — make the E2E fictional catalogue pass the search gate~~ — done 25 Dec (CP-1).
 2. FUNC-002 — range labels on cards / lists / campaigns (CP-2 if the contract change stays small; otherwise NEEDS APPROVAL because Search was frozen).
 3. Deployment of the 16 Dec work — NEEDS APPROVAL (Preview first).

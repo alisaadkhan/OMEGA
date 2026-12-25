@@ -1,7 +1,7 @@
 # Staff and team E2E (worktree MUSHIN-team): its own database, ports and sign-in stub, so it never shares state with
 # the customer harness (scripts/e2e-customer: mushin_e2e, :4000/:4999/:5173).
-export DATABASE_URL=postgres://postgres@localhost:54330/mushin_e2e_team
-export DIRECT_URL=postgres://postgres@localhost:54330/mushin_e2e_team
+export DATABASE_URL=postgres://postgres@localhost:${E2E_PG_PORT:-54330}/mushin_e2e_team
+export DIRECT_URL=postgres://postgres@localhost:${E2E_PG_PORT:-54330}/mushin_e2e_team
 export DATABASE_SSL_CA_FILE=
 export NODE_ENV=development
 export PORT=4100
@@ -35,3 +35,12 @@ export ALERT_WEBHOOK_URL=
 # Test harness only: workspaces get the trial at first sign-in so journeys have credits. Production default is
 # TRIAL_ACTIVATION=approval (staff approve each trial); that path is covered by trials.int.test.ts and the trial checks.
 export TRIAL_ACTIVATION=automatic
+# Safety pins matching the customer harness (overnight 25 Dec): run.sh also loads .env, so every sender, mailbox and
+# metered API a developer's .env may hold is pinned or blanked here (blank = unset). Nothing is delivered or read.
+export OUTREACH_EMAIL_MODE=test
+export NOTIFY_EMAIL_MODE=test
+export APPROACH_MAILBOX_USER= APPROACH_MAILBOX_PASS= SMTP_USER= SMTP_PASS= RESEND_API_KEY= RESEND_WEBHOOK_SECRET=
+export YOUTUBE_API_CALLS=off
+export YOUTUBE_API_KEY=
+export CATALOG_SEARCH_BACKEND=${E2E_SEARCH_BACKEND:-postgres}
+if [ "$CATALOG_SEARCH_BACKEND" = "postgres" ] && [ -z "${E2E_KEEP_MEILI:-}" ]; then export MEILISEARCH_HOST=; fi
