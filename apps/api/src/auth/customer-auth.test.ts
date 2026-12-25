@@ -91,6 +91,8 @@ describe("customer guard", () => {
     return { app, iss, resolved };
   }
 
+  // The first test pays for building the app and its signing key: 3.6 s for the whole file alone, but over the 5 s
+  // default under the full parallel unit run (25 Dec, same class as TEST-001), so it gets an explicit limit.
   it("rejects missing or malformed Authorization headers", async () => {
     const { app } = await appWithGuard();
     for (const authorization of [undefined, "Basic abc", "Bearer"]) {
@@ -98,7 +100,7 @@ describe("customer guard", () => {
       expect(res.statusCode).toBe(401);
       expect(res.json().error.code).toBe("UNAUTHENTICATED");
     }
-  });
+  }, 20_000);
 
   it("authenticates, resolves the tenant and exposes it to the handler", async () => {
     const { app, iss, resolved } = await appWithGuard();

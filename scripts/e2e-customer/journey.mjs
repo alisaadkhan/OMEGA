@@ -61,7 +61,7 @@ if (!ref) throw new Error("Set E2E_SUPABASE_REF");
 const shots = new URL(`shots/${label}/`, here);
 mkdirSync(shots, { recursive: true });
 const PSQL = join(process.env.PG_BIN ?? "", process.platform === "win32" ? "psql.exe" : "psql");
-const sql = (q) => execFileSync(PSQL, ["-h", "localhost", "-p", "54330", "-U", "postgres", "-d", "mushin_e2e", "-Atc", q], { encoding: "utf8" }).trim();
+const sql = (q) => execFileSync(PSQL, ["-h", "localhost", "-p", process.env.E2E_PG_PORT ?? "54330", "-U", "postgres", "-d", "mushin_e2e", "-Atc", q], { encoding: "utf8" }).trim();
 const results = [];
 const check = (area, name, ok, detail = "") => {
   results.push({ area, name, ok, detail: String(detail).slice(0, 300) });
@@ -218,7 +218,14 @@ if (phase === "main") {
     const t = await pageAs("outsider");
     await t.goto("http://localhost:5173/free-trial");
     const form = t.getByRole("form", { name: "Request your free trial" });
-    await form.waitFor({ timeout: 15000 });
+    // Run 10 (25 Dec): the page stayed on "Checking your sign-in..." although /v1/me answered 200 in 29 ms (TEST-008, cause
+    // unknown). If it happens again, record the stored session before failing, so the cause can be found. No retry.
+    if (!(await form.waitFor({ timeout: 15000 }).then(() => true, () => false))) {
+      const stored = await t.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("auth-token")).map((k) => { try { const v = JSON.parse(localStorage.getItem(k) ?? "{}"); return `${k} expires_at=${v.expires_at} now=${Math.floor(Date.now() / 1000)} confirmed=${Boolean(v.user?.email_confirmed_at)}`; } catch { return `${k} unreadable`; } }));
+      dbg(`TRIAL-STALL ${t.url()} :: ${stored.join(" | ") || "no stored session"}`);
+      console.log(`TRIAL-STALL ${stored.join(" | ") || "no stored session"}`);
+      await form.waitFor({ timeout: 1000 });
+    }
     check("trial", "signed in, the form uses the account's email and it cannot be changed", (await form.getByLabel("Your account email").inputValue()) === ids.outsider.email && await form.getByLabel("Your account email").evaluate((e) => e.readOnly));
     const send = form.getByRole("button", { name: "Request your free trial" });
     check("trial", "the request cannot be sent before agreeing to be contacted", await send.isDisabled());
@@ -525,6 +532,12 @@ if (phase === "main") {
   await shot(p, "04-campaign");
 
   // ── 6. Brain 2 live discovery with paid providers blank ──
+  // Catalogue searches cost a random 50-200 credits each (0127), so the owner's balance here differs per run and was once
+  // below the "Up to 5" quote (539 < 550 on 25 Dec: Confirm correctly disabled, the journey stopped). A labelled top-up,
+  // written as the billing engine writes one, keeps the owner's confirmation affordable; the outsider's unaffordable case
+  // below is unchanged, and the slow outsider steps let the 10 s billing cache refresh before the owner's dialog opens.
+  sql(`with lot as (insert into wp.credit_lots (workspace_id, source, amount, remaining, expires_at) values ('${ws}', 'adjustment', 1000, 1000, now() + interval '30 days') returning id)
+       insert into wp.credit_ledger (workspace_id, amount, kind, lot_id, source_ref, note) select '${ws}', 1000, 'grant', id, 'e2e-discovery-${label}', 'E2E discovery credits (test fixture)' from lot`);
   // An unaffordable size is checked on the outsider's own 200-credit trial; the owner's snapshot follows the paid search.
   const outsiderPage = await pageAs("outsider");
   await outsiderPage.goto("http://localhost:5173/dashboard");
@@ -597,28 +610,33 @@ if (phase === "main") {
   check("billing", "mock checkout activates the plan and grants its credits (provider mocked)", sub.status === "active" && sub.plan?.name === planName && sub.balance.available > 200, `${sub.status} ${sub.plan?.name} ${sub.balance.available}`);
   check("billing", "balance equals the ledger", Number(sql(`select coalesce(sum(remaining),0) from wp.credit_lots where workspace_id = '${ws}' and (expires_at is null or expires_at > now())`)) === sub.balance.available + sub.balance.reserved, `lots vs ${sub.balance.available}`);
 
-  // Contact reveal (mandate v3 journey 15): confirmed first, charged once by the server, then shown with who revealed it.
+  // Contact reveal was retired (owner, 6 Dec: customers see no contact details and write through Approach). Until 25 Dec
+  // this step still clicked "Unlock contact", which no longer exists, and the main phase crashed here unseen (TEST-005).
   {
     const withContact = (await apiSearch("owner", FX.second)).json.results[0];
     const before = (await api("owner", "GET", "/v1/billing/summary")).json.balance.available;
     const rp = await openProfile(p, FX.second);
-    await rp.getByRole("button", { name: /^Unlock contact for \d+ credits$/ }).click();
-    await p.getByRole("button", { name: /^Reveal for \d+ credits$/ }).click();
-    await p.waitForTimeout(1500);
+    check("profile", "the profile offers no contact unlock (reveal retired, owner 6 Dec)", (await rp.getByRole("button", { name: /Unlock contact|Reveal for/ }).count()) === 0);
+    const tried = await api("owner", "POST", `/v1/creators/${withContact.id}/reveal`, { confirmedCost: 5 }, { "idempotency-key": `e2e-reveal-retired-${label}` });
     const after = (await api("owner", "GET", "/v1/billing/summary")).json.balance.available;
-    const revealed = (await api("owner", "GET", `/v1/creators/${withContact.id}`)).json;
-    check("profile", "revealing a contact asks first, charges the server price once and shows the value", before - after === 5 && revealed.contacts.some((c) => c.value), `${before}→${after}; values ${revealed.contacts.filter((c) => c.value).length}`);
-    const again = await api("owner", "POST", `/v1/creators/${withContact.id}/reveal`, { confirmedCost: 5 }, { "idempotency-key": `e2e-reveal-again-${label}` });
-    check("profile", "revealing again is free (already revealed)", again.json?.charged === false && (await api("owner", "GET", "/v1/billing/summary")).json.balance.available === after, `${again.status} charged=${again.json?.charged}`);
+    check("profile", "a direct reveal call is refused (403 reveal_retired) and charges nothing", tried.status === 403 && tried.json?.error?.details?.reason === "reveal_retired" && after === before, `${tried.status} ${tried.json?.error?.details?.reason} ${before}→${after}`);
     await closeAll(p);
-    // Reach out (owner, 22 Nov): opens the creator's campaign (29 Nov: the Outreach page is gone); with no campaign, adding comes first.
+    // Reach out became Approach (owner, 6 Dec): it asks which campaign the message is for (with none, it makes "Untitled N"
+    // and opens a new message), states the price, and charges nothing until an email goes out. Until 25 Dec this step
+    // still clicked "Reach out", which no longer exists (TEST-005).
     {
-      const joined = (await api("owner", "GET", `/v1/campaigns?creatorId=${withContact.id}`)).json.campaigns.filter((c) => c.containsCreator && !c.archivedAt);
+      const before = (await api("owner", "GET", "/v1/billing/summary")).json.balance.available;
       const ro = await openProfile(p, FX.second);
-      await ro.getByRole("button", { name: "Reach out" }).click();
-      await p.waitForTimeout(1500);
-      if (joined.length) check("reach-out", "Reach out opens the creator's campaign", await p.getByRole("tab", { name: "Creators" }).first().isVisible().catch(() => false));
-      else check("reach-out", "Reach out on a creator in no campaign asks to add them to one first", await p.getByText("Add to a campaign first").isVisible().catch(() => false));
+      await ro.getByRole("button", { name: "Approach", exact: true }).first().click();
+      const picker = p.getByRole("dialog", { name: /^Approach / });
+      const compose = p.getByRole("region", { name: /^New message to / });
+      const shown = await Promise.any([picker.waitFor({ timeout: 15000 }).then(() => "picker"), compose.waitFor({ timeout: 15000 }).then(() => "compose")]).catch(() => "none");
+      const txt = shown === "picker" ? (await picker.innerText()).replace(/\s+/g, " ") : "";
+      const after = (await api("owner", "GET", "/v1/billing/summary")).json.balance.available;
+      check("reach-out", "Approach asks which campaign (or opens a new message when there is none), states the price, and charges nothing before sending", (shown === "compose" || (/Which campaign is this for\?/.test(txt) && /Sending costs \d+ credits, only if the email goes out/.test(txt))) && after === before, `${shown} ${before}→${after} ${txt.slice(0, 160)}`);
+      // The Approach dialog does not close on Escape (UX-A11Y-01, 25 Dec), and while it is open the rest of the page is hidden
+      // from the accessibility tree (aria-modal), so close it with its own button.
+      if (shown === "picker") await picker.getByRole("button", { name: "Close" }).click().catch(() => {});
       await closeAll(p);
     }
   }
@@ -688,8 +706,9 @@ this is not a creator!!`);
     await charge.waitFor({ timeout: 20000 }).catch(() => {});
     const label = (await charge.innerText().catch(() => "")).trim();
     await charge.click().catch(() => {});
-    await dlg.getByRole("button", { name: "Done" }).waitFor({ timeout: 30000 }).catch(() => {});
-    await dlg.getByRole("button", { name: "Done" }).click().catch(() => {});
+    // Since 13 Dec the finished dialog offers "See your creators" (was "Done"); until 25 Dec this step waited for "Done",
+    // the dialog stayed open and hid the rest of the page (TEST-005). No catch: a missing button must fail loudly.
+    await dlg.getByRole("button", { name: "See your creators" }).click({ timeout: 30000 });
     await p.getByRole("button", { name: /^Your creators/ }).click().catch(() => {});
     const mine = p.getByRole("region", { name: "Your creators" });
     await mine.getByText(FX.hiddenName).first().waitFor({ timeout: 20000 }).catch(() => {});
@@ -740,7 +759,21 @@ this is not a creator!!`);
   ];
   check("isolation", "another workspace gets 404 on every private record (no data leak)", outsiderBlocked.every((s) => s === 404), outsiderBlocked.join(","));
   check("isolation", "another workspace's activity, lists and analytics are empty", (await api("outsider", "GET", "/v1/activity")).json.events.length === 0 && (await api("outsider", "GET", "/v1/lists")).json.lists.length === 0);
-  check("isolation", "the catalog itself stays globally searchable", (await apiSearch("outsider", "food")).json.total === apiFood.total);
+  // Compared with the owner's search at the same moment (the first owner search came before discovery and uploads changed
+  // the catalogue); the owner may see its own private uploads on top (TEST-005, 25 Dec).
+  {
+    // The outsider's 200 trial credits are spent by now and a search costs 50-200 (run 11: 402), so it gets the same labelled
+    // test top-up as the owner, and the 10 s billing cache is given time to see it.
+    const otherWs = (await api("outsider", "GET", "/v1/me")).json.workspace.id;
+    sql(`with lot as (insert into wp.credit_lots (workspace_id, source, amount, remaining, expires_at) values ('${otherWs}', 'adjustment', 1000, 1000, now() + interval '30 days') returning id)
+       insert into wp.credit_ledger (workspace_id, amount, kind, lot_id, source_ref, note) select '${otherWs}', 1000, 'grant', id, 'e2e-isolation-${label}', 'E2E isolation credits (test fixture)' from lot`);
+    await new Promise((r) => setTimeout(r, 11000));
+    const outs = await apiSearch("outsider", "food");
+    const own = (await apiSearch("owner", "food")).json;
+    const uploads = Number(sql(`select count(*) from wp.creator_uploads where workspace_id = '${ws}'`));
+    const extra = (own?.total ?? 0) - (outs.json?.total ?? 0);
+    check("isolation", "the catalog itself stays globally searchable", outs.status === 200 && outs.json.total > 0 && extra >= 0 && extra <= uploads, `${outs.status} ${outs.json?.error?.code ?? ""} outsider ${outs.json?.total} owner ${own?.total} (owner uploads ${uploads}; first owner search ${apiFood.total})`);
+  }
 
   // ── 10b. No teams (owner, 17 Nov): no invitation page; export and account deletion ──
   const own = await pageAs("owner");
@@ -791,31 +824,38 @@ this is not a creator!!`);
   const pub = await pageAs(null);
   await pub.goto("http://localhost:5173/");
   await pub.locator("[data-plan] [data-feature]").first().waitFor({ timeout: 30000 });
-  const fmt = (n) => new Intl.NumberFormat("en-PK").format(n);
+  // The plan cards follow the owner's 7 Dec table (`1bc1463`, migration 0123): US dollars, six feature rows per plan
+  // (campaigns, lists, members, approach, live, uploads). Until 25 Dec this step still expected the older rupee cards and
+  // feature keys, and the main phase stopped here (TEST-005). Expected values come from the server's entitlements.
+  const en = (n) => new Intl.NumberFormat("en-US").format(n);
+  const usd = (minor) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: minor % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 }).format(minor / 100);
+  const many = (n, one) => `${en(n)} ${n === 1 ? one : `${one}s`}`;
   const expectCell = (p, key) => {
     const e = p.entitlements;
-    if (key === "campaigns") return e.campaignLimit === null ? "Unlimited" : `Up to ${e.campaignLimit}`;
-    if (key === "audience") return e.audienceViewsPerMonth === 0 ? "Not included" : "Included";
-    if (key === "email") return e.outreachEmailsPerMonth === 0 ? "Not included" : e.outreachEmailsPerMonth === null ? "Unlimited" : `${fmt(e.outreachEmailsPerMonth)} per billing period`;
-    return "Included";
+    if (key === "campaigns") return e.campaignLimit === null ? "Unlimited" : many(e.campaignLimit, "campaign");
+    if (key === "lists") return e.listLimit === null ? "Unlimited" : many(e.listLimit, "list");
+    if (key === "members") return e.listMemberLimit === null ? "Unlimited" : `Up to ${en(e.listMemberLimit)}${e.listLimit !== null ? ` (${en(e.listMemberLimit * e.listLimit)} total)` : " per list"}`;
+    if (key === "approach") return e.outreachEmailsPerMonth === 0 ? "Not included" : e.outreachEmailsPerMonth === null ? "Unlimited" : `Up to ${many(e.outreachEmailsPerMonth, "email")} / mo`;
+    if (key === "live") return e.liveRunLimit === null ? "Unlimited (uses credits)" : e.liveRunLimit === 0 ? "Not included" : `Up to ${many(e.liveRunLimit, "run")}`;
+    return e.uploadLimit === null ? "Unlimited (uses credits)" : e.uploadLimit === 0 ? "Not included" : `Up to ${many(e.uploadLimit, "creator")}`;
   };
   const pageMismatches = [];
   for (const p of catalog.plans) {
     const card = pub.locator(`[data-plan="${p.id}"]`);
-    if ((await card.locator('[data-role="price"]').innerText()).trim() !== fmt(p.display.monthly.amountMinor / 100)) pageMismatches.push(`${p.id} price`);
-    if ((await card.locator('[data-role="credits"]').innerText()).trim() !== fmt(p.monthlyCredits)) pageMismatches.push(`${p.id} credits`);
+    const price = (await card.locator('[data-role="price"]').innerText()).trim();
+    if (price !== usd(p.display.monthly.amountMinor)) pageMismatches.push(`${p.id} price ${price}`);
+    const credits = (await card.locator('[data-role="credits"]').innerText()).trim();
+    if (credits !== en(p.monthlyCredits)) pageMismatches.push(`${p.id} credits ${credits}`);
     if ((await card.locator('[data-feature="export"]').count()) !== 0) pageMismatches.push(`${p.id} still advertises data export`);
-    for (const key of ["existing", "new", "contact", "lists", "campaigns", "audience", "email", "outreach_log"]) {
-      const cell = card.locator(`[data-feature="${key}"]`);
-      if ((await cell.getAttribute("data-value")) !== expectCell(p, key)) pageMismatches.push(`${p.id} ${key}`);
-      const status = await cell.getAttribute("data-status");
-      if (key === "audience" && p.entitlements.audienceViewsPerMonth !== 0 && !catalog.availability.audienceDetails && status !== "coming_soon") pageMismatches.push(`${p.id} audience shown live`);
-      if (key === "email" && p.entitlements.outreachEmailsPerMonth !== 0 && catalog.availability.outreachEmail === "test" && status !== "test_mode") pageMismatches.push(`${p.id} email not marked test mode`);
+    for (const key of ["campaigns", "lists", "members", "approach", "live", "uploads"]) {
+      const shown = await card.locator(`[data-feature="${key}"]`).getAttribute("data-value", { timeout: 5000 }).catch(() => null);
+      if (shown !== expectCell(p, key)) pageMismatches.push(`${p.id} ${key}: "${shown}" (expected "${expectCell(p, key)}")`);
     }
   }
   const pricingText = await pub.locator("#pricing").innerText();
-  check("plans", "the pricing page shows exactly the server catalogue: prices, credits and every feature cell", pageMismatches.length === 0 && catalog.plans.map((x) => x.name).join() === "Starter,Growth,Scale", pageMismatches.join(", "));
-  check("plans", "no annual price, discount or payment method the server does not offer", !catalog.annualBilling && !/yearly|save 20%|JazzCash|EasyPaisa/i.test(pricingText));
+  check("plans", "the pricing page shows exactly the server catalogue: prices, credits and every feature cell", pageMismatches.length === 0 && catalog.plans.map((x) => x.name).join() === "Starter,Growth,Agency", `${catalog.plans.map((x) => x.name).join()} ${pageMismatches.join(", ")}`);
+  // Annual billing is switched on in the server settings (0123, owner 7 Dec): the page offers it exactly when the server does.
+  check("plans", "annual prices appear exactly when the server offers them; no payment method the server does not offer", (catalog.annualBilling ? /Annual/.test(pricingText) : !/Annual|yearly/i.test(pricingText)) && !/JazzCash|EasyPaisa/i.test(pricingText), `annualBilling=${catalog.annualBilling}`);
   check("a11y", "Pricing: no serious or critical WCAG 2.2 A/AA issues", (await axeFindings(pub)).length === 0, (await axeFindings(pub)).join(" | "));
   await pub.context().close();
 
@@ -851,11 +891,14 @@ this is not a creator!!`);
 
   // Data export was removed (owner, 17 Nov): the API has no export route on any plan.
   check("plans", "data export no longer exists", (await api("owner", "POST", "/v1/exports", { kind: "lists" }, { "idempotency-key": `e2e-x1-${label}` })).status === 404);
-  const emailDenied = (await api("owner", "POST", `/v1/campaigns/${k.id}/creators/${rw.id}/emails`, { contactId: rw.id, subject: "Hi", body: "Hello", confirm: true }, { "idempotency-key": `e2e-m1-${label}` })).json;
   await nav(pl, "Campaigns");
   await pl.getByRole("button", { name: /Eid food push/ }).first().click();
   await pl.getByRole("heading", { name: "Eid food push" }).waitFor();
-  check("plans", "Starter: outreach email is refused by the API", emailDenied?.error?.details?.reason === "plan_feature");
+  // Since the owner's 7 Dec table every plan includes Approach emails (Starter 40 a month); until 25 Dec this step expected
+  // Starter to refuse outreach (TEST-005). Nothing is sent here.
+  const starterUsage = (await api("owner", "GET", "/v1/outreach/usage")).json;
+  const starterPlan = catalog.plans.find((x) => x.id === "explorer");
+  check("plans", "Starter: the outreach allowance is the plan's, and nothing is delivered in this stack", starterUsage.limit === starterPlan.entitlements.outreachEmailsPerMonth && starterUsage.mode !== "live", `${starterUsage.limit} vs ${starterPlan.entitlements.outreachEmailsPerMonth}, mode ${starterUsage.mode}`);
 
   // Upgrade to Scale (mock provider; effective now): the email panel unlocks, nothing is deleted.
   const campaignsBefore = sql(`select count(*) from wp.campaigns where workspace_id = '${ws}'`);
@@ -864,20 +907,26 @@ this is not a creator!!`);
   for (let i = 0; i < 30; i++) { plan = (await api("owner", "GET", "/v1/billing/summary")).json.plan?.name; if (plan === "Agency") break; await new Promise((r) => setTimeout(r, 1000)); }
   check("plans", "upgrade to Agency applies after the (mock) provider confirms it; every campaign is kept", change.status === 202 && plan === "Agency" && sql(`select count(*) from wp.campaigns where workspace_id = '${ws}'`) === campaignsBefore, `${change.status} ${plan}`);
   check("plans", "Scale: unlimited campaigns (a restore that was refused on Starter now works)", (await api("owner", "PATCH", `/v1/campaigns/${sql(`select id from wp.campaigns where workspace_id = '${ws}' and name = 'Starter slot 0'`)}`, { status: "paused" })).status === 200);
-  await pl.reload();
+  // Clean addresses since 8 Dec: a reload stays on /dashboard/campaigns, which has no greeting, so open the dashboard.
+  await pl.goto("http://localhost:5173/dashboard");
   await pl.getByRole("heading", { name: /Welcome back, Olivia/ }).waitFor({ timeout: 30000 });
   check("plans", "Scale: data export does not exist either", (await api("owner", "POST", "/v1/exports", { kind: "lists" }, { "idempotency-key": `e2e-x2-${label}` })).status === 404);
   const usage = (await api("owner", "GET", "/v1/outreach/usage")).json;
-  check("plans", "Scale: 2,000 outreach emails per billing period, in test mode (nothing is delivered)", usage.limit === 2000 && usage.used === 0 && usage.mode === "test");
+  const agency = catalog.plans.find((x) => x.id === "scale");
+  check("plans", "Agency: the plan's outreach allowance per billing period, none used, nothing delivered", usage.limit === agency.entitlements.outreachEmailsPerMonth && usage.used === 0 && usage.mode !== "live", `${usage.limit} vs ${agency.entitlements.outreachEmailsPerMonth}, used ${usage.used}, mode ${usage.mode}`);
   await pl.context().close();
 
   // ── 11. Sign out (sidebar) ──
+  // Clean addresses since 8 Dec (/login, not #/login), and the sign-in page is itself titled "Welcome back", so only the
+  // dashboard greeting with the name counts as still signed in (updated 25 Dec, TEST-005).
   check("profile", "the profile area has no menu or buttons (owner, 17 Nov)", (await p.getByRole("button", { name: "Account menu" }).count()) === 0);
-  await p.getByRole("navigation", { name: "Main" }).locator("xpath=ancestor::aside").getByRole("button", { name: "Sign out" }).click().catch(() => {});
+  await p.getByRole("navigation", { name: "Main" }).locator("xpath=ancestor::aside").getByRole("button", { name: "Sign out" }).click();
   await p.waitForTimeout(2500);
-  await p.goto("http://localhost:5173/dashboard");
-  await p.waitForTimeout(2500);
-  check("auth", "after sign-out the dashboard is not reachable", /#\/(login|landing)?$|#\/login/.test(p.url()) || !(await p.getByRole("heading", { name: /Welcome back/ }).isVisible().catch(() => false)), p.url());
+  // pageAs writes the session into the browser on every page load (addInitScript), so opening /dashboard again signs the
+  // test straight back in (run 12, 25 Dec: the logout call returned 204, then the new visit was signed in). Check what the
+  // app itself did instead, as the account-deletion check does: the session is gone and the dashboard was left.
+  const tokenLeft = await p.evaluate((k) => localStorage.getItem(k), `sb-${ref}-auth-token`);
+  check("auth", "after sign-out the session is removed from the browser and the dashboard is left", tokenLeft === null && !new URL(p.url()).pathname.startsWith("/dashboard"), `${p.url()} session ${tokenLeft ? "still stored" : "removed"}`);
   await p.context().close();
 } else {
   // ── After restarting the API and worker: everything persisted and search still answers ──
@@ -981,3 +1030,4 @@ await browser.close();
 const passed = results.filter((r) => r.ok).length;
 appendFileSync(new URL("results.jsonl", here), `${JSON.stringify({ label, phase, at: new Date().toISOString(), passed, failed: results.length - passed, results })}\n`);
 console.log(JSON.stringify({ label, phase, passed, failed: results.length - passed }));
+if (passed < results.length) process.exitCode = 1;

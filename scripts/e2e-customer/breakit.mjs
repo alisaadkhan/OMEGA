@@ -17,10 +17,11 @@ const ref = process.env.E2E_SUPABASE_REF ?? "localhost";
 const shots = new URL(`shots/${label}/`, here);
 mkdirSync(shots, { recursive: true });
 const PSQL = join(process.env.PG_BIN ?? "", process.platform === "win32" ? "psql.exe" : "psql");
-const sql = (q) => execFileSync(PSQL, ["-h", "localhost", "-p", "54330", "-U", "postgres", "-d", "mushin_e2e", "-Atc", q], { encoding: "utf8" }).trim();
+const sql = (q) => execFileSync(PSQL, ["-h", "localhost", "-p", process.env.E2E_PG_PORT ?? "54330", "-U", "postgres", "-d", "mushin_e2e", "-Atc", q], { encoding: "utf8" }).trim();
 // The most a search costs, which the customer confirms (owner, 7 Dec: each search draws 50 up to this).
 const SEARCH_PRICE = Number(sql("select credits from platform.credit_action_costs where action = 'search_existing'"));
 const results = [];
+const navRetries = [];
 const check = (id, name, ok, detail = "") => {
   results.push({ id, name, ok, detail: String(detail).slice(0, 300) });
   console.log(ok ? "PASS" : "FAIL", "|", id, "|", name, detail ? `| ${String(detail).slice(0, 200)}` : "");
@@ -64,10 +65,23 @@ const nav = async (p, name) => {
   // A click while the dashboard is still loading can be undone by its first render: wait until the page is settled.
   await p.waitForLoadState("networkidle").catch(() => {});
   // The sidebar says "Search" for the Search & Discovery page (redesign 2026-11-16).
-  await p.getByRole("button", { name: name === "Search & Discovery" ? "Search" : name, exact: true }).first().click();
+  const item = p.getByRole("button", { name: name === "Search & Discovery" ? "Search" : name, exact: true }).first();
+  const clicked = await item.elementHandle();
+  await item.click();
+  // A first click right after the dashboard loads was sometimes ignored (CP-7, 25 Dec: the address stayed /dashboard).
+  // Click once more, but say so in the log and count it, so an ignored click is never hidden (register TEST-003).
+  const opened = await p.getByRole("heading", { name, exact: true }).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+  if (!opened) {
+    navRetries.push(name);
+    // Still attached = the click reached a live button that did nothing; detached = the page was re-rendered under it.
+    const attached = await clicked?.evaluate((el) => el.isConnected).catch(() => false);
+    console.log(`NAV-RETRY ${name}: ${p.url()} :: clicked button still attached: ${attached}`);
+    await item.click();
+  }
   // On a failure, print what the page showed so the cause is in the run log.
   await p.getByRole("heading", { name, exact: true }).first().waitFor({ timeout: 15000 }).catch(async (e) => {
     console.log(`NAV-DEBUG ${name}: ${p.url()} :: ${(await p.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 600)}`);
+    await shot(p, `nav-fail-${name.replace(/\W+/g, "-")}`);
     throw e;
   });
 };
@@ -279,12 +293,14 @@ not a creator!`);
   await d.getByText("Added").first().waitFor({ timeout: 20000 });
   const after = (await api("owner", "GET", "/v1/billing/summary")).json.balance.available;
   check("UPL-2", "a creator MUSHIN already has is charged the upload price once and added", before - after === price && sql(`select count(*) from wp.creator_uploads u join gcp.creators c on c.id = u.creator_id where u.workspace_id = '${ws}' and c.display_name = '${FX.mainName}'`) === "1", `${before}→${after}`);
-  await d.getByRole("button", { name: "Done" }).click();
+  // Since 13 Dec the finished dialog offers "See your creators", which closes it and opens Your creators (was "Done").
+  await d.getByRole("button", { name: "See your creators" }).click();
   await p.getByRole("button", { name: /^Your creators/ }).click().catch(() => {});
   const mine = p.getByRole("region", { name: "Your creators" });
   await mine.waitFor({ timeout: 15000 });
   // The journey uploads its own creator from the same account first (owner, 1 Dec), so look for this one by name.
-  check("UPL-3", "My uploads shows the uploaded creator", (await mine.getByRole("button", { name: new RegExp(FX.mainName) }).count()) === 1);
+  // The card shows the name as text beside a "View Profile" button (card redesign, 13 Dec); it is no longer one button.
+  check("UPL-3", "My uploads shows the uploaded creator", (await mine.getByText(FX.mainName, { exact: true }).count()) === 1);
   await shot(p, "upl-ui");
   await p.context().close();
 }
@@ -319,12 +335,17 @@ not a creator!`);
 // ── CRD: two users spending the last credits at the same time ──
 {
   const bal = (await api("outsider", "GET", "/v1/billing/summary")).json?.balance?.available ?? -1;
-  const spendsBefore = Number(sql(`select count(*) from wp.credit_ledger where workspace_id = '${otherWs}' and kind = 'spend' and action = 'search_existing'`));
+  const spendsBefore = Number(sql(`select count(distinct reservation_id) from wp.credit_ledger where workspace_id = '${otherWs}' and kind = 'spend' and action = 'search_existing'`));
+  const spentBefore = Number(sql(`select coalesce(-sum(amount), 0) from wp.credit_ledger where workspace_id = '${otherWs}' and kind = 'spend' and action = 'search_existing'`));
   const attempts = await Promise.all(Array.from({ length: 12 }, (_, i) => api("outsider", "POST", "/v1/search", { text: `food ${i}`, filters: {}, confirmedCost: SEARCH_PRICE })));
   const ok = attempts.filter((a) => a.status === 200).length;
-  const spendsAfter = Number(sql(`select count(*) from wp.credit_ledger where workspace_id = '${otherWs}' and kind = 'spend' and action = 'search_existing'`));
+  const spendsAfter = Number(sql(`select count(distinct reservation_id) from wp.credit_ledger where workspace_id = '${otherWs}' and kind = 'spend' and action = 'search_existing'`));
   const after = (await api("outsider", "GET", "/v1/billing/summary")).json?.balance?.available ?? -1;
-  check("CRD-3", "the charges equal the balance change (each answered search charged its price once)", bal - after === ok * 50, `${bal} - ${after} vs ${ok} x 50`);
+  // A search costs a random 50 to 200 credits since 7 Dec (0127); until 25 Dec this check assumed 50 each (TEST-007).
+  const charged = Number(sql(`select coalesce(-sum(amount), 0) from wp.credit_ledger where workspace_id = '${otherWs}' and kind = 'spend' and action = 'search_existing'`)) - spentBefore;
+  check("CRD-3", "the balance change equals the ledger charges, each answered search charged once within 50 to the list price", bal - after === charged && charged >= ok * 50 && charged <= ok * SEARCH_PRICE, `${bal} - ${after} = ${bal - after}; ledger ${charged} for ${ok} answered (list price ${SEARCH_PRICE})`);
+  // One charge can take credits from two lots (two ledger rows, one reservation): count reservations, not rows (TEST-007,
+  // run 10: 6 rows for 5 answered searches, one reservation of 123 paid 26 + 97).
   check("CRD-1", "12 concurrent paid searches never charge more than answered, never twice", spendsAfter - spendsBefore === ok, `${ok} answered, ${spendsAfter - spendsBefore} charges`);
   check("CRD-2", "the balance never goes negative", after >= 0 && bal >= 0, `${bal} → ${after}`);
 }
@@ -375,7 +396,15 @@ not a creator!`);
     await p.getByLabel("Work email").fill(email);
     await p.getByLabel("Password").fill("A-long-passphrase-2026");
     await p.getByRole("checkbox").check();
-    await p.getByRole("button", { name: /Create account|Start/i }).first().click();
+    // The E2E stack uses Cloudflare's test key, so the page loads the real Turnstile script; until it answers, the button
+    // says "Verifying security check..." (run 6, 25 Dec: no "Create account" button within 30 s; TEST-006). Wait up to 45 s
+    // and, if it is still not there, log what the button says and keep a screenshot, then fail as before.
+    const create = p.getByRole("button", { name: /Create account|Start/i }).first();
+    if (!(await create.waitFor({ timeout: 45000 }).then(() => true, () => false))) {
+      console.log(`SIGNUP-NOT-READY ${shape}: submit button says "${await p.locator('form button[type="submit"]').first().innerText().catch(() => "?")}"`);
+      await shot(p, `signup-not-ready-${shape}`);
+    }
+    await create.click();
     // The sign-up goes out once the inline Turnstile box has its token (7 Dec), which takes a moment.
     for (let i = 0; i < 60 && sent.length === 0; i++) await p.waitForTimeout(250);
     await p.waitForTimeout(1500);
@@ -399,5 +428,6 @@ not a creator!`);
 writeFileSync(new URL(`breakit-${label}.json`, here), JSON.stringify({ label, results, consoleErrors, serverErrors }, null, 1));
 check("HEALTH-1", "no server error (5xx) during the run", serverErrors.length === 0, serverErrors.slice(0, 3).join(" | "));
 check("HEALTH-2", "no uncaught page error during the run", consoleErrors.length === 0, consoleErrors.slice(0, 3).join(" | "));
-console.log(JSON.stringify({ label, passed: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length }));
+console.log(JSON.stringify({ label, passed: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length, navRetries }));
+if (results.some((r) => !r.ok)) process.exitCode = 1;
 await browser.close();

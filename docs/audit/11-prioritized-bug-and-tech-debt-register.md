@@ -9,23 +9,32 @@ Format per the brief (Section 7). P0 = launch blocker, P1 = pre-scale critical, 
 |---|---|---|---|---|---|
 | REL-001 | No background worker in production | High | P0 | Confirmed Functional Defect | Tested (env + code) |
 | OPS-001 | Live code older than live schema; 0154 and 16 Dec code not deployed | Medium | P0 | Potential Risk | Tested (read-only) |
-| FUNC-003 | E2E synthetic template has 0 searchable creators | Medium | P1 | Confirmed Functional Defect (test infra) | Tested & Failed |
-| PERF-004 | Per-IP rate limit counts every signed-in request; shared IPs share one bucket | Medium | P1 | Potential Risk | Partially Tested |
-| SEC-001 | Catalogue tables readable by the tenant role; hidden/minor filtering only in SQL | Medium | P1 | Potential Risk | Partially Tested |
+| FUNC-003 | E2E synthetic template has 0 searchable creators — **Fixed locally 25 Dec (CP-1): 8 of 22 eligible; journey 84/0** | Medium | P1 | Confirmed Functional Defect (test infra) | Tested & Failed |
+| PERF-004 | Per-IP rate limit counts every signed-in request; shared IPs share one bucket — **Fixed locally 25 Dec (CP-2): per-account bucket on guarded routes; forged tokens charged to the IP; not deployed** | Medium | P1 | Potential Risk | Partially Tested |
+| SEC-001 | Catalogue tables readable by the tenant role; hidden/minor filtering only in SQL — **Mitigated 25 Dec (CP-2): guard test `catalogue-visibility-guard.int.test.ts` (4/4); RLS/view still open** | Medium | P1 | Potential Risk | Partially Tested |
 | PERF-001 | One API process saturates at ~66 req/s; p95 6 s at 250 users | Medium | P1 | Measured Performance Problem | Tested |
-| SEC-002 | vite (critical, dev server), tar (high, install-time) advisories | Medium | P1 | Confirmed Vulnerability (dev/build) | Tested & Failed |
+| SEC-002 | vite (critical, dev server), tar (high, install-time) advisories — **Assessed 25 Dec (CP-2): patch-level fixes; not applied (lockfile change); see run log** | Medium | P1 | Confirmed Vulnerability (dev/build) | Tested & Failed |
 | OBS-001 | No error tracking | Medium | P1 | Architectural Recommendation | Tested (absent) |
 | FUNC-002 | Range prices and non-Video prices never reach cards, lists, filter | Medium | P1 | Confirmed Functional Defect | Tested (code) |
-| FUNC-001 | Meilisearch backend ignores the price filter | Low | P2 | Confirmed Functional Defect (latent) | Tested (code) |
+| FUNC-001 | Meilisearch backend ignores the price filter — **Fixed locally 25 Dec (CP-2): price-filtered searches answered from PostgreSQL; 3 tests** | Low | P2 | Confirmed Functional Defect (latent) | Tested (code) |
 | PERF-002 | 238 kB gzip main chunk before first paint; hero fades in from 0 | Medium | P2 | Measured Performance Problem | Partially Tested |
-| A11Y-001 | `#06B6D4` text on white (2.43:1) in the shortlist drawer | Medium | P2 | Confirmed Functional Defect | Tested (ratio + code) |
-| UX-001 | No robots.txt, sitemap, Open Graph tags | Low | P2 | Confirmed Functional Defect | Tested (live) |
+| A11Y-001 | ~~`#06B6D4` text on white in the shortlist drawer~~ **Withdrawn 25 Dec: not a defect** (the drawer is `#0A0F24`; 7.82:1) | — | — | Withdrawn (false positive) | Tested (ratio + code, CP-2) |
+| UX-001 | No robots.txt, sitemap, Open Graph tags — **Partly fixed 25 Dec (CP-2): OG/Twitter preview tags added; robots.txt + sitemap NEED APPROVAL (site is deliberately `noindex`)** | Low | P2 | Confirmed Functional Defect | Tested (live) |
 | PERF-003 | `count(*) over()` scores every match | Low | P3 | Measured Performance Problem | Tested |
-| TEST-001 | Two unit tests time out under full parallel load | Low | P2 | Confirmed Functional Defect (test) | Tested & Failed |
-| TEST-002 | Load-harness races no longer exercise money | Low | P2 | Potential Risk | Tested |
-| FUNC-004 | 3 known Search defects kept as `it.fails` | Low | P3 | Confirmed Functional Defect | Tested (expected fail) |
+| TEST-001 | Two unit tests time out under full parallel load — **Fixed locally 25 Dec (CP-2): explicit timeouts** | Low | P2 | Confirmed Functional Defect (test) | Tested & Failed |
+| TEST-002 | Load-harness races no longer exercise money — **Fixed locally 25 Dec (CP-7): search race 8 paid / 12 refused / 0 negative lots; Approach race 1 thread of 20** | Low | P2 | Potential Risk | Tested & Fixed |
+| TEST-005 | Customer E2E main phase has not finished since about 6 Dec: a journey step clicked "Unlock contact", which was removed on 6 Dec (`14a6c07`); the old runner hid the crash (TEST-004), so every check after it went untested | Medium | P1 | Confirmed (test gap, not a product bug) | Tested & Fixed (step rewritten 25 Dec) |
+| TEST-006 | Customer E2E sign-up depends on the internet: the stack uses Cloudflare's test site key, so the page loads the real Turnstile script, and the button reads "Verifying security check..." until it answers (run 6, 25 Dec: no "Create account" within 30 s) | Low | P3 | Potential Risk (cause inferred, not confirmed) | Tested (intermittent) |
+| TEST-007 | Break-it CRD-3 assumed every search costs 50 credits (random 50-200 since 7 Dec; run 7: one search cost 82), and CRD-1 counted ledger rows, so a charge paid from two lots looked like two (run 10) | Low | P2 | Confirmed (test bugs; ledger verified correct) | Tested & Fixed |
+| TEST-008 | The free-trial page stayed on "Checking your sign-in..." for 15 s in one run although `/v1/me` answered 200 in 29 ms | Medium | P2 | Potential Risk (cause unknown; may be a real frontend auth-state stall) | Tested (once in 8 runs) |
+| UX-A11Y-01 | The Approach dialog (`ApproachPicker`) does not close on Escape; Escape closes the profile under it and leaves the dialog open over the search page | Low | P3 | Confirmed | Tested (screenshot, run 7) |
+| PERF-005 | A plain `npx vite build` in this checkout makes React's development bundle (main chunk 1,130.67 kB, gzip 308.98 kB); with `NODE_ENV=production` it is 798.58 kB / 238.01 kB, as on 24 Dec | Medium | P1 | Potential Risk (cause not confirmed) | Tested |
+| TEST-003 | Customer E2E break-it: the first sidebar click right after `/dashboard` loads is ignored (run 4, 25 Dec: both Campaigns visits; the second click works) | Low | P2 | Potential Risk (cause not confirmed) | Tested (reproduced) |
+| TEST-004 | Customer E2E runner ended with exit 0 when a phase crashed — **Found and fixed locally 25 Dec (CP-7)** | Medium | P1 | Confirmed Functional Defect (test harness) | Tested & Fixed |
+| FUNC-004 | 3 known Search defects kept as `it.fails` — **Fixed locally 25 Dec (CP-2): VAR-C05, VAR-L03, IDX-07b pass (0155); not deployed** | Low | P3 | Confirmed Functional Defect | Tested (expected fail) |
+| FUNC-005 | Support gets a server error (500) opening a creator's rate catalogue — **Found and fixed locally 25 Dec (CP-6): 403 now** | Low | P2 | Confirmed Functional Defect | Tested & Fixed (staff E2E + int test) |
 | A11Y-002 | `text-slate-400` (2.56:1) on 28 customer text elements | Low | P2 | Potential Risk | Partially Tested |
-| UX-003 | "Plans could not be loaded." has no retry | Low | P2 | Confirmed Functional Defect | Tested (code) |
+| UX-003 | ~~"Plans could not be loaded." has no retry~~ **Withdrawn 25 Dec: not a defect** (a Try again button calls `refetch`, `LandingBottom.tsx:41`, since 16 Nov) | — | — | Withdrawn (false positive) | Tested (code + blame, CP-2) |
 | SEC-003 | Mock and sandbox Paddle secrets present in production env | Low | P3 | Potential Risk | Tested (names only) |
 | SEC-005 | Live PostgREST exposure/grants not verified | Medium | P1 | Unexamined / Blocked Area | Blocked |
 | COMP-001 | No cross-browser / mobile / browser E2E run | Medium | P1 | Unexamined / Blocked Area | Not Tested |
@@ -142,10 +151,9 @@ Format per the brief (Section 7). P0 = launch blocker, P1 = pre-scale critical, 
 - **Problem:** 238 kB gzip main chunk; hero starts at `opacity: 0`. **Impact:** slower first impression on mobile (not measured).
 - **Remediation:** split landing motion/showcase into a lazy chunk, render the hero visible at first paint, run Lighthouse before/after. **P2, Med.**
 
-## A11Y-001 — Cyan text on white
-- **Severity:** Medium · **Classification:** Confirmed Functional Defect · **Evidence:** Tested · **Location:** `frontend/src/app/components/dashboard/ShortlistDrawer.tsx:178`, `:207`
-- **Reference:** `#06B6D4` on `#FFFFFF` = 2.43:1 (AA 4.5:1).
-- **Remediation:** `text-cyan-700` (5.36:1) or `text-cyan-800`. **P2 (quick win), Low.**
+## A11Y-001 — Cyan text on white (WITHDRAWN 25 Dec, false positive)
+- **Original claim (24 Dec):** `#06B6D4` on `#FFFFFF` = 2.43:1 at `ShortlistDrawer.tsx:178`, `:207`.
+- **Correction (CP-2, Verified):** the drawer panel is `bg-[#0A0F24]` (`ShortlistDrawer.tsx:124`), so the text is `#06B6D4` on `#0A0F24` = **7.82:1**, which passes AA. The 24 Dec ratio assumed a white background without reading the container. The other 16 cyan-text uses were checked: text sits on navy (toast `toast.tsx:105`, drawer, dark buttons) and the rest are icons. No change made. Rule kept for new work: cyan text on white uses `#0E7490` (5.36:1).
 
 ## UX-001 — No robots.txt, sitemap, preview tags
 - **Severity:** Low · **Evidence:** Tested (live 404s) · **Location:** `frontend/public/`, `frontend/index.html`
@@ -163,6 +171,48 @@ Format per the brief (Section 7). P0 = launch blocker, P1 = pre-scale critical, 
 - **Severity:** Low · **Evidence:** Tested · **Location:** `scripts/stress-test.ts:186-217`
 - **Problem:** the search race finds 0 creators (free) and the Approach race needs an email provider; the "new, charged" mix appends a random number, so most "charged" searches find nothing and are free.
 - **Remediation:** race on a text the seeded catalogue matches; configure the mock email provider in the E2E env. **P2, Low.**
+- **Fixed locally 25 Dec (CP-7):** the mix searches seeded niches with a follower filter (422 spends, 49,895 credits charged); the search race uses "beauty" (8 paid, 12 refused, 948 of 1,000 spent, 0 negative lots); the Approach race uses a loopback test mailbox and a creator sealed with the API key (1 thread created, 19 refused with 409, 100 credits charged once).
+
+## TEST-005 — The customer main journey stopped at a retired step
+- **Severity:** Medium · **Evidence:** Tested 25 Dec (CP-7): runs 3, 4 and 5 all timed out at `journey.mjs` "Unlock contact for N credits" after 82 passing checks and printed no main summary line; the frontend has had no such button since `14a6c07` (6 Dec, owner: customers see no contact details, Approach instead). `POST /v1/creators/:id/reveal` refuses with 403 `reveal_retired` unless `contactReveal` is set, which only the acceptance harness does (`apps/api/src/acceptance/harness.ts:169`). Earlier runs today stopped at other steps that were fixed one by one (search wait, discovery confirm). · **Location:** `scripts/e2e-customer/journey.mjs`
+- **Fix (local):** the step now checks that the profile offers no unlock and that a direct reveal call is refused with nothing charged. The next step was stale too (run 6): it clicked "Reach out", which became Approach on 6 Dec; it now checks the Approach dialog (which campaign, the stated price, nothing charged before sending). Steps after these had not run since about 6 Dec.
+- **Lesson:** a phase without its summary line is a failure; `run.sh` now exits 1 for it (TEST-004). The unused frontend hooks `useRevealContact` and `useForgetReveal` (`frontend/src/app/api/search.ts`) can be deleted later. **P1.**
+
+## TEST-006 — Sign-up checks wait on Cloudflare
+- **Severity:** Low · **Evidence:** Tested 25 Dec (CP-7 run 6): `breakit.mjs` timed out after 30 s waiting for a "Create account" button on `/signup`; the same step passed in run 5. `scripts/e2e/run-suite.sh:32` sets Cloudflare's always-pass test key, so `frontend/src/app/lib/turnstile.ts` loads `challenges.cloudflare.com`; `humanCheckLabel` shows "Verifying security check..." or "Complete security check to continue" until it answers. No screenshot was kept, so the cause is **inferred**.
+- **Change (local):** the step now waits up to 45 s and, if the button is still missing, logs what the submit button says and keeps a screenshot before failing (`SIGNUP-NOT-READY`). Nothing is retried silently.
+- **Remediation option:** serve a local stand-in for the Turnstile script in E2E, so sign-up checks need no internet. **P3.**
+
+## TEST-007 — A credit check that assumed a fixed price
+- **Evidence:** Tested 25 Dec (run 7): `breakit.mjs` CRD-3 compared the balance change with `answered × 50`; one answered search cost 82 (ledger row -82). Fixed: the check now compares the balance change with the ledger's spend rows and requires each charge to fall within 50 and the list price. **P2.**
+
+## TEST-008 — Sign-in check that did not finish
+- **Severity:** Medium (if it is a product bug, a signed-in person can be left on a waiting message) · **Evidence:** Tested 25 Dec (CP-7 run 10, `customer-20261225-213042-1`): screenshot shows "Checking your sign-in..."; the API log shows one `GET /v1/me` answered 200 in 29 ms at 16:31:33 and no retry; the browser saw the 200; no console error; the state is `loading` only while the session is unknown or the `me` query is pending (`frontend/src/app/auth/AuthContext.tsx:140`). Passed in the 7 runs before. Cause **not found**.
+- **Next step:** the journey now records the stored session (expiry, confirmation) if it happens again, then fails as before. Look at supabase-js session restore and token refresh against the E2E stub. **P2.**
+
+## UX-A11Y-01 — The Approach dialog ignores Escape
+- **Severity:** Low · **Evidence:** Tested 25 Dec (run 7 screenshot `FAILED-main-0.png`): after Escape the profile closed and "Approach Fixture Food Lahore" stayed open. `frontend/src/app/components/dashboard/Approach.tsx` has no key handler; `CreatorProfilePanel.tsx:137` closes the profile on Escape. Because the dialog is `aria-modal`, screen readers and keyboard users stay inside it, but Escape, the usual way out, does nothing.
+- **Remediation:** close `ApproachPicker` on Escape (when not busy) and stop the event so the profile underneath stays open. Not changed tonight (product code; owner review). **P3.**
+
+## PERF-005 — Local build is a development build
+- **Severity:** Medium · **Evidence:** Tested 25 Dec (CP-7): plain build: 8 development-build markers (`jsxDEV`, `validateDOMNesting`), every JS chunk about twice its size (index 1,130.67 kB, Dashboard 739.56 kB, StaffPortal 768.49 kB); `NODE_ENV=production npx vite build`: index 798.58 kB / gzip 238.01 kB (identical to 24 Dec), Dashboard 374.43 kB, StaffPortal 383.95 kB (+2.75 kB: AI review card) · **Location:** `frontend/vite.config.ts` (`envDir: '..'`)
+- **Likely cause (not confirmed):** Vite reads the root `.env` (envDir `..`); a `NODE_ENV` value there switches the build to development. The `.env` file was not read (secret file rule).
+- **Remediation:** owner checks that neither the root `.env` used for builds nor Vercel's build settings set `NODE_ENV` to anything but `production`, and that the live JS bundle has no `jsxDEV`. Optionally make `npm run build` pass `--mode production` and set `NODE_ENV=production` explicitly. **P1, Medium.**
+
+## TEST-003 — An ignored first sidebar click (intermittent)
+- **Severity:** Low · **Evidence:** Tested (CP-1 on 24 Dec, CP-7 run 3, and both Campaigns visits in CP-7 run 4 on 25 Dec; the second click opened the page every time; earlier runs passed this step) · **Location:** `scripts/e2e-customer/breakit.mjs` `nav`, `frontend/src/app/components/dashboard/Dashboard.tsx`
+- **Problem:** right after `/dashboard` loads, a click on Campaigns in the sidebar did not change the page (address stayed `/dashboard`, screenshot `nav-fail-Campaigns.png`). Cause not found: the page state lives in `Dashboard`, so a re-mount during the first load would undo a click; not reproduced on demand.
+- **Interim:** the harness clicks once more and logs `NAV-RETRY <page>`, counted as `navRetries` in break-it's last line, so it is never hidden. **Remediation:** reproduce with a trace of the first load; if a re-mount is the cause, keep the view in the address only. **P3, Low.**
+
+## TEST-004 — Runner hid crashed phases
+- **Severity:** Medium · **Evidence:** Tested & Fixed · **Location:** `scripts/e2e-customer/run.sh`, `journey.mjs`, `breakit.mjs`
+- **Problem:** `run.sh` ignored each phase's exit code and ended with 0; a crash prints no `FAIL` line, so `run-suite.sh` reported green (run 3, 25 Dec: break-it crashed after 31 checks).
+- **Fixed locally 25 Dec (CP-7):** `run.sh` exits 1 if any phase fails; `journey.mjs` and `breakit.mjs` exit 1 when a check fails.
+
+## FUNC-005 — Support's rate catalogue read is a 500, not a 403
+- **Severity:** Low · **Evidence:** Tested (staff browser suite run 1, 25 Dec) · **Location:** `apps/api/src/modules/approach/rates.ts` `creatorRates`
+- **Problem:** Creator Checks loads the rate catalogue for every staff role. The database allows Admin and CEO only (`platform.staff_creator_rates`, 0142) and raises SQLSTATE 42501 for Support; the read path passed that through as an unhandled error (HTTP 500, logged at error level), while the save path already mapped it to 403. Support saw "Rates are available to Admin and the designated CEO account" either way, so no data leaked; the cost was false 500s in monitoring.
+- **Fix (local, 25 Dec):** the read path maps 42501 to `FORBIDDEN`. Test: `rates.int.test.ts` "Support is refused the rate catalogue with a 403, never a server error" (file 14/14). Staff suite run 2 onward: no 5xx. **Not committed.**
 
 ## FUNC-004 — Known Search defects (expected fails)
 - **Severity:** Low · **Evidence:** Tested (`it.fails`) · **Location:** `brain1.int.test.ts:266` (VAR-C05), `brain2.int.test.ts:522` (VAR-L03), `indexing.int.test.ts:152` (IDX-07b)
@@ -171,8 +221,8 @@ Format per the brief (Section 7). P0 = launch blocker, P1 = pre-scale critical, 
 ## A11Y-002 — Light grey body text
 - **Severity:** Low · **Evidence:** Partially Tested (28 uses counted, each not classified) · **Remediation:** `slate-500` for body text; keep `slate-400` only for disabled/placeholder. **P2, Low.**
 
-## UX-003 — Plans error state has no retry
-- **Severity:** Low · **Location:** `frontend/src/app/components/landing/LandingBottom.tsx` · **Remediation:** retry button + static fallback. **P2, Low.**
+## UX-003 — Plans error state has no retry (WITHDRAWN 25 Dec, false positive)
+- **Correction (CP-2, Verified):** `LandingBottom.tsx:40-41` shows "Plans could not be loaded." with a **Try again** button that calls `catalog.refetch()`; `git blame` dates both lines to `9648764` (16 Nov). A static price fallback remains an optional idea, not a defect: prices are server-owned (0134), so a hard-coded copy could go stale.
 
 ## SEC-003 — Extra Paddle secrets in production
 - **Severity:** Low · **Evidence:** Tested (env names only, values not read) · **Location:** Vercel production env `MOCK_PADDLE_WEBHOOK_SECRET`, `PADDLE_SANDBOX_*`

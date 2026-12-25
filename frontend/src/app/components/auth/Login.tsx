@@ -67,7 +67,7 @@ export function Login({ onSuccess, goSignup, goForgot }: Props) {
     >
       <div className="space-y-4">
         <GoogleOAuthButton />
-        <div className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.12em] text-slate-400" aria-hidden="true">
+        <div className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.12em] text-slate-500" aria-hidden="true">
           <span className="h-px flex-1 bg-slate-200" />or continue with email<span className="h-px flex-1 bg-slate-200" />
         </div>
       </div>

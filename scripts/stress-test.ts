@@ -11,6 +11,11 @@
  * requests, throughput, p50/p95/p99 per endpoint, errors and the highest number of database connections seen. Then two
  * race tests: 20 simultaneous new searches from an account funded for 5, and 20 simultaneous approaches to one creator.
  * Clean-up: drop the disposable database afterwards (it holds nothing else).
+ * 25 Dec (TEST-002): the search race uses "beauty" (a niche the seeded load catalogue files creators under exactly; "food"
+ * is read as the taxonomy niche Food, which the seed files as Food & Drink, so it found nobody and was free). The
+ * approach race needs a mailbox: start the API with APPROACH_MAILBOX_USER=<any fixture address>
+ * APPROACH_MAILBOX_PASS=not-a-secret APPROACH_IMAP_HOST=127.0.0.1 (loopback: the reply reader can never reach a real
+ * mailbox), with NOTIFY_EMAIL_MODE=test so every email is only recorded.
  */
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- a test script: indexes into arrays it built itself */
 import { randomUUID } from "node:crypto";
@@ -19,7 +24,10 @@ import { parseArgs } from "node:util";
 import * as jose from "jose";
 import postgres from "postgres";
 import { createDatabase } from "@mushin/db";
-import { addCreator } from "../apps/api/src/modules/creators/test-fixtures";
+import { createLogger } from "@mushin/core";
+import { createCreatorIndexer } from "../apps/api/src/modules/creators/indexer";
+import { insertCreator } from "../apps/api/src/modules/creators/index";
+import { fixtureCreator } from "../apps/api/src/modules/creators/test-fixtures";
 
 const { values: o } = parseArgs({ options: { api: { type: "string", default: "http://localhost:4000" }, users: { type: "string", default: "1000" }, stages: { type: "string", default: "10,25,50,100,250,500,750,1000" }, seconds: { type: "string", default: "30" }, think: { type: "string", default: "1000-3000" } } });
 const dbUrl = process.env.DATABASE_URL ?? "";
@@ -85,7 +93,9 @@ const pick = <T>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)] as 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // --- Setup: every user signs in once (creates the account and workspace), and gets 100,000 credits.
-const TEXTS = ["food", "fashion", "tech", "beauty", "travel", "comedy", "fitness", "gaming", "lifestyle", "cooking"];
+// Briefs the seeded load catalogue matches (scripts/audit/seed-load-catalogue.ts: five niches in three cities), so
+// searches return creators and charged searches really spend credits (TEST-002, 25 Dec).
+const TEXTS = ["food", "fashion", "beauty", "technology", "travel", "food lahore", "fashion karachi", "beauty islamabad"];
 let price = 50;
 let creatorIds: string[] = [];
 async function grant(ws: string, amount: number) {
@@ -141,7 +151,7 @@ const FLOWS: [number, (u: User) => Promise<void>][] = [
       await call(u, "GET /v1/approaches?campaignId", "GET", `/v1/approaches?campaignId=${id}`);
     }
   }],
-  [10, async (u) => { await call(u, "POST /v1/search (new, charged)", "POST", "/v1/search", { text: `${pick(TEXTS)} ${Math.floor(Math.random() * 1e6)}`, filters: {}, confirmedCost: price }); }],
+  [10, async (u) => { await call(u, "POST /v1/search (new, charged)", "POST", "/v1/search", { text: pick(TEXTS), filters: { followersMin: 10_000 + Math.floor(Math.random() * 9_000) }, confirmedCost: price }); }],
   [10, async (u) => { await call(u, "GET /v1/lists", "GET", "/v1/lists"); await call(u, "GET /v1/notifications", "GET", "/v1/notifications"); }],
 ];
 const totalWeight = FLOWS.reduce((s, [w]) => s + w, 0);
@@ -190,7 +200,7 @@ async function raceSearch() {
   await db`update wp.credit_lots set remaining = 0 where workspace_id = ${u.ws!}`;
   await grant(u.ws!, 5 * price);
   samples = [];
-  const res = await Promise.all(Array.from({ length: 20 }, (_, i) => call(u, "race", "POST", "/v1/search", { text: "food", filters: { followersMin: 10_000 + i * 10 }, confirmedCost: price })));
+  const res = await Promise.all(Array.from({ length: 20 }, (_, i) => call(u, "race", "POST", "/v1/search", { text: "beauty", filters: { followersMin: 10_000 + i * 10 }, confirmedCost: price })));
   const [b] = await db<{ lots: number; spent: number; neg: number }[]>`select coalesce(sum(remaining), 0)::int lots, (select coalesce(-sum(amount), 0)::int from wp.credit_ledger where workspace_id = ${u.ws!} and kind = 'spend') spent, count(*) filter (where remaining < 0)::int neg from wp.credit_lots where workspace_id = ${u.ws!}`;
   const ok = res.filter((r) => r.status === 200).length;
   console.log(JSON.stringify({ race: "20 simultaneous new searches, credits for 5", funded: 5 * price, succeeded: ok, refused: res.filter((r) => r.status === 402 || r.status === 409).length, other: res.filter((r) => ![200, 402, 409].includes(r.status)).map((r) => r.status), creditsSpent: b?.spent, balanceLeft: b?.lots, negativeLots: b?.neg, pass: (b?.neg ?? 1) === 0 && (b?.spent ?? 0) <= 5 * price && (b?.lots ?? -1) >= 0 }));
@@ -200,14 +210,19 @@ async function raceApproach() {
   const u = users[0]!;
   const c = await call(u, "race", "GET", "/v1/campaigns");
   const campaignId = ((c.json as { campaigns?: { id: string }[] } | null)?.campaigns ?? [])[0]?.id;
-  // A synthetic creator whose email is sealed with the local test key (the API is started with that key), so the
-  // approach can be prepared; the mock email provider records it, nothing is delivered (example.com is reserved).
+  // A synthetic creator whose email is sealed with the key the API runs with (DATA_ENCRYPTION_KEY from the E2E env;
+  // the fixtures' TEST_KEY is a different key, so the API could not open it: 500 on 25 Dec), so the approach can be
+  // prepared; the mock email provider records it, nothing is delivered. The address is on the owner's fixture
+  // subdomain: reserved domains such as example.com are refused as unusable, so no approach could start (TEST-002).
+  const apiKey = Buffer.from(process.env.DATA_ENCRYPTION_KEY ?? "", "base64");
+  if (apiKey.length !== 32) throw new Error("set DATA_ENCRYPTION_KEY to the API's key (source scripts/e2e-customer/env.sh)");
   const fx = createDatabase(dbUrl, { max: 1, applicationName: "stress-race" });
-  const creatorId = await addCreator(fx, { displayName: "Loadtest Race Creator", contacts: [{ kind: "email", value: "race-creator@example.com", trust: "unverified", source: "bio" }] });
+  const raceCreator = fixtureCreator({ displayName: "Loadtest Race Creator", niches: ["Food & Drink"], profiles: [{ followers: 25_000, bio: "Food creator in Lahore" }], contacts: [{ kind: "email", value: "race-creator@e2e-fixtures.mushiniq.com", trust: "unverified", source: "bio" }] });
+  const creatorId = await fx.withSystem((tx) => insertCreator(tx, raceCreator, apiKey));
+  await db`update gcp.creators set account_type = 'INDIVIDUAL_CREATOR', account_type_confidence = 'high', niche_main = 'Food & Drink' where id = ${creatorId}`;
+  // Indexed the way production does it, so it passes the same search gate as every other creator.
+  await createCreatorIndexer({ db: fx, index: null, logger: createLogger({ level: "silent" }) }).sync([creatorId]);
   await fx.close();
-  await db`insert into gcp.creator_search_documents (creator_id, display_name, primary_handle, updated_epoch, search_text, search_vector, eligible, eligible_until_epoch, niches)
-    values (${creatorId}, 'Loadtest Race Creator', 'loadtest_race', 0, 'loadtest race', to_tsvector('loadtest'), true, extract(epoch from now())::bigint + 86400, '{Food}')
-    on conflict (creator_id) do update set eligible = true, eligible_until_epoch = excluded.eligible_until_epoch`;
   // Approach needs a paid plan: this test account is put on Growth in the disposable copy.
   await db`update wp.subscriptions set plan_id = 'growth', status = 'active', trial_ends_at = null, current_period_start = now(), current_period_end = now() + interval '30 days' where workspace_id = ${u.ws!}`;
   const before = await db<{ n: number }[]>`select coalesce(sum(remaining), 0)::int n from wp.credit_lots where workspace_id = ${u.ws!}`;

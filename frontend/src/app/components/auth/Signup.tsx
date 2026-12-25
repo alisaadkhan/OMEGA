@@ -151,7 +151,7 @@ export function Signup({ onSuccess, goLogin, goForgot }: Props) {
         </StaggerItem>
         <div className="space-y-4">
           <GoogleOAuthButton disabled={!agreed || submitting} beforeRedirect={rememberLegalAcceptance} />
-          <div className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.12em] text-slate-400" aria-hidden="true">
+          <div className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.12em] text-slate-500" aria-hidden="true">
             <span className="h-px flex-1 bg-slate-200" />or create with email<span className="h-px flex-1 bg-slate-200" />
           </div>
         </div>

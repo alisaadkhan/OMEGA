@@ -25,13 +25,16 @@ stop
 "$B/dropdb" -h localhost -p "${E2E_PG_PORT:-54330}" -U postgres --if-exists mushin_e2e && "$B/createdb" -h localhost -p "${E2E_PG_PORT:-54330}" -U postgres -T "${E2E_TEMPLATE:-mushin_e2e_synthetic_template}" mushin_e2e || exit 1
 # A failed start stops what it started, so a later run is not blocked by an orphaned API on :4000 (acceptance 2026-10-20).
 start main || { stop; exit 1; }
-cd "$H" && node journey.mjs "$LABEL" main
+# Every phase's result counts (overnight CP-7, 25 Dec): before this, a crashed break-it pass still ended the run with 0.
+RC=0
+cd "$H" && node journey.mjs "$LABEL" main || RC=1
 # Every-button check instead of the rest of the run (owner, 17 Nov): E2E_CLICKALL=1.
 if [ "${E2E_CLICKALL:-}" = 1 ]; then cd "$H" && node clickall.mjs "$LABEL"; stop; exit 0; fi
 # Bounded load check against this disposable stack only (audit 25 Nov): E2E_LOADCHECK=1 [E2E_LOAD_N, E2E_LOAD_C].
 if [ "${E2E_LOADCHECK:-}" = 1 ]; then cd "$H/../.." && node --import tsx scripts/load-check.ts http://localhost:4000 "$E/identities.json" "${E2E_LOAD_N:-200}" "${E2E_LOAD_C:-10}"; stop; exit 0; fi
 # Break-it pass (2026-10-26): new workflows, lost responses, double clicks, cross-workspace ids, concurrent spending.
-cd "$H" && node breakit.mjs "$LABEL"
+cd "$H" && node breakit.mjs "$LABEL" || RC=1
 stop; start restart || { stop; exit 1; }
-cd "$H" && node journey.mjs "$LABEL" after-restart
+cd "$H" && node journey.mjs "$LABEL" after-restart || RC=1
 stop
+exit $RC
