@@ -1,0 +1,26 @@
+%% Sequence: one catalogue search with its credit charge (as-built). Sources: apps/api/src/modules/creators/service.ts,
+%% search-charge.ts (window, random price 50..listed, pre-check, charge after results), migration 0127.
+sequenceDiagram
+  actor U as Customer (browser)
+  participant W as Frontend
+  participant A as API POST /v1/search
+  participant G as Customer guard
+  participant C as search-charge.ts
+  participant P as Postgres (wp + gcp)
+  U->>W: types text, filters; confirms "up to N credits"
+  W->>A: POST /v1/search {text, filters, confirmedCost}
+  A->>G: verify Supabase JWT, resolve workspace, per-account rate limit
+  A->>C: pre-check (charge attempted then rolled back)
+  C->>P: same window paid? price stale? balance enough?
+  alt refused
+    A-->>W: 409 CONFLICT (stale price) or 402 INSUFFICIENT_CREDITS, nothing written
+  else allowed
+    A->>P: query search documents (PostgreSQL backend; eligible creators only)
+    alt zero results
+      A-->>W: empty page, free
+    else results
+      A->>C: charge once per logical search (lock on workspace)
+      C->>P: reservation + ledger entry, random price within range
+      A-->>W: results + charged amount (repeats in 30 min free)
+    end
+  end

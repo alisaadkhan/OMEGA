@@ -1,0 +1,35 @@
+%% State machine: escrow order (FOUNDATION ONLY, local). Source: apps/api/src/modules/escrow/order-state.ts, which mirrors
+%% escrow.order_transition_allowed in migration 0157; the database also checks the money behind each step.
+stateDiagram-v2
+  [*] --> draft
+  draft --> offer_sent
+  draft --> cancelled
+  offer_sent --> awaiting_deposit
+  offer_sent --> cancelled
+  awaiting_deposit --> funded
+  awaiting_deposit --> funded_awaiting_claim
+  awaiting_deposit --> cancelled
+  funded_awaiting_claim --> funded
+  funded_awaiting_claim --> expired_unclaimed
+  expired_unclaimed --> refunded
+  funded --> in_progress
+  funded --> disputed
+  funded --> refunded
+  in_progress --> delivered
+  in_progress --> disputed
+  delivered --> revision_requested
+  delivered --> completed
+  delivered --> disputed
+  revision_requested --> delivered
+  revision_requested --> disputed
+  disputed --> in_progress
+  disputed --> completed
+  disputed --> refunded
+  completed --> clearing
+  completed --> completed_payout_on_hold
+  completed_payout_on_hold --> clearing
+  clearing --> payout_queued
+  payout_queued --> paid
+  paid --> [*]
+  refunded --> [*]
+  cancelled --> [*]

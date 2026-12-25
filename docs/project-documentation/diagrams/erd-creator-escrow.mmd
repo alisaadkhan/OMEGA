@@ -1,0 +1,15 @@
+%% ERD: creator portal (0156) and escrow (0157) foundations. LOCAL ONLY: not applied to live; no screens or money flows built.
+erDiagram
+  users ||--o| accounts : "wp.users -> creator.accounts"
+  accounts ||--o{ claims : makes
+  creator_profiles ||--o{ claims : "gcp.creator_profiles"
+  claims ||--o{ verification_proofs : proves
+  claims ||--o{ profile_drafts : edits
+  accounts ||--o{ claim_tokens : issues
+  workspaces ||--o{ orders : "escrow.orders (brand)"
+  creators ||--o{ orders : "gcp.creators"
+  orders ||--o{ ledger_postings : "double-entry postings"
+  ledger_postings ||--o{ ledger_entries : lines
+  accounts ||--o{ payout_methods : registers
+  orders ||--o{ payouts : pays
+  payout_methods ||--o{ payouts : to

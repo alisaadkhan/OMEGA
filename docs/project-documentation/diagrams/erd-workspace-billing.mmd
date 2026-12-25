@@ -1,0 +1,18 @@
+%% ERD: customer workspace, credits and billing (wp schema). Generated from foreign keys on migration 0157 (local test DB).
+%% Full columns: 18-data-dictionary/wp.md. All wp tables have RLS on.
+erDiagram
+  workspaces ||--o{ workspace_members : has
+  users ||--o{ workspace_members : joins
+  workspaces ||--o{ users : "default workspace"
+  workspaces ||--o{ subscriptions : has
+  plans ||--o{ subscriptions : "platform.plans"
+  workspaces ||--o{ checkouts : starts
+  checkouts ||--o{ payments : "paid by"
+  payments ||--o{ credit_lots : funds
+  workspaces ||--o{ credit_lots : holds
+  credit_lots ||--o{ credit_ledger : "append-only entries"
+  credit_reservations ||--o{ credit_ledger : settles
+  workspaces ||--o{ credit_reservations : holds
+  credit_reservations ||--o{ catalog_search_charges : "charge of"
+  workspaces ||--o{ search_events : logs
+  workspaces ||--o{ payment_proofs : "bank transfer proof"

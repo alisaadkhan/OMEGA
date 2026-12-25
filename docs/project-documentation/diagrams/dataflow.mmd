@@ -1,0 +1,31 @@
+%% Data flow and trust boundaries (as-built). Contact values are sealed with DATA_ENCRYPTION_KEY before storage
+%% (insertCreator); YouTube API data older than 30 days is cleared by the daily job (cron module).
+flowchart LR
+  subgraph ext["External sources (untrusted)"]
+    yt["YouTube Data API"]
+    ap["Apify public profiles"]
+    se["Serper results"]
+  end
+  subgraph tb1["Trust boundary: MUSHIN backend"]
+    ing["Ingest + reassessment<br/>(worker / build scripts)"]
+    llm["LLM niche/topic assessment"]
+    cat[("gcp catalogue<br/>creators, profiles, sealed contacts")]
+    proj[("search documents")]
+    ws[("wp workspace data<br/>lists, campaigns, credits, ledger")]
+    api["API"]
+  end
+  subgraph tb2["Trust boundary: browser"]
+    cust["Customer"]
+    stf["Staff console"]
+  end
+  yt --> ing
+  ap --> ing
+  se --> ing
+  ing --> llm --> cat
+  ing --> cat --> proj
+  cust -- "JWT" --> api
+  stf -- "staff session + 2FA" --> api
+  api --> proj
+  api --> ws
+  api -- "reveal: decrypt + charge" --> cat
+  api -- "Approach email" --> mail["Gmail SMTP"]

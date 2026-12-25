@@ -1,0 +1,17 @@
+%% ERD: customer work objects (wp) and their links to catalogue creators (gcp). From foreign keys, migration 0157 local.
+erDiagram
+  workspaces ||--o{ lists : owns
+  lists ||--o{ list_members : contains
+  creators ||--o{ list_members : "gcp.creators"
+  workspaces ||--o{ campaigns : owns
+  campaigns ||--o{ campaign_creators : includes
+  creators ||--o{ campaign_creators : in
+  campaigns ||--o{ approaches : "Approach emails"
+  approaches ||--o{ approach_messages : thread
+  approach_messages ||--o{ approach_message_files : attaches
+  workspaces ||--o{ contact_reveals : "paid reveal"
+  creators ||--o{ contact_reveals : of
+  workspaces ||--o{ discovery_jobs : "live discovery"
+  discovery_jobs ||--o{ discovery_results : yields
+  workspaces ||--o{ support_tickets : opens
+  support_tickets ||--o{ support_messages : thread

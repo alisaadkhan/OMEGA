@@ -1,0 +1,12 @@
+%% Deployment topology (as-built 25 Dec 2026). Production is deployed with the Vercel CLI (see docs/completion/RUNBOOK.md).
+%% Local verification used here: disposable PostgreSQL 17 cluster 127.0.0.1:54331 (never live).
+flowchart LR
+  subgraph prod["Production (owner-operated)"]
+    v["Vercel: frontend + API + cron"] --> s[("Supabase Postgres, migration 0154")]
+  end
+  subgraph local["Developer machine (this overnight run)"]
+    l1["API + frontend dev servers"] --> l2[("PostgreSQL 17 :54331<br/>mushin_test_overnight, mushin_e2e*, mushin_load")]
+    l3["Vitest unit + integration, Playwright E2E, load script"] --> l1
+  end
+  w["Worker host"]:::off -.-> s
+  classDef off stroke-dasharray: 5 5,color:#666

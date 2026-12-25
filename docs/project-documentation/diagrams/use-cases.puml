@@ -1,0 +1,40 @@
+@startuml use-cases
+' Use-case diagram (as-built 25 Dec 2026). Creator portal and escrow use cases are FOUNDATION ONLY (no screens).
+left to right direction
+actor "Brand customer" as C
+actor "Workspace owner" as O
+actor "Support" as S
+actor "Admin / CEO" as A
+actor "Creator" as CR
+C <|-- O
+S <|-- A
+rectangle MUSHIN {
+  usecase "Sign up, verify email, sign in" as UC1
+  usecase "Search catalogue (charged)" as UC2
+  usecase "Reveal contact (charged)" as UC3
+  usecase "Lists and campaigns" as UC4
+  usecase "Approach creator by email (charged)" as UC5
+  usecase "Live discovery (Find new)" as UC6
+  usecase "Upload creators" as UC7
+  usecase "Buy plan / top-up (bank transfer)" as UC8
+  usecase "Support tickets" as UC9
+  usecase "Creator Checks (catalogue review)" as UC10
+  usecase "Users, subscriptions, payments review" as UC11
+  usecase "Request removal (public form)" as UC12
+  usecase "Claim profile (foundation only)" as UC13
+}
+C --> UC1
+C --> UC2
+C --> UC3
+C --> UC4
+C --> UC5
+C --> UC6
+C --> UC7
+O --> UC8
+C --> UC9
+S --> UC9
+S --> UC10
+A --> UC11
+CR --> UC12
+CR ..> UC13
+@enduml

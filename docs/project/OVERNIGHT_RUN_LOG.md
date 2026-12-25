@@ -187,6 +187,24 @@ upload dialog, USD pricing cards, Starter outreach allowance, isolation search, 
 waits for the Turnstile check and logs what it saw), TEST-007 (credit checks follow random prices and two-lot charges; the
 ledger itself was verified correct). Recorded, not fixed: TEST-008, UX-A11Y-01, PERF-005.
 
+## CP-8 — Project documentation package (after code stopped changing) — PARTIAL
+
+Written after the CP-7 commit `6be31e6`; no product code changed in CP-8. Everything is in `docs/project-documentation/`.
+
+| Item | Result (Verified unless marked) |
+|---|---|
+| Register | `00-documentation-index.md`: 43 documents with their status: 19 Linked (existing `docs/audit/`, `docs/architecture/`, `docs/roles/`, `docs/completion/` files, not copied), 16 Created (4 of them also link existing files), 5 Partial, 3 Generated |
+| Written documents | 18 Markdown files (the index included; 19 and 32 are generated, below): charter, vision and scope, business case, feasibility, stakeholders, assumptions, risk register (RISK-01..12), glossary, SRS (FR-01..34 and NFRs, each with a status: Built, Foundation, Not built), traceability matrix, architecture, database design, security and access, threat model (T1..T16), privacy, performance plan, gap report; each with ID, version, status and revision history |
+| Generated reference | `scripts/docs/generate-reference-docs.mjs` against the migrated disposable database (0157): data dictionary for 7 schemas, 127 tables, 1,369 columns (constraints in full); route inventory, 249 routes; environment variables, 161 names, values never read |
+| Diagrams | 13 editable sources in `diagrams/` (12 Mermaid `.mmd`, 1 PlantUML `.puml`): C4 context and containers, deployment, modules, 4 ERDs, catalogue search sequence, escrow and claim state machines, data flow, use cases. **Rendering BLOCKED**: no Mermaid, PlantUML or pandoc renderer installed, none installed (no unapproved packages) |
+| PDFs | `scripts/docs/render-pdfs.mjs` (local Chrome via `playwright-core`): 14 PDFs in `pdf/`, exit 0; the complete edition holds 27 documents; diagrams appear as source text with a BLOCKED note |
+| Visual QA | Done in Chrome's PDF viewer (screenshots read page by page): 9 pages across 4 PDFs. Found and fixed: unfilled placeholders, constraints cut at 220 characters, narrow columns splitting short words. Not every page was inspected (`pdf/README.md`) |
+| Links | every repository path cited in backticks in the package resolves: 181 checked, 0 missing |
+| Honesty rules | unbuilt and blocked items are marked Foundation, Not built, BLOCKED or NOT RUN in the SRS and traceability matrix; 8 contradictions between older documents and the repository are listed for the owner (C-1..C-8), not silently resolved |
+
+**Why PARTIAL:** diagrams are not drawn (renderer BLOCKED), visual QA covered sample pages only, and the owner has not
+reviewed the drafts (every document is "Draft for owner review").
+
 ## Checkpoint status
 
 | Checkpoint | Status | Commit |
@@ -198,5 +216,5 @@ ledger itself was verified correct). Recorded, not fixed: TEST-008, UX-A11Y-01, 
 | CP-4 | PARTIAL (foundation: 0156 + rules + 39 tests; screens/routes not started) | `b9e0cb5` (local, not pushed) |
 | CP-5 | PARTIAL (foundation: 0157 + rules + 28 tests; no flows/rails/screens) | `95f9003` (local, not pushed) |
 | CP-6 | PASS (audit; staff suite 62/0 after FUNC-005 fix) / NOT STARTED (marketplace operator screens) | `6b6b217` (local, not pushed) |
-| CP-7 | PARTIAL: every check that ran passes (customer E2E 232/0, staff 62/0, unit 966, integration 921, races, lint, types, boundaries); NOT RUN: 4 Meilisearch integration files; open: TEST-008 (one unexplained sign-in stall), PERF-005 (build mode, owner check) | see the commit after `6b6b217` (local, not pushed) |
-| CP-8 | — | — |
+| CP-7 | PARTIAL: every check that ran passes (customer E2E 232/0, staff 62/0, unit 966, integration 921, races, lint, types, boundaries); NOT RUN: 4 Meilisearch integration files; open: TEST-008 (one unexplained sign-in stall), PERF-005 (build mode, owner check) | `6be31e6` (local, not pushed) |
+| CP-8 | PARTIAL: package, generated reference, 13 diagram sources, 14 PDFs written and checked; diagram rendering BLOCKED; owner review pending | the commit after `6be31e6` (local, not pushed) |

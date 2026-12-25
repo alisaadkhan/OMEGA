@@ -1,0 +1,30 @@
+%% C4 Level 1: System context (as-built, 25 Dec 2026). Sources: vercel.json, packages/integrations/src/*, apps/api/src/modules/*.
+%% Dashed = present in code but switched off or not live (see 20-integration notes in 15-system-architecture.md).
+flowchart LR
+  brand["Brand / agency customer<br/>(workspace owner or member)"]
+  staff["MUSHIN staff<br/>(CEO super_admin, admin, support)"]
+  creator["Creator<br/>(portal: schema + API foundation only, local)"]:::planned
+  mushin(["MUSHIN<br/>creator discovery, catalogue search,<br/>lists, campaigns, Approach, credits"])
+  supa["Supabase<br/>Auth + Postgres + Storage"]
+  yt["YouTube Data API<br/>(official API only)"]
+  apify["Apify actors<br/>(Instagram, TikTok public profiles)"]
+  serper["Serper web search<br/>(discovery leads)"]
+  llm["LLM provider<br/>(OpenAI-compatible endpoint)"]
+  gmail["Gmail SMTP / IMAP<br/>(Approach mailbox, notices)"]
+  turnstile["Cloudflare Turnstile<br/>(bot check)"]
+  paddle["Paddle<br/>(code present; payments disabled by owner)"]:::off
+  hf["Hugging Face<br/>(AI review; disabled, no token)"]:::off
+  brand -- "HTTPS (browser)" --> mushin
+  staff -- "HTTPS /_omega_ console" --> mushin
+  creator -.-> mushin
+  mushin --> supa
+  mushin --> yt
+  mushin --> apify
+  mushin --> serper
+  mushin --> llm
+  mushin --> gmail
+  mushin --> turnstile
+  mushin -.-> paddle
+  mushin -.-> hf
+  classDef off stroke-dasharray: 5 5,color:#666
+  classDef planned stroke-dasharray: 2 4,color:#666

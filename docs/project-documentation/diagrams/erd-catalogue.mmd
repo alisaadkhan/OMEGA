@@ -1,0 +1,12 @@
+%% ERD: global creator catalogue (gcp schema; RLS off, reached only through the API's system role). From foreign keys.
+erDiagram
+  creators ||--o{ creator_profiles : "one per platform account"
+  creators ||--o{ creator_contacts : "sealed contact values"
+  creators ||--o{ creator_links : links
+  creators ||--o| creator_search_documents : "search projection"
+  creator_profiles ||--o{ profile_metric_snapshots : history
+  creators ||--o{ creator_attribute_evidence : evidence
+  creators ||--o{ audience_estimates : estimates
+  creators ||--o{ removal_requests : "public removal"
+  removal_requests ||--o{ creator_suppressions : enforces
+  creator_contacts ||--o{ contact_checks : checks

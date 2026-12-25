@@ -1,0 +1,22 @@
+%% C4 Level 2: Containers (as-built). Sources: vercel.json (services api + frontend, cron), apps/worker/src/main.ts,
+%% README.md (pooler ports), packages/db/migrations (157 files; live at 0154, 0155-0157 local only).
+flowchart TB
+  subgraph vercel["Vercel project (region icn1)"]
+    web["Frontend SPA<br/>Vite + React + React Query<br/>frontend/"]
+    api["API<br/>Fastify on Node, served under /api<br/>apps/api/src/server.ts"]
+    cron["Vercel Cron 22:00 UTC<br/>GET /api/v1/internal/cron/daily"]
+  end
+  worker["Worker (pg-boss queues)<br/>apps/worker/src/main.ts<br/>NOT hosted live: see docs/readiness/worker-hosting.md"]:::off
+  subgraph supabase["Supabase"]
+    auth["Auth (JWT for customers)"]
+    pg[("Postgres<br/>schemas wp, gcp, platform, staff,<br/>creator*, escrow* (*local only), pgboss")]
+    store["Storage (files, e.g. creator avatars)"]
+  end
+  web -- "JSON over HTTPS" --> api
+  web -- "sign-in" --> auth
+  cron --> api
+  api -- "transaction pooler :6543" --> pg
+  api --> store
+  worker -- "queries :6543, queue + LISTEN :5432" --> pg
+  api -. "jobs (pg-boss tables)" .-> worker
+  classDef off stroke-dasharray: 5 5,color:#666

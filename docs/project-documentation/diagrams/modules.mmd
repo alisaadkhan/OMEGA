@@ -1,0 +1,10 @@
+%% Package / module view. Boundaries are enforced by dependency-cruiser (npm run boundaries: 720 modules, 0 violations, 25 Dec).
+flowchart TB
+  fe["frontend (React app)"] --> contracts["packages/contracts<br/>request/response schemas"]
+  api["apps/api<br/>26 modules: identity, billing, creators, discovery, lists, campaigns,<br/>approach, outreach, support, staff, staffops, ops, ai-review,<br/>creator-portal, escrow, ..."] --> contracts
+  api --> core["packages/core<br/>config, errors, logging"]
+  api --> db["packages/db<br/>migrations, Drizzle schema, RLS helpers"]
+  api --> integ["packages/integrations<br/>email, llm, payments, scrapers, search,<br/>storage, websearch, ai-review"]
+  worker["apps/worker<br/>pg-boss handlers"] --> core
+  worker --> db
+  worker --> integ

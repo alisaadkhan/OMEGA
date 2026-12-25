@@ -1,16 +1,42 @@
 # Owner to-do list
 
 Things only you (the owner / CEO) can do or decide. Claude reminds you of these and keeps this file up to date.
-Last updated: 24 Dec 2026.
+Last updated: 25 Dec 2026.
+
+## Overnight run 24-25 Dec: waiting for you (details: `docs/project/OVERNIGHT_RUN_LOG.md`)
+
+All work is on the local branch `feat/overnight-2026-12-24`, one commit per checkpoint. Nothing was pushed or
+deployed, and the live database was not changed.
+
+- [ ] **Review the branch, then decide whether to push it.** Each checkpoint is one commit; the run log lists them.
+- [ ] **Live migrations 0155, 0156, 0157** (search document source time, creator portal foundation, escrow
+  foundation). Applied only to the disposable test database. Each needs your OK and a backup first.
+- [ ] **Check the live site is not a development build (PERF-005, found 25 Dec).** A plain local build makes React's
+  development bundle (about 30% more JavaScript); with `NODE_ENV=production` it is normal. Make sure Vercel's build
+  settings and any `.env` used for builds do not set `NODE_ENV` to anything but `production`.
+- [ ] **Worker hosting** (discovery, refresh and audience jobs wait on live): pick a host and a budget
+  (`docs/readiness/worker-hosting.md`).
+- [ ] **AI review (Hugging Face)** is built and off: it needs a token, a model and a monthly budget from you.
+- [ ] **Escrow (Phase 2B)** stays a foundation until legal, tax and licence advice; commission and tax rates are yours.
+- [ ] **Settle the documentation contradictions** in `docs/project-documentation/99-traceability-and-gap-report.md`
+  (old rupee prices in `docs/README.md`, annual billing, an unused top-up validity value).
+- [ ] Smaller approvals: robots.txt and sitemap, vite/tar patch upgrades, removing the unused `staff.security.read`
+  permission, a renderer for the documentation diagrams, letting the Approach dialog close on Escape (UX-A11Y-01).
+- [ ] **Know this about the customer browser tests (25 Dec):** they had been stopping half-way, unseen, since about 6 Dec
+  (the runner reported success anyway). Both are fixed locally; the full customer suite now passes 232/0. One stall on
+  the free-trial page ("Checking your sign-in...") happened once and has no cause yet (TEST-008); it may be a real
+  bug for customers, so it is worth a look before the next release.
 
 ## Do soon
 
 - [ ] **Creator Portal / Facebook database changes start at migration `0155`** (24 Dec). `0154` is already taken by
   `0154_fix_rate_inquiry_claim_conflict.sql`. Adding Facebook also needs the `gcp.creator_profiles_platform_check`
   rule changed (today it allows only instagram, tiktok, youtube). Full audit: `docs/audit/` (verdict CONDITIONAL GO).
+  **Update 25 Dec:** local migrations 0155-0157 now use those numbers, so the next new one is `0158`.
 - [ ] **Check the per-IP request limit on Vercel (24 Dec audit, PERF-004):** `RATE_LIMIT_MAX_REQUESTS` (requests per
   `RATE_LIMIT_WINDOW_MS`, default 120 per 60,000 ms) applies to every request from one IP address, signed in or not
   (`apps/api/src/rate-limit/plugin.ts:23`). An office or a mobile network that shares one address shares that limit.
+  **Fixed locally 25 Dec (CP-2, not deployed):** signed-in requests now count per account.
 
 - [x] **Passkeys removed (LIVE 9 Dec, 4f2b9ca).** No passkey sign-in, adding or confirming. Signed in with the right role is enough for every console action (your choice); Creator Checks changes still need the two-factor sign-in. This also fixes "failed to send test email" (it was a 403 asking for the passkey).
 - [x] **Prices are $17 / $30 / $50 a month (LIVE 9 Dec, database update 0134, backup `backups/live-before-0134-seed-20261209.dump`).** Annual: $13.60 / $24 / $40 a month. Credits unchanged.
