@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import {
+  canSeePrivateData, canTransition, CLAIM_STATES, DRAFT_FIELDS, editableField, hashClaimToken, LOCKED_FIELDS, maskEmail, newClaimToken, sha256Hex, tier1Decision,
+} from "./claim-state";
+import { findContactLeaks, maskContactLeaks } from "./contact-leakage";
+
+describe("claim state machine (spec B.2)", () => {
+  it("a verified owner never drops back to unverified, and a rejected claim reopens only through review", () => {
+    expect(canTransition("verified_anchor", "unverified")).toBe(false);
+    expect(canTransition("verified_anchor", "pending_review")).toBe(false);
+    expect(canTransition("rejected", "verified_anchor")).toBe(false);
+    expect(canTransition("rejected", "pending_review")).toBe(true);
+  });
+  it("only an extra account (linked_pending) can be verified via its anchor's links", () => {
+    for (const from of CLAIM_STATES) expect(canTransition(from, "auto_verified_via_anchor")).toBe(from === "linked_pending");
+  });
+  it("nothing returns to linked_pending, and no state moves to itself", () => {
+    for (const from of CLAIM_STATES) {
+      expect(canTransition(from, "linked_pending")).toBe(false);
+      expect(canTransition(from, from)).toBe(false);
+    }
+  });
+  it("private data only for verified owners: never while unverified, pending or disputed", () => {
+    expect(CLAIM_STATES.filter(canSeePrivateData)).toEqual(["verified_anchor", "auto_verified_via_anchor"]);
+  });
+});
+
+describe("claim tokens and the forwarded-email trap (spec B.1.4, C.2)", () => {
+  it("tokens are 32 random bytes; only the SHA-256 is kept and it matches the link token", () => {
+    const a = newClaimToken();
+    const b = newClaimToken();
+    expect(a.token).not.toBe(b.token);
+    expect(Buffer.from(a.token, "base64url")).toHaveLength(32);
+    expect(a.hash).toHaveLength(32);
+    expect(hashClaimToken(a.token).equals(a.hash)).toBe(true);
+  });
+  it("instant Tier 1 only for the exact, provider-verified address the outreach went to", () => {
+    const sent = sha256Hex("Brand@Gmail.com ");
+    expect(tier1Decision({ loginEmail: "brand@gmail.com", loginEmailVerified: true, outreachEmailHash: sent })).toEqual({ kind: "instant_tier1" });
+    expect(tier1Decision({ loginEmail: "brand@gmail.com", loginEmailVerified: false, outreachEmailHash: sent })).toMatchObject({ kind: "downgrade", reason: "email_unverified" });
+    expect(tier1Decision({ loginEmail: "agency.staff@gmail.com", loginEmailVerified: true, outreachEmailHash: sent }))
+      .toEqual({ kind: "downgrade", notifyOriginalAddress: true, reason: "email_mismatch" });
+    expect(tier1Decision({ loginEmail: "brand@gmail.com", loginEmailVerified: true, outreachEmailHash: "zz" })).toMatchObject({ kind: "downgrade" });
+  });
+  it("masks business emails before verification", () => {
+    expect(maskEmail("brand@gmail.com")).toBe("b***@g***.com");
+    expect(maskEmail("ali.khan@mail.example.pk")).toBe("a***@m***.pk");
+    expect(maskEmail("not-an-email")).toBe("***");
+  });
+});
+
+describe("locked fields", () => {
+  it("no locked field can be staged as a draft", () => {
+    for (const f of LOCKED_FIELDS) expect(editableField(f)).toBe(false);
+    for (const f of DRAFT_FIELDS) expect(editableField(f)).toBe(true);
+    expect(LOCKED_FIELDS.some((f) => (DRAFT_FIELDS as readonly string[]).includes(f))).toBe(false);
+  });
+});
+
+describe("contact-leakage scanner", () => {
+  it.each([
+    ["phone", "Call 0300-1234567 for collabs"],
+    ["phone", "WhatsApp +92 300 123 4567"],
+    ["phone", "0092 321 7654321"],
+    ["phone", "zero three zero zero one two three four five six seven"],
+    ["phone", "0 3 0 0 1 2 3 4 5 6 7"],
+    ["email", "mail me at chef.ali@gmail.com"],
+    ["email", "chef.ali [at] gmail [dot] com"],
+    ["email", "chef.ali (at) gmail (dot) com"],
+    ["messaging_link", "join https://chat.whatsapp.com/AbCdEf"],
+    ["messaging_link", "wa.me/923001234567"],
+    ["messaging_link", "t.me/chefali"],
+    ["handle", "DM me on @chef.ali.official"],
+    ["payment_link", "pay at paypal.me/chefali"],
+  ])("finds %s in %j", (kind, text) => {
+    expect(findContactLeaks(text).map((l) => l.kind)).toContain(kind);
+  });
+
+  it.each([
+    "Shoot at 03:00 PM on 25-12-2026",
+    "Rate: Rs 100,000 per reel, 50,000 per story",
+    "I have 1,250,000 followers and 3.5% engagement",
+    "Delivered 12 videos in 2026, 4.8 out of 5",
+    "Price 15000 PKR",
+    "Order #20261225",
+  ])("leaves %j alone", (text) => {
+    expect(findContactLeaks(text)).toEqual([]);
+  });
+
+  it("masks every leak and keeps the rest of the message", () => {
+    expect(maskContactLeaks("Hi! Call 0300-1234567 or mail chef@gmail.com. Rate Rs 50,000."))
+      .toBe("Hi! Call [phone hidden] or mail [email hidden]. Rate Rs 50,000.");
+  });
+});

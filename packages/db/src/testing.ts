@@ -82,10 +82,12 @@ export async function resetTables(): Promise<void> {
   assertTruncatableTestDatabaseUrl(process.env["TEST_DATABASE_URL"] ?? "");
   const rows = await ownerQuery<{ t: string }>(
     `select format('%I.%I', schemaname, tablename) as t from pg_tables
-     where schemaname in ('wp','staff','platform','gcp')
+     where schemaname in ('wp','staff','platform','gcp','creator','escrow')
        and not (schemaname = 'platform' and tablename in (${KEEP.map((k) => `'${k}'`).join(", ")}))`,
   );
   if (rows.length) await ownerQuery(`truncate ${rows.map((r) => r.t).join(", ")} restart identity cascade`);
+  // The escrow policy is one seeded row (0157); the cascade from staff users empties it, so it is put back.
+  await ownerQuery(`do $$ begin if to_regclass('escrow.policy_settings') is not null then insert into escrow.policy_settings (id) values (1) on conflict do nothing; end if; end $$`);
 }
 
 /** A user + workspace + owner membership, created as the owner (bypassing the API). */
