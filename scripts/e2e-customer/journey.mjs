@@ -238,6 +238,21 @@ if (phase === "main") {
     check("a11y", "Free-trial page: no serious or critical WCAG 2.2 A/AA issues", found.length === 0, found.join(" | "));
     await t.context().close();
   }
+  // TEST-008 (fixed 25 Dec): in a tab that counts as hidden, one unusable /v1/me answer used to leave the page on
+  // "Checking your sign-in..." forever (the query library pauses retries in hidden tabs). The sign-in state now retries
+  // on its own and always settles: the second answer is used and the form appears.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 950 } });
+    await ctx.addInitScript(([k, v]) => localStorage.setItem(k, v), [`sb-${ref}-auth-token`, JSON.stringify(session("outsider"))]);
+    await ctx.addInitScript(() => { Object.defineProperty(document, "visibilityState", { get: () => "hidden" }); Object.defineProperty(document, "hidden", { get: () => true }); });
+    let meCalls = 0;
+    await ctx.route("**/api/v1/me", (r) => (++meCalls === 1 ? r.fulfill({ status: 200, contentType: "application/json", body: "{\"unexpected\":true}" }) : r.continue()));
+    const t = await ctx.newPage();
+    await t.goto("http://localhost:5173/free-trial");
+    const shown = await t.getByRole("form", { name: "Request your free trial" }).waitFor({ timeout: 15000 }).then(() => true, () => false);
+    check("trial", "a hidden tab with one unusable sign-in answer still leaves \"Checking your sign-in...\" and shows the form (TEST-008)", shown && meCalls === 2, `form ${shown}, /v1/me calls ${meCalls}`);
+    await ctx.close();
+  }
 
   // ── 1. Auth: protected route, session restore, direct URL, expired session ──
   let p = await pageAs(null);
@@ -634,9 +649,17 @@ if (phase === "main") {
       const txt = shown === "picker" ? (await picker.innerText()).replace(/\s+/g, " ") : "";
       const after = (await api("owner", "GET", "/v1/billing/summary")).json.balance.available;
       check("reach-out", "Approach asks which campaign (or opens a new message when there is none), states the price, and charges nothing before sending", (shown === "compose" || (/Which campaign is this for\?/.test(txt) && /Sending costs \d+ credits, only if the email goes out/.test(txt))) && after === before, `${shown} ${before}→${after} ${txt.slice(0, 160)}`);
-      // The Approach dialog does not close on Escape (UX-A11Y-01, 25 Dec), and while it is open the rest of the page is hidden
-      // from the accessibility tree (aria-modal), so close it with its own button.
-      if (shown === "picker") await picker.getByRole("button", { name: "Close" }).click().catch(() => {});
+      // UX-A11Y-01 (fixed 25 Dec): Escape closes the Approach dialog only; the profile under it stays open and focus goes
+      // back to the Approach button that opened it.
+      if (shown === "picker") {
+        const focusIn = await p.evaluate(() => Boolean(document.activeElement?.closest("[role=dialog][aria-label^=\"Approach \"]")));
+        await p.keyboard.press("Escape");
+        const closed = await picker.waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
+        const profileOpen = await ro.getByRole("button", { name: "Approach", exact: true }).first().isVisible().catch(() => false);
+        const focusBack = await p.evaluate(() => document.activeElement?.textContent?.trim() === "Approach");
+        check("reach-out", "Escape closes the Approach dialog only, focus was inside it and returns to the Approach button (UX-A11Y-01)", focusIn && closed && profileOpen && focusBack, `focus in ${focusIn}, closed ${closed}, profile open ${profileOpen}, focus back ${focusBack}`);
+        if (!closed) await picker.getByRole("button", { name: "Close" }).click().catch(() => {});
+      }
       await closeAll(p);
     }
   }

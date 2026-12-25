@@ -194,6 +194,9 @@ async function stage(vus: number) {
   return summary;
 }
 
+/** Race checks that did not hold; any entry makes the run exit 1. */
+const failures: string[] = [];
+
 async function raceSearch() {
   const u = users[N]!; // the spare account: funded for exactly 5 searches at the listed price
   // Only these credits: whatever the account started with (a trial) is set aside first, in this disposable copy.
@@ -203,7 +206,13 @@ async function raceSearch() {
   const res = await Promise.all(Array.from({ length: 20 }, (_, i) => call(u, "race", "POST", "/v1/search", { text: "beauty", filters: { followersMin: 10_000 + i * 10 }, confirmedCost: price })));
   const [b] = await db<{ lots: number; spent: number; neg: number }[]>`select coalesce(sum(remaining), 0)::int lots, (select coalesce(-sum(amount), 0)::int from wp.credit_ledger where workspace_id = ${u.ws!} and kind = 'spend') spent, count(*) filter (where remaining < 0)::int neg from wp.credit_lots where workspace_id = ${u.ws!}`;
   const ok = res.filter((r) => r.status === 200).length;
-  console.log(JSON.stringify({ race: "20 simultaneous new searches, credits for 5", funded: 5 * price, succeeded: ok, refused: res.filter((r) => r.status === 402 || r.status === 409).length, other: res.filter((r) => ![200, 402, 409].includes(r.status)).map((r) => r.status), creditsSpent: b?.spent, balanceLeft: b?.lots, negativeLots: b?.neg, pass: (b?.neg ?? 1) === 0 && (b?.spent ?? 0) <= 5 * price && (b?.lots ?? -1) >= 0 }));
+  const refused = res.filter((r) => r.status === 402 || r.status === 409).length;
+  const other = res.filter((r) => ![200, 402, 409].includes(r.status)).map((r) => r.status);
+  // A race only proves something when searches were actually charged (25 Dec: an earlier version charged nothing and
+  // still printed pass: true) and every answer was a success or a refusal.
+  const pass = (b?.neg ?? 1) === 0 && (b?.spent ?? 0) <= 5 * price && (b?.lots ?? -1) >= 0 && ok >= 1 && (b?.spent ?? 0) > 0 && other.length === 0 && ok + refused === 20;
+  if (!pass) failures.push("search race");
+  console.log(JSON.stringify({ race: "20 simultaneous new searches, credits for 5", funded: 5 * price, succeeded: ok, refused, other, creditsSpent: b?.spent, balanceLeft: b?.lots, negativeLots: b?.neg, pass }));
 }
 
 async function raceApproach() {
@@ -235,7 +244,14 @@ async function raceApproach() {
   }
   const after = await db<{ n: number }[]>`select coalesce(sum(remaining), 0)::int n from wp.credit_lots where workspace_id = ${u.ws!}`;
   const threads = await db<{ n: number }[]>`select count(*)::int n from wp.approaches where workspace_id = ${u.ws!} and creator_id = ${creatorId}`.catch(() => [{ n: -1 }]);
-  console.log(JSON.stringify({ race: "20 simultaneous approaches, same creator", created: res.filter((r) => r.status === 201).length, statuses: [...new Set(res.map((r) => r.status))], threads: threads[0]?.n, creditsCharged: (before[0]?.n ?? 0) - (after[0]?.n ?? 0), firstError: res.find((r) => r.status !== 201)?.json }));
+  const created = res.filter((r) => r.status === 201).length;
+  const statuses = [...new Set(res.map((r) => r.status))];
+  const charged = (before[0]?.n ?? 0) - (after[0]?.n ?? 0);
+  // Exactly one conversation, charged once; every other request is refused as a duplicate (409). Until 25 Dec this race
+  // printed no verdict, so a run where every request failed (500) still ended with exit 0.
+  const pass = created === 1 && threads[0]?.n === 1 && charged > 0 && statuses.every((x) => x === 201 || x === 409);
+  if (!pass) failures.push("approach race");
+  console.log(JSON.stringify({ race: "20 simultaneous approaches, same creator", created, statuses, threads: threads[0]?.n, creditsCharged: charged, firstError: res.find((r) => r.status !== 201)?.json, pass }));
 }
 
 try {
@@ -252,6 +268,8 @@ try {
   }
   await raceSearch();
   await raceApproach();
+  console.log(JSON.stringify({ raceChecks: failures.length === 0 ? "PASS" : "FAIL", failed: failures }));
+  if (failures.length > 0) process.exitCode = 1;
 } finally {
   stub.close();
   await db.end();

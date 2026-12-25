@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useModalFocus } from "../../lib/modal-focus";
 import { useQuery } from "@tanstack/react-query";
 import { meResponseSchema } from "@mushin/contracts";
 import { useAddToCampaign, useCampaigns, useCreateCampaign } from "../../api/campaigns";
@@ -20,6 +21,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-PK", { day: "nume
  */
 export function ApproachPicker({ creator, onClose }: { creator: ComposeTo; onClose: () => void }) {
   const toast = useToast();
+  const dialog = useRef<HTMLDivElement>(null);
   const campaigns = useCampaigns(creator.id);
   const create = useCreateCampaign();
   const add = useAddToCampaign();
@@ -43,9 +45,11 @@ export function ApproachPicker({ creator, onClose }: { creator: ComposeTo; onClo
   useEffect(() => {
     if (auto && !busy) void go("new");
   }, [auto]);
+  // UX-A11Y-01: Escape closes this dialog (not the profile under it), Tab stays inside, focus returns to Approach.
+  useModalFocus(dialog, onClose, { escapeEnabled: !busy });
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4" role="presentation" onClick={busy ? undefined : onClose}>
-      <div role="dialog" aria-modal="true" aria-label={`Approach ${creator.name}`} onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-2xl bg-white shadow-xl">
+      <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Approach ${creator.name}`} onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-2xl bg-white shadow-xl focus:outline-none">
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
           <h2 className="text-[15px] font-semibold text-slate-900">Approach {creator.name}</h2>
           <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button>

@@ -6,6 +6,7 @@ import type { Session } from "@supabase/auth-js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { meResponseSchema, type MeResponse } from "@mushin/contracts";
 import { apiRequest } from "../api/client";
+import { loadWithRetry } from "./load-me";
 import { exchangeCodeFromCurrentUrl, linkResultFromUrl, rememberEmailLink, supabase } from "../lib/supabase";
 import { humanToken } from "../lib/turnstile";
 import { clearSessionNotice, markSessionExpired } from "../api/session";
@@ -123,10 +124,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const me = useQuery({
     queryKey: ["me", session?.user.id],
-    queryFn: () => apiRequest("/v1/me", meResponseSchema),
+    // Own retry and time limit (TEST-008): the library's retry waits while the tab is hidden, which could leave the
+    // page on "Checking your sign-in…" indefinitely.
+    queryFn: () => loadWithRetry(() => apiRequest("/v1/me", meResponseSchema)),
     enabled: Boolean(session?.user.email_confirmed_at),
     staleTime: 60_000,
-    retry: 1,
+    retry: false,
   });
 
   // Only a confirmed email gets in: a session for an unverified address is treated as signed out (owner 2026-11-02).

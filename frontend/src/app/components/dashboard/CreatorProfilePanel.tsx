@@ -129,7 +129,8 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
   const shownPlatform = primary?.platform ?? creator?.platform ?? "instagram";
   const blocked = p ? blockedReasonFor([p.eligibility]) : null;
   const refreshing = jobs.data?.jobs.find((j) => j.kind === "refresh" && j.creatorId === id && isOpenJob(j)) ?? null;
-  const drawerOpen = campaignFor !== null || shortlistFor !== null;
+  // The Approach dialog over the profile takes Escape itself (UX-A11Y-01); the profile stays open under it.
+  const drawerOpen = campaignFor !== null || shortlistFor !== null || approachFor !== null;
 
   useEffect(() => {
     if (!creator) return;
