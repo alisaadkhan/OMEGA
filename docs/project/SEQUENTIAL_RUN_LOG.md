@@ -574,3 +574,54 @@ the profile check, leaving an orphan file on a refused request; **PERF-006** (Lo
 4. Remove the unused `staff.security.read` action.
 5. Everything listed under Stage 3 (commission, tax, timers, live money, deposit account, money-role split, escrow
    legal text, payout e-mails) is still open.
+
+## Stage 5 — Diagrams — PASS for the sources; C-1–C-8 and rendering NEEDS APPROVAL
+
+Commit `25c574e` on `feat/overnight-2026-12-24` (local only, not pushed). Docs only: no code, no migration (next
+`0162`). Read-only queries on the disposable cluster `:54331` (fresh `mushin_test_seed0161`, migrated 0001→0161 with
+`node --import tsx packages/db/src/migrate-cli.ts --test`, no `.env` loaded; and `mushin_test_stage4_full`).
+
+### Item-by-item closure (locked plan, Stage 5)
+
+| Item | Result | Status |
+|---|---|---|
+| Update all 13 editable diagram sources to the finished code and schema | `docs/project-documentation/diagrams/` (12 `.mmd`, 1 `.puml`); see below | PASS |
+| Settle doc-vs-code contradictions C-1–C-8 with the founder | each re-checked against the clean 0161 seed and the documents (table below); all still stand; they are business prices / policy, so nothing was changed | **NEEDS APPROVAL** (founder) |
+| Render images once a renderer is approved | no renderer installed; not rendered | **NEEDS APPROVAL** |
+
+### What changed in the diagrams
+
+| File | How it was made or checked | Change |
+|---|---|---|
+| `state-escrow-order.mmd` | generated from `ORDER_TRANSITIONS`; all **289** pairs = `escrow.order_transition_allowed` | 28 edges labelled with the code that makes each move (brand, creator, staff, timer); `disputed → in_progress` marked "database allows, no route" |
+| `state-creator-claim.mmd` | generated from `CLAIM_TRANSITIONS`; all **64** pairs = `creator.claim_transition_allowed` | 25 edges labelled; nothing in code enters `unverified` (as a move) or `auto_verified_via_anchor` (anchor-link matches go to staff), so those edges are marked |
+| `erd-creator-escrow.mmd` | generated from the **44** foreign keys of the 27 `creator` / `escrow` tables at 0161 | was 13 hand-drawn edges for 0156/0157; one was wrong (`claim_tokens` points at the account that *used* it and at the profile, not at an issuing account); cardinality from unique indexes (5 partial ones explained) |
+| `erd-catalogue`, `erd-workspace-billing`, `erd-workspace-work` | every drawn edge (10 / 15 / 15) checked against the foreign keys at 0161: all real | headers to 0161; Facebook platform (0158); `contact_reveals` marked retired |
+| `c4-context`, `c4-container` | read against `vercel.json`, integrations, `schedules.ts` | creator portal and escrow (local), bank / wallet transfers, Google OAuth for YouTube proof (no client id live), Resend (optional); deposit receipts are kept **in Postgres** (`bytea`), proof screenshots in the private `creator-proofs` bucket; worker escrow timers |
+| `dataflow.mmd` | read against `creators/service.ts`, `approach/rates.ts`, `escrow/payouts.ts`, `contact-leakage.ts` | contact reveal retired (6 Dec, `reveal_retired`); contacts decrypted server-side only to send; server-side contact masker before brands read creator text; sealed payout destinations |
+| `deployment`, `modules`, `seq-catalogue-search`, `use-cases.puml` | read against the code | live still 0154 / 14 Dec code; 758 modules / 0 violations; the worker imports API modules (escrow timers); Claimed badge and claimed-only filter; use cases for creators, brands' escrow orders and the CEO / Admin / Support split from `permissions.ts`; reveal removed |
+
+Checks: generator (job tmp `diagrams-gen.mts`) exit 0, `problems: []`. Structural check of all 13 files (job tmp
+`diagrams-lint.py`: diagram type, line grammar, quotes and brackets, every id in an edge declared) exit 0 on the real
+files, and it flagged each of four injected faults (bad arrow, missing ER label, undeclared node, undeclared use
+case). This is not a renderer: layout and the renderers' own parsers were **not** run.
+
+### C-1–C-8 re-checked (26 Dec, clean 0161 seed)
+
+| # | Document says | Code / seed at 0161 | Still a contradiction |
+|---|---|---|---|
+| C-1 | `docs/README.md`: Rs 4,900 / 12,900 / 24,900, 2,500 / 12,000 / 35,000 credits | USD 17 / 30 / 50 (`charge_monthly_minor` 1700 / 3000 / 5000), 5,000 / 15,000 / 45,000 credits | yes |
+| C-2 | Search 50, Live Discovery start 50 | `search_existing` 200 (random 50–200, `search_min_credits` 50), `find_new` 500 | yes |
+| C-3 | trial 14 days, 2,500 credits | 14 days, **1,000** credits, Starter | yes |
+| C-4 | annual billing not offered (OD-002) | `annual_billing_enabled = true`; yearly USD 163.20 / 288 / 480 (13.60 / 24 / 40 a month) | yes |
+| C-5 | `topup_packs.validity_months` 12 | top-ups granted with `expiresAt: null` (`bank-transfer.ts`); 0045 refuses expiring top-up credit | yes |
+| C-6 | "Scale (`scale`)" | plan `scale` is named "Agency" | yes |
+| C-7 | `README.md` explains switching to Paddle sandbox | Paddle payments switched off by the owner until the account is verified | yes |
+| C-8 | E2E matrix row 15 (fixed 25 Dec) | row now says reveal retired, 403 `reveal_retired`, no charge | resolved (listed so the change is visible) |
+
+### Founder decisions needed (NEEDS APPROVAL)
+
+1. C-1 to C-7: confirm the seed values are the truth (then `docs/README.md` and `README.md` are corrected in the same
+   commit as the next price change, as `docs/README.md` asks), or say which value is right.
+2. Approve a diagram renderer. A copy of `@mermaid-js/mermaid-cli` 12 (`mermaid` 12.1.0) is already in the local npx
+   cache from 12 Oct; it was **not** run. PlantUML would need Java.
