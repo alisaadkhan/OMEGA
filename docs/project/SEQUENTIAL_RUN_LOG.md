@@ -348,3 +348,43 @@ Working tree = the Stage 3 commit's files. DB tests on the disposable cluster `1
    with two-factor; Admin reads every queue and moderates reviews. Confirm the split.
 5. Escrow terms and the Creator Agreement escrow clauses: legal text to approve (checkout shows a plain summary).
 6. Payout and receipt e-mails: MUSHIN sends none yet (alerts are logged only).
+
+### Stage 3 follow-up #1 — security review of `9449390` — PASS (`003e1ed`)
+
+The automated review of the Stage 3 commit flagged five MEDIUM findings; a second pass flagged a sibling of the fifth.
+All six are fixed in one commit with migration **0160** (`0160_escrow_reference_and_payee.sql` and its byte-identical
+`supabase/migrations/20261001000160_escrow_reference_and_payee.sql`). Live money stays off.
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | Delivery links stored unchecked | each link through the portal's `checkLink`: contact/payment links dropped, logged (`order_message`), noted as `[messaging link hidden]`; only the canonical https form stored; unreadable addresses refused (`reason: link`) | `deals.int.test.ts` "offer titles … delivery link is dropped and logged" |
+| 2 | Offer title, usage rights and milestone titles not masked | all go through the contact masker with the brief | same test (snapshot and `order_milestones` carry no phone/e-mail) |
+| 3 | Transfer reference compared case-insensitively only | one normal form (upper case, letters and digits) in the duplicate check and every ledger `external_ref` (deposit, payout, refund); 0160 `escrow.normalized_reference` + unique index `deposits_reference_once` among non-rejected receipts settles a race | "a reference is one transfer however it is typed … exactly one gets through" (2 racing brands → 1 accepted, 1 `reference_used`); unit `normalizeReference` |
+| 4 | Rejection reason in the shared timeline | the event carries no body; the reason stays on the deposit row (brand only) | "a rejected receipt's reason reaches the brand, never the creator's timeline" |
+| 5 | Payee = oldest of several verified owner accounts | a creator with ≠ 1 distinct verified owner account is paid by nobody: API `owner_ambiguous` (CONFLICT), held payable unchanged; 0160 `payouts_guard` counts owners | "two verified owner accounts … nobody is paid, by the API or the database" (direct insert refused: `2 verified owner accounts`) |
+| 6 | (second pass) the staff payout queue still joined the oldest owner's method, so a two-owner order could show as ready | the queue joins a method only when there is exactly one owner; a two-owner order is listed under Awaiting claim with `ownerAmbiguous`, and the console says to settle the claim first | same int test, queue assertions |
+
+Not adopted: pinning the payee when the creator accepts (no staff override exists, and a legitimate ownership change
+would leave the order stuck); staff settle the claim instead.
+
+| Gate | Exit | Summary line |
+|---|---|---|
+| escrow + creator-portal int (`mushin_test_s3`, :54331) | 0 | `Test Files  6 passed (6)` / `Tests  66 passed (66)` |
+| db package + escrow int on a fresh database (`mushin_test_f1`; 0160 from scratch) | 0 | `Test Files  15 passed (15)` / `Tests  153 passed (153)` |
+| root typecheck · lint · boundaries | 0 · 0 · 0 | — · — · `✔ no dependency violations found (756 modules, 3320 dependencies cruised)` |
+| unit | 0 | `Test Files  139 passed (139)` / `Tests  1017 passed (1017)` |
+| frontend tsc · vitest | 0 · 0 | — · `Test Files  29 passed (29)` / `Tests  130 passed (130)` |
+| frontend production build (`NODE_ENV=production`) | 0 | `index-*.js 763.15 kB │ gzip: 228.26 kB` (unchanged) |
+| customer E2E `customer-20261226-123712-1` (fixes 1–5) | 0 | main 129/0, breakit 51/0, after-restart 54/0, creator 47/0, escrow 47/0 (328/0) |
+| staff E2E `staff-20261226-130822-1` (after fix 6) | **1** | `{"passed":83,"failed":1}`: the 81 checks that existed before all pass (escrow queues included); of 3 new Stage 4 role-matrix checks (uncommitted here) 2 pass and 1 **FAILS** on a pre-existing defect, below |
+
+NOT RUN for this follow-up: the full int suite (last full run on `9449390`: 103 files / 965 tests passed); 0160 touches
+only escrow tables and functions, whose tests ran above on a reused and on a fresh database. It runs in the Stage 4 gate.
+The customer E2E ran before fix 6 (which changes only the staff payout queue and its console row); the staff E2E ran after.
+
+The one staff E2E failure is not from this commit (none of its routes are in the diff). The new generated role matrix
+(Stage 4, `scripts/e2e-staff/role-matrix.mjs`) found that four rate routes declare `catalogue.review.read` (every staff
+role) while the database functions behind them (0146, Codex, Dec) allow only Admin and Super Admin: Support gets
+**500** on `GET /admin/v1/catalogue/rate-questions`, `/rate-targets` and `/creators/:id/rate-history`, and 403 on
+`/creators/:id/rates`. The console already hides these from Support. Fixed as the first Stage 4 item.
+
