@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { generate } from "otplib";
+import { roleMatrix } from "./role-matrix.mjs";
 
 const label = process.argv[2] ?? "staff";
 const out = process.env.E2E_STAFF_OUT ?? join(tmpdir(), "mushin-e2e-staff");
@@ -397,6 +398,8 @@ const supportWarn = await fetch(`${API}/admin/v1/conduct/leakage/${leakId}/decis
 const supportClaims = await fetch(`${API}/admin/v1/creator-claims?filter=rejected`, { headers: { authorization: `Bearer ${supportToken}` } });
 const customerClaims = await fetch(`${API}/admin/v1/creator-claims?filter=pending_review`, { headers: { authorization: `Bearer ${people.creatorA.token}` } });
 check("roles", "Support reads the claims queue but may not decide contact sharing (403); a customer token gets no staff queue (401)", supportClaims.status === 200 && supportWarn.status === 403 && customerClaims.status === 401, `${supportClaims.status}/${supportWarn.status}/${customerClaims.status}`);
+// Stage 4 (CP-7): every staff route against every role, generated from the code (role-matrix.mjs).
+await roleMatrix({ API, out, label, check, tokens: { super_admin: await apiToken("super1"), admin: adminToken, support: supportToken, brand: trialToken, creator: people.creatorA.token } });
 check("health", "no 5xx responses", serverErrors.length === 0, serverErrors.join(" | "));
 check("health", "no uncaught page errors", pageErrors.length === 0, pageErrors.join(" | "));
 await browser.close();

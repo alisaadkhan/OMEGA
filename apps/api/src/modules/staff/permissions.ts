@@ -32,6 +32,10 @@ export const STAFF_PERMISSIONS = {
   // checks (edits creators and decides reports in Creator Checks and Reported Profiles).
   "catalogue.review.read": ALL,
   "catalogue.review.decide": ALL,
+  // The rate catalogue and rate questions: the database allows Admin and Super Admin only (0142, 0146, 0149) and the
+  // console offers them to Admins only; the routes now say so (Stage 4 role matrix found Support's 500s, 26 Dec).
+  "catalogue.rates.read": ADMIN,
+  "catalogue.rates.manage": ADMIN,
   // Creator portal (Stage 2): claim and demographics queues for any staff member; contact-sharing warnings count toward
   // the 2026-12-14 Terms suspension rule, so issuing one is for admins.
   "creator_claims.read": ALL,
@@ -131,7 +135,7 @@ export const isViewOnly = (a: StaffAction): boolean => a.endsWith(".read") || a 
  * and deciding country, brand, age and customer reports. Admin or CEO only, and every change is audited. Passkeys were
  * removed on 9 Dec (owner): no other action asks for more than the role.
  */
-export const TWO_FACTOR_ACTIONS: ReadonlySet<StaffAction> = new Set<StaffAction>(["catalogue.review.decide", "ops.inbox.reply", "creator_claims.decide", "creator_demographics.decide", "conduct.leakage.decide",
+export const TWO_FACTOR_ACTIONS: ReadonlySet<StaffAction> = new Set<StaffAction>(["catalogue.review.decide", "catalogue.rates.manage", "ops.inbox.reply", "creator_claims.decide", "creator_demographics.decide", "conduct.leakage.decide",
   "escrow.reviews.decide", "escrow.timers.run", "escrow.deposits.decide", "escrow.payouts.decide", "escrow.disputes.decide", "escrow.policy.manage"]);
 
 /**

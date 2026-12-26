@@ -92,6 +92,12 @@ describe("rate questions (owner, 10 Dec)", () => {
     const SUPPORT = "00000000-0000-4000-8000-000000000009";
     await ownerQuery(`insert into staff.staff_users (id, email, name, password_hash, totp_secret_encrypted, role) values ('${SUPPORT}', 'support-rates@mushin.pk', 'Support', 'hash', 'encrypted', 'support')`);
     await expect(service.creatorRates(creator, SUPPORT)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    // Stage 4 role matrix (26 Dec): every other rate read refused Support with a 500. The routes now refuse Support
+    // first (catalogue.rates.*); the service keeps a database refusal a 403 as well.
+    await expect(service.rateInquiries(SUPPORT)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(service.rateTargets(SUPPORT)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(service.creatorRateHistory(creator, SUPPORT)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(service.previewRateCatalogue([creator], SUPPORT)).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
   it("preserves flexible rate range labels with the numeric amount", async () => {

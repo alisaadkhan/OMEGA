@@ -270,39 +270,39 @@ export function createStaffOpsModule(o: {
     });
 
     // Rate questions (owner, 10 Dec): the UI previews explicit selections before any outbound send.
-    app.get("/admin/v1/catalogue/rate-questions", { preHandler: r("catalogue.review.read") }, async (req, reply) => {
+    app.get("/admin/v1/catalogue/rate-questions", { preHandler: r("catalogue.rates.read") }, async (req, reply) => {
       if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
       await o.rates.checkReplies().catch(() => undefined);
       const { inquiries, canReadReplies } = await o.rates.rateInquiries(staffOf(req).staffId);
       if (canReadReplies) await o.db.withSystem((tx) => recordStaffAudit(tx, { staffId: staffOf(req).staffId, action: "catalogue.rate_replies.read", metadata: { count: inquiries.filter((q) => q.hasReply).length }, ...meta(req) }));
       return sendOk(reply, rateInquiryListSchema, { inquiries, canReadReplies });
     });
-    app.post("/admin/v1/catalogue/rate-questions/preview-selected", { preHandler: r("catalogue.review.read") }, async (req, reply) => {
+    app.post("/admin/v1/catalogue/rate-questions/preview-selected", { preHandler: r("catalogue.rates.read") }, async (req, reply) => {
       if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
       const input = parseInput(rateQuestionSendInputSchema, req.body);
       return sendOk(reply, rateQuestionPreviewSchema, await o.rates.previewSelectedRateQuestions(input, staffOf(req).staffId));
     });
-    app.post("/admin/v1/catalogue/rate-questions/send-selected", { preHandler: r("catalogue.review.decide") }, async (req, reply) => {
+    app.post("/admin/v1/catalogue/rate-questions/send-selected", { preHandler: r("catalogue.rates.manage") }, async (req, reply) => {
       if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
       const input = parseInput(rateQuestionSendInputSchema, req.body);
       const out = await o.rates.sendSelectedRateQuestions(input, staffOf(req).staffId);
       if (out.sent + out.failed > 0) await o.db.withSystem((tx) => recordStaffAudit(tx, { staffId: staffOf(req).staffId, action: "catalogue.rate_questions.sent", targetType: "creator", metadata: { ...out, selected: input.creatorIds.length }, ...meta(req) }));
       return sendOk(reply, z.object({ sent: z.number().int(), failed: z.number().int(), skippedRecentlyEmailed: z.number().int(), skippedIneligible: z.number().int() }), out);
     });
-    app.post("/admin/v1/catalogue/rate-questions/retry-failed", { preHandler: r("catalogue.review.decide") }, async (_req, reply) => {
+    app.post("/admin/v1/catalogue/rate-questions/retry-failed", { preHandler: r("catalogue.rates.manage") }, async (_req, reply) => {
       if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Sending emails is not set up yet.");
       return sendOk(reply, z.object({ reset: z.number().int() }), await o.rates.retryFailedRateQuestions());
     });
-    app.get("/admin/v1/catalogue/rate-targets", { preHandler: r("catalogue.review.read") }, async (req, reply) => {
+    app.get("/admin/v1/catalogue/rate-targets", { preHandler: r("catalogue.rates.read") }, async (req, reply) => {
       if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Rate catalogue is unavailable.");
       return sendOk(reply, rateTargetsSchema, { targets: await o.rates.rateTargets(staffOf(req).staffId) });
     });
-    app.get("/admin/v1/catalogue/creators/:id/rates", { preHandler: r("catalogue.review.read") }, async (req, reply) => {
+    app.get("/admin/v1/catalogue/creators/:id/rates", { preHandler: r("catalogue.rates.read") }, async (req, reply) => {
       if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Rate catalogue is unavailable.");
       const { id } = parseInput(idParams, req.params);
       return sendOk(reply, creatorRateListSchema, { rates: await o.rates.creatorRates(id, staffOf(req).staffId) });
     });
-    app.put("/admin/v1/catalogue/creators/:id/rates", { preHandler: r("catalogue.review.decide") }, async (req, reply) => {
+    app.put("/admin/v1/catalogue/creators/:id/rates", { preHandler: r("catalogue.rates.manage") }, async (req, reply) => {
       if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Rate catalogue is unavailable.");
       const { id } = parseInput(idParams, req.params);
       const body = parseInput(creatorRateInputV2Schema, req.body);
@@ -311,7 +311,7 @@ export function createStaffOpsModule(o: {
         metadata: { rateId: body.id ?? null, origin: body.origin, publicationStatus: body.publicationStatus }, ...meta(req) }));
       return sendOk(reply, z.object({ saved: z.literal(true) }), { saved: true });
     });
-    app.get("/admin/v1/catalogue/creators/:id/rate-history", { preHandler: r("catalogue.review.read") }, async (req, reply) => {
+    app.get("/admin/v1/catalogue/creators/:id/rate-history", { preHandler: r("catalogue.rates.read") }, async (req, reply) => {
       if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Rate history is unavailable.");
       const { id } = parseInput(idParams, req.params);
       return sendOk(reply, creatorRateHistorySchema, { history: await o.rates.creatorRateHistory(id, staffOf(req).staffId) });
@@ -323,14 +323,14 @@ export function createStaffOpsModule(o: {
       await o.db.withSystem((tx) => recordStaffAudit(tx, { staffId: staffOf(req).staffId, action: "catalogue.rate_email_history.read", targetType: "creator", targetId: id, metadata: { count: sends.length }, ...meta(req) }));
       return sendOk(reply, rateCatalogueSendsSchema, { sends });
     });
-    app.post("/admin/v1/catalogue/rates/preview", { preHandler: r("catalogue.review.read") }, async (req, reply) => {
+    app.post("/admin/v1/catalogue/rates/preview", { preHandler: r("catalogue.rates.read") }, async (req, reply) => {
       if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Rate email preview is unavailable.");
       const { creatorIds } = parseInput(z.object({ creatorIds: z.array(z.uuid()).min(1).max(100).refine((ids) => new Set(ids).size === ids.length) }), req.body);
       const previews = await o.rates.previewRateCatalogue(creatorIds, staffOf(req).staffId);
       await o.db.withSystem((tx) => recordStaffAudit(tx, { staffId: staffOf(req).staffId, action: "catalogue.rate_email.previewed", metadata: { requested: creatorIds.length, eligible: previews.length }, ...meta(req) }));
       return sendOk(reply, rateCataloguePreviewSchema, { previews });
     });
-    app.post("/admin/v1/catalogue/rates/send", { preHandler: r("catalogue.review.decide") }, async (req, reply) => {
+    app.post("/admin/v1/catalogue/rates/send", { preHandler: r("catalogue.rates.manage") }, async (req, reply) => {
       if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Rate email sending is unavailable.");
       const body = parseInput(rateCatalogueSendInputSchema, req.body);
       const out = await o.rates.sendRateCatalogue(body.selections, staffOf(req).staffId);

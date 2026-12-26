@@ -13,6 +13,15 @@ export type RateQuestionDeps = { db: Db; provider: EmailProvider | null; mailbox
 /** At most this many emails per request, so one request stays well inside the hosting time limit. */
 export const RATE_BATCH = 20;
 const RATE_QUESTION_COOLDOWN_DAYS = 7;
+/**
+ * Every rate function refuses Support in the database (0142, 0146, 0149: Admin and Super Admin only). The routes say so
+ * too (catalogue.rates.*); this keeps a refusal a 403, never a 500 (Stage 4 role matrix, 26 Dec).
+ */
+const rateAccess = (err: unknown): never => {
+  const code = (err as { code?: string; cause?: { code?: string } }).cause?.code ?? (err as { code?: string }).code;
+  if (code === "42501") throw new AppError("FORBIDDEN", "Rate catalogue access is not allowed");
+  throw err;
+};
 export type RateQuestionBulkInput = { creatorIds: string[]; subject: string; messageTemplate: string; includeRecentlyEmailed: boolean; includeAlreadyAsked?: boolean };
 type RateQuestionPreview = { recipients: { creatorId: string; name: string; platform: string | null; handle: string | null; subject: string; message: string; lastEmailedAt: string | null; recentlyEmailed: boolean }[]; skippedRecentlyEmailed: number; skippedIneligible: number };
 
@@ -78,7 +87,7 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
 
     /** Exactly the creators currently visible in customer search, with existing inquiries joined when present. */
     async rateInquiries(staffId: string): Promise<{ inquiries: RateInquiry[]; canReadReplies: boolean }> {
-      const rows = await deps.db.withStaff(staffId, (tx) => tx.execute<{ inquiry_id: string; creator_id: string; name: string; handle: string | null; primary_platform: string | null; status: RateInquiry["status"]; sent_at: string; replied_at: string | null; has_reply: boolean; rate: number | null }>(sql`select * from platform.staff_rate_inquiry_metadata(${staffId})`));
+      const rows = await deps.db.withStaff(staffId, (tx) => tx.execute<{ inquiry_id: string; creator_id: string; name: string; handle: string | null; primary_platform: string | null; status: RateInquiry["status"]; sent_at: string; replied_at: string | null; has_reply: boolean; rate: number | null }>(sql`select * from platform.staff_rate_inquiry_metadata(${staffId})`)).catch(rateAccess);
       const [permission] = await deps.db.withStaff(staffId, (tx) => tx.execute<{ allowed: boolean }>(sql`select platform.staff_can_read_creator_conversations(${staffId}) allowed`));
       const replies = permission?.allowed ? await deps.db.withStaff(staffId, (tx) => tx.execute<{ inquiry_id: string; reply_body: string }>(sql`select * from platform.staff_rate_inquiry_replies(${staffId})`)) : [];
       const replyById = new Map(replies.map((r) => [r.inquiry_id, r.reply_body]));
@@ -184,7 +193,7 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
 
     /** The eligible/searchable outreach pool, status, and publication coverage. No addresses or message contents. */
     async rateTargets(staffId: string) {
-      const rows = await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; name: string; handle: string | null; primary_platform: string | null; rate_inquiry_status: Exclude<RateInquiry["status"], "not_sent"> | null; published_rate_count: number; draft_rate_count: number; last_catalogue_change: string | null; last_rate_email_sent: string | null; last_catalogue_email_status: "sending" | "sent" | "failed" | "unknown" | null }>(sql`select * from platform.staff_rate_targets(${staffId})`));
+      const rows = await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; name: string; handle: string | null; primary_platform: string | null; rate_inquiry_status: Exclude<RateInquiry["status"], "not_sent"> | null; published_rate_count: number; draft_rate_count: number; last_catalogue_change: string | null; last_rate_email_sent: string | null; last_catalogue_email_status: "sending" | "sent" | "failed" | "unknown" | null }>(sql`select * from platform.staff_rate_targets(${staffId})`)).catch(rateAccess);
       return rows.map((r) => ({ creatorId: r.creator_id, name: r.name, handle: r.handle, platform: r.primary_platform,
         inquiryStatus: r.rate_inquiry_status, publishedRateCount: Number(r.published_rate_count), draftRateCount: Number(r.draft_rate_count),
         lastCatalogueChange: r.last_catalogue_change ? new Date(r.last_catalogue_change).toISOString() : null,
@@ -196,11 +205,7 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
     async creatorRates(creatorId: string, staffId: string) {
       // The database allows Admin and CEO only (0142); Support gets a 403 like the save path, never a 500 (staff E2E, 25 Dec).
       const rows = await deps.db.withSystem((tx) => tx.execute<{ id: string; service: string; amount: string | number; amount_label: string | null; currency: string; deliverables: string; terms: string; origin: "admin" | "creator" | "legacy"; publication_status: "draft" | "published" | "archived"; inquiry_id: string | null; updated_at: string }>(sql`select * from platform.staff_creator_rates(${creatorId}, ${staffId})`))
-        .catch((err: unknown) => {
-          const code = (err as { code?: string; cause?: { code?: string } }).cause?.code ?? (err as { code?: string }).code;
-          if (code === "42501") throw new AppError("FORBIDDEN", "Rate catalogue access is not allowed");
-          throw err;
-        });
+        .catch(rateAccess);
       return rows.map((r) => ({ id: r.id, service: r.service, amount: Number(r.amount), amountLabel: r.amount_label, currency: r.currency, deliverables: r.deliverables,
         terms: r.terms, origin: r.origin, publicationStatus: r.publication_status, inquiryId: r.inquiry_id, updatedAt: new Date(r.updated_at).toISOString() }));
     },
@@ -222,13 +227,13 @@ export function createRateQuestions(deps: RateQuestionDeps, h: { unsubscribeUrl:
     },
 
     async creatorRateHistory(creatorId: string, staffId: string) {
-      const rows = await deps.db.withSystem((tx) => tx.execute<{ rate_id: string; action: "insert" | "update" | "delete"; snapshot: Record<string, unknown>; actor_staff_id: string | null; recorded_at: string }>(sql`select * from platform.staff_creator_rate_history(${creatorId}, ${staffId})`));
+      const rows = await deps.db.withSystem((tx) => tx.execute<{ rate_id: string; action: "insert" | "update" | "delete"; snapshot: Record<string, unknown>; actor_staff_id: string | null; recorded_at: string }>(sql`select * from platform.staff_creator_rate_history(${creatorId}, ${staffId})`)).catch(rateAccess);
       return rows.map((r) => ({ rateId: r.rate_id, action: r.action, snapshot: r.snapshot, actorStaffId: r.actor_staff_id, recordedAt: new Date(r.recorded_at).toISOString() }));
     },
 
     async previewRateCatalogue(creatorIds: string[], staffId: string) {
       const selected = new Set(creatorIds);
-      const eligible = new Map((await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; name: string; handle: string | null; primary_platform: string | null; rate_inquiry_status: RateInquiry["status"] | null; published_rate_count: number; draft_rate_count: number; last_catalogue_change: string | null; last_rate_email_sent: string | null; last_catalogue_email_status: "sending" | "sent" | "failed" | "unknown" | null }>(sql`select * from platform.staff_rate_targets(${staffId})`)))
+      const eligible = new Map((await deps.db.withSystem((tx) => tx.execute<{ creator_id: string; name: string; handle: string | null; primary_platform: string | null; rate_inquiry_status: RateInquiry["status"] | null; published_rate_count: number; draft_rate_count: number; last_catalogue_change: string | null; last_rate_email_sent: string | null; last_catalogue_email_status: "sending" | "sent" | "failed" | "unknown" | null }>(sql`select * from platform.staff_rate_targets(${staffId})`)).catch(rateAccess))
         .filter((x) => selected.has(x.creator_id)).map((x) => [x.creator_id, {
           creatorId: x.creator_id, name: x.name, handle: x.handle, platform: x.primary_platform, inquiryStatus: x.rate_inquiry_status,
           publishedRateCount: Number(x.published_rate_count), draftRateCount: Number(x.draft_rate_count), lastCatalogueChange: x.last_catalogue_change,
