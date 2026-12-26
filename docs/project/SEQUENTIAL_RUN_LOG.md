@@ -18,8 +18,8 @@ taken from the locked master plan of 25 Dec (Stage 4 full verification, Stage 5 
 |---|---|---|---|
 | 2 | CP-4 creator portal, end to end | PASS | `96be2d5` |
 | 3 | CP-5 escrow marketplace, end to end, live money off | PASS | `9449390` |
-| 4 | CP-7 full verification and test campaign | NOT STARTED | — |
-| 5 | Diagrams | NOT STARTED | — |
+| 4 | CP-7 full verification and test campaign | PASS | `c765091`, `189825b`, `990426d`, `4222f76` (log `313c7ff`) |
+| 5 | Diagrams | PASS for the 13 sources; C-1–C-8 and rendering NEEDS APPROVAL | `25c574e` (log `3232914`) |
 | 6 | CP-8 final documents and PDFs | NOT STARTED | — |
 
 ## Stage 2 — CP-4 creator portal, end to end — PASS
