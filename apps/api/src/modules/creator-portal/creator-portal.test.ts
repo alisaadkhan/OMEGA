@@ -196,5 +196,14 @@ describe("overlapping contacts and partial encodings (security review of bdf2c14
     // A phone split over three words, one of them encoded.
     expect(maskLeaks("Call 0300 %3123 4567 today")).toEqual({ text: "Call [phone hidden] today", kinds: ["phone"] });
   });
+
+  it("emoji before a contact, written or percent-encoded, never shift the mask (review of fd0e048)", () => {
+    const emoji = "😀🎉👍🏽🇵🇰💬🔥";
+    for (const before of [emoji, encodeURIComponent(emoji), `${emoji} ${encodeURIComponent(emoji)} ${emoji}`]) {
+      for (const [contact, label] of [["0300 1234567", "phone"], ["sana@gmail.com", "email"], ["wa.me/x1", "messaging link"], ["sana%40gmail.com", "email"]]) {
+        expect(maskLeaks(`${before} call ${contact} thanks ${emoji}`).text).toBe(`${before} call [${label} hidden] thanks ${emoji}`);
+      }
+    }
+  });
 });
 

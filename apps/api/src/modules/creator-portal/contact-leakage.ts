@@ -45,7 +45,9 @@ export function foldConfusables(input: string): Folded {
   const out: string[] = [];
   const from: number[] = [];
   const to: number[] = [];
-  const push = (ch: string, a: number, b: number) => { out.push(ch); from.push(a); to.push(b); };
+  // One map entry per UTF-16 unit of the output (review of fd0e048): an emoji is two units, and one entry for both
+  // shifted every later position by one, so a mask after emoji fell short of the contact's last characters.
+  const push = (ch: string, a: number, b: number) => { for (const unit of ch.split("")) { out.push(unit); from.push(a); to.push(b); } };
   let i = 0;
   for (const ch of input) {
     const start = i;
@@ -81,7 +83,13 @@ export function foldConfusables(input: string): Folded {
       to.splice(p.s, p.e - p.s, ...Array.from({ length: p.r.length }, () => b));
     }
   }
-  return { text, from, to };
+  return inStep({ text, from, to });
+}
+
+/** Every map keeps one entry per UTF-16 unit of its text; a mismatch is a bug and refuses the text instead of masking it wrongly. */
+function inStep(f: Folded): Folded {
+  if (f.from.length !== f.text.length || f.to.length !== f.text.length) throw new Error("contact masking: position map out of step with the text");
+  return f;
 }
 
 /**
@@ -97,11 +105,11 @@ const ESCAPE_RUN = /(?:%[0-9a-f]{2})+/gi;
 
 /** `outer` was computed on `inner.text`; the result maps `outer.text` straight to what `inner` maps to. */
 function compose(outer: Folded, inner: Folded): Folded {
-  return {
+  return inStep({
     text: outer.text,
     from: outer.from.map((a) => inner.from[a] ?? 0),
     to: outer.to.map((b) => inner.to[b - 1] ?? inner.to[inner.to.length - 1] ?? 0),
-  };
+  });
 }
 
 /** One decoding round: each run of %XX escapes becomes its UTF-8 text, every character of it mapped to the run. */
@@ -121,7 +129,7 @@ function decodeRound(f: Folded): Folded {
     i = m.index + m[0].length;
   }
   copy(f.text.length);
-  return { text: text.join(""), from, to };
+  return inStep({ text: text.join(""), from, to });
 }
 
 /** The text as written (folded), then each decoding round (folded again); the last flag: still changing at the bound. */
