@@ -88,35 +88,41 @@ export function foldConfusables(input: string): Folded {
  * Every word that names a contact or payment host from CONTACT_HOSTS, the list checkLink uses, also when
  * percent-encoded (`wa%2Eme`): the whole word is the leak (security review of 003e1ed: one host list for text and
  * links, so "whatsapp.com", "m.me" or "paypal.com" in a note or title is caught as in a portfolio link).
- * Decoding is per escape, not all-or-nothing (review of bdf2c14): a stray "%" elsewhere in the word cannot stop it, every
- * intermediate form is checked (also with its look-alike characters folded), and a word that is still changing after
- * MAX_DECODES rounds is hidden as a link: only someone hiding an address encodes it that many times.
+ * Decoding never fails as a whole (reviews of bdf2c14 and 1393c28): every run of %XX escapes is read as UTF-8 on its
+ * own, so a stray "%" elsewhere cannot stop it; every intermediate form is checked with its look-alikes folded, against
+ * the host list and every contact pattern (an encoded "@" or "-" hides an email or a phone as well as a host); a word
+ * still changing after MAX_DECODES rounds is hidden as a link: only someone hiding an address encodes it that often.
  */
 const MAX_DECODES = 10;
-const ASCII_ESCAPE = /%([0-7][0-9a-f])/gi;
-function wordHostKind(raw: string): LeakKind | null {
-  let word = raw;
-  for (let i = 0; i <= MAX_DECODES; i++) {
-    const kind = contactHostKind(word) ?? contactHostKind(foldConfusables(safeDecode(word)).text);
-    if (kind) return kind;
-    const next = word.replace(ASCII_ESCAPE, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
-    if (next === word) return null;
-    word = next;
+const ESCAPE_RUN = /(?:%[0-9a-f]{2})+/gi;
+const decodeRuns = (word: string) => word.replace(ESCAPE_RUN, (r) => Buffer.from(r.replace(/%/g, ""), "hex").toString("utf8"));
+const once = (re: RegExp) => new RegExp(re.source, re.flags.replace("g", ""));
+const WORD_PATTERNS = PATTERNS.map((p) => ({ kind: p.kind, re: once(p.re) }));
+/** The contact kind a word names once decoded (a host first, in any form); the word as written is read by the normal passes. */
+function wordKind(raw: string): LeakKind | null {
+  if (!raw.includes("%")) return contactHostKind(raw);
+  const forms = [raw];
+  for (let i = 0; ; i++) {
+    const last = forms[forms.length - 1] as string;
+    const next = decodeRuns(last);
+    if (next === last) break;
+    if (i === MAX_DECODES) return "messaging_link";
+    forms.push(next);
   }
-  return "messaging_link";
-}
-function safeDecode(word: string): string {
-  try {
-    return decodeURIComponent(word);
-  } catch {
-    return word;
+  const folded = forms.map((f) => foldConfusables(f).text);
+  const host = folded.map(contactHostKind).find((k) => k !== null);
+  if (host) return host;
+  for (const form of folded.slice(1)) {
+    const hit = WORD_PATTERNS.find((p) => p.re.test(form) && (p.kind !== "phone" || isPhoneLike(form.match(p.re)?.[0] ?? "")));
+    if (hit) return hit.kind;
   }
+  return null;
 }
 
 function hostLeaks(text: string): Leak[] {
   const out: Leak[] = [];
   for (const m of text.matchAll(/\S+/g)) {
-    const kind = wordHostKind(m[0]);
+    const kind = wordKind(m[0]);
     if (kind) out.push({ kind, start: m.index, end: m.index + m[0].length });
   }
   return out;

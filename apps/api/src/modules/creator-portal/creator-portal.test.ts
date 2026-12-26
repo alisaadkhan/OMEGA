@@ -174,5 +174,15 @@ describe("overlapping contacts and partial encodings (security review of bdf2c14
     expect(maskLeaks(`Ping ${encode("x.y", 11)} ok`).kinds).toEqual(["messaging_link"]);
     expect(maskLeaks("Discount 100% for 50%25 of buyers").kinds).toEqual([]);
   });
+
+  it("encoded UTF-8 next to a stray %, and encoded emails, phones and handles are hidden too (review of 1393c28)", () => {
+    for (const [written, kind] of [
+      ["wa%EF%BC%8Eme%", "messaging_link"], ["t%EF%BC%8Eme/x?%", "messaging_link"], ["w%D0%B0.me%", "messaging_link"],
+      ["sana%40gmail.com", "email"], ["sana%2540gmail.com", "email"], ["0300%2D1234567", "phone"], ["%40sana.contact", "handle"],
+    ] as const) {
+      const r = maskLeaks(`Ping ${written} ok`);
+      expect({ written, text: r.text, kinds: r.kinds }).toEqual({ written, text: `Ping [${kind.replace("_", " ")} hidden] ok`, kinds: [kind] });
+    }
+  });
 });
 
