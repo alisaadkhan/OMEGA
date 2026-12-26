@@ -192,6 +192,7 @@ function PayoutRow({ p, filter }: { p: Payout; filter: PayoutFilter }) {
         {filter === "paid" ? <span className="text-xs text-slate-500">Paid {fmtWhen(p.paidAt)} · ref {p.transferReference}</span>
           : filter !== "awaiting_claim" && <button type="button" onClick={() => setOpen(!open)} className={`${btn} border border-slate-200 text-slate-800 hover:bg-slate-50`}>{m && !m.verified ? "Check method" : "Record payout"}</button>}
       </div>
+      {p.ownerAmbiguous && <p className="text-xs text-amber-800">This creator has more than one verified owner account. Settle it in Creator Claims first: no payout can be sent until one owner remains.</p>}
       {filter === "cooldown" && m && <p className="text-xs text-amber-800">Security wait until {fmtWhen(m.cooldownUntil)}: the database refuses any payout to this method before then.</p>}
       {open && (
         <div className="space-y-2 rounded-xl bg-slate-50 p-3">

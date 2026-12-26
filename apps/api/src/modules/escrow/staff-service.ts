@@ -38,7 +38,8 @@ export async function decideDeposit(tx: SystemTx, id: string, decision: "verify"
   if (decision === "verify") await verifyDeposit(tx, o, id, d.transfer_reference, staffId, now);
   else {
     await tx.execute(sql`update escrow.deposit_submissions set status = 'rejected', reviewed_by_staff_id = ${staffId}, reviewed_at = ${now.toISOString()}, review_note = ${reason} where id = ${id}`);
-    await addEvent(tx, { orderId: o.id, actor: "staff", actorId: staffId, kind: "deposit_rejected", body: reason });
+    // The reason stays on the deposit row, which only the brand reads (security review of 9449390): not in the shared timeline.
+    await addEvent(tx, { orderId: o.id, actor: "staff", actorId: staffId, kind: "deposit_rejected" });
   }
   return { orderId: o.id };
 }
@@ -149,19 +150,22 @@ export async function reconcile(tx: SystemTx, now: Date) {
 
 // ── Payout queue ────────────────────────────────────────────────────────────────────────────────────────────────────
 export async function payoutQueue(tx: SystemTx, filter: "ready" | "awaiting_claim" | "cooldown" | "paid", now: Date) {
-  const rows = await tx.execute<StaffOrderRow & { payable: string; held: string; mid: string | null; rail: string | null; last4: string | null; title_on_account: string | null; verified_at: string | null; cooldown_until: string | null; paid_at: string | null; paid_ref: string | null; paid: string | null }>(sql`
+  const rows = await tx.execute<StaffOrderRow & { payable: string; held: string; mid: string | null; rail: string | null; last4: string | null; title_on_account: string | null; verified_at: string | null; cooldown_until: string | null; owners: number; paid_at: string | null; paid_ref: string | null; paid: string | null }>(sql`
     select ${STAFF_ORDER}, escrow.balance(o.id, 'creator_payable')::text payable, escrow.balance(o.id, 'payable_awaiting_claim')::text held,
       m.id mid, m.rail, m.identifier_last4 last4, m.account_title title_on_account, m.verified_at, m.cooldown_until,
-      po.created_at paid_at, po.transfer_reference paid_ref, po.amount_minor::text paid
+      own.n owners, po.created_at paid_at, po.transfer_reference paid_ref, po.amount_minor::text paid
     from ${FROM_ORDERS}
-    left join lateral (select a.id from creator.claims k join gcp.creator_profiles p on p.id = k.profile_id join creator.accounts a on a.id = k.account_id
-      where p.creator_id = o.creator_id and a.status = 'active' and k.relationship = 'owner' and k.state in ('verified_anchor', 'auto_verified_via_anchor') order by k.created_at limit 1) own on true
-    left join escrow.payout_methods m on m.creator_account_id = own.id and m.revoked_at is null
+    -- The creator's verified owner accounts (security review of 9449390): a method is shown only when there is exactly
+    -- one, the same rule as verifiedOwnerAccount and escrow.payouts_guard (0160); two or more wait for staff.
+    left join lateral (select (array_agg(distinct a.id))[1] id, count(distinct a.id)::int n
+      from creator.claims k join gcp.creator_profiles p on p.id = k.profile_id join creator.accounts a on a.id = k.account_id
+      where p.creator_id = o.creator_id and a.status = 'active' and k.relationship = 'owner' and k.state in ('verified_anchor', 'auto_verified_via_anchor')) own on true
+    left join escrow.payout_methods m on m.creator_account_id = own.id and own.n = 1 and m.revoked_at is null
     left join escrow.payouts po on po.order_id = o.id
     where o.status in ('payout_queued', 'completed_payout_on_hold', 'paid') order by o.updated_at desc limit 300`);
   const bucket = (r: (typeof rows)[number]) => {
     if (r.status === "paid") return "paid";
-    if (r.status === "completed_payout_on_hold") return "awaiting_claim";
+    if (r.status === "completed_payout_on_hold" || r.owners > 1) return "awaiting_claim";
     const ready = r.mid && r.verified_at && r.cooldown_until && new Date(r.cooldown_until).getTime() <= now.getTime();
     return ready ? "ready" : "cooldown";
   };
@@ -173,7 +177,7 @@ export async function payoutQueue(tx: SystemTx, filter: "ready" | "awaiting_clai
       order: staffOrder(r),
       amountMinor: Number(r.paid ?? (r.status === "completed_payout_on_hold" ? r.held : r.payable)),
       method: r.mid ? { id: r.mid, rail: r.rail as never, last4: r.last4 ?? "", accountTitle: r.title_on_account ?? "", verified: r.verified_at !== null, cooldownUntil: isoNow(r.cooldown_until as string) } : null,
-      paidAt: iso(r.paid_at), transferReference: r.paid_ref,
+      paidAt: iso(r.paid_at), transferReference: r.paid_ref, ownerAmbiguous: r.status !== "paid" && r.owners > 1,
     })),
   };
 }

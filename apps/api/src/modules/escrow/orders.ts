@@ -82,13 +82,24 @@ export async function isClaimed(tx: SystemTx, creatorId: string): Promise<boolea
   return r?.ok ?? false;
 }
 
-/** The verified owner's creator account (payouts go only there; the database checks it again). */
+/**
+ * Every distinct active account that is the verified owner of one of this creator's profiles. Each profile has at most
+ * one verified owner (claims_one_verified_owner), but a creator has several profiles, so two accounts are possible.
+ */
+export async function verifiedOwners(tx: SystemTx, creatorId: string): Promise<{ accountId: string; userId: string }[]> {
+  const rows = await tx.execute<{ account_id: string; user_id: string }>(sql`
+    select distinct a.id account_id, a.user_id from creator.claims k join gcp.creator_profiles p on p.id = k.profile_id join creator.accounts a on a.id = k.account_id
+    where p.creator_id = ${creatorId} and a.status = 'active' and k.relationship = 'owner' and k.state in ('verified_anchor', 'auto_verified_via_anchor')`);
+  return rows.map((r) => ({ accountId: r.account_id, userId: r.user_id }));
+}
+
+/**
+ * The creator's one verified owner account: payouts go only there, and the database checks it again. Two or more is
+ * ambiguous (security review of 9449390): null, so the money stays held until staff settle the claim.
+ */
 export async function verifiedOwnerAccount(tx: SystemTx, creatorId: string): Promise<{ accountId: string; userId: string } | null> {
-  const [r] = await tx.execute<{ account_id: string; user_id: string }>(sql`
-    select a.id account_id, a.user_id from creator.claims k join gcp.creator_profiles p on p.id = k.profile_id join creator.accounts a on a.id = k.account_id
-    where p.creator_id = ${creatorId} and a.status = 'active' and k.relationship = 'owner' and k.state in ('verified_anchor', 'auto_verified_via_anchor')
-    order by k.created_at limit 1`);
-  return r ? { accountId: r.account_id, userId: r.user_id } : null;
+  const owners = await verifiedOwners(tx, creatorId);
+  return owners.length === 1 ? (owners[0] ?? null) : null;
 }
 
 /** The viewer's side of this order, or NOT_FOUND (never says an order exists to someone outside it). */

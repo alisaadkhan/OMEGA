@@ -2,6 +2,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { CreatorMarketplace, CreatorPortalData, CreatorProfileFields, CreatorRateTier, DemographicsBreakdown } from "@mushin/contracts";
 import type { SystemTx } from "@mushin/db";
 import { checkLink, maskLeaks, type LeakKind } from "./contact-leakage";
+import { AppError } from "@mushin/core";
 
 /**
  * The creator's own data (Stage 2, draft promotion). Before verification every edit is a draft (creator.profile_drafts,
@@ -45,6 +46,27 @@ export async function maskOrderText(tx: SystemTx, o: { actor: "brand" | "creator
   const m = maskLeaks(o.text, BIO_KINDS);
   if (m.kinds.length) await logLeak(tx, { actor: o.actor, userId: o.userId, workspaceId: o.workspaceId, context: o.context, contextId: o.contextId, kinds: m.kinds, excerpt: m.text });
   return m.kinds.length ? m.text : o.text;
+}
+
+/**
+ * Delivery links the other side opens (security review of 9449390): only the canonical https form is kept, and a link
+ * that is itself a contact or payment link (wa.me, a wallet, an address hidden in its path), however written, is dropped
+ * and logged like masked text. Unreadable addresses are refused.
+ */
+export async function maskOrderLinks(tx: SystemTx, o: { actor: "brand" | "creator"; userId: string; workspaceId: string | null; links: readonly string[]; contextId: string | null }): Promise<{ links: string[]; hidden: LeakKind[] }> {
+  const keep = new Set<string>();
+  const hidden = new Set<LeakKind>();
+  const hosts: string[] = [];
+  for (const raw of o.links) {
+    const r = checkLink(raw);
+    if (r.kinds.length) {
+      for (const k of r.kinds) hidden.add(k);
+      hosts.push(r.host ?? "unreadable address");
+    } else if (r.href) keep.add(r.href);
+    else throw new AppError("VALIDATION_FAILED", "Use full https:// links to the work.", { reason: "link" });
+  }
+  if (hidden.size) await logLeak(tx, { actor: o.actor, userId: o.userId, workspaceId: o.workspaceId, context: "order_message", contextId: o.contextId, kinds: [...hidden], excerpt: `Delivery link removed (${hosts.join(", ")})` });
+  return { links: [...keep], hidden: [...hidden] };
 }
 
 /**

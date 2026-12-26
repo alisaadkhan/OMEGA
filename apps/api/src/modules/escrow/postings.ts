@@ -11,9 +11,15 @@ export type LedgerAccount =
 export type PostingKind = "deposit" | "hold_for_claim" | "claim_resolved" | "release" | "hold_payable" | "payable_resolved" | "payout" | "refund";
 export type Posting = { kind: PostingKind; idempotencyKey: string; externalRef: string | null; entries: { account: LedgerAccount; delta: bigint }[] };
 
+/**
+ * One form for a bank or provider reference (security review of 9449390): upper case, letters and digits only, so
+ * "IBFT-778899", "ibft 778899" and "IBFT778899" are the same transfer everywhere a reference may be used only once.
+ * The same rule is `escrow.normalized_reference` in migration 0160.
+ */
+export const normalizeReference = (r: string): string => r.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const ref = (r: string) => {
-  const t = r.trim();
-  if (t.length < 3 || t.length > 200) throw new RangeError("a bank or provider reference is 3 to 200 characters");
+  const t = normalizeReference(r);
+  if (t.length < 3 || t.length > 200) throw new RangeError("a bank or provider reference has 3 to 200 letters or digits");
   return t;
 };
 

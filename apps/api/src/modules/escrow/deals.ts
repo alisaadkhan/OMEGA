@@ -4,10 +4,12 @@ import type { changeRequestSchema, createOfferSchema, CreatorDealReviews, delive
 import type { Db, SystemTx } from "@mushin/db";
 import type { z } from "zod";
 import { splitGross } from "./money";
+import { normalizeReference } from "./postings";
 import {
   addEvent, CHANGEABLE, creatorsOf, DISPUTABLE, isClaimed, loadOrder, REVIEWABLE, requireBrandManager, setStatus, viewerOf,
   type BrandCtx, type OrderRow, type Snapshot, type Viewer,
 } from "./orders";
+import { maskOrderLinks } from "../creator-portal/index";
 import { readPolicy, requireLiveMoney } from "./policy";
 import { completeOrder, resolveClaimHold } from "./settle";
 
@@ -67,9 +69,13 @@ export function createDeals(d: DealDeps) {
       if ((await creatorsOf(tx, b.userId)).creatorIds.includes(input.creatorId)) throw new AppError("FORBIDDEN", "You cannot order from a creator profile you manage.", { reason: "self_dealing" });
       const gross = input.milestones.reduce((s, m) => s + BigInt(m.amountMinor), 0n);
       const split = splitGross(gross, p.creator_commission_bps, p.tax_withholding_bps);
+      // Every text the creator reads goes through the masker, not only the brief (security review of 9449390).
+      const say = (text: string) => masked(tx, { role: "brand", brand: b }, null, text);
+      const milestones: Snapshot["milestones"] = [];
+      for (const m of input.milestones) milestones.push({ title: await say(m.title), amountMinor: m.amountMinor, dueDate: m.dueDate });
       const snapshot: Snapshot = {
-        version: 1, title: input.title, brief: await masked(tx, { role: "brand", brand: b }, null, input.brief), usageRights: input.usageRights,
-        milestones: input.milestones.map((m) => ({ title: m.title, amountMinor: m.amountMinor, dueDate: m.dueDate })),
+        version: 1, title: await say(input.title), brief: await say(input.brief), usageRights: await say(input.usageRights),
+        milestones,
         policy: { commissionBps: p.creator_commission_bps, taxBps: p.tax_withholding_bps, autoReleaseHours: p.auto_release_hours, clearanceWindowHours: p.clearance_window_hours, refundPolicy: p.refund_policy },
         termsAcceptedAt: now().toISOString(),
       };
@@ -107,13 +113,18 @@ export function createDeals(d: DealDeps) {
     const b = brandOnly(v);
     await requireLiveMoney(tx);
     if (o.status !== "awaiting_deposit") throw conflict("This order is not waiting for a deposit.");
-    const [used] = await tx.execute(sql`select 1 from escrow.deposit_submissions where lower(transfer_reference) = lower(${r.transferReference}) and status <> 'rejected' limit 1`);
+    // Compared in one normal form (security review of 9449390); the unique index deposits_reference_once settles a race.
+    const norm = normalizeReference(r.transferReference);
+    if (norm.length < 3) throw new AppError("VALIDATION_FAILED", "Enter the bank's transfer reference (at least 3 letters or digits).", { reason: "reference" });
+    const [used] = await tx.execute(sql`select 1 from escrow.deposit_submissions where escrow.normalized_reference(transfer_reference) = ${norm} and status <> 'rejected' limit 1`);
     if (used) throw conflict("This transfer reference was already sent for a payment.", "reference_used");
     try {
       await tx.execute(sql`insert into escrow.deposit_submissions (order_id, submitted_by_user_id, transfer_reference, amount_minor, receipt, receipt_type)
         values (${o.id}, ${b.userId}, ${r.transferReference}, ${o.gross_minor}::bigint, ${r.bytes}, ${r.type})`);
     } catch (err) {
-      if ((err as { cause?: { code?: string } }).cause?.code === "23505") throw conflict("A deposit receipt is already waiting for review.", "deposit_pending");
+      const pg = (err as { cause?: { code?: string; constraint_name?: string } }).cause;
+      if (pg?.code === "23505" && pg.constraint_name === "deposits_reference_once") throw conflict("This transfer reference was already sent for a payment.", "reference_used");
+      if (pg?.code === "23505") throw conflict("A deposit receipt is already waiting for review.", "deposit_pending");
       throw err;
     }
     await addEvent(tx, { orderId: o.id, actor: "brand", actorId: b.userId, kind: "deposit_submitted" });
@@ -192,8 +203,12 @@ export function createDeals(d: DealDeps) {
       const [m] = await tx.execute(sql`select 1 from escrow.order_milestones where id = ${input.milestoneId} and order_id = ${o.id} and status = 'open'`);
       if (!m) throw conflict("That milestone is not open.", "milestone");
     }
+    // Links too (security review of 9449390): a contact or payment link is dropped, logged, and noted where it was.
+    const a = actorOf(v);
+    const links = await maskOrderLinks(tx, { actor: a.actor, userId: a.actorId, workspaceId: a.workspaceId, links: input.links, contextId: o.id });
+    const note = [await masked(tx, v, o, input.note), ...links.hidden.map((k) => `[${k.replace("_", " ")} hidden]`)].filter(Boolean).join(" ");
     await tx.execute(sql`insert into escrow.order_deliverables (order_id, milestone_id, submitted_by_user_id, note, links, revision_round)
-      values (${o.id}, ${input.milestoneId}, ${c.userId}, ${await masked(tx, v, o, input.note)}, ${textArray(input.links)}, ${o.revisions_used})`);
+      values (${o.id}, ${input.milestoneId}, ${c.userId}, ${note}, ${textArray(links.links)}, ${o.revisions_used})`);
     await tx.execute(sql`update escrow.order_milestones set status = 'delivered' where order_id = ${o.id} and status = 'open' and (${input.milestoneId}::uuid is null or id = ${input.milestoneId}::uuid)`);
     const [left] = await tx.execute<{ n: number }>(sql`select count(*)::int n from escrow.order_milestones where order_id = ${o.id} and status = 'open'`);
     await addEvent(tx, { orderId: o.id, actor: "creator", actorId: c.userId, kind: "delivered_part" });

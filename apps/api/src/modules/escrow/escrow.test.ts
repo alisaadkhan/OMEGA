@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { depositReference, FUTURE_RAILS, ManualVerifiedRailAdapter, RailUnavailableError, railFor } from "./manual-rail";
 import { pkrToMinor, splitGross } from "./money";
 import { canMoveOrder, ORDER_STATUSES } from "./order-state";
-import { claimResolved, deposit, entriesJson, payableResolved, payout, refund, release, type Posting } from "./postings";
+import { claimResolved, deposit, entriesJson, normalizeReference, payableResolved, payout, refund, release, type Posting } from "./postings";
 
 const sum = (p: Posting) => p.entries.reduce((s, e) => s + e.delta, 0n);
 const STAFF = "7d0c8a52-8f4e-4a43-9d2b-2f1a6b8c9e01";
@@ -96,7 +96,7 @@ describe("manual verified rail", () => {
     const rail = new ManualVerifiedRailAdapter();
     const s = splitGross(100_000n, 1000, 0);
     const r = rail.confirmTransfer({ orderId: "o1", split: s, transferReference: "RAAST-998877", confirmedByStaffId: STAFF });
-    expect(r.posting).toMatchObject({ kind: "payout", externalRef: "RAAST-998877" });
+    expect(r.posting).toMatchObject({ kind: "payout", externalRef: "RAAST998877" });
     expect(() => rail.confirmTransfer({ orderId: "o1", split: s, transferReference: "RAAST-1", confirmedByStaffId: "someone" })).toThrow(RangeError);
     expect(() => rail.confirmTransfer({ orderId: "o1", split: s, transferReference: "", confirmedByStaffId: STAFF })).toThrow(RangeError);
   });
@@ -108,7 +108,7 @@ describe("payment rails (spec D.4): one contract, only the manual rail works, ev
     const rail = railFor("manual_verified");
     expect(rail.createDepositIntent("1b2c3d4e-0000-4000-8000-000000000001", 500_000n)).toMatchObject({ reference: "MUSHIN-1B2C3D4E00", instructions: "bank_transfer" });
     expect(rail.verifyDeposit({ orderId: "o1", split: s, transferReference: "HBL-1", confirmedByStaffId: STAFF, creatorAccepted: false }).posting.entries.map((e) => e.account)).toEqual(["brand_deposit", "escrow_awaiting_claim"]);
-    expect(rail.verifyPayout({ orderId: "o1", amountMinor: 300_000n, transferReference: "RAAST-2", confirmedByStaffId: STAFF }).posting).toMatchObject({ kind: "payout", externalRef: "RAAST-2" });
+    expect(rail.verifyPayout({ orderId: "o1", amountMinor: 300_000n, transferReference: "RAAST-2", confirmedByStaffId: STAFF }).posting).toMatchObject({ kind: "payout", externalRef: "RAAST2" });
     expect(rail.processRefund({ orderId: "o1", amountMinor: 200_000n, transferReference: "HBL-REF-3", confirmedByStaffId: STAFF, from: "escrow_hold" }).posting.entries).toEqual([{ account: "escrow_hold", delta: -200_000n }, { account: "brand_refund", delta: 200_000n }]);
     expect(() => rail.verifyPayout({ orderId: "o1", amountMinor: 1n, transferReference: "RAAST-2", confirmedByStaffId: "not-staff" })).toThrow(RangeError);
     expect(() => rail.handleWebhook({ paid: true })).toThrow(RailUnavailableError);
@@ -128,5 +128,13 @@ describe("payment rails (spec D.4): one contract, only the manual rail works, ev
   });
   it("an unknown mode has no rail", () => {
     expect(() => railFor("paddle")).toThrow(RailUnavailableError);
+  });
+});
+
+describe("transfer references (security review of 9449390)", () => {
+  it("one form however typed: upper case, letters and digits only; fewer than 3 is refused", () => {
+    for (const r of ["IBFT-778899", "ibft 778899", "I.B.F.T/778899", " ibft_778_899 "]) expect(normalizeReference(r)).toBe("IBFT778899");
+    expect(deposit("o1", splitGross(100_000n, 1000, 0), "ibft-77-88", true).externalRef).toBe("IBFT7788");
+    expect(() => deposit("o1", splitGross(100_000n, 1000, 0), "--1-", true)).toThrow(RangeError);
   });
 });

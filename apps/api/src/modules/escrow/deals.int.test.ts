@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase, ownerQuery, resetTables } from "@mushin/db/testing";
 import { loadOrder, viewerOf } from "./orders";
 import * as staff from "./staff-service";
-import { escrowHarness, reasonOf } from "./test-fixtures";
+import { escrowHarness, PNG, reasonOf } from "./test-fixtures";
 import { workroom } from "./workroom";
 
 // Stage 3 (CP-5, 26 Dec): the marketplace lifecycle on migration 0159, through the services the routes call, with a
@@ -271,6 +271,110 @@ describe("disputes and change orders (spec D.3, cases 13 and 14)", () => {
     expect(await ownerQuery(`select status, gross_minor::text gross from escrow.orders where id = '${id}'`)).toEqual([{ status: "in_progress", gross: "10000000" }]);
     await h.fund(br.who, child?.id ?? "", staffId);
     expect(await h.status(child?.id ?? "")).toBe("funded");
+    await zeroSum(h);
+  });
+});
+
+describe("security review of 9449390 (Stage 3 follow-up #1)", () => {
+  it("offer titles, usage rights and milestone titles are masked; a contact delivery link is dropped and logged", async () => {
+    const h = escrowHarness(db);
+    const staffId = await h.staffer();
+    await h.liveMoney(staffId);
+    const br = await h.brand();
+    const c = await h.verifiedCreator();
+    const id = await h.deals.createOffer(br.b, {
+      ...h.offer(c.creatorId), title: "Launch reel, call 0300 1234567", usageRights: "Rights questions on wa.me/923001234567",
+      milestones: [{ title: "Part 1, mail drafts to chef@gmail.com", amountMinor: 1_000_000, dueDate: null }],
+    });
+    const [o] = await ownerQuery<{ snap: string; ms: string }>(`select contract_snapshot::text snap, (select string_agg(title, '|') from escrow.order_milestones m where m.order_id = o.id) ms from escrow.orders o where id = '${id}'`);
+    expect(o?.snap).not.toMatch(/1234567|chef@gmail/);
+    expect(o?.ms).toBe("Part 1, mail drafts to [email hidden]");
+    await h.deals.accept(c.who, id);
+    await h.fund(br.who, id, staffId);
+    await h.deals.start(c.who, id);
+    // An address with a user name in it is refused, and nothing of that delivery is kept.
+    expect(await reasonOf(h.deals.deliver(c.who, id, { milestoneId: null, note: "x", links: ["https://user:pw@drive.example.com/x"] }))).toBe("link");
+    await h.deals.deliver(c.who, id, { milestoneId: null, note: "Here it is", links: ["https://drive.example.com/reel-v1", "https://wa.me/923001234567", "https://drive.example.com/reel-v1"] });
+    expect(await ownerQuery(`select note, links from escrow.order_deliverables where order_id = '${id}'`)).toEqual([{ note: "Here it is [messaging link hidden] [phone hidden]", links: ["https://drive.example.com/reel-v1"] }]);
+    expect(await ownerQuery(`select count(*)::int n from platform.leakage_events where context_id = '${id}' and masked_excerpt like 'Delivery link removed%'`)).toEqual([{ n: 1 }]);
+    await zeroSum(h);
+  });
+
+  it("a rejected receipt's reason reaches the brand, never the creator's timeline", async () => {
+    const h = escrowHarness(db);
+    const staffId = await h.staffer();
+    await h.liveMoney(staffId);
+    const br = await h.brand();
+    const c = await h.verifiedCreator();
+    const id = await h.deals.createOffer(br.b, h.offer(c.creatorId));
+    await h.deals.accept(c.who, id);
+    await h.deals.submitDeposit(br.who, id, { transferReference: "IBFT-REJ-1", bytes: PNG, type: "image/png" });
+    const [s] = await ownerQuery<{ id: string }>(`select id from escrow.deposit_submissions where order_id = '${id}'`);
+    await db.withSystem((tx) => staff.decideDeposit(tx, s?.id ?? "", "reject", "Amount differs from statement line for account 0011223344", staffId, h.clock()));
+    const views = await db.withSystem(async (tx) => {
+      const o = await loadOrder(tx, id, false);
+      return { brand: await workroom(tx, o, await viewerOf(tx, o, br.who)), creator: await workroom(tx, o, await viewerOf(tx, o, c.who)) };
+    });
+    expect(views.brand.deposits.map((d) => d.reviewNote)).toEqual(["Amount differs from statement line for account 0011223344"]);
+    expect(JSON.stringify(views.creator)).not.toContain("0011223344");
+    expect(JSON.stringify(views.brand.timeline)).not.toContain("0011223344");
+    expect(views.creator.timeline.some((e) => e.kind === "deposit_rejected")).toBe(true);
+  });
+
+  it("a reference is one transfer however it is typed, and two brands racing with it: exactly one gets through", async () => {
+    const h = escrowHarness(db);
+    await h.liveMoney(await h.staffer());
+    const orders: { br: Awaited<ReturnType<typeof h.brand>>; id: string }[] = [];
+    for (let i = 0; i < 3; i++) {
+      const br = await h.brand();
+      const c = await h.verifiedCreator();
+      const id = await h.deals.createOffer(br.b, h.offer(c.creatorId));
+      await h.deals.accept(c.who, id);
+      orders.push({ br, id });
+    }
+    const send = (k: number, ref: string) => {
+      const x = orders[k];
+      if (!x) throw new Error(`no order ${k}`);
+      return h.deals.submitDeposit(x.br.who, x.id, { transferReference: ref, bytes: PNG, type: "image/png" });
+    };
+    const race = await Promise.allSettled([send(0, "IBFT-55-66"), send(1, "ibft 5566")]);
+    expect(race.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await reasonOf(Promise.reject((race.find((r) => r.status === "rejected") as PromiseRejectedResult).reason))).toBe("reference_used");
+    expect(await reasonOf(send(2, "I.B.F.T/5566"))).toBe("reference_used");
+    expect(await reasonOf(send(2, "--"))).toBe("reference");
+  });
+
+  it("two verified owner accounts on one creator: nobody is paid, by the API or the database, until staff settle it", async () => {
+    const h = escrowHarness(db);
+    const staffId = await h.staffer();
+    await h.liveMoney(staffId);
+    const creatorId = await h.unclaimedCreator(2);
+    const a = await h.verifiedCreator(creatorId, 0);
+    const br = await h.brand();
+    const id = await h.deals.createOffer(br.b, h.offer(creatorId));
+    await h.deals.accept(a.who, id);
+    await h.fund(br.who, id, staffId);
+    await h.deals.start(a.who, id);
+    await h.deliverAll(a.who, id);
+    await h.deals.approve(br.who, id);
+    h.later(73);
+    await h.jobs.run({ dryRun: false });
+    expect(await h.status(id)).toBe("payout_queued");
+    await h.payouts.addMethod(h.signedInNow(a.identity), { rail: "raast", accountIdentifier: "PK36SCBL0000001123456702", accountTitle: "First Owner" });
+    const [m] = await ownerQuery<{ id: string }>(`select id from escrow.payout_methods where creator_account_id = '${a.accountId}'`);
+    await db.withSystem((tx) => h.payouts.verifyMethod(tx, m?.id ?? "", staffId));
+    await h.passCooldown(a.accountId);
+    const queue = (filter: "ready" | "awaiting_claim") => db.withSystem((tx) => staff.payoutQueue(tx, filter, h.clock()));
+    expect((await queue("ready")).payouts.map((p) => [p.order.id, p.ownerAmbiguous, p.method?.id])).toEqual([[id, false, m?.id]]);
+    // A second account becomes the verified owner of the creator's other profile.
+    await h.verifiedCreator(creatorId, 1);
+    // The staff queue no longer offers it as ready: it waits under Awaiting claim, flagged, with no method shown.
+    expect((await queue("ready")).payouts).toEqual([]);
+    expect((await queue("awaiting_claim")).payouts.map((p) => [p.order.id, p.ownerAmbiguous, p.method])).toEqual([[id, true, null]]);
+    expect(await reasonOf(db.withSystem((tx) => h.payouts.confirmPayout(tx, id, { transferReference: "RAAST-OUT-9", staffId, receipt: null })))).toBe("owner_ambiguous");
+    await expect(ownerQuery(`insert into escrow.payouts (order_id, payout_method_id, amount_minor, status, transfer_reference, confirmed_by_staff_id)
+      values ('${id}', '${m?.id}', escrow.balance('${id}', 'creator_payable'), 'sent', 'RAAST-OUT-9', '${staffId}')`)).rejects.toThrow(/2 verified owner accounts/);
+    expect(await h.status(id)).toBe("payout_queued");
     await zeroSum(h);
   });
 });

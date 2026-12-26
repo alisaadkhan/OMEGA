@@ -181,6 +181,8 @@ export const staffPayoutListSchema = z.object({
     order: staffOrder, amountMinor: minor,
     method: z.object({ id: z.uuid(), rail: payoutRailSchema, last4: z.string(), accountTitle: z.string(), verified: z.boolean(), cooldownUntil: iso }).nullable(),
     paidAt: iso.nullable(), transferReference: z.string().nullable(),
+    // More than one verified owner account: nobody can be paid until staff settle the claim (0160).
+    ownerAmbiguous: z.boolean(),
   })),
 });
 export const staffPayoutConfirmSchema = z.object({ transferReference: z.string().trim().min(3).max(200), reason: z.string().trim().min(3).max(500) });

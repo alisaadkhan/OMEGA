@@ -43,14 +43,14 @@ export function escrowHarness(db: Db) {
     return { b, who: { brand: b, userId: ws.userId } };
   }
 
-  async function unclaimedCreator(): Promise<string> {
-    return addCreator(db, { displayName: `Deal Creator ${randomUUID().slice(0, 6)}`, profiles: [{ followers: 40_000, bio: "Food" }] });
+  async function unclaimedCreator(profiles = 1): Promise<string> {
+    return addCreator(db, { displayName: `Deal Creator ${randomUUID().slice(0, 6)}`, profiles: Array.from({ length: profiles }, () => ({ followers: 40_000, bio: "Food" })) });
   }
 
   /** A creator whose owner verified by the contacted email (proof receipt first, as the database requires). */
-  async function verifiedCreator(creatorId?: string) {
+  async function verifiedCreator(creatorId?: string, profileIndex = 0) {
     const id = creatorId ?? (await unclaimedCreator());
-    const [p] = await ownerQuery<{ id: string }>(`select id from gcp.creator_profiles where creator_id = '${id}' order by created_at limit 1`);
+    const [p] = await ownerQuery<{ id: string }>(`select id from gcp.creator_profiles where creator_id = '${id}' order by created_at, id offset ${profileIndex} limit 1`);
     const { userId, workspaceId } = await createTestWorkspace();
     const [a] = await ownerQuery<{ id: string }>(`insert into creator.accounts (user_id, agreement_version, agreement_accepted_at) values ('${userId}', 'creator-2026-12-26-draft', now()) returning id`);
     const [k] = await ownerQuery<{ id: string }>(`insert into creator.claims (account_id, profile_id) values ('${a?.id}', '${p?.id}') returning id`);

@@ -4,7 +4,7 @@ import type { addPayoutMethodSchema, PayoutsSummary } from "@mushin/contracts";
 import type { Db, SystemTx } from "@mushin/db";
 import type { z } from "zod";
 import { railFor } from "./manual-rail";
-import { addEvent, creatorsOf, iso, isoNow, loadOrder, setStatus, verifiedOwnerAccount } from "./orders";
+import { addEvent, creatorsOf, iso, isoNow, loadOrder, setStatus, verifiedOwners } from "./orders";
 import { readPolicy, requireLiveMoney } from "./policy";
 import { post } from "./settle";
 
@@ -143,7 +143,9 @@ export function createPayouts(d: { db: Db; encryptionKey: Buffer; clock?: () => 
     const p = await requireLiveMoney(tx);
     const o = await loadOrder(tx, orderId, true);
     if (o.status !== "payout_queued") throw new AppError("CONFLICT", "This order is not waiting for a payout.", { reason: "status" });
-    const owner = await verifiedOwnerAccount(tx, o.creator_id);
+    const owners = await verifiedOwners(tx, o.creator_id);
+    if (owners.length > 1) throw new AppError("CONFLICT", "This creator has more than one verified owner account. Settle it in Creator Claims before paying.", { reason: "owner_ambiguous" });
+    const owner = owners[0] ?? null;
     const m = owner ? await activeMethod(tx, owner.accountId) : null;
     if (!m) throw new AppError("CONFLICT", "The creator has no payout method yet.", { reason: "no_method" });
     const [owed] = await tx.execute<{ b: string }>(sql`select escrow.balance(${o.id}::uuid, 'creator_payable')::text b`);
