@@ -438,3 +438,20 @@ Side effect, accepted: a contact link that also carries a long digit run now log
 | root typecheck · lint (touched modules) | 0 · 0 | — |
 
 NOT RUN for this follow-up: full unit, full int and both E2E suites; they run in the Stage 4 gate.
+
+### Stage 3 follow-up #4 — security review of `1393c28` — PASS (`75cd631`)
+
+Two MEDIUM decoding differentials, both real, both fixed in `contact-leakage.ts`:
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | Non-ASCII escapes still went through a whole-word `decodeURIComponent`; a stray `%` made it throw, so `wa%EF%BC%8Eme%` stayed visible | every run of `%XX` escapes read as UTF-8 on its own (`Buffer`, never throws), round by round; look-alikes folded in every form | `wa%EF%BC%8Eme%`, `t%EF%BC%8Eme/x?%`, `w%D0%B0.me%` (Cyrillic) hidden |
+| 2 | Decoded words were checked for hosts only: `sana%40gmail.com`, `sana%2540gmail.com`, `0300%2D1234567` stayed visible | every decoded form is also matched against the email, phone (`isPhoneLike`), handle and link patterns; a host found in any form wins the label | those three plus `%40sana.contact` hidden with the right kind |
+
+| Gate | Exit | Summary line |
+|---|---|---|
+| unit: creator-portal, escrow | 0 | `Test Files  3 passed (3)` / `Tests  98 passed (98)` |
+| creator-portal + escrow int (`mushin_test_s3`) | 0 | `Test Files  7 passed (7)` / `Tests  72 passed (72)` |
+| root typecheck · lint (creator-portal) | 0 · 0 | — |
+
+NOT RUN for this follow-up: full unit, full int and both E2E suites; they run in the Stage 4 gate.
