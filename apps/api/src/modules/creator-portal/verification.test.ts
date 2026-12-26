@@ -5,7 +5,7 @@ import { normalizeCatalogProfileUrl, normalizeFacebookUrl } from "../creators/in
 import { findContactLeaks, foldConfusables, maskLeaks } from "./contact-leakage";
 import { followerBand, handleSkeleton, isLookalike, newVerificationCode } from "./handles";
 import { isPublicAddress, safeFetchText, type Resolver, type Transport } from "./safe-fetch";
-import { hashCode, oauthState, readOAuthState, readScreenshot, scanAnchor, urlsIn, youtubeOAuth, pendingReviewAdapter } from "./verification";
+import { bioHasCode, hashCode, oauthState, profileDescriptions, readOAuthState, readScreenshot, scanAnchor, urlsIn, youtubeOAuth, pendingReviewAdapter } from "./verification";
 
 const okTransport = (seen: { address?: string } = {}): Transport => async (o) => {
   seen.address = o.address;
@@ -140,6 +140,31 @@ describe("verification methods", () => {
     const many = Array.from({ length: 12 }, (_, i) => `https://instagram.com/creator${i}`).join(" ");
     expect(await scanAnchor({ anchorUrl: "https://instagram.com/sana", anchorBio: "linktr.ee/agency", anchorLinks: [], target, bioFetch: true, fetchText: async () => ({ ok: true, text: many, finalUrl: "https://linktr.ee/agency" }) })).toMatchObject({ result: "shared_link_hub", profiles: 12 });
     expect(await scanAnchor({ anchorUrl: "https://instagram.com/sana", anchorBio: "linktr.ee/sana", anchorLinks: [], target, bioFetch: true, fetchText: async () => ({ ok: true, text: "https://www.tiktok.com/@sana.bridal", finalUrl: "https://linktr.ee/sana" }) })).toMatchObject({ result: "passed", via: "hub" });
+  });
+});
+
+describe("bio code (security review, 26 Dec)", () => {
+  const url = "https://www.instagram.com/sana.bridal/";
+  const hash = hashCode("MUSHIN-ABC234");
+  const page = (head: string, body = "", finalUrl = url) => async () => ({ ok: true as const, text: `<html><head>${head}</head><body>${body}</body></html>`, finalUrl });
+  it("counts only the profile's own description on the claimed page", async () => {
+    expect(await bioHasCode(url, hash, page(`<meta property="og:description" content="Bridal looks. MUSHIN-ABC234">`))).toBe("found");
+    expect(await bioHasCode(url, hash, page(`<meta content='Code mushin-abc234' name='description'>`))).toBe("found");
+    // Encoded in the tag (the platform escapes the bio): still the owner's text.
+    expect(await bioHasCode(url, hash, page(`<meta name="twitter:description" content="MUSHIN&#45;ABC234 &amp; more">`))).toBe("found");
+    expect(await bioHasCode(url, hash, page(`<meta name="description" content="Bridal looks">`))).toBe("not_found");
+  });
+  it("a code anywhere else on the page, or on another account's page, goes to staff, never verifies", async () => {
+    // A comment, visitor post or caption by someone else.
+    expect(await bioHasCode(url, hash, page(`<meta name="description" content="Bridal looks">`, `<p>nice! MUSHIN-ABC234</p>`))).toBe("needs_review");
+    // Text that only looks like a description tag, outside the head.
+    expect(await bioHasCode(url, hash, page("", `<meta name="description" content="MUSHIN-ABC234">`))).toBe("needs_review");
+    expect(await bioHasCode(url, hash, page(`<meta name="keywords" content="MUSHIN-ABC234">`))).toBe("needs_review");
+    // Redirected to a different account: never that account's proof.
+    expect(await bioHasCode(url, hash, page(`<meta name="description" content="MUSHIN-ABC234">`, "", "https://www.instagram.com/someone.else/"))).toBe("needs_review");
+    expect(await bioHasCode(url, hash, page(`<meta name="description" content="hi">`, "", "https://www.instagram.com/accounts/login/"))).toBe("unreadable");
+    expect(await bioHasCode(url, hash, async () => ({ ok: false as const, reason: "host_not_allowed" as const }))).toBe("unreadable");
+    expect(profileDescriptions(`<html><body><meta name="description" content="x"></body></html>`)).toEqual([]);
   });
 });
 

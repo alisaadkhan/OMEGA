@@ -94,6 +94,13 @@ export function createClaimCore(d: ClaimDeps) {
       await repo.logAttempt(tx, { accountId: c.account_id, claimId: c.id, profileId: c.profile_id, method, result: "blocked_minor" });
       return { outcome: "pending_review", reindex: [] };
     }
+    // An account managed for a creator, or a handle that reads like another listed one, verifies only by a staff decision:
+    // a bio code or a platform sign-in proves control of the account, not whose it is (security review, 26 Dec).
+    if (!proof.reviewedBy && (c.relationship !== "owner" || c.state_reason === "lookalike_handle")) {
+      if (c.state !== "pending_review") await repo.moveClaim(tx, c.id, "pending_review", { reason: c.relationship !== "owner" ? "manager_request" : "lookalike_handle" });
+      await repo.logAttempt(tx, { accountId: c.account_id, claimId: c.id, profileId: c.profile_id, method, result: "pending_review", detail: c.relationship !== "owner" ? "manager_request" : "lookalike_handle" });
+      return { outcome: "pending_review", reindex: [] };
+    }
     if (c.relationship === "owner" && (await repo.otherVerifiedOwner(tx, c.profile_id, c.account_id))) {
       await repo.moveClaim(tx, c.id, "disputed_claim", { reason: "another_verified_owner" });
       await repo.securityEvent(tx, { kind: "claim_conflict", profileId: c.profile_id, claimId: c.id });
@@ -253,19 +260,19 @@ export function createClaimService(d: ClaimDeps, core: ClaimCore = createClaimCo
         await repo.securityEvent(tx, { kind: "claim_conflict", profileId: profile.id, claimId });
         return { claimId, outcome: "disputed" as const, reindex: [] as string[] };
       }
-      if (relationship === "authorized_manager") {
-        await repo.moveClaim(tx, claimId, "pending_review", { reason: "manager_request" });
-        await repo.securityEvent(tx, { kind: "manager_request", profileId: profile.id, claimId });
-        return { claimId, outcome: "unverified" as const, reindex: [] as string[] };
-      }
-      // Parody / look-alike: a different, listed handle that reads the same goes to staff, never an automatic path.
+      // Parody / look-alike: a different, listed handle that reads the same goes to staff, never an automatic path. Checked
+      // for managers too, so the reason is always recorded (security review, 26 Dec).
       const handle = profile.handle;
       const similar = (await repo.similarHandles(tx, profile.platform, handleSkeleton(handle), profile.id)).find((h) => isLookalike(h.handle, handle));
       if (similar) {
         await repo.moveClaim(tx, claimId, "pending_review", { reason: "lookalike_handle" });
         await repo.logAttempt(tx, { accountId: a.id, claimId, profileId: profile.id, method: "tier3a_anchor_link", result: "lookalike_handle", detail: `Reads like @${similar.handle}` });
-        return { claimId, outcome: "unverified" as const, reindex: [] as string[] };
       }
+      if (relationship === "authorized_manager") {
+        if (!similar) await repo.moveClaim(tx, claimId, "pending_review", { reason: "manager_request" });
+        await repo.securityEvent(tx, { kind: "manager_request", profileId: profile.id, claimId });
+      }
+      if (similar || relationship === "authorized_manager") return { claimId, outcome: "unverified" as const, reindex: [] as string[] };
       if (c.state === "linked_pending") return { claimId, outcome: "linked_pending" as const, reindex: [] as string[] };
       return { claimId, outcome: "unverified" as const, reindex: [] as string[] };
     });

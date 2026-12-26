@@ -182,3 +182,36 @@ describe("third security review (26 Dec)", () => {
     expect(await ownerQuery(`select a.user_id from creator.accounts a where a.id = '${row?.account_id}'`)).toEqual([{ user_id: owner.userId }]);
   });
 });
+
+describe("fourth security review (26 Dec)", () => {
+  const state = async (claimId: string) => (await ownerQuery<{ state: string; state_reason: string | null }>(`select state, state_reason from creator.claims where id = '${claimId}'`))[0];
+  const proofs = async (claimId: string) => (await ownerQuery<{ n: number }>(`select count(*)::int n from creator.verification_proofs where claim_id = '${claimId}'`))[0]?.n;
+  const auto = (s: Awaited<ReturnType<typeof app>>, claimId: string, method: "tier3c_bio_code" | "tier2_oauth") =>
+    db.withSystem(async (tx) => s.core.verify(tx, (await repo.claimById(tx, claimId)) as repo.ClaimRow, method, { evidenceUrl: null }));
+
+  it("an account managed for a creator never verifies by a bio code or sign-in; only a staff decision verifies it", async () => {
+    const s = await app();
+    const c = await listed("real@creator.pk");
+    const manager = await person("agency@example.pk");
+    const claim = await s.claims.startFromUrl(manager, c.url, "authorized_manager", "1.1.1.1");
+    for (const method of ["tier3c_bio_code", "tier2_oauth"] as const) expect((await auto(s, claim.claimId, method)).outcome).toBe("pending_review");
+    expect(await state(claim.claimId)).toEqual({ state: "pending_review", state_reason: "manager_request" });
+    expect(await proofs(claim.claimId)).toBe(0);
+    await db.withSystem(async (tx) => s.core.verify(tx, (await repo.claimById(tx, claim.claimId)) as repo.ClaimRow, "tier3d_screenshot", { reviewedBy: s.staffId, evidenceUrl: null }));
+    expect((await state(claim.claimId))?.state).toBe("verified_anchor");
+  });
+
+  it("a look-alike handle is recorded for managers too, and no automatic method verifies a look-alike", async () => {
+    const s = await app();
+    await addCreator(db, { displayName: "Zara Bakes", primaryHandle: "zara.bakes", primaryPlatform: "instagram", profiles: [{ platform: "instagram", handle: "zara.bakes", followers: 60_000, bio: "Cakes" }] });
+    const manager = await person("agency2@example.pk");
+    const managed = await s.claims.startFromUrl(manager, "https://instagram.com/zara_bakes_official", "authorized_manager", "1.1.1.1");
+    expect(await state(managed.claimId)).toEqual({ state: "pending_review", state_reason: "lookalike_handle" });
+    expect(await ownerQuery(`select kind from creator.security_events where claim_id = '${managed.claimId}'`)).toEqual([{ kind: "manager_request" }]);
+    const fan = await person("fan@example.pk");
+    const owner = await s.claims.startFromUrl(fan, "https://instagram.com/zara.bakes1", "owner", "2.2.2.2");
+    expect(await state(owner.claimId)).toEqual({ state: "pending_review", state_reason: "lookalike_handle" });
+    expect((await auto(s, owner.claimId, "tier2_oauth")).outcome).toBe("pending_review");
+    expect(await proofs(owner.claimId)).toBe(0);
+  });
+});

@@ -104,13 +104,18 @@ export function createMethods(d: ClaimDeps, core: ClaimCore) {
       const [open] = await tx.execute<{ id: string; code_hash: Buffer }>(sql`
         select id, code_hash from creator.verification_codes where claim_id = ${c.id} and method = 'tier3c_bio_code' and used_at is null and expires_at > now() order by created_at desc limit 1`);
       if (!open) throw new AppError("CONFLICT", "Get a new bio code first.");
-      const auto = !c.protected_minor && c.state_reason !== "lookalike_handle";
+      const auto = c.relationship === "owner" && !c.protected_minor && c.state_reason !== "lookalike_handle";
       if (!d.bioFetch || !auto) {
         await repo.logAttempt(tx, { accountId: c.account_id, claimId: c.id, profileId: c.profile_id, method: "tier3c_bio_code", result: "pending_review", sourceUrl: c.canonical_url });
         await toReview(tx, c, "bio_code_check");
         return { result: "pending_review", reindex: [] as string[], message: "MUSHIN staff will check your bio for the code." };
       }
       const found = await bioHasCode(c.canonical_url, Buffer.from(open.code_hash));
+      if (found === "needs_review") {
+        await repo.logAttempt(tx, { accountId: c.account_id, claimId: c.id, profileId: c.profile_id, method: "tier3c_bio_code", result: "pending_review", sourceUrl: c.canonical_url, detail: "code on the page but not in the profile's own description" });
+        await toReview(tx, c, "bio_code_check");
+        return { result: "pending_review", reindex: [] as string[], message: "MUSHIN staff will check your bio for the code." };
+      }
       if (found !== "found") {
         await repo.logAttempt(tx, { accountId: c.account_id, claimId: c.id, profileId: c.profile_id, method: "tier3c_bio_code", result: found === "unreadable" ? "unavailable" : "failed", sourceUrl: c.canonical_url });
         return { result: "failed", reindex: [] as string[], message: found === "unreadable" ? "Your profile page could not be read right now. Try again later." : "The code is not in your bio yet." };
@@ -186,7 +191,7 @@ export function createMethods(d: ClaimDeps, core: ClaimCore) {
       const c = await openClaim(tx, id, s.claimId);
       const [p] = await tx.execute<{ canonical_platform_id: string | null }>(sql`select canonical_platform_id from gcp.creator_profiles where id = ${c.profile_id}`);
       const matches = p?.canonical_platform_id ? p.canonical_platform_id === who.platformAccountId : who.urls.includes(c.canonical_url);
-      if (!matches || c.protected_minor || c.state_reason === "lookalike_handle") {
+      if (!matches || c.relationship !== "owner" || c.protected_minor || c.state_reason === "lookalike_handle") {
         await repo.logAttempt(tx, { accountId: c.account_id, claimId: c.id, profileId: c.profile_id, method: "tier2_oauth", result: matches ? "pending_review" : "failed", evidence: { platformAccountId: who.platformAccountId } });
         if (matches) await toReview(tx, c, "oauth_review");
         return { result: matches ? "pending_review" : "failed", reindex: [] as string[], message: matches ? "MUSHIN staff review this account." : "You signed in to a different account than the one you are claiming." };

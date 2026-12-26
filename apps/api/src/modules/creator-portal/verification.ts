@@ -122,12 +122,45 @@ export function newCode(): { code: string; hash: Buffer } {
 }
 export const hashCode = (code: string) => createHash("sha256").update(code.trim().toUpperCase()).digest();
 
-/** Is the code in the public profile page? Only the platforms' own hosts, only with CREATOR_BIO_FETCH on. */
-export async function bioHasCode(url: string, codeHash: Buffer, fetchText: (url: string) => Promise<SafeFetchResult> = (u) => safeFetchText(u, { allowHost: isProfileHost })): Promise<"found" | "not_found" | "unreadable"> {
+const ENTITY: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+const decodeEntities = (v: string) => v.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,6});/gi, (all, e: string) => {
+  if (e[0] !== "#") return ENTITY[e.toLowerCase()] ?? all;
+  const n = e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+  return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all;
+});
+/**
+ * The account's own description as the platform puts it in the page head (description, og:description and
+ * twitter:description). Comments, visitor posts and other people's text are in the body, never here.
+ */
+export function profileDescriptions(html: string): string[] {
+  const end = html.search(/<\/head\s*>/i);
+  const head = end >= 0 ? html.slice(0, end) : "";
+  const out: string[] = [];
+  for (const tag of head.match(/<meta\b[^>]*>/gi) ?? []) {
+    const key = /\b(?:name|property)\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1]?.toLowerCase();
+    if (key !== "description" && key !== "og:description" && key !== "twitter:description") continue;
+    const content = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
+    const value = content?.[1] ?? content?.[2];
+    if (value) out.push(decodeEntities(value));
+  }
+  return out;
+}
+const hasCode = (text: string, codeHash: Buffer) => [...text.matchAll(/MUSHIN-[A-Z0-9]{6}/gi)].some((m) => hashCode(m[0]).equals(codeHash));
+
+/**
+ * Is the code in the account's own bio? Only the platforms' own hosts, only with CREATOR_BIO_FETCH on. The page must be
+ * the claimed profile (no redirect to another account) and the code must be in the profile's own description: a code
+ * anywhere else on the page may have been posted by someone else, so a person checks it ("needs_review"; security
+ * review, 26 Dec).
+ */
+export async function bioHasCode(url: string, codeHash: Buffer, fetchText: (url: string) => Promise<SafeFetchResult> = (u) => safeFetchText(u, { allowHost: isProfileHost })): Promise<"found" | "needs_review" | "not_found" | "unreadable"> {
   const page = await fetchText(url);
   if (!page.ok) return "unreadable";
-  for (const m of page.text.matchAll(/MUSHIN-[A-Z0-9]{6}/gi)) if (hashCode(m[0]).equals(codeHash)) return "found";
-  return "not_found";
+  const anywhere = hasCode(page.text, codeHash);
+  const target = normalizeCatalogProfileUrl(url)?.canonicalUrl;
+  if (!target || normalizeCatalogProfileUrl(page.finalUrl)?.canonicalUrl !== target) return anywhere ? "needs_review" : "unreadable";
+  if (profileDescriptions(page.text).some((d) => hasCode(d, codeHash))) return "found";
+  return anywhere ? "needs_review" : "not_found";
 }
 
 // ── Tier 3D: screenshots ────────────────────────────────────────────────────────────────────────────────────────
