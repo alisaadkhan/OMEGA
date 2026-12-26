@@ -419,3 +419,22 @@ next to the reference as typed.
 The unit timeouts are load, not code: the same three files pass in the idle rerun, and none of their inputs is in this
 diff except the new migration mirror, which `cmp` confirmed byte-identical. NOT RUN here: the full int suite (it runs in
 the Stage 4 gate).
+
+### Stage 3 follow-up #3 — security review of `bdf2c14` — PASS (`1393c28`)
+
+The automated review of follow-up #2 flagged two MEDIUM findings in the contact masker; both were real and are fixed.
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | Overlap suppression: a match overlapping an earlier one was dropped, so the host pass masking only `7/wa.me` left `0300 123456` visible in `0300 123456 7/wa.me` (same for `sana [at] gmail [dot] com/wa.me`) | every pass keeps every match; `maskLeaks` filters by kind first, then merges overlaps into one hidden span named after its longest match; the leakage log gets every kind in the span | both examples hidden whole (`Call [phone hidden] now`); a kind left out cannot shorten one asked for |
+| 2 | All-or-nothing decoding: a stray `%` made `decodeURIComponent` throw, so `wa%2Eme%` was checked undecoded | each ASCII `%XX` escape decoded on its own; every intermediate form checked (also UTF-8-decoded with look-alikes folded); a word still changing after 10 rounds is hidden as a link | `wa%2Eme%`, `100%-wa%2Eme`, 4 and 6 encoding rounds, `wa%EF%BC%8Eme` hidden; 11 rounds hidden; `100%` / `50%25` untouched |
+
+Side effect, accepted: a contact link that also carries a long digit run now logs both kinds (the text is hidden once).
+
+| Gate | Exit | Summary line |
+|---|---|---|
+| unit: creator-portal, escrow | 0 | `Test Files  3 passed (3)` / `Tests  97 passed (97)` |
+| creator-portal + escrow int (`mushin_test_s3`) | 0 | `Test Files  7 passed (7)` / `Tests  72 passed (72)` (with the uncommitted Stage 4 tests in the tree) |
+| root typecheck · lint (touched modules) | 0 · 0 | — |
+
+NOT RUN for this follow-up: full unit, full int and both E2E suites; they run in the Stage 4 gate.
