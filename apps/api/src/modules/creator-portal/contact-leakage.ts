@@ -137,6 +137,7 @@ const CONTACT_HOSTS: { kind: LeakKind; hosts: readonly string[] }[] = [
   { kind: "messaging_link", hosts: ["wa.me", "whatsapp.com", "t.me", "telegram.me", "telegram.org", "m.me", "messenger.com", "signal.me"] },
   { kind: "payment_link", hosts: ["paypal.me", "paypal.com", "buymeacoffee.com", "ko-fi.com", "payoneer.com", "wise.com", "easypaisa.com.pk", "jazzcash.com.pk", "sadapay.pk", "nayapay.com"] },
 ];
+const HOST_TOKEN = /(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}/g;
 // Inside a link only a Pakistani mobile counts as a phone: long numeric post and video ids are not phone numbers.
 const PK_MOBILE = /(?<!\d)(?:\+92|0092|92|0)[\s.-]?3\d{2}[\s.-]?\d{7}(?!\d)/;
 
@@ -154,15 +155,29 @@ export function checkLink(raw: string): { href: string | null; host: string | nu
   }
   if (u.protocol !== "https:" || u.username || u.password) return { href: null, host: null, kinds: [] };
   const host = u.hostname.toLowerCase().replace(/\.$/, "");
-  const kinds = new Set<LeakKind>();
-  for (const g of CONTACT_HOSTS) if (g.hosts.some((h) => host === h || host.endsWith(`.${h}`))) kinds.add(g.kind);
-  let rest = `${u.pathname}${u.search}${u.hash}`;
-  try {
-    rest = decodeURIComponent(rest);
-  } catch {
-    // Malformed escapes: check the text as it is.
+  // Every decoded form is checked (double encoding), and a malformed or endlessly encoded address is refused, not
+  // checked as written (third security review, 26 Dec).
+  const forms = [`${u.pathname}${u.search}${u.hash}`];
+  for (let i = 0; ; i++) {
+    const last = forms[forms.length - 1] as string;
+    let next: string;
+    try {
+      next = decodeURIComponent(last);
+    } catch {
+      return { href: null, host, kinds: [] };
+    }
+    if (next === last) break;
+    if (i === 3) return { href: null, host, kinds: [] };
+    forms.push(next);
   }
-  for (const k of maskLeaks(`${host}${rest}`, ["email", "messaging_link", "payment_link"]).kinds) kinds.add(k);
-  if (PK_MOBILE.test(rest)) kinds.add("phone");
+  const kinds = new Set<LeakKind>();
+  for (const text of [host, ...forms]) {
+    // One host list for the address itself and for any address inside its path, query or fragment.
+    for (const token of text.toLowerCase().match(HOST_TOKEN) ?? []) {
+      for (const g of CONTACT_HOSTS) if (g.hosts.some((h) => token === h || token.endsWith(`.${h}`))) kinds.add(g.kind);
+    }
+    for (const k of maskLeaks(text, ["email", "messaging_link", "payment_link"]).kinds) kinds.add(k);
+    if (PK_MOBILE.test(text)) kinds.add("phone");
+  }
   return kinds.size ? { href: null, host, kinds: [...kinds] } : { href: u.href, host, kinds: [] };
 }

@@ -124,3 +124,61 @@ describe("an impersonator keeps nothing (second security review)", () => {
     expect(await ownerQuery(`select count(*)::int n from platform.leakage_events where user_id = '${p.userId}' and context = 'portfolio'`)).toEqual([{ n: 4 }]);
   });
 });
+
+describe("third security review (26 Dec)", () => {
+  const added = async (s: Awaited<ReturnType<typeof app>>, who: Identity, url: string, relationship: "owner" | "authorized_manager" = "owner") => {
+    const claim = await s.claims.startFromUrl(who, url, relationship, "1.1.1.1");
+    await db.withSystem(async (tx) => s.core.verify(tx, (await repo.claimById(tx, claim.claimId)) as repo.ClaimRow, "tier3d_screenshot", { reviewedBy: s.staffId, evidenceUrl: null }));
+    const [p] = await ownerQuery<{ id: string; creator_id: string; merged_from_creator_id: string | null }>(`select p.id, p.creator_id, p.merged_from_creator_id from gcp.creator_profiles p join creator.claims k on k.profile_id = p.id where k.id = '${claim.claimId}'`);
+    return { claimId: claim.claimId, profile: p as { id: string; creator_id: string; merged_from_creator_id: string | null } };
+  };
+
+  it("a self-added anchor and a second self-added account both leave the catalogue, whatever the row order", async () => {
+    const s = await app();
+    const imp = await person("fake@example.pk");
+    const first = await added(s, imp, "https://www.instagram.com/brand.new.fake");
+    const second = await added(s, imp, "https://www.tiktok.com/@brand.new.fake");
+    expect([second.profile.creator_id, second.profile.merged_from_creator_id]).toEqual([first.profile.creator_id, expect.any(String)]);
+
+    expect((await s.decide(first.claimId, "mark_impersonator", "Not a real creator")).statusCode).toBe(200);
+    expect(await ownerQuery(`select count(*)::int n from gcp.creator_profiles where id in ('${first.profile.id}', '${second.profile.id}') and pending_creator_verification`)).toEqual([{ n: 2 }]);
+    expect(await ownerQuery(`select status from gcp.creators where id in ('${first.profile.creator_id}', '${second.profile.merged_from_creator_id}') order by status`)).toEqual([{ status: "hidden" }, { status: "hidden" }]);
+  });
+
+  it("marking an impersonator never unmerges an account another person proved, even while that claim is frozen", async () => {
+    const s = await app();
+    const owner = await person("owner@example.pk");
+    const mine = await added(s, owner, "https://www.instagram.com/proved.by.owner");
+    await ownerQuery(`update creator.claims set state = 'suspended' where id = '${mine.claimId}'`);
+    const imp = await person("imp@example.pk");
+    const theirs = await s.claims.startFromUrl(imp, "https://www.instagram.com/proved.by.owner", "owner", "3.3.3.3");
+
+    expect((await s.decide(theirs.claimId, "mark_impersonator", "Claimed someone else's account")).statusCode).toBe(200);
+    expect(await ownerQuery(`select pending_creator_verification pending from gcp.creator_profiles where id = '${mine.profile.id}'`)).toEqual([{ pending: false }]);
+    expect(await ownerQuery(`select status from gcp.creators where id = '${mine.profile.creator_id}'`)).toEqual([{ status: "active" }]);
+  });
+
+  it("only the verified owner publishes a profile's audience numbers; a verified manager cannot replace them", async () => {
+    const s = await app();
+    const c = await listed("aud@creator.pk");
+    const owner = await person("aud@creator.pk");
+    const url = await db.withSystem((tx) => s.claims.issueClaimLink(tx, c.creatorId, sha256Hex("aud@creator.pk")));
+    await s.claims.startFromToken(owner, new URL(url ?? "https://x/?t=").searchParams.get("t") ?? "", "owner", "1.1.1.1");
+    const breakdown = (pct: number) => ({ countries: [{ label: "Pakistan", pct }], cities: [], ages: [], gender: [] });
+    await db.withSystem(async (tx) => data.saveDemographics(tx, await s.core.ctxFor(tx, await s.core.requireAccount(tx, owner.userId)), c.profileId, breakdown(90)));
+
+    // The manager also owns a creator of their own, so their edits publish rather than wait as drafts.
+    const manager = await person("agency@example.pk");
+    await added(s, manager, "https://www.instagram.com/agency.own.page");
+    await added(s, manager, c.url, "authorized_manager");
+    const saved = await db.withSystem(async (tx) => {
+      const ctx = await s.core.ctxFor(tx, await s.core.requireAccount(tx, manager.userId));
+      expect(ctx.profiles.find((p) => p.profileId === c.profileId)).toMatchObject({ verified: true, owner: false });
+      return data.saveDemographics(tx, ctx, c.profileId, breakdown(10));
+    });
+    expect(saved).toBe(false);
+    const [row] = await ownerQuery<{ account_id: string; breakdown: { countries: { pct: number }[] } }>(`select account_id, breakdown from creator.demographics where profile_id = '${c.profileId}'`);
+    expect(row?.breakdown.countries[0]?.pct).toBe(90);
+    expect(await ownerQuery(`select a.user_id from creator.accounts a where a.id = '${row?.account_id}'`)).toEqual([{ user_id: owner.userId }]);
+  });
+});

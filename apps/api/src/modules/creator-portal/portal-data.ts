@@ -16,7 +16,8 @@ export type PortalCtx = {
   draftClaimId: string | null;
   /** The verified anchor's catalogue creator; null while unverified (edits stay drafts). */
   creatorId: string | null;
-  profiles: { profileId: string; platform: "instagram" | "tiktok" | "youtube" | "facebook"; handle: string; verified: boolean }[];
+  /** owner = an owner claim (not a manager): only a verified owner publishes a profile's audience numbers. */
+  profiles: { profileId: string; platform: "instagram" | "tiktok" | "youtube" | "facebook"; handle: string; verified: boolean; owner: boolean }[];
 };
 
 type DraftField = "bio" | "languages" | "city" | "country" | "niches" | "brand_safety" | "availability" | "rates" | "demographics" | "portfolio";
@@ -195,17 +196,23 @@ export async function saveDemographics(tx: SystemTx, c: PortalCtx, profileId: st
   const p = c.profiles.find((x) => x.profileId === profileId);
   if (!p) return false;
   if (c.creatorId && p.verified) {
+    if (!p.owner) return false;
     const t = brandText(tx, c.userId, "creator_bio");
     const labels = async (list: DemographicsBreakdown["countries"]) => { const out = []; for (const x of list) out.push({ ...x, label: await t.one(x.label) }); return out; };
     const shown: DemographicsBreakdown = { countries: await labels(breakdown.countries), cities: await labels(breakdown.cities), ages: await labels(breakdown.ages), gender: await labels(breakdown.gender) };
-    // A changed breakdown goes back to self-reported (0158 demographics_guard), so a verified badge never covers new numbers;
-    // another account's row (and any staff check of it) is replaced, never taken over (security review, 26 Dec).
-    await tx.execute(sql`delete from creator.demographics where profile_id = ${profileId} and account_id <> ${c.accountId}`);
-    await tx.execute(sql`
+    // A changed breakdown goes back to self-reported (0158 demographics_guard), so a verified badge never covers new numbers.
+    // A row left by an account that is no longer the profile's active verified owner (a marked impersonator) is replaced;
+    // a current owner's row is never deleted or taken over (security reviews, 26 Dec).
+    await tx.execute(sql`delete from creator.demographics d where d.profile_id = ${profileId} and d.account_id <> ${c.accountId}
+      and not exists (select 1 from creator.claims k join creator.accounts a on a.id = k.account_id
+        where k.profile_id = d.profile_id and k.account_id = d.account_id and a.status = 'active' and k.relationship = 'owner'
+          and k.state in ('verified_anchor', 'auto_verified_via_anchor'))`);
+    const written = await tx.execute(sql`
       insert into creator.demographics (profile_id, account_id, breakdown) values (${profileId}, ${c.accountId}, ${JSON.stringify(shown)}::jsonb)
-      on conflict (profile_id) do update set account_id = excluded.account_id, breakdown = excluded.breakdown,
-        status = case when creator.demographics.status = 'rejected' then 'self_reported' else creator.demographics.status end`);
-    return true;
+      on conflict (profile_id) do update set breakdown = excluded.breakdown,
+        status = case when creator.demographics.status = 'rejected' then 'self_reported' else creator.demographics.status end
+      where creator.demographics.account_id = excluded.account_id returning profile_id`);
+    return written.length > 0;
   }
   if (!c.draftClaimId) return false;
   const drafts = await openDrafts(tx, c.accountId);

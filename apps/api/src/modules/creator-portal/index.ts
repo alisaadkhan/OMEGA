@@ -128,7 +128,9 @@ export function createCreatorPortalModule(o: ClaimDeps & { requireStaff: (a: Sta
         const profileId = parseInput(idParams, req.params).id;
         const breakdown = parseInput(demographicsBreakdownSchema, req.body);
         return sendOk(reply, creatorPortalDataSchema, await edit(who(req), async (tx, ctx) => {
-          if (!ctx.profiles.some((p) => p.profileId === profileId)) throw new AppError("NOT_FOUND", "Account not found");
+          const p = ctx.profiles.find((x) => x.profileId === profileId);
+          if (!p) throw new AppError("NOT_FOUND", "Account not found");
+          if (!p.owner) throw new AppError("FORBIDDEN", "Only the account's owner can add its audience numbers.", { reason: "owner_only" });
           await data.saveDemographics(tx, ctx, profileId, breakdown);
         }));
       });

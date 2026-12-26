@@ -104,6 +104,12 @@ describe("portfolio links are parsed, not pattern-matched (second security revie
     ["https://example.com/contact/0300-1234567", "phone"],
     ["https://example.com/u/%2B923001234567", "phone"],
     ["https://example.com/write?to=sana%40gmail.com", "email"],
+    // Third security review: double encoding, the whole host list inside the query, a phone in the host name.
+    ["https://example.com/x?to=wa%252Eme%252F923001234567", "messaging_link"],
+    ["https://www.instagram.com/p/abc/?next=m.me/some.page", "messaging_link"],
+    ["https://example.com/#signal.me/abc", "messaging_link"],
+    ["https://example.com/r?u=https%3A%2F%2Fwww.paypal.com%2Fpaypalme%2Fx", "payment_link"],
+    ["https://03001234567.example.com/", "phone"],
   ])("%s is removed (%s)", (url, kind) => {
     const r = checkLink(url);
     expect(r.href).toBeNull();
@@ -117,5 +123,7 @@ describe("portfolio links are parsed, not pattern-matched (second security revie
   });
   it("refuses what is not a plain https link", () => {
     for (const bad of ["http://example.com", "javascript:alert(1)", "https://wa.me@example.com/x", "not a url"]) expect(checkLink(bad).href).toBeNull();
+    // A malformed escape, or an address encoded over and over, is refused instead of being checked as written.
+    for (const bad of ["https://example.com/wa%2Eme/923001234567%ZZ", "https://example.com/x?to=wa%25252525252Eme"]) expect(checkLink(bad)).toMatchObject({ href: null, kinds: [] });
   });
 });

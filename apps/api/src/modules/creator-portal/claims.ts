@@ -76,7 +76,7 @@ export function createClaimCore(d: ClaimDeps) {
     const open = claims.filter((c) => c.state !== "rejected").sort((x, y) => y.created_at.localeCompare(x.created_at))[0] ?? null;
     return {
       accountId: a.id, userId: a.user_id, draftClaimId: anchor?.id ?? open?.id ?? null, creatorId: anchor && !anchor.protected_minor ? anchor.creator_id : null,
-      profiles: claims.filter((c) => c.state !== "rejected").map((c) => ({ profileId: c.profile_id, platform: c.platform, handle: c.handle, verified: isVerified(c.state) })),
+      profiles: claims.filter((c) => c.state !== "rejected").map((c) => ({ profileId: c.profile_id, platform: c.platform, handle: c.handle, verified: isVerified(c.state), owner: c.relationship === "owner" })),
     };
   }
 

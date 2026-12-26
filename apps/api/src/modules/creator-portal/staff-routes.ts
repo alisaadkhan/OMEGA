@@ -129,7 +129,11 @@ export function registerCreatorStaffRoutes(app: FastifyInstance, d: Deps): void 
       } else if (body.decision === "unfreeze") {
         if (!c.method) throw new AppError("CONFLICT", "This claim has no proof to restore. Approve it with a proof instead.");
         if (c.relationship === "owner" && (await repo.otherVerifiedOwner(tx, c.profile_id, c.account_id))) throw new AppError("CONFLICT", "Another account is the verified owner. Freeze that claim first.");
+        const anchor = await repo.verifiedAnchor(tx, c.account_id);
         await move("verified_anchor");
+        // An account it added that waits for verification joins the catalogue again, as on approval (third security review).
+        const [acct] = await tx.execute<{ status: string }>(sql`select status from creator.accounts where id = ${c.account_id}`);
+        if (acct?.status === "active") reindex = await repo.settleVerifiedProfile(tx, c.profile_id, c.relationship === "owner" && anchor && anchor.id !== c.id ? anchor.creator_id : null);
       } else {
         // An impersonator keeps nothing (security review): every other claim of the account is frozen (verified) or
         // rejected (open), and brands stop seeing what it published (marketplaceFor reads active, verified owners only).
