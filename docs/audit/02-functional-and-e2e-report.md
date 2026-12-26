@@ -45,3 +45,24 @@
 | Search that finds nothing | free; `search_events.charged = false` (1,075 events in the load run, no charge on zero results) |
 | Ledger tampering | refused by trigger (report 08) |
 | Malformed JSON, unknown fields | normalized 400; unknown fields refused (mass-assignment test) |
+
+## 5. Stage 4 browser E2E (26 Dec, commit `189825b` + the axe wait below, local, disposable cluster :54331)
+
+| Suite | Run | Phases (passed / failed) | Exit |
+|---|---|---|---|
+| Customer, first run | `customer-20261226-170333-1` | main 129/0 · break-it 51/0 · after-restart **53/1** · creator 47/0 · escrow 47/0 | **1** |
+| Customer, after the fix | `customer-20261226-173102-1` | main 129/0 · break-it 51/0 · after-restart 54/0 · creator 47/0 · escrow 47/0 | 0 |
+| Staff | `staff-20261226-171936-1` | 84/0, including the generated role matrix (159 routes, 578 refusals, 190 allowed reads) | 0 |
+
+The one failure: axe flagged colour contrast on the label inside the sign-up button at phone width (390 px). The same
+check had failed once before in the 23 runs on record (25 Dec 18:19) and passed in the others; no frontend file changed
+between the passing 14:01 run and this one. The label is white on `#131b2e`; the button is disabled at 50 % opacity
+while the security check runs (inactive controls are exempt) and fades back over 150 ms when it finishes, so a scan
+landing in that fade measures semi-transparent text. **Fix (test harness, `scripts/e2e-customer/journey.mjs`):** after
+the fixed 1.2 s wait, the scan also waits for every finite animation and transition to finish (at most 3 s; spinners
+are skipped), and a contrast finding now prints the measured colours and ratio, so a real failure shows its numbers.
+The rules checked are unchanged. One clean run does not prove a 1-in-12 flake gone; the printed numbers will tell.
+
+Viewports covered: 1440 × 950 (default), 390 × 844 (public pages), 375 × 812 (creator portal and Workroom), plus 768
+and 1280 (tablet and laptop checks). Accessibility: axe WCAG 2.0–2.2 A/AA, serious and critical, on every page visited.
+

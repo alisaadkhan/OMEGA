@@ -1,7 +1,8 @@
 # 11 — Prioritized Bug & Technical-Debt Register
 
 Format per the brief (Section 7). P0 = launch blocker, P1 = pre-scale critical, P2 = planned, P3 = backlog.
-**No Critical finding in production runtime code. No P0 code defect.** The P0 items are operational.
+**No Critical finding in production runtime code. No open P0 code defect** (SEC-008, a High contact-masking defect in
+the unreleased Stage 2 code, was found and fixed on 26 Dec on the local branch). The open P0 items are operational.
 
 ## Summary
 
@@ -39,6 +40,13 @@ Format per the brief (Section 7). P0 = launch blocker, P1 = pre-scale critical, 
 | SEC-005 | Live PostgREST exposure/grants not verified | Medium | P1 | Unexamined / Blocked Area | Blocked |
 | COMP-001 | No cross-browser / mobile / browser E2E run | Medium | P1 | Unexamined / Blocked Area | Not Tested |
 | MAINT-001 | Production deploys by CLI from a laptop; CI runs unverified | Medium | P1 | Architectural Recommendation | Partially Tested |
+| SEC-008 | Contact mask shifted by emoji (UTF-16 vs code-point map) — **Fixed 26 Dec (`60068ab`)** | High | P0 | Confirmed Vulnerability | Tested & Fixed |
+| SEC-009 | Contact-mask decoding / overlap differentials (9 review findings) — **Fixed 26 Dec** | Medium | P1 | Confirmed Vulnerability | Tested & Fixed |
+| SEC-007 | Rate routes let Support reach database refusals (500); follows FUNC-005 — **Fixed 26 Dec (`c765091`)** | Medium | P1 | Confirmed Functional Defect | Tested & Fixed |
+| FUNC-006 | Staff payout queue window hid waiting payouts after 300 paid orders — **Fixed 26 Dec (`189825b`)** | Medium | P1 | Confirmed Functional Defect | Tested & Fixed |
+| AI-001 | AI review audit had no case version — **Fixed 26 Dec (`189825b`)** | Low | P2 | Confirmed Functional Defect | Tested & Fixed |
+| SEC-010 | Audience proof image stored before the profile check (orphan file) | Low | P3 | Potential Risk | Tested |
+| PERF-006 | No index on `escrow.orders.status` (timers, payout queue scan the table) | Low | P3 | Architectural Recommendation | Tested (EXPLAIN) |
 
 ---
 
@@ -241,3 +249,41 @@ Format per the brief (Section 7). P0 = launch blocker, P1 = pre-scale critical, 
 - **Problem:** production is deployed with the Vercel CLI from a local working tree; CI exists but no hosted run was verified.
 - **Consequences:** a deploy can include uncommitted files; no green-build gate.
 - **Remediation:** deploy only from a pushed commit (Git integration or `vercel deploy --prebuilt` from CI), require CI green. **P1, Low.**
+
+## Stage 4 entries (26 Dec, local branch `feat/overnight-2026-12-24`)
+
+### SEC-008 — Contact mask shifted by emoji (Fixed)
+- **Severity:** High · **Location:** `apps/api/src/modules/creator-portal/contact-leakage.ts` (`foldConfusables`)
+- **Problem:** one position entry per code point, text indexed per UTF-16 unit: each emoji before a contact moved the
+  mask one character early (`call 0300 1234567 thanks` → `call 0300 123[phone hidden]` with seven emoji).
+- **Fix:** one entry per UTF-16 unit; every map checked against its text (a mismatch refuses the text). Test with
+  emoji written and percent-encoded. Local only; dated from Stage 2, never deployed.
+
+### SEC-009 — Contact-mask differentials (Fixed)
+- Separate host lists for text and links; dropped overlapping matches; all-or-nothing and per-word decoding; one kind
+  per word; first phone candidate only; non-ASCII transfer references. Fixed across follow-ups #2–#5 with tests for
+  each reviewer example; references limited to ASCII with database CHECKs (0161).
+
+### SEC-007 — Rate routes and Support (Fixed)
+- Follows FUNC-005 (one read fixed on 25 Dec). The generated role matrix found three more reads giving Support a 500
+  and the route guards themselves wrong: they declared `catalogue.review.*` (every staff role) while the database
+  functions allow Admin+, so only the database stopped Support. Nothing leaked.
+  Now `catalogue.rates.read` / `.manage`. Support reading rates would need the owner's approval (database + console).
+
+### FUNC-006 — Payout queue window (Fixed)
+- One 300-row window, newest first, held every bucket: after 300 paid orders a waiting payout could leave Ready and
+  every count stopped at 300. Open payouts all listed oldest first; Paid history cut separately; counts from the table.
+  Deposit and dispute queues list the oldest waiting first. Tests: queue-window test; 1,000-order volume run.
+
+### AI-001 — AI review history (Fixed)
+- Audit entries carry `caseVersion`; a re-run after a change is a second entry with a different version.
+
+### SEC-010 — Audience proof stored before the profile check (Open, P3)
+- `POST /v1/creator/demographics/:id/proof` saves the image under the caller's own account prefix, then refuses
+  (409) when the profile is not theirs: an orphan file, no cross-account access. **Remediation:** check the profile in
+  a read transaction before storing, or delete on refusal. Effort: Low.
+
+### PERF-006 — Status index on escrow orders (Proposed, P3)
+- Timers and the payout queue scan `escrow.orders` (0.25 ms / 21.5 ms at 1,000 orders). **Remediation** when orders
+  reach the tens of thousands: partial indexes for the waiting statuses (additive migration).
+

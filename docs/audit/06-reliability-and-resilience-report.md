@@ -43,3 +43,20 @@
 - Restore drill: `pg_dump` of live taken today (`backups/live-2026-12-24-pre-0154.dump`, 8.2 MB); restoring it into a
   local database was **not** done in this audit (a full restore into a disposable database was rehearsed on 10 Dec
   before migration 0139; it needed a restore with ACLs, because `--no-acl` left the app roles without grants).
+
+## 5. Stage 4 update (26 Dec, disposable cluster 127.0.0.1:54331 only, started by this session)
+
+| Fault | Result | Evidence | Status |
+|---|---|---|---|
+| **Database stops mid-transaction and comes back** (`pg_ctl stop -m fast`, then `start`), same driver and options as the API (`packages/db` `createSql`) | the write in flight was rolled back (`CONNECTION_CLOSED`) and left nothing behind; queries during the outage failed fast (`ECONNREFUSED`, 14 ms, no hang); the server was back in 0.9 s and the **same pool** answered without an app restart (1,000 orders, 3,000 postings, ledger sum 0) | job artifact `s4-gates/outage-drill.json` | **Passed** |
+| Backup and restore | dump 2 s, restore 9 s; counts, triggers, forced row security, policies, grants and the append-only ledger identical (`07-db-api-and-integration-report.md` §6) | `s4-gates/restore-drill.txt` | **Passed** |
+| Same money step twice at once (deposit verify, approve, payout confirm, withdraw against accept, dispute split) | exactly one applies; ledger whole | `escrow-load.int.test.ts` | **Passed** |
+| Timer backlog (1,000 orders due at once) | 500 per kind per run, oldest first; the next runs take the rest; every order moved once | 1,000-order run: 3 runs | **Passed** |
+| Timer step fails for one order | that order is skipped with its reason, the others continue (each in its own transaction) | `escrow/jobs.ts`, Stage 3 jobs tests | Passed (int tests) |
+| API restart in the middle of the customer journey | state kept, the journey continues | customer E2E "after restart" phase (54/0, Stage 4 gate run `customer-20261226-173102-1`) | **Passed** |
+| AI provider missing token / timeout / 429 / 5xx / malformed answer | manual review, no retry storm (circuit and daily budget) | `ai-review.test.ts` (22) | Passed (unit; provider disabled) |
+
+Not executed in Stage 4: cache outage (no cache in the API; Meilisearch is stopped by owner rule), `SIGTERM` during a
+request (shutdown closes the pool with a 5 s timeout, `database.ts close()`, but this was not driven), worker killed
+mid-job, a soak over 10 minutes.
+

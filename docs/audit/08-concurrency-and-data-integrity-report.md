@@ -30,3 +30,16 @@
 | TEST-002 | The harness races did not exercise money: the search race found 0 creators (free), the Approach race hit `503` (no email provider in the E2E env). The controls are proven by integration tests, not by the load harness. | Partially Tested |
 | DB-001 | `gcp` catalogue rows readable by the tenant role without RLS (visibility enforced in SQL only) — see SEC-001 | Partially Tested |
 | DB-002 | No down migrations; rollback = `pg_dump` restore | Architectural note |
+
+## 4. Stage 4: the escrow marketplace (26 Dec, local)
+
+| Risk | Control | Evidence |
+|---|---|---|
+| Two steps on one order at once | every step loads the order `for update` in its transaction (`orders.ts loadOrder`); the database guard checks each status change (`orders_guard`, 0157: all 289 status pairs tested) | race tests in `escrow-load.int.test.ts` (verify, approve, payout, withdraw against accept) |
+| Money posted twice | `escrow.ledger_postings` unique `(kind, external_ref)` and `idempotency_key`; append-only ledger; `escrow.post` refuses unbalanced, single-entry and fractional postings | 1,000-order run: exactly 3 postings per order, ledger sum 0 |
+| One bank transfer used twice | normal form (ASCII, upper case, letters and digits) in the API and the database; unique `deposits_reference_once`; character CHECKs (0161) | two-brand race test; refused `ıBFT5566` |
+| Two payouts for one order / the wrong payee | `payouts.order_id` unique; `payouts_guard` needs exactly one verified owner account (0160) | double-confirm race; two-owner test |
+| Dispute decided twice | `disputes_one_open`; resolution under the order lock | 10 disputes × 2 staff at once: 10 decisions |
+| Auto-release against a dispute | one wins under the order lock | Stage 3 test |
+| Timers after a restart or twice in a row | each order moved in its own transaction, status re-checked; batches of 500, oldest first | 1,000 orders: 3 runs, every order once |
+

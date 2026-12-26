@@ -43,3 +43,12 @@ matches (56 ms for 4,104 matches) — PERF-003.
 - Lighthouse / Web Vitals (LCP, INP, CLS) on desktop and a throttled mobile profile — Not Tested.
 - Cold-start time of the Vercel function (`icn1`) — Not Tested (would need production invocations).
 - Production build of the API (`tsx` was used locally; Vercel bundles it) — numbers above include tsx's runtime cost.
+
+## 6. Stage 4 (26 Dec, commit `189825b`)
+
+- Production build (`NODE_ENV=production npx vite build`): main chunk **763.15 kB / 228.27 kB gzip**, down from the
+  `799.17 / 238.26` baseline; the same as after Stage 3. The creator portal and the order pages are separate chunks
+  (`CreatorPortal` 49.65 kB, `Orders` 59.01 kB), so they add nothing to the main chunk.
+- Marketplace money path (service + database, 1,000 orders): `05-load-stress-spike-soak-scalability.md` §8; query
+  plans at volume: §8.2 there. Web vitals (LCP/INP/CLS) were not measured in Stage 4 (no Preview deployment).
+

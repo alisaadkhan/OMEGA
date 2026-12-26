@@ -32,7 +32,7 @@ Status key: **Passed** = tested & passed · **Failed** = tested & failed · **Pa
 | Vector search / pgvector | **N/A** | 0 references |
 | Error tracking (Sentry or similar) | **N/A — absent** | 0 SDK references |
 | Always-on worker in production | **No** | `docs/OWNER_TODO.md` line 17; Vercel runs only the API + a daily cron |
-| Phase 2A/2B (creator portal, claim tokens, Facebook, deals, escrow ledger, `PaymentRailAdapter`) | **N/A — not implemented** | 0 references to `creator_claim_tokens`, `deals_orders`, `escrow_ledger`, `PaymentRailAdapter`; `gcp.creator_profiles_platform_check` allows only instagram, tiktok, youtube |
+| Phase 2A/2B (creator portal, claim tokens, Facebook, deals, escrow ledger, `PaymentRailAdapter`) | **N/A on 24 Dec — built since, see §8** | 0 references to `creator_claim_tokens`, `deals_orders`, `escrow_ledger`, `PaymentRailAdapter`; `gcp.creator_profiles_platform_check` allows only instagram, tiktok, youtube |
 
 ## 3. Frontend routes (from `static-routes.ts`)
 
@@ -96,3 +96,34 @@ in this audit (report 07).
 | LLM chain (Gemini/Groq/OpenRouter/Ollama via OpenAI-compatible) | unit tests with mocks | Partial |
 | YouTube Data API | off (`YOUTUBE_API_CALLS=off`) | Blocked (quota, policy) |
 | Apify / Serper scraping | off | Blocked (paid) |
+
+## 8. Stage 2–4 update (26 Dec, local branch `feat/overnight-2026-12-24`, not pushed)
+
+Status vocabulary from here on: **PASS**, **FAIL**, **PARTIAL**, **NOT TESTED**, **BLOCKED**, **NOT IMPLEMENTED**,
+**NOT APPLICABLE**. Counts are from the code and a fresh disposable database migrated to 0161 (`mushin_test_f2`, :54331).
+
+### 8.1 What exists now that did not on 24 Dec
+
+| Area | Built in | Server wiring | Screens | Status | Evidence |
+|---|---|---|---|---|---|
+| Creator portal: claim, verification (email/code, screenshot proof, anchor links), drafts, rate cards, portfolio, demographics evidence, public profile | Stage 2 `96be2d5` + 6 security follow-ups | 24 routes under `/v1/creator*`; schema `creator` (0156, 0158) | `/creator/*` pages | **PASS** | customer E2E creator phase 47/0; creator-portal int (3 files) and unit (2 files) in every gate since |
+| Contact-leakage masking + staff conduct queue (two-warning rule, 2026-12-14 terms) | Stage 2 | `platform.leakage_events`, `platform.conduct_warnings`; `/admin/v1/conduct/leakage` | Contact Sharing | **PASS** | staff E2E "conduct" checks; masking unit tests incl. every `CONTACT_HOSTS` host plain and encoded (follow-up #2) |
+| Staff Creator Claims (approve/reject with reason, proof view) | Stage 2 | `/admin/v1/creator-claims*` | Creator Claims | **PASS** | staff E2E "claims" checks |
+| Escrow marketplace: offers, milestones, change requests, deliveries, revisions, disputes (release / refund / split), deal-gated reviews, invoices, timeline | Stage 3 `9449390` | 7 `/v1/deals` registrations (deal actions built in a loop), schema `escrow` (0157, 0159–0161) | Orders + Workroom, Approach and campaign "Pay through MUSHIN" | **PASS** (live money **OFF**) | customer E2E escrow phase 47/0; escrow int (4 files) |
+| Manual-verified rail: deposit receipts, staff verification, payouts to a checked method after a 72 h wait, refunds | Stage 3 | `/v1/payouts` (3), `/admin/v1/escrow/*` | Creator Payouts; staff Escrow & Deposits, Payouts & Holds, Refunds, Disputes, Policy | **PASS** for the code path; real money **BLOCKED** (live money off until the founder confirms the policy) | escrow int; ledger zero-sum check on every test |
+| Escrow timers (auto-release, clearance, unclaimed expiry) | Stage 3 | worker schedule `system.escrow_timers` every 5 min; staff dry run | Escrow & Deposits "Run timers" | **PARTIAL**: tested in int and unit; no production worker exists (REL-001) | `apps/worker/src/queues.test.ts` |
+| Generated staff role matrix | Stage 4 | — | — | see report `admin-console-readiness.md` §7 | `scripts/e2e-staff/role-matrix.mjs` |
+| Facebook as a creator platform | — | contract enum only | — | **NOT IMPLEMENTED** | no Facebook discovery or verification code |
+| Other payment rails (Raast API, JazzCash/Easypaisa APIs, bank API) | — | `FUTURE_RAILS` refuse | — | **NOT IMPLEMENTED** (by scope: manual rail first) | `manual-rail.ts` |
+
+### 8.2 Counts at 0161
+
+| Item | 24 Dec (0154) | 26 Dec (0161) |
+|---|---|---|
+| Migrations (`platform.schema_migrations`) | 154 | 161 (0155–0161 local only; live has up to 0154) |
+| `/admin/v1` registrations | 131 | 166 (159 behind a staff action, 7 sign-in) |
+| Customer API prefixes added | — | `/v1/creator*` 24, `/v1/deals` 7+, `/v1/payouts` 3 |
+| Tables: `creator` / `escrow` | 0 / 0 | 12 / 15, row security on **and forced** on all 27 |
+| Tables: `platform` (row security on / forced) | 35 (9 / —) | 37 (11 / 8); the 2 new ones forced; `storage_deletions`, `creator_rate_history`, `reassessment_runs` (older) are on but not forced (owner role only; the app roles are not owners) |
+| Functions / user triggers / policies | 149 / 62 / 68 (as counted in §5) | 183 / 96 / 107 in schemas `wp`, `gcp`, `platform`, `staff`, `creator`, `escrow` (scope may differ from §5's; not a like-for-like delta) |
+

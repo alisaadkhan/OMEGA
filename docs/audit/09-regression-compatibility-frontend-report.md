@@ -49,3 +49,31 @@ Meilisearch on :7700), and `rates.int.test.ts` passed with its uncommitted fix. 
 | CSP compatibility (`scripts/e2e-customer/csp-check.mjs`) | Not run | needs the browser runner |
 | Error states: "Plans could not be loaded." has no retry | Confirmed by code | UX-003 |
 | Contrast | 2 confirmed text failures, 28 `slate-400` text uses to triage | A11Y-001 / A11Y-002 |
+
+## 4. Stage 4 gate (26 Dec, commit `189825b`, local)
+
+| Gate | Exit | Summary line |
+|---|---|---|
+| Root typecheck (`npm run -s typecheck`, test files included) | 0 | — |
+| Lint (`npm run -s lint`) | 0 | — |
+| Boundaries | 0 | `✔ no dependency violations found (758 modules, 3326 dependencies cruised)` |
+| Unit (`npm run -s test:unit`) | 0 | `Test Files  139 passed (139)` / `Tests  1024 passed (1024)`, 73.4 s |
+| Integration, full, fresh UTF-8 database at 0161 (4 Meilisearch-engine files left out: the engine is stopped by owner rule) | 0 | `Test Files  104 passed \| 6 skipped (110)` / `Tests  975 passed \| 14 skipped (989)`, 4,374.7 s |
+| Frontend typecheck · vitest | 0 · 0 | `Test Files  29 passed (29)` / `Tests  130 passed (130)` |
+| Frontend build (`NODE_ENV=production npx vite build`) | 0 | `index-14wTyNgE.js 763.15 kB │ gzip: 228.27 kB` (baseline 799.17 / 238.26) |
+
+### 4.1 Regression list (scope section 12) — where each is covered
+
+| Item | Covered by | In the 26 Dec runs |
+|---|---|---|
+| `isSearchEligible` | `visibility.test.ts` | unit |
+| Protected-minor gates | `portal-flow.int.test.ts`, `identity-merge.int.test.ts`, `profile.int.test.ts` (+1) | int |
+| `amount_label` range labels (0153) | `rates.int.test.ts` "preserves flexible rate range labels with the numeric amount" | int |
+| 0153 rate follow-ups | `rates.int.test.ts` "sends an explicit follow-up … preserving the reply token", `approach.int.test.ts`, `files.int.test.ts` | int |
+| 2026-12-14 legal terms | `contracts.test.ts`, `creator-portal.test.ts`; customer E2E "only the current Terms version can be accepted, and acceptance is recorded per person" | unit, E2E |
+| `/auth/callback` | `views.test.ts`, `static-routes.test.ts` | frontend vitest |
+| `credit_ledger` append-only | `billing-schema.int.test.ts` "keeps the ledger append-only for the API role" (+ escrow ledger: restore drill) | int |
+| Billing action costs | `credits.int.test.ts`, `approach.int.test.ts`, `files.int.test.ts` (+9) | int |
+| Plan limits | 20 files incl. `analytics.int.test.ts`, `approach.int.test.ts`, `audience-api.int.test.ts` | int |
+| Dashboard credit debits | `billing-status.test.ts` "follows the server's credit meter", customer E2E main phase | frontend vitest, E2E |
+

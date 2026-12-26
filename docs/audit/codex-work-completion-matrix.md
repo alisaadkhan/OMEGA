@@ -54,3 +54,13 @@ that rejects placeholder email addresses and its test (`fake@example.invalid`).
 1. ~~FUNC-003 — make the E2E fictional catalogue pass the search gate~~ — done 25 Dec (CP-1).
 2. FUNC-002 — range labels on cards / lists / campaigns (CP-2 if the contract change stays small; otherwise NEEDS APPROVAL because Search was frozen).
 3. Deployment of the 16 Dec work — NEEDS APPROVAL (Preview first).
+
+## 6. Stage 4 update (26 Dec, local branch `feat/overnight-2026-12-24`)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Codex rate routes (`98f209e`, 0142 / 0146 / 0149) declared `catalogue.review.*` (every staff role) while the database functions behind them allow only Admin and Super Admin; CP-6 fixed one route (`GET …/creators/:id/rates`), the generated role matrix found the rest: Support got **500** on `GET …/rate-questions`, `…/rate-targets`, `…/creators/:id/rate-history` (and the `POST …/rates/preview` read behind them) | **FAIL → fixed** in Stage 4: 8 routes on `catalogue.rates.read` / `catalogue.rates.manage` (Admin+), every rate method maps the database refusal to 403 | `role-matrix-staff-20261226-130822-1.json` (4 failures before the fix); `rates.int.test.ts` Support test; staff E2E after the fix (report `admin-console-readiness.md` §7) |
+| FUNC-002 range labels on cards / lists / campaigns / price filter | **NEEDS APPROVAL** (unchanged): needs the search document and card contract, and Search is frozen | report 11 |
+| Deploy of the 16 Dec work | **NEEDS APPROVAL** (unchanged); no push or deploy in this run | — |
+| L23/L24 (Meilisearch reruns, port hygiene) | PASS (24 Dec); the 4 Meilisearch int files are **NOT RUN** on this branch (Meilisearch stays stopped by owner rule) | Stage 3 full int run |
+

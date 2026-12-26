@@ -69,3 +69,60 @@ and a common word 55.7 ms (whole-match `count(*) over()`), PERF-003.
 | Vercel runs many function instances, so the API tier scales out; the shared limit becomes Supabase connections: instances × 10 (pool max) through the transaction pooler | **Projection** — pooler client limits depend on the Supabase plan and were not read (live is read-only for this audit) |
 | Live public endpoints (10 Dec, read-only probe): 75 req/s, 0 errors, p95 ~0.7 s | **Measured earlier** (dated evidence, commit 0a99cc7) |
 | External ceilings: YouTube Data API 10,000 units/day by default (runbook budgets ~9,000); Gmail sending limits per account; LLM free-tier RPM | **Documented limits**, not load-tested |
+
+## 8. Stage 4: the marketplace money path (26 Dec, local, disposable `mushin_test_perf` on :54331)
+
+Harness: `apps/api/src/modules/escrow/escrow-load.int.test.ts` (`ESCROW_LOAD_ORDERS`, `ESCROW_LOAD_CONCURRENCY`). It
+drives the services the routes call, with the real database and its guards, triggers and ledger: offer → accept →
+deposit receipt + staff verification → start → two deliveries → approval → timers (clearing ends) → payout method
+verified → payout confirmed. **Not measured here:** the HTTP layer (one Node process topped out at ~66 req/s in §2;
+the escrow routes add one or two queries each). Same laptop, nothing else running, no provider, no email.
+
+| Orders | At a time | Wall | Orders/s | Offer p50/p95 ms | Accept | Deposit + verify | Deliver ×2 | Approve | Payout confirm | Timers |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 40 | 10 | 7.6 s | 5.24 | 36 / 79 | 42 / 83 | 494 / 746 | 358 / 576 | 5 / 70 | 36 / 66 | 79 ms |
+| 200 | 25 | 28.7 s | 6.96 | 67 / 145 | 85 / 150 | 1,222 / 1,630 | 974 / 1,264 | 138 / 303 | 311 / 672 | 442 ms |
+| 200 | 50 (spike: twice the users at once) | 27.8 s | 7.20 | 135 / 265 | 223 / 353 | 2,307 / 2,617 | 1,753 / 2,475 | 323 / 421 | 253 / 481 | 500 ms |
+| 1,000 | 50 (volume) | 125.1 s | 7.99 | 119 / 309 | 190 / 307 | 2,311 / 2,743 | 1,716 / 2,555 | 278 / 381 | 1,870 / 3,752 ¹ | 993 ms, 3 runs ² |
+
+¹ All 1,000 confirmations were sent at once (worst case: every staff member at once); they queue for database
+connections. ² A timer run moves at most 500 orders of each kind, oldest first; the next run (every 5 minutes) takes
+the rest.
+
+Every run: every order **paid once**, exactly 3 postings per order (deposit, release, payout), ledger sum **0**, no
+negative hold, no deadlock, no 5xx-type error. Throughput levels off at **~7–8 complete orders/s** while latency grows
+with concurrency: the single PostgreSQL on this machine is the limit. **Projection (labelled):** ~25,000 complete
+orders an hour on one database, far beyond what a manual bank-transfer rail can carry, since every deposit and payout
+is a person checking a statement.
+
+### 8.1 Races (the same step twice at the same moment)
+
+| Race | Result |
+|---|---|
+| Two staff verify one receipt | one verification, one posting; the other refused |
+| Brand approves twice (two tabs) | one release; balances exact |
+| Two staff confirm one payout | one payout row, one disbursement |
+| Brand withdraws while the creator accepts | the order row is locked: withdraw first (accept refused) or accept then withdraw (allowed until funded); always ends cancelled with the events in that order |
+| 10 disputes opened at once, each split by two staff at the same moment | 10 decisions, 10 refused; every order `clearing` with the exact split balances; ledger whole |
+| Two brands racing with one transfer reference (Stage 3 follow-ups) | exactly one gets through, in any letter case or spacing |
+
+### 8.2 Query plans at volume (1,000 orders, 7,000 ledger entries, `EXPLAIN (ANALYZE, BUFFERS)`)
+
+| Query | Plan | Time |
+|---|---|---|
+| Timers: clearing due | Seq Scan on orders | 0.25 ms |
+| Brand's order list | Seq Scan + sort (small table; `orders_workspace` index exists) | 0.9 ms |
+| Staff payout queue (open + newest 300 paid, balance per row) | Seq Scan + `escrow.balance` per row | 21.5 ms |
+| Waiting deposit receipts | Index Scan `deposits_one_waiting` | 0.03 ms |
+| Ledger check (whole ledger) | Index Scan `ledger_entries_order_account` + GroupAggregate | 11.9 ms |
+| One order's balance | function | 0.1 ms |
+
+Nothing is slow at this size. Two grow with history: the ledger check is linear in ledger entries (~1.7 s projected at
+a million entries; staff-only, on demand) and the timers / payout queue scan `escrow.orders` because there is no index
+on `status` (PERF-006, Low: a partial index per waiting status when orders reach the tens of thousands).
+
+### 8.3 Not done in Stage 4
+
+HTTP-level load on the new routes, a soak longer than the 10 minutes of §4, and load with the Meilisearch engine
+(stopped by owner rule). The customer and staff E2E suites drive every new screen once per run.
+

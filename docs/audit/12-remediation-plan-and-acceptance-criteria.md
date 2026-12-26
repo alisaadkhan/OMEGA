@@ -37,6 +37,10 @@ A11Y-001 (two lines), UX-001 (robots/sitemap/OG), UX-003 (retry), A11Y-002, PERF
 mobile LCP < 2.5 s), TEST-001 (timeouts), TEST-002 (harness races), FUNC-001 (Meilisearch price filter), PERF-003,
 FUNC-004 (with the next Search change), SEC-003.
 
+Added 26 Dec (Stage 4): **SEC-010** — check the profile before storing an audience proof image (acceptance: a refused
+upload leaves no file in storage); **PERF-006** — partial indexes on `escrow.orders` waiting statuses (acceptance: the
+timers and payout queue use an index scan at 50,000 orders, `EXPLAIN (ANALYZE)` recorded).
+
 ## Founder decisions required
 
 1. Approve hosting for the worker (cost) — REL-001.
@@ -46,6 +50,13 @@ FUNC-004 (with the next Search change), SEC-003.
 4. Whether to change the search card contract while Search is frozen — FUNC-002.
 5. For Phase 2A/2B (creator portal, escrow): migration numbering starts at `0155`; Facebook needs a constraint change;
    escrow needs a licensed payment partner, commission %, withholding-tax position and SBP/FBR structure before code.
+   *Update 26 Dec:* both are now built on the local branch (0157–0161, bank-transfer rail with staff verification,
+   no provider integration); the partner, commission, tax and SBP/FBR questions are still open before any live use
+   (Stage 5 conflicts C-1–C-8).
+6. Add a **Reviewer** staff role (the scope's role matrix names one; the code has CEO, Admin and Support) — NEEDS APPROVAL.
+7. Let **Support read creator rates** (today Admin and CEO only, in the database and the console) — NEEDS APPROVAL.
+8. Upgrade **vite** / **tar** (critical / high advisories in development and install tooling, SEC-002) — NEEDS APPROVAL.
+9. Remove the unused `staff.security.read` action — NEEDS APPROVAL.
 
 ## Capacity statement
 

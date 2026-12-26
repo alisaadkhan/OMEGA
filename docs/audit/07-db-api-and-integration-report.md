@@ -67,3 +67,19 @@ estimate).
 | Email out / IMAP in (reply tokens) | Passed with mock (int tests) | |
 | LLM chain | Passed with mocks | |
 | YouTube Data API, Apify, Serper | Blocked (quota / paid / policy) | |
+
+## 6. Stage 4 update (26 Dec, local branch, disposable cluster :54331 only)
+
+- **Migrations 0155–0161** (local only; live has up to 0154): every file has a byte-identical
+  `supabase/migrations/20261001000NNN_*.sql` mirror (`cmp`, 26 Dec). A fresh UTF-8 database migrates 0001→0161 in the
+  integration harness; counts per schema are in `01-feature-inventory-and-status.md` §8.2.
+- **Backup and restore drill** (`mushin_test_perf`, 1,000 synthetic orders): `pg_dump -Fc` 2 s (2.0 MB), `pg_restore
+  --exit-on-error` into an empty database 9 s, exit 0. Identical after restore: 1,000 orders, 7,000 ledger entries,
+  3,000 postings, ledger sum 0, 1,000 payouts, 23 escrow triggers, 15 tables with forced row security, 18 policies,
+  161 migrations, the `mushin_worker` grants; the ledger still refuses an update and a delete ("append-only"). The
+  restored copy was dropped. No live data was dumped.
+- **Query plans at volume:** `05-load-stress-spike-soak-scalability.md` §8.2.
+- **API:** `/v1/creator*` 24 routes, 16 routes on one order (`/:id` and its actions) under each of `/v1/deals` and `/v1/creator/deals`, `/v1/payouts` 3,
+  `/admin/v1` 166 (159 behind a staff action). Isolation and role tests: `03-security-audit-report.md` §5.2,
+  `admin-console-readiness.md` §7.
+

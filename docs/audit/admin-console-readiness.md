@@ -165,6 +165,29 @@ What this proves and what it does not:
 |---|---|
 | Every console control is backed by a real route and guarded on the server | **PASS** (§2: 0 missing routes, 0 unguarded) |
 | Configuration integrity (no dead permissions, no unknown names) | **PARTIAL**: 1 unused permission (`staff.security.read`), removal needs owner OK |
-| Role matrix documented and enforced | **PASS** for the 59 actions; per-action negative tests **PARTIAL** (generated test Proposed) |
+| Role matrix documented and enforced | **PASS** (26 Dec): generated positive and negative test on every guarded route (§7) |
 | Browser suite green on a disposable copy | **PASS**: run 5, **62 pass / 0 fail** (`audit-logs/cp6-e2e-staff-5.log`) |
-| Marketplace operator screens (claims, escrow, payouts, disputes, policy) | **NOT STARTED** (schemas only, CP-4 / CP-5) |
+| Marketplace operator screens (claims, escrow, payouts, disputes, policy) | **PASS** (26 Dec): built in Stage 2 (Creator Claims, Contact Sharing) and Stage 3 (Escrow & Deposits, Payouts & Holds, Refunds, Disputes, Reviews, Policy); staff E2E 84/0 drives them |
+
+## 7. Generated role matrix (Stage 4, 26 Dec)
+
+`scripts/e2e-staff/role-matrix.mjs`, run by the staff E2E against the live local API (`staff-20261226-141914-1`).
+It reads every `/admin/v1` route and its staff action from the code and the allowed roles from `permissions.ts`, so a
+new route or action is in the matrix without anyone editing it. Roles: **CEO** (`super_admin`), **Admin**,
+**Support**, a **Brand** token, a **Creator** token and **no token**. There is no Reviewer role in code: review work is
+done by Support or Admin per action; adding one is **NEEDS APPROVAL**.
+
+| Check | Result |
+|---|---|
+| Every `/admin/v1` route outside the 7 sign-in routes has a known staff action (an options variable or a handler-level `can()` counted) | PASS: 166 routes, 159 guarded |
+| Every declared action is used by a route or a handler | PASS except `staff.security.read` (known, unused; removal **NEEDS APPROVAL**) |
+| A refused staff role gets 403 `FORBIDDEN` (not a two-factor prompt that hides the refusal); Brand, Creator and no token get 401 | PASS: **578 refusals** checked |
+| An allowed role's reads answer without 401/403/5xx | PASS: **190 reads** |
+| Allowed changes are not called (nothing is written) | 186 skipped by design; their positive paths are the integration tests and the E2E journeys |
+
+First run (`staff-20261226-130822-1`): **FAIL** on four rate routes (Support got 500 from three reads and 403 from the
+editor read; SEC-007). The routes now use `catalogue.rates.read` / `catalogue.rates.manage` (Admin and CEO, matching
+the database and the console menu); the headline creator price (`PUT …/creators/:id/rate`, Creator Checks) stays on
+`catalogue.review.decide`. If the owner wants Support to read rates, that is a database and console change
+(**NEEDS APPROVAL**). Second run: **84 pass / 0 fail**. Results per run: `%TEMP%/mushin-e2e-staff/role-matrix-<label>.json`.
+
