@@ -1,0 +1,126 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { createTestDatabase, createTestWorkspace, ownerQuery, resetTables } from "@mushin/db/testing";
+import type { ObjectStorage } from "@mushin/integrations";
+import { MemoryRateLimiter } from "../../rate-limit/memory";
+import { buildTestApp } from "../../test-support/app";
+import { addCreator, TEST_KEY } from "../creators/test-fixtures";
+import { createStaffModule, createStaffTokens } from "../staff/index";
+import { staffToken } from "../staff/test-fixtures";
+import { sha256Hex } from "./claim-state";
+import { createClaimCore, createClaimService, type ClaimDeps, type Identity } from "./claims";
+import { createCreatorPortalModule } from "./index";
+import * as data from "./portal-data";
+import * as repo from "./repository";
+import { youtubeOAuth } from "./verification";
+
+// Second security review of 5026a1c (26 Dec): an impersonator's published data and self-added accounts do not survive
+// being marked, and portfolio links are parsed before they are shown to brands.
+const db = createTestDatabase();
+beforeEach(resetTables);
+afterAll(() => db.close());
+
+const big = { limit: 100_000, windowSeconds: 60 };
+const buckets = { ip: big, user: big, auth: big, ai: big, lookup: big, jobs: big, workspaceJobs: big, callback: big, claim: big, verify: big };
+const storage: ObjectStorage = {
+  ensureBucket: async () => {}, put: async () => {}, get: async () => null, remove: async () => {}, publicUrl: () => "", signedUploadUrl: async () => "", signedDownloadUrl: async () => "",
+};
+
+async function app() {
+  const reindexed: string[] = [];
+  const deps: ClaimDeps = { db, limiter: new MemoryRateLimiter(buckets), storage, encryptionKey: TEST_KEY, appUrl: "https://app.test", bioFetch: false, oauth: { youtube: youtubeOAuth(null) }, reindex: async (ids) => { reindexed.push(...ids); } };
+  const core = createClaimCore(deps);
+  const claims = createClaimService(deps, core);
+  const tokens = createStaffTokens("s".repeat(48));
+  const staff = createStaffModule({ db, tokens, encryptionKey: TEST_KEY });
+  const portal = createCreatorPortalModule({ ...deps, requireStaff: staff.requireStaff });
+  const noop = async () => {};
+  const api = await buildTestApp({ guards: { customer: noop, idempotent: noop }, modules: [staff.module, portal.module] });
+  const acct = await staff.createStaffAccount({ email: `admin-${randomUUID().slice(0, 6)}@mushin.pk`, name: "admin", role: "admin" });
+  const admin = { authorization: `Bearer ${await staffToken(tokens, acct.id, "admin")}` };
+  const decide = (claimId: string, decision: "approve" | "mark_impersonator", reason: string) =>
+    api.inject({ method: "POST", url: `/admin/v1/creator-claims/${claimId}/decision`, headers: admin, payload: { decision, reason } });
+  return { core, claims, decide, reindexed, staffId: acct.id };
+}
+
+async function person(email: string): Promise<Identity> {
+  const { userId } = await createTestWorkspace();
+  await ownerQuery(`update wp.users set email = '${email}', email_confirmed_at = now(), email_confirmed_for = '${email}' where id = '${userId}'`);
+  await db.withSystem((tx) => repo.acceptAgreement(tx, userId, "creator-2026-12-26-draft"));
+  return { userId, email };
+}
+
+async function listed(email: string) {
+  const creatorId = await addCreator(db, { displayName: "Real Creator", primaryHandle: "real.creator", primaryPlatform: "instagram", profiles: [{ platform: "instagram", handle: "real.creator", followers: 40_000, bio: "Food" }], contacts: [{ kind: "email", value: email, trust: "unverified", source: "bio" }] });
+  const [p] = await ownerQuery<{ id: string; canonical_url: string }>(`select id, canonical_url from gcp.creator_profiles where creator_id = '${creatorId}'`);
+  return { creatorId, profileId: p?.id ?? "", url: p?.canonical_url ?? "" };
+}
+
+/** The impersonator gets the contacted address's link (a forwarded email), verifies, and publishes. */
+async function impersonated(s: Awaited<ReturnType<typeof app>>) {
+  const c = await listed("real@creator.pk");
+  const imp = await person("real@creator.pk");
+  const url = await db.withSystem((tx) => s.claims.issueClaimLink(tx, c.creatorId, sha256Hex("real@creator.pk")));
+  const anchor = await s.claims.startFromToken(imp, new URL(url ?? "https://x/?t=").searchParams.get("t") ?? "", "owner", "1.1.1.1");
+  expect(anchor.outcome).toBe("verified");
+  return { c, imp, anchor };
+}
+
+describe("an impersonator keeps nothing (second security review)", () => {
+  it("what the impersonator published never shows to, or merges into, the real owner's profile", async () => {
+    const s = await app();
+    const { c, imp, anchor } = await impersonated(s);
+    await db.withSystem(async (tx) => {
+      const ctx = await s.core.ctxFor(tx, await s.core.requireAccount(tx, imp.userId));
+      await data.saveProfile(tx, ctx, { bio: "Impersonator bio", languages: ["Urdu"], niches: ["Food"] });
+      await data.saveRates(tx, ctx, [{ service: "Reel", amount: 50_000, amountLabel: null, currency: "PKR", turnaroundDays: null, revisions: null, usageRights: "", exclusivityFee: null, terms: "" }]);
+      await data.saveDemographics(tx, ctx, c.profileId, { countries: [{ label: "Pakistan", pct: 90 }], cities: [], ages: [], gender: [] });
+    });
+    await ownerQuery(`update creator.demographics set status = 'verified', reviewed_by_staff_id = '${s.staffId}', reviewed_at = now() where profile_id = '${c.profileId}'`);
+    expect((await s.decide(anchor.claimId, "mark_impersonator", "Forwarded email, not the creator")).statusCode).toBe(200);
+
+    // The real owner proves the account by screenshot and staff approve it.
+    const owner = await person("owner@real.pk");
+    const claim = await s.claims.startFromUrl(owner, c.url, "owner", "2.2.2.2");
+    await db.withSystem(async (tx) => s.core.verify(tx, (await repo.claimById(tx, claim.claimId)) as repo.ClaimRow, "tier3d_screenshot", { reviewedBy: s.staffId, evidenceUrl: null }));
+    const before = await db.withSystem(async (tx) => data.readPortal(tx, await s.core.ctxFor(tx, await s.core.requireAccount(tx, owner.userId))));
+    expect([before.profile.fields.bio, before.profile.fields.niches, before.rates.tiers, before.demographics[0]?.breakdown ?? null]).toEqual([null, [], [], null]);
+
+    // Saving one field starts from nothing, not from the impersonator's row; the audience numbers are the owner's, unverified.
+    await db.withSystem(async (tx) => {
+      const ctx = await s.core.ctxFor(tx, await s.core.requireAccount(tx, owner.userId));
+      await data.saveProfile(tx, ctx, { city: "Lahore" });
+      await data.saveDemographics(tx, ctx, c.profileId, { countries: [{ label: "Pakistan", pct: 90 }], cities: [], ages: [], gender: [] });
+    });
+    const shown = await db.withSystem((tx) => data.marketplaceFor(tx, c.creatorId));
+    expect([shown.creatorProvided?.bio ?? null, shown.creatorProvided?.city, shown.creatorProvided?.niches, shown.demographics.map((d) => d.status)]).toEqual([null, "Lahore", [], ["self_reported"]]);
+    expect(await ownerQuery(`select count(*)::int n from creator.demographics where profile_id = '${c.profileId}'`)).toEqual([{ n: 1 }]);
+  });
+
+  it("an account the impersonator added and verified leaves the real creator and is hidden again", async () => {
+    const s = await app();
+    const { c, imp } = await impersonated(s);
+    const added = await s.claims.startFromUrl(imp, "https://www.tiktok.com/@not.the.real.one", "owner", "1.1.1.1");
+    await db.withSystem(async (tx) => s.core.verify(tx, (await repo.claimById(tx, added.claimId)) as repo.ClaimRow, "tier3d_screenshot", { reviewedBy: s.staffId, evidenceUrl: null }));
+    const [merged] = await ownerQuery<{ id: string; creator_id: string; merged_from_creator_id: string }>(`select p.id, p.creator_id, p.merged_from_creator_id from gcp.creator_profiles p join creator.claims k on k.profile_id = p.id where k.id = '${added.claimId}'`);
+    expect(merged?.creator_id).toBe(c.creatorId);
+
+    expect((await s.decide(added.claimId, "mark_impersonator", "Not the creator")).statusCode).toBe(200);
+    expect(await ownerQuery(`select creator_id, pending_creator_verification pending from gcp.creator_profiles where id = '${merged?.id}'`)).toEqual([{ creator_id: merged?.merged_from_creator_id, pending: true }]);
+    expect(await ownerQuery(`select status, merged_into_id from gcp.creators where id = '${merged?.merged_from_creator_id}'`)).toEqual([{ status: "hidden", merged_into_id: null }]);
+    expect(await ownerQuery(`select count(*)::int n from gcp.creator_profiles where creator_id = '${c.creatorId}'`)).toEqual([{ n: 1 }]);
+    expect(s.reindexed).toEqual(expect.arrayContaining([c.creatorId, merged?.merged_from_creator_id]));
+  });
+
+  it("a portfolio link that is a contact or payment link in disguise is removed and logged; a normal link is stored canonical", async () => {
+    const s = await app();
+    const c = await listed("links@creator.pk");
+    const p = await person("links@creator.pk");
+    const url = await db.withSystem((tx) => s.claims.issueClaimLink(tx, c.creatorId, sha256Hex("links@creator.pk")));
+    await s.claims.startFromToken(p, new URL(url ?? "https://x/?t=").searchParams.get("t") ?? "", "owner", "1.1.1.1");
+    const links = ["https://wa%2Eme/923001234567", "https://WA.ME/923001234567", "https://example.com/go?to=wa.me%2F923001234567", "https://pay.example.com/03001234567", "https://www.Instagram.com/p/Cx9/"];
+    await db.withSystem(async (tx) => data.savePortfolio(tx, await s.core.ctxFor(tx, await s.core.requireAccount(tx, p.userId)), links.map((u, i) => ({ title: `Item ${i}`, url: u, platform: "website" as const, description: "", position: i }))));
+    expect(await ownerQuery(`select url from creator.portfolio_items where creator_id = '${c.creatorId}' order by position`)).toEqual([{ url: null }, { url: null }, { url: null }, { url: null }, { url: "https://www.instagram.com/p/Cx9/" }]);
+    expect(await ownerQuery(`select count(*)::int n from platform.leakage_events where user_id = '${p.userId}' and context = 'portfolio'`)).toEqual([{ n: 4 }]);
+  });
+});

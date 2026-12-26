@@ -197,3 +197,31 @@ export async function settleVerifiedProfile(tx: SystemTx, profileId: string, anc
   await tx.execute(sql`update gcp.creators set status = 'active', hidden_at = null, hidden_reason = null where id = ${p.creator_id} and status = 'hidden' and hidden_by_staff_id is null`);
   return [p.creator_id];
 }
+
+/**
+ * The reverse of settleVerifiedProfile for an account marked as an impersonator (security review, 26 Dec): every
+ * account it added itself goes back to its own hidden entry, waiting for verification, unless another active account
+ * is its verified owner. Returns the creators whose search entry must be rebuilt (the one it left and the restored one).
+ */
+export async function unsettleProfilesOf(tx: SystemTx, accountId: string): Promise<string[]> {
+  const rows = await tx.execute<{ id: string; creator_id: string; merged_from_creator_id: string | null }>(sql`
+    select p.id, p.creator_id, p.merged_from_creator_id from gcp.creator_profiles p
+    where p.added_via = 'creator' and not p.pending_creator_verification
+      and exists (select 1 from creator.claims k where k.profile_id = p.id and k.account_id = ${accountId})
+      and not exists (select 1 from creator.claims k join creator.accounts a on a.id = k.account_id
+        where k.profile_id = p.id and k.account_id <> ${accountId} and a.status = 'active' and k.relationship = 'owner'
+          and k.state in ('verified_anchor', 'auto_verified_via_anchor'))
+    for update of p`);
+  const reason = "Added by an account marked as an impersonator";
+  const out: string[] = [];
+  for (const p of rows) {
+    const home = p.merged_from_creator_id ?? p.creator_id;
+    await tx.execute(sql`update gcp.creator_profiles set creator_id = ${home}, merged_from_creator_id = null, pending_creator_verification = true where id = ${p.id}`);
+    // The entry is hidden again unless it still has a catalogue account of its own (only possible when it was not merged).
+    await tx.execute(sql`update gcp.creators set status = 'hidden', merged_into_id = null, hidden_at = now(), hidden_reason = ${reason}
+      where id = ${home} and status in ('merged', 'active')
+        and not exists (select 1 from gcp.creator_profiles q where q.creator_id = ${home} and q.id <> ${p.id} and not q.pending_creator_verification)`);
+    out.push(p.creator_id, home);
+  }
+  return [...new Set(out)];
+}

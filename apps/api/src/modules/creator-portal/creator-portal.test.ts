@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canSeePrivateData, canTransition, CLAIM_STATES, DRAFT_FIELDS, editableField, hashClaimToken, LOCKED_FIELDS, maskEmail, newClaimToken, sha256Hex, tier1Decision,
 } from "./claim-state";
-import { findContactLeaks, maskContactLeaks } from "./contact-leakage";
+import { checkLink, findContactLeaks, maskContactLeaks } from "./contact-leakage";
 
 describe("claim state machine (spec B.2)", () => {
   it("a verified owner never drops back to unverified, and a rejected claim reopens only through review", () => {
@@ -90,5 +90,32 @@ describe("contact-leakage scanner", () => {
   it("masks every leak and keeps the rest of the message", () => {
     expect(maskContactLeaks("Hi! Call 0300-1234567 or mail chef@gmail.com. Rate Rs 50,000."))
       .toBe("Hi! Call [phone hidden] or mail [email hidden]. Rate Rs 50,000.");
+  });
+});
+
+describe("portfolio links are parsed, not pattern-matched (second security review, 26 Dec)", () => {
+  it.each([
+    ["https://wa%2Eme/923001234567", "messaging_link"],
+    ["https://WA.ME/923001234567", "messaging_link"],
+    ["https://chat.whatsapp.com/AbCdEf", "messaging_link"],
+    ["https://m.me/some.page", "messaging_link"],
+    ["https://www.paypal.com/paypalme/someone", "payment_link"],
+    ["https://example.com/go?to=wa.me%2F923001234567", "messaging_link"],
+    ["https://example.com/contact/0300-1234567", "phone"],
+    ["https://example.com/u/%2B923001234567", "phone"],
+    ["https://example.com/write?to=sana%40gmail.com", "email"],
+  ])("%s is removed (%s)", (url, kind) => {
+    const r = checkLink(url);
+    expect(r.href).toBeNull();
+    expect(r.kinds).toContain(kind);
+  });
+  it("keeps ordinary links in canonical form, long numeric post ids included", () => {
+    expect(checkLink("https://www.Instagram.com/p/Cx9/")).toEqual({ href: "https://www.instagram.com/p/Cx9/", host: "www.instagram.com", kinds: [] });
+    expect(checkLink("https://www.tiktok.com/@sana/video/7301234567890123456").kinds).toEqual([]);
+    expect(checkLink("https://www.facebook.com/photo/?fbid=123456789012").kinds).toEqual([]);
+    expect(checkLink("https://youtu.be/dQw4w9WgXcQ").href).toBe("https://youtu.be/dQw4w9WgXcQ");
+  });
+  it("refuses what is not a plain https link", () => {
+    for (const bad of ["http://example.com", "javascript:alert(1)", "https://wa.me@example.com/x", "not a url"]) expect(checkLink(bad).href).toBeNull();
   });
 });

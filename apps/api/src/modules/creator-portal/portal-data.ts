@@ -1,7 +1,7 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import type { CreatorMarketplace, CreatorPortalData, CreatorProfileFields, CreatorRateTier, DemographicsBreakdown } from "@mushin/contracts";
 import type { SystemTx } from "@mushin/db";
-import { maskLeaks, type LeakKind } from "./contact-leakage";
+import { checkLink, maskLeaks, type LeakKind } from "./contact-leakage";
 
 /**
  * The creator's own data (Stage 2, draft promotion). Before verification every edit is a draft (creator.profile_drafts,
@@ -38,7 +38,14 @@ export async function logLeak(tx: SystemTx, e: { actor: "brand" | "creator"; use
 }
 
 const BIO_KINDS: readonly LeakKind[] = ["phone", "email", "messaging_link", "payment_link"];
-const LINK_KINDS: readonly LeakKind[] = ["email", "messaging_link", "payment_link"];
+
+/**
+ * Published rows count only while their author is an active account with a verified claim on the creator (security
+ * review, 26 Dec): a suspended impersonator's text never shows to, or merges into, the real owner's profile.
+ */
+const verifiedAuthor = (account: SQL, creator: SQL) => sql`exists (
+  select 1 from creator.claims vk join gcp.creator_profiles vp on vp.id = vk.profile_id join creator.accounts va on va.id = vk.account_id
+  where va.id = ${account} and va.status = 'active' and vp.creator_id = ${creator} and vk.state in ('verified_anchor', 'auto_verified_via_anchor'))`;
 
 /** Every free-text value brands read goes through the masker, not only the bio (security review, 26 Dec). */
 function brandText(tx: SystemTx, userId: string, context: "creator_bio" | "portfolio") {
@@ -50,12 +57,15 @@ function brandText(tx: SystemTx, userId: string, context: "creator_bio" | "portf
     return m.text;
   };
   const many = async (list: readonly string[]): Promise<string[]> => { const out: string[] = []; for (const t of list) out.push(await one(t)); return out; };
-  /** A link that is itself a contact or payment link (wa.me, a wallet) is dropped, not shown masked. */
+  /** A link that is itself a contact or payment link (wa.me, a wallet), however written, is dropped, not shown masked. */
   const link = async (url: string | null): Promise<string | null> => {
     if (!url) return url;
-    const m = await maskForBrands(tx, { userId, text: url, context, kinds: LINK_KINDS });
-    masked ||= m.masked;
-    return m.masked ? null : url;
+    const r = checkLink(url);
+    if (r.kinds.length) {
+      masked = true;
+      await logLeak(tx, { actor: "creator", userId, workspaceId: null, context, contextId: null, kinds: r.kinds, excerpt: `Link removed (${r.host ?? "unreadable address"})` });
+    }
+    return r.href;
   };
   return { one, many, link, masked: () => masked };
 }
@@ -79,7 +89,8 @@ export async function readPortal(tx: SystemTx, c: PortalCtx): Promise<CreatorPor
   const drafts = await openDrafts(tx, c.accountId);
   const [pub] = c.creatorId
     ? await tx.execute<{ bio: string | null; languages: string[]; city: string | null; country: string | null; niches: string[]; brand_safety: string[]; updated_at: string }>(sql`
-        select bio, languages, city, country, niches, brand_safety, updated_at from creator.public_profiles where creator_id = ${c.creatorId}`)
+        select bio, languages, city, country, niches, brand_safety, updated_at from creator.public_profiles pp
+        where pp.creator_id = ${c.creatorId} and ${verifiedAuthor(sql.raw("pp.account_id"), sql.raw("pp.creator_id"))}`)
     : [];
   const published: CreatorProfileFields = pub ? { bio: pub.bio, languages: pub.languages, city: pub.city, country: pub.country, niches: pub.niches, brandSafety: pub.brand_safety } : NO_PROFILE;
   const fields: CreatorProfileFields = {
@@ -92,20 +103,23 @@ export async function readPortal(tx: SystemTx, c: PortalCtx): Promise<CreatorPor
   };
   const staged = ["bio", "languages", "city", "country", "niches", "brand_safety"].some((f) => drafts.has(f as DraftField));
 
-  const [card] = c.creatorId ? await tx.execute<{ tiers: CreatorRateTier[] }>(sql`select tiers from creator.rate_cards where creator_id = ${c.creatorId}`) : [];
+  const [card] = c.creatorId ? await tx.execute<{ tiers: CreatorRateTier[] }>(sql`
+    select tiers from creator.rate_cards rc where rc.creator_id = ${c.creatorId} and ${verifiedAuthor(sql.raw("rc.account_id"), sql.raw("rc.creator_id"))}`) : [];
   const rates = (drafts.get("rates") as CreatorRateTier[] | undefined) ?? card?.tiers ?? [];
 
   const demoDraft = (drafts.get("demographics") as DemographicsDraft | undefined) ?? [];
   const ids = c.profiles.map((p) => p.profileId);
   const demo = ids.length
     ? await tx.execute<{ profile_id: string; status: "self_reported" | "pending_verification" | "verified" | "rejected"; breakdown: DemographicsBreakdown; review_note: string | null }>(sql`
-        select profile_id, status, breakdown, review_note from creator.demographics where profile_id in ${ids}`)
+        select profile_id, status, breakdown, review_note from creator.demographics d
+        where d.profile_id in ${ids} and ${verifiedAuthor(sql.raw("d.account_id"), sql`(select creator_id from gcp.creator_profiles where id = d.profile_id)`)}`)
     : [];
   const byProfile = new Map(demo.map((d) => [d.profile_id, d]));
 
   const items = c.creatorId
     ? await tx.execute<{ id: string; kind: "creator_added" | "mushin_order"; title: string; url: string | null; platform: string | null; description: string | null; position: number; created_at: string }>(sql`
-        select id, kind, title, url, platform, description, position, created_at from creator.portfolio_items where creator_id = ${c.creatorId} order by position, created_at`)
+        select id, kind, title, url, platform, description, position, created_at from creator.portfolio_items pi
+        where pi.creator_id = ${c.creatorId} and ${verifiedAuthor(sql.raw("pi.account_id"), sql.raw("pi.creator_id"))} order by position, created_at`)
     : [];
   const portfolioDraft = drafts.get("portfolio") as PortfolioInput[] | undefined;
 
@@ -146,7 +160,8 @@ async function publishProfile(tx: SystemTx, c: PortalCtx, f: CreatorProfileField
 export async function saveProfile(tx: SystemTx, c: PortalCtx, f: CreatorProfileFields): Promise<{ published: boolean; masked: boolean }> {
   if (c.creatorId) {
     const [cur] = await tx.execute<{ bio: string | null; languages: string[]; city: string | null; country: string | null; niches: string[]; brand_safety: string[] }>(sql`
-      select bio, languages, city, country, niches, brand_safety from creator.public_profiles where creator_id = ${c.creatorId}`);
+      select bio, languages, city, country, niches, brand_safety from creator.public_profiles pp
+      where pp.creator_id = ${c.creatorId} and ${verifiedAuthor(sql.raw("pp.account_id"), sql.raw("pp.creator_id"))}`);
     const merged: CreatorProfileFields = {
       bio: f.bio !== undefined ? f.bio : (cur?.bio ?? null), languages: f.languages ?? cur?.languages ?? [], city: f.city !== undefined ? f.city : (cur?.city ?? null),
       country: f.country !== undefined ? f.country : (cur?.country ?? null), niches: f.niches ?? cur?.niches ?? [], brandSafety: f.brandSafety ?? cur?.brand_safety ?? [],
@@ -183,7 +198,9 @@ export async function saveDemographics(tx: SystemTx, c: PortalCtx, profileId: st
     const t = brandText(tx, c.userId, "creator_bio");
     const labels = async (list: DemographicsBreakdown["countries"]) => { const out = []; for (const x of list) out.push({ ...x, label: await t.one(x.label) }); return out; };
     const shown: DemographicsBreakdown = { countries: await labels(breakdown.countries), cities: await labels(breakdown.cities), ages: await labels(breakdown.ages), gender: await labels(breakdown.gender) };
-    // A changed breakdown goes back to self-reported (0158 demographics_guard), so a verified badge never covers new numbers.
+    // A changed breakdown goes back to self-reported (0158 demographics_guard), so a verified badge never covers new numbers;
+    // another account's row (and any staff check of it) is replaced, never taken over (security review, 26 Dec).
+    await tx.execute(sql`delete from creator.demographics where profile_id = ${profileId} and account_id <> ${c.accountId}`);
     await tx.execute(sql`
       insert into creator.demographics (profile_id, account_id, breakdown) values (${profileId}, ${c.accountId}, ${JSON.stringify(shown)}::jsonb)
       on conflict (profile_id) do update set account_id = excluded.account_id, breakdown = excluded.breakdown,

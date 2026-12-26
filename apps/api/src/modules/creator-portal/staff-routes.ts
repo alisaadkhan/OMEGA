@@ -144,6 +144,8 @@ export function registerCreatorStaffRoutes(app: FastifyInstance, d: Deps): void 
         if (c.state === "verified_anchor") await move("suspended");
         await repo.moveClaim(tx, c.id, "rejected", { reason });
         await tx.execute(sql`update creator.accounts set status = 'suspended' where id = ${c.account_id}`);
+        // Accounts it added itself leave the creators they were merged into (second security review, 26 Dec).
+        reindex.push(...(await repo.unsettleProfilesOf(tx, c.account_id)));
         await repo.securityEvent(tx, { kind: "impersonator_marked", profileId: c.profile_id, claimId: c.id });
       }
       const label = { approve: "approved", reject: "rejected", freeze: "frozen", unfreeze: "approved", mark_impersonator: "impersonator" }[body.decision];

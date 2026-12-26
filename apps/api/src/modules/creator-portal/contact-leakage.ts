@@ -132,3 +132,37 @@ export function maskLeaks(text: string, kinds: readonly LeakKind[] = ALL_KINDS):
   }
   return { text: out + text.slice(at), kinds: [...new Set(leaks.map((l) => l.kind))] };
 }
+
+const CONTACT_HOSTS: { kind: LeakKind; hosts: readonly string[] }[] = [
+  { kind: "messaging_link", hosts: ["wa.me", "whatsapp.com", "t.me", "telegram.me", "telegram.org", "m.me", "messenger.com", "signal.me"] },
+  { kind: "payment_link", hosts: ["paypal.me", "paypal.com", "buymeacoffee.com", "ko-fi.com", "payoneer.com", "wise.com", "easypaisa.com.pk", "jazzcash.com.pk", "sadapay.pk", "nayapay.com"] },
+];
+// Inside a link only a Pakistani mobile counts as a phone: long numeric post and video ids are not phone numbers.
+const PK_MOBILE = /(?<!\d)(?:\+92|0092|92|0)[\s.-]?3\d{2}[\s.-]?\d{7}(?!\d)/;
+
+/**
+ * A link brands will open (portfolio): parsed, not pattern-matched, so encoding tricks (wa%2Eme, upper case, a user
+ * name before the host, a contact link inside a redirect) cannot hide a contact or payment link (security review,
+ * 26 Dec). Returns the canonical https address, or no address and the kinds of contact found.
+ */
+export function checkLink(raw: string): { href: string | null; host: string | null; kinds: LeakKind[] } {
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return { href: null, host: null, kinds: [] };
+  }
+  if (u.protocol !== "https:" || u.username || u.password) return { href: null, host: null, kinds: [] };
+  const host = u.hostname.toLowerCase().replace(/\.$/, "");
+  const kinds = new Set<LeakKind>();
+  for (const g of CONTACT_HOSTS) if (g.hosts.some((h) => host === h || host.endsWith(`.${h}`))) kinds.add(g.kind);
+  let rest = `${u.pathname}${u.search}${u.hash}`;
+  try {
+    rest = decodeURIComponent(rest);
+  } catch {
+    // Malformed escapes: check the text as it is.
+  }
+  for (const k of maskLeaks(`${host}${rest}`, ["email", "messaging_link", "payment_link"]).kinds) kinds.add(k);
+  if (PK_MOBILE.test(rest)) kinds.add("phone");
+  return kinds.size ? { href: null, host, kinds: [...kinds] } : { href: u.href, host, kinds: [] };
+}
