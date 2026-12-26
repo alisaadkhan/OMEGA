@@ -88,28 +88,42 @@ export function foldConfusables(input: string): Folded {
  * Every word that names a contact or payment host from CONTACT_HOSTS, the list checkLink uses, also when
  * percent-encoded (`wa%2Eme`): the whole word is the leak (security review of 003e1ed: one host list for text and
  * links, so "whatsapp.com", "m.me" or "paypal.com" in a note or title is caught as in a portfolio link).
+ * Decoding is per escape, not all-or-nothing (review of bdf2c14): a stray "%" elsewhere in the word cannot stop it, every
+ * intermediate form is checked (also with its look-alike characters folded), and a word that is still changing after
+ * MAX_DECODES rounds is hidden as a link: only someone hiding an address encodes it that many times.
  */
+const MAX_DECODES = 10;
+const ASCII_ESCAPE = /%([0-7][0-9a-f])/gi;
+function wordHostKind(raw: string): LeakKind | null {
+  let word = raw;
+  for (let i = 0; i <= MAX_DECODES; i++) {
+    const kind = contactHostKind(word) ?? contactHostKind(foldConfusables(safeDecode(word)).text);
+    if (kind) return kind;
+    const next = word.replace(ASCII_ESCAPE, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+    if (next === word) return null;
+    word = next;
+  }
+  return "messaging_link";
+}
+function safeDecode(word: string): string {
+  try {
+    return decodeURIComponent(word);
+  } catch {
+    return word;
+  }
+}
+
 function hostLeaks(text: string): Leak[] {
   const out: Leak[] = [];
   for (const m of text.matchAll(/\S+/g)) {
-    let word = m[0];
-    for (let i = 0; i < 3; i++) {
-      let next: string;
-      try {
-        next = decodeURIComponent(word);
-      } catch {
-        break;
-      }
-      if (next === word) break;
-      word = next;
-    }
-    const kind = contactHostKind(word);
+    const kind = wordHostKind(m[0]);
     if (kind) out.push({ kind, start: m.index, end: m.index + m[0].length });
   }
   return out;
 }
 
-export function findContactLeaks(input: string): Leak[] {
+/** Every match of every pass, overlaps included, in positions of the original text (longest first at a start). */
+function rawLeaks(input: string): Leak[] {
   const folded = foldConfusables(input);
   const text = folded.text;
   const leaks: Leak[] = hostLeaks(text);
@@ -119,17 +133,36 @@ export function findContactLeaks(input: string): Leak[] {
   if (words !== text) passes.push({ kind: "phone", re: WORD_PHONE, v: words });
   for (const { kind, re, v } of passes) {
     for (const m of v.matchAll(re)) {
-      const start = m.index;
-      const end = start + m[0].length;
       if (kind === "phone" && !isPhoneLike(m[0])) continue;
-      if (leaks.some((l) => start < l.end && end > l.start)) continue;
-      leaks.push({ kind, start, end });
+      leaks.push({ kind, start: m.index, end: m.index + m[0].length });
     }
   }
   // Back to positions in what the person wrote.
   return leaks
     .map((l) => ({ kind: l.kind, start: folded.from[l.start] ?? 0, end: folded.to[l.end - 1] ?? input.length }))
-    .sort((a, b) => a.start - b.start);
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+}
+
+/**
+ * Overlapping matches become one span covering all of them (review of bdf2c14: dropping a match that overlapped an
+ * earlier one left "0300 123456" visible in "0300 123456 7/wa.me"). The span is named after its longest match and
+ * keeps every kind found in it.
+ */
+function mergeLeaks(leaks: Leak[]): (Leak & { kinds: LeakKind[] })[] {
+  const out: (Leak & { kinds: LeakKind[]; longest: number })[] = [];
+  for (const l of leaks) {
+    const last = out[out.length - 1];
+    if (last && l.start < last.end) {
+      if (l.end - l.start > last.longest) Object.assign(last, { kind: l.kind, longest: l.end - l.start });
+      last.end = Math.max(last.end, l.end);
+      if (!last.kinds.includes(l.kind)) last.kinds.push(l.kind);
+    } else out.push({ ...l, kinds: [l.kind], longest: l.end - l.start });
+  }
+  return out.map(({ kind, start, end, kinds }) => ({ kind, start, end, kinds }));
+}
+
+export function findContactLeaks(input: string): Leak[] {
+  return mergeLeaks(rawLeaks(input)).map(({ kind, start, end }) => ({ kind, start, end }));
 }
 
 function isPhoneLike(s: string): boolean {
@@ -147,14 +180,15 @@ const ALL_KINDS: readonly LeakKind[] = ["phone", "email", "messaging_link", "han
 
 /** Replaces each found contact of the given kinds with "[kind hidden]"; returns the kinds found (for the leakage log). */
 export function maskLeaks(text: string, kinds: readonly LeakKind[] = ALL_KINDS): { text: string; kinds: LeakKind[] } {
-  const leaks = findContactLeaks(text).filter((l) => kinds.includes(l.kind));
+  // The kinds filter runs before merging, so a kind left out here can never shorten or absorb one that is masked.
+  const leaks = mergeLeaks(rawLeaks(text).filter((l) => kinds.includes(l.kind)));
   let out = "";
   let at = 0;
   for (const l of leaks) {
     out += text.slice(at, l.start) + `[${l.kind.replace("_", " ")} hidden]`;
     at = l.end;
   }
-  return { text: out + text.slice(at), kinds: [...new Set(leaks.map((l) => l.kind))] };
+  return { text: out + text.slice(at), kinds: [...new Set(leaks.flatMap((l) => l.kinds))] };
 }
 
 export const CONTACT_HOSTS: { kind: LeakKind; hosts: readonly string[] }[] = [

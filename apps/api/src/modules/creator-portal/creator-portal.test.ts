@@ -152,3 +152,27 @@ describe("one contact-host list for text and links (security review of 003e1ed)"
   });
 });
 
+describe("overlapping contacts and partial encodings (security review of bdf2c14)", () => {
+  it("a contact glued to a host word is hidden whole, with both kinds logged", () => {
+    const phone = maskLeaks("Call 0300 123456 7/wa.me now");
+    expect(phone.text).toBe("Call [phone hidden] now");
+    expect(phone.kinds.sort()).toEqual(["messaging_link", "phone"]);
+    const mail = maskLeaks("Mail sana [at] gmail [dot] com/wa.me now");
+    expect(mail.text).not.toMatch(/sana|gmail/);
+    expect(mail.kinds.sort()).toEqual(["email", "messaging_link"]);
+    // A kind the caller leaves out can neither hide nor shorten one it asks for.
+    expect(maskLeaks("Call 0300 123456 7/wa.me now", ["messaging_link"]).text).toBe("Call 0300 123456 [messaging link hidden] now");
+  });
+
+  it("a stray % or any number of encoding rounds cannot hide a host; an endlessly encoded word is hidden", () => {
+    const encode = (x: string, rounds: number) => Array.from({ length: rounds }).reduce<string>((w) => w.replaceAll("%", "%25"), x.replaceAll(".", "%2E"));
+    for (const written of ["wa%2Eme%", "100%-wa%2Eme", encode("wa.me", 4), encode("wa.me", 6), "wa%EF%BC%8Eme"]) {
+      // (A long "%2525…" run also reads as a phone number; the word is hidden once either way.)
+      const r = maskLeaks(`Ping ${written} ok`);
+      expect({ written, text: r.text, link: r.kinds.includes("messaging_link") }).toEqual({ written, text: "Ping [messaging link hidden] ok", link: true });
+    }
+    expect(maskLeaks(`Ping ${encode("x.y", 11)} ok`).kinds).toEqual(["messaging_link"]);
+    expect(maskLeaks("Discount 100% for 50%25 of buyers").kinds).toEqual([]);
+  });
+});
+
