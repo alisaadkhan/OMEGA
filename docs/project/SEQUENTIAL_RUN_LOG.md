@@ -146,3 +146,31 @@ Gates on `5026a1c` (working tree = commit content for these paths; logs in the j
 
 NOT RUN for the follow-up: the full int suite (last full run on `96be2d5`: 100 files / 939 tests passed). It runs
 again in Stage 4.
+
+### Stage 2 follow-up #2 — security review of `5026a1c` — PASS (`d59e69a`)
+
+A second automated security review (of `5026a1c`) found 3 medium issues. All fixed in `d59e69a`, with tests:
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| 1 | Medium | A marked impersonator's bio, rates and audience were merged into, or shown as, the real owner's profile | Published rows count only when written by an active account with a verified claim on the creator; the owner's audience numbers replace the impersonator's row (`portal-data.ts`) |
+| 2 | Medium | An account the impersonator added (tiktok/YT URL + screenshot) stayed merged into the real creator | Marking unmerges it: back to its placeholder, which is hidden; both reindexed (`repository.ts` `unsettleProfilesOf`, `staff-routes.ts`) |
+| 3 | Medium | Portfolio link check was a pattern match (`wa%2Eme`, upper case, `?to=wa.me/…` passed) | Links are parsed: https only, no user@host, exact host match against messaging/payment domains, decoded path/query checked (`contact-leakage.ts` `checkLink`) |
+
+Gates (working tree = `d59e69a` plus the uncommitted Stage 3 escrow edits `escrow.test.ts`, `manual-rail.ts`,
+`postings.ts`, `escrow.int.test.ts` and new, not-yet-imported frontend files; logs in the job's `tmp/s2-gates/`):
+
+| Gate | Exit | Summary line |
+|---|---|---|
+| root typecheck | 0 | — |
+| lint | 0 | — |
+| boundaries | 0 | `✔ no dependency violations found (738 modules, 3194 dependencies cruised)` |
+| unit | 0 | `Test Files 139 passed (139)` / `Tests 1004 passed (1004)` (+20: `checkLink` cases and the Stage 3 rail tests) |
+| frontend tsc | 0 | — |
+| frontend vitest | 0 | `Test Files 28 passed (28)` / `Tests 123 passed (123)` |
+| frontend build (`NODE_ENV=production`) | 0 | `index-BlUgEcTH.js 809.04 kB │ gzip: 241.48 kB` (unchanged) |
+| customer E2E `customer-20261226-074632-1` | 0 | main 129/0, break-it 51/0, after-restart 54/0, creator 47/0 |
+| staff E2E `staff-20261226-080207-1` | 0 | 74/0 |
+| creator-portal int (`mushin_test_s2b`, :54331) | 0 | `Test Files 3 passed (3)` / `Tests 31 passed (31)` |
+
+NOT RUN: the full int suite (runs again in Stage 4).
