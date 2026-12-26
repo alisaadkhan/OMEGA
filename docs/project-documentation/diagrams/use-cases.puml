@@ -1,17 +1,20 @@
 @startuml use-cases
-' Use-case diagram (as-built 25 Dec 2026). Creator portal and escrow use cases are FOUNDATION ONLY (no screens).
+' Use-case diagram (as-built, checked 26 Dec 2026). Roles from apps/api/src/modules/staff/permissions.ts.
+' Creator portal (UC13-UC14) and escrow marketplace (UC15-UC19) are built and tested on the local branch only;
+' live money is OFF. Contact reveal was retired by the owner on 6 Dec: brands reach creators through Approach (UC5).
 left to right direction
 actor "Brand customer" as C
 actor "Workspace owner" as O
 actor "Support" as S
-actor "Admin / CEO" as A
+actor "Admin" as A
+actor "CEO (super_admin)" as CEO
 actor "Creator" as CR
 C <|-- O
 S <|-- A
+A <|-- CEO
 rectangle MUSHIN {
-  usecase "Sign up, verify email, sign in" as UC1
+  usecase "Sign up as brand or creator, verify email, sign in" as UC1
   usecase "Search catalogue (charged)" as UC2
-  usecase "Reveal contact (charged)" as UC3
   usecase "Lists and campaigns" as UC4
   usecase "Approach creator by email (charged)" as UC5
   usecase "Live discovery (Find new)" as UC6
@@ -21,11 +24,17 @@ rectangle MUSHIN {
   usecase "Creator Checks (catalogue review)" as UC10
   usecase "Users, subscriptions, payments review" as UC11
   usecase "Request removal (public form)" as UC12
-  usecase "Claim profile (foundation only)" as UC13
+  usecase "Claim and verify a profile" as UC13
+  usecase "Edit profile draft, rates, portfolio, audience" as UC14
+  usecase "Send an escrow offer, deposit by transfer,\napprove, revise or dispute, review" as UC15
+  usecase "Accept, deliver, set a payout method, get paid" as UC16
+  usecase "Decide creator claims and audience proofs" as UC17
+  usecase "Read escrow queues, moderate reviews" as UC18
+  usecase "Verify deposits, confirm payouts and refunds,\nsettle disputes, policy (2FA)" as UC19
 }
 C --> UC1
+CR --> UC1
 C --> UC2
-C --> UC3
 C --> UC4
 C --> UC5
 C --> UC6
@@ -36,5 +45,11 @@ S --> UC9
 S --> UC10
 A --> UC11
 CR --> UC12
-CR ..> UC13
+CR --> UC13
+CR --> UC14
+C --> UC15
+CR --> UC16
+S --> UC17
+A --> UC18
+CEO --> UC19
 @enduml

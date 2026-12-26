@@ -1,5 +1,7 @@
-%% Sequence: one catalogue search with its credit charge (as-built). Sources: apps/api/src/modules/creators/service.ts,
-%% search-charge.ts (window, random price 50..listed, pre-check, charge after results), migration 0127.
+%% Sequence: one catalogue search with its credit charge (as-built, checked 26 Dec 2026 at 0161). Sources:
+%% apps/api/src/modules/creators/service.ts, search-charge.ts (window, random price 50..listed, pre-check, charge after
+%% results), migration 0127. Stage 2 added the Claimed badge (creator.claimed_creator_ids, local branch only); the price
+%% and claimed-only filters need the PostgreSQL backend (PROVIDER_UNAVAILABLE without it). Search itself is frozen.
 sequenceDiagram
   actor U as Customer (browser)
   participant W as Frontend
@@ -16,6 +18,7 @@ sequenceDiagram
     A-->>W: 409 CONFLICT (stale price) or 402 INSUFFICIENT_CREDITS, nothing written
   else allowed
     A->>P: query search documents (PostgreSQL backend; eligible creators only)
+    A->>P: creator.claimed_creator_ids(page ids) for the Claimed badge
     alt zero results
       A-->>W: empty page, free
     else results

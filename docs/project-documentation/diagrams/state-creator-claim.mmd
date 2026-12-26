@@ -1,30 +1,33 @@
-%% State machine: creator profile claim (FOUNDATION ONLY, local). Source: apps/api/src/modules/creator-portal/claim-state.ts
-%% and the creator.claims check constraints in migration 0156.
+%% State machine: creator profile claim. Generated 26 Dec 2026 from CLAIM_TRANSITIONS
+%% (apps/api/src/modules/creator-portal/claim-state.ts); all 64 pairs checked against creator.claim_transition_allowed
+%% (migration 0156) at 0161. Labels: claims.ts, methods.ts, staff-routes.ts. "* no route": allowed by the database, no
+%% code takes it (nothing enters auto_verified_via_anchor: anchor-link matches go to staff). "database rule": allowed,
+%% no direct code path found in the 26 Dec reading. Built and tested on the local branch; not on live.
 stateDiagram-v2
-  [*] --> unverified
-  [*] --> linked_pending
-  unverified --> pending_review
-  unverified --> verified_anchor
-  unverified --> disputed_claim
-  unverified --> rejected
-  pending_review --> unverified
-  pending_review --> verified_anchor
-  pending_review --> disputed_claim
-  pending_review --> rejected
-  linked_pending --> pending_review
-  linked_pending --> verified_anchor
-  linked_pending --> auto_verified_via_anchor
-  linked_pending --> disputed_claim
-  linked_pending --> rejected
-  verified_anchor --> disputed_claim
-  verified_anchor --> suspended
-  auto_verified_via_anchor --> verified_anchor
-  auto_verified_via_anchor --> disputed_claim
-  auto_verified_via_anchor --> rejected
-  auto_verified_via_anchor --> suspended
-  disputed_claim --> verified_anchor
-  disputed_claim --> rejected
-  disputed_claim --> suspended
-  rejected --> pending_review
-  suspended --> verified_anchor
-  suspended --> rejected
+  [*] --> unverified : creator claims a profile
+  [*] --> linked_pending : a verified creator adds another account
+  unverified --> pending_review : look-alike handle, possible minor, manager, or proof for staff
+  unverified --> verified_anchor : a proof passes (email, YouTube OAuth, code) or staff approve
+  unverified --> disputed_claim : another verified owner, or staff freeze
+  unverified --> rejected : staff reject, or impersonator
+  pending_review --> unverified : database allows * no route
+  pending_review --> verified_anchor : staff approve against a proof they can see
+  pending_review --> disputed_claim : another verified owner, or staff freeze
+  pending_review --> rejected : staff reject, or impersonator
+  linked_pending --> pending_review : anchor link found (staff confirm)
+  linked_pending --> verified_anchor : a proof passes or staff approve
+  linked_pending --> auto_verified_via_anchor : database allows * no route (no auto-verify)
+  linked_pending --> disputed_claim : another verified owner, or staff freeze
+  linked_pending --> rejected : staff reject, or impersonator
+  verified_anchor --> disputed_claim : database rule
+  verified_anchor --> suspended : staff freeze, or impersonator
+  auto_verified_via_anchor --> verified_anchor : staff approve (state never entered today)
+  auto_verified_via_anchor --> disputed_claim : database rule
+  auto_verified_via_anchor --> rejected : database rule
+  auto_verified_via_anchor --> suspended : staff freeze (state never entered today)
+  disputed_claim --> verified_anchor : staff unfreeze (proof on file) or approve
+  disputed_claim --> rejected : staff reject
+  disputed_claim --> suspended : database rule
+  rejected --> pending_review : database rule
+  suspended --> verified_anchor : staff unfreeze
+  suspended --> rejected : staff reject, or impersonator

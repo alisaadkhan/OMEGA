@@ -1,4 +1,6 @@
-%% ERD: customer work objects (wp) and their links to catalogue creators (gcp). From foreign keys, migration 0157 local.
+%% ERD: customer work objects (wp) and their links to catalogue creators (gcp). Key tables; every edge checked against the
+%% foreign keys of a fresh database at 0161 (26 Dec 2026). contact_reveals keeps history only: reveal is retired (owner,
+%% 6 Dec). Brand orders with creators are in escrow.orders (erd-creator-escrow.mmd).
 erDiagram
   workspaces ||--o{ lists : owns
   lists ||--o{ list_members : contains
@@ -9,7 +11,7 @@ erDiagram
   campaigns ||--o{ approaches : "Approach emails"
   approaches ||--o{ approach_messages : thread
   approach_messages ||--o{ approach_message_files : attaches
-  workspaces ||--o{ contact_reveals : "paid reveal"
+  workspaces ||--o{ contact_reveals : "paid reveal (retired)"
   creators ||--o{ contact_reveals : of
   workspaces ||--o{ discovery_jobs : "live discovery"
   discovery_jobs ||--o{ discovery_results : yields

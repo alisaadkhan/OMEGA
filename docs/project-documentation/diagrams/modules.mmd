@@ -1,10 +1,12 @@
-%% Package / module view. Boundaries are enforced by dependency-cruiser (npm run boundaries: 720 modules, 0 violations, 25 Dec).
+%% Package / module view (checked 26 Dec 2026). Boundaries are enforced by dependency-cruiser (npm run boundaries:
+%% 758 modules, 3,326 dependencies, 0 violations, 26 Dec).
 flowchart TB
-  fe["frontend (React app)"] --> contracts["packages/contracts<br/>request/response schemas"]
+  fe["frontend (React app)<br/>customer pages, /creator portal, /_omega_ staff console"] --> contracts["packages/contracts<br/>request/response schemas (sideEffects: false)"]
   api["apps/api<br/>26 modules: identity, billing, creators, discovery, lists, campaigns,<br/>approach, outreach, support, staff, staffops, ops, ai-review,<br/>creator-portal, escrow, ..."] --> contracts
-  api --> core["packages/core<br/>config, errors, logging"]
-  api --> db["packages/db<br/>migrations, Drizzle schema, RLS helpers"]
+  api --> core["packages/core<br/>config, errors, logging, crypto (sealed values)"]
+  api --> db["packages/db<br/>migrations 0001-0161, Drizzle schema, RLS helpers"]
   api --> integ["packages/integrations<br/>email, llm, payments, scrapers, search,<br/>storage, websearch, ai-review"]
-  worker["apps/worker<br/>pg-boss handlers"] --> core
+  worker["apps/worker<br/>pg-boss handlers (incl. system.escrow_timers)"] --> core
   worker --> db
   worker --> integ
+  worker -- "imports API modules in process<br/>(escrow timers, mailers, audience)" --> api

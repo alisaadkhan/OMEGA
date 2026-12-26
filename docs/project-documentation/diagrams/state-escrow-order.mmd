@@ -1,35 +1,37 @@
-%% State machine: escrow order (FOUNDATION ONLY, local). Source: apps/api/src/modules/escrow/order-state.ts, which mirrors
-%% escrow.order_transition_allowed in migration 0157; the database also checks the money behind each step.
+%% State machine: escrow order. Generated 26 Dec 2026 from ORDER_TRANSITIONS (apps/api/src/modules/escrow/order-state.ts);
+%% every one of the 289 status pairs was checked against escrow.order_transition_allowed (migration 0157) at 0161.
+%% Labels: the code that makes each move (deals.ts, settle.ts, staff-service.ts, payouts.ts, jobs.ts). Timers run every
+%% 5 minutes in the worker (system.escrow_timers). "* no route": allowed by the database, no code takes it today.
+%% Built and tested on the local branch; live money is OFF and no migration after 0154 is on live.
 stateDiagram-v2
-  [*] --> draft
-  draft --> offer_sent
-  draft --> cancelled
-  offer_sent --> awaiting_deposit
-  offer_sent --> cancelled
-  awaiting_deposit --> funded
-  awaiting_deposit --> funded_awaiting_claim
-  awaiting_deposit --> cancelled
-  funded_awaiting_claim --> funded
-  funded_awaiting_claim --> expired_unclaimed
-  expired_unclaimed --> refunded
-  funded --> in_progress
-  funded --> disputed
-  funded --> refunded
-  in_progress --> delivered
-  in_progress --> disputed
-  delivered --> revision_requested
-  delivered --> completed
-  delivered --> disputed
-  revision_requested --> delivered
-  revision_requested --> disputed
-  disputed --> in_progress
-  disputed --> completed
-  disputed --> refunded
-  completed --> clearing
-  completed --> completed_payout_on_hold
-  completed_payout_on_hold --> clearing
-  clearing --> payout_queued
-  payout_queued --> paid
+  draft --> offer_sent : brand sends the offer
+  draft --> cancelled : brand cancels
+  offer_sent --> awaiting_deposit : creator accepts, or brand funds now (creator not on MUSHIN)
+  offer_sent --> cancelled : brand withdraws or creator declines
+  awaiting_deposit --> funded : staff verify the receipt (creator accepted)
+  awaiting_deposit --> funded_awaiting_claim : staff verify the receipt (creator not yet verified)
+  awaiting_deposit --> cancelled : brand cancels (no receipt waiting)
+  funded_awaiting_claim --> funded : verified creator accepts or declines
+  funded_awaiting_claim --> expired_unclaimed : timer, unclaimed expiry
+  expired_unclaimed --> refunded : staff refund (reference)
+  funded --> in_progress : creator starts
+  funded --> disputed : brand or creator opens a dispute
+  funded --> refunded : staff refund (brand asked before the start)
+  in_progress --> delivered : creator delivers the last milestone
+  in_progress --> disputed : dispute
+  delivered --> revision_requested : brand asks for a revision (within the limit)
+  delivered --> completed : brand approves, or timer auto-release
+  delivered --> disputed : dispute
+  revision_requested --> delivered : creator delivers again
+  revision_requested --> disputed : dispute
+  completed --> clearing : creator has a verified owner account
+  completed --> completed_payout_on_hold : no verified owner account yet
+  completed_payout_on_hold --> clearing : timer, once the owner is verified
+  clearing --> payout_queued : timer, clearance window ends
+  payout_queued --> paid : staff confirm the payout (reference)
+  disputed --> in_progress : database allows * no route
+  disputed --> completed : staff, full release or split
+  disputed --> refunded : staff, full refund
   paid --> [*]
   refunded --> [*]
   cancelled --> [*]

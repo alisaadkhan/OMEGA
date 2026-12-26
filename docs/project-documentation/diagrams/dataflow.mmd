@@ -1,5 +1,10 @@
-%% Data flow and trust boundaries (as-built). Contact values are sealed with DATA_ENCRYPTION_KEY before storage
-%% (insertCreator); YouTube API data older than 30 days is cleared by the daily job (cron module).
+%% Data flow and trust boundaries (as-built, checked 26 Dec 2026 at migration 0161). Contact values and creator payout
+%% destinations are sealed with DATA_ENCRYPTION_KEY before storage (insertCreator; escrow/payouts.ts, last 4 shown);
+%% YouTube API data older than 30 days is cleared by the daily job (cron module). Contact details are no longer shown or
+%% sold to customers (owner, 6 Dec; reveal answers reveal_retired): the server decrypts a contact only to send an
+%% Approach or rate-question email. Creator-written text (bios, portfolio, replies, order messages) passes the server-side
+%% contact masker (creator-portal/contact-leakage.ts) before a brand reads it; a brand's own attempts are logged for staff.
+%% Creator portal and escrow: local branch only.
 flowchart LR
   subgraph ext["External sources (untrusted)"]
     yt["YouTube Data API"]
@@ -12,10 +17,14 @@ flowchart LR
     cat[("gcp catalogue<br/>creators, profiles, sealed contacts")]
     proj[("search documents")]
     ws[("wp workspace data<br/>lists, campaigns, credits, ledger")]
+    cr[("creator schema<br/>claims, proofs, drafts, rates")]
+    esc[("escrow schema<br/>orders, receipts, double-entry ledger,<br/>sealed payout methods")]
+    mask["contact masker"]
     api["API"]
   end
   subgraph tb2["Trust boundary: browser"]
-    cust["Customer"]
+    cust["Brand customer"]
+    crb["Creator portal"]
     stf["Staff console"]
   end
   yt --> ing
@@ -24,8 +33,15 @@ flowchart LR
   ing --> llm --> cat
   ing --> cat --> proj
   cust -- "JWT" --> api
+  crb -- "JWT" --> api
   stf -- "staff session + 2FA" --> api
   api --> proj
   api --> ws
-  api -- "reveal: decrypt + charge" --> cat
-  api -- "Approach email" --> mail["Gmail SMTP"]
+  crb -- "bio, portfolio, messages" --> api
+  api --> mask
+  mask -- "what brands read" --> cust
+  api --> cr
+  api --> esc
+  stf -- "verify receipts, confirm payouts,<br/>decide claims and disputes" --> api
+  api -- "Approach email: decrypt server-side, never shown" --> mail["Gmail SMTP"]
+  cat -. "sealed contact" .-> api

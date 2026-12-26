@@ -1,5 +1,6 @@
-%% ERD: customer workspace, credits and billing (wp schema). Generated from foreign keys on migration 0157 (local test DB).
-%% Full columns: 18-data-dictionary/wp.md. All wp tables have RLS on.
+%% ERD: customer workspace, credits and billing (wp schema). Key tables; every edge checked against the foreign keys of a
+%% fresh database at 0161 (26 Dec 2026; no wp billing table changed after 0157). Full columns: 18-data-dictionary/wp.md.
+%% All 54 wp tables have RLS on and forced. Escrow money is a separate ledger (escrow schema), never these credits.
 erDiagram
   workspaces ||--o{ workspace_members : has
   users ||--o{ workspace_members : joins

@@ -1,4 +1,6 @@
-%% ERD: global creator catalogue (gcp schema; RLS off, reached only through the API's system role). From foreign keys.
+%% ERD: global creator catalogue (gcp schema; RLS off, reached only through the API's system role). Key tables only;
+%% every edge checked against the foreign keys of a fresh database at 0161 (26 Dec 2026). Since 0158 (local) a profile's
+%% platform may also be facebook; creator.claims and the escrow tables point at these rows (erd-creator-escrow.mmd).
 erDiagram
   creators ||--o{ creator_profiles : "one per platform account"
   creators ||--o{ creator_contacts : "sealed contact values"

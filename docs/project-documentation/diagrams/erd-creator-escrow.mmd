@@ -1,15 +1,55 @@
-%% ERD: creator portal (0156) and escrow (0157) foundations. LOCAL ONLY: not applied to live; no screens or money flows built.
+%% ERD: creator portal (schema creator, 0156 + 0158) and escrow marketplace (schema escrow, 0157 + 0159-0161). Generated
+%% 26 Dec 2026 from the foreign keys of a fresh database at 0161. Entity = schema_table. Left out for readability: the
+%% staff.staff_users columns (reviewed_by, confirmed_by, ...) and wp.users author columns (submitted_by, opened_by, ...).
+%% "|o" = the link column may be empty; "o|" = at most one row per parent by a unique index; five are partial and
+%% limit only some rows: one VERIFIED owner claim per profile, one OPEN dispute and one WAITING deposit receipt and one
+%% PENDING change request per order, one ACTIVE payout method per account (other rows may be many). Every creator and escrow
+%% table has row security on and forced. Local branch only; live stops at 0154.
 erDiagram
-  users ||--o| accounts : "wp.users -> creator.accounts"
-  accounts ||--o{ claims : makes
-  creator_profiles ||--o{ claims : "gcp.creator_profiles"
-  claims ||--o{ verification_proofs : proves
-  claims ||--o{ profile_drafts : edits
-  accounts ||--o{ claim_tokens : issues
-  workspaces ||--o{ orders : "escrow.orders (brand)"
-  creators ||--o{ orders : "gcp.creators"
-  orders ||--o{ ledger_postings : "double-entry postings"
-  ledger_postings ||--o{ ledger_entries : lines
-  accounts ||--o{ payout_methods : registers
-  orders ||--o{ payouts : pays
-  payout_methods ||--o{ payouts : to
+  creator_accounts |o--o{ creator_claim_tokens : used_by_account_id
+  creator_accounts ||--o{ creator_claims : account_id
+  creator_accounts ||--o{ creator_demographics : account_id
+  creator_accounts ||--o{ creator_portfolio_items : account_id
+  creator_accounts ||--o{ creator_public_profiles : account_id
+  creator_accounts ||--o{ creator_rate_cards : account_id
+  creator_accounts |o--o{ creator_verification_attempts : account_id
+  creator_accounts ||--o{ escrow_payout_method_events : creator_account_id
+  creator_accounts ||--o| escrow_payout_methods : creator_account_id
+  creator_claims |o--o{ creator_claims : anchor_claim_id
+  creator_claims ||--o{ creator_profile_drafts : claim_id
+  creator_claims |o--o{ creator_security_events : claim_id
+  creator_claims |o--o{ creator_verification_attempts : claim_id
+  creator_claims ||--o{ creator_verification_codes : claim_id
+  creator_claims ||--o{ creator_verification_proofs : claim_id
+  escrow_ledger_postings |o--o{ escrow_deposit_submissions : posting_id
+  escrow_ledger_postings ||--o{ escrow_ledger_entries : posting_id
+  escrow_order_milestones |o--o{ escrow_order_deliverables : milestone_id
+  escrow_orders ||--o| escrow_deposit_submissions : order_id
+  escrow_orders ||--o{ escrow_ledger_entries : order_id
+  escrow_orders ||--o{ escrow_ledger_postings : order_id
+  escrow_orders |o--o{ escrow_order_change_requests : funding_order_id
+  escrow_orders ||--o| escrow_order_change_requests : order_id
+  escrow_orders ||--o{ escrow_order_deliverables : order_id
+  escrow_orders ||--o| escrow_order_disputes : order_id
+  escrow_orders ||--o{ escrow_order_events : order_id
+  escrow_orders ||--o{ escrow_order_invoices : order_id
+  escrow_orders ||--o{ escrow_order_milestones : order_id
+  escrow_orders ||--o{ escrow_order_reviews : order_id
+  escrow_orders |o--o{ escrow_orders : parent_order_id
+  escrow_orders ||--o| escrow_payouts : order_id
+  escrow_payout_methods ||--o{ escrow_payout_method_events : payout_method_id
+  escrow_payout_methods ||--o{ escrow_payouts : payout_method_id
+  gcp_creator_profiles ||--o{ creator_claim_tokens : profile_id
+  gcp_creator_profiles ||--o| creator_claims : profile_id
+  gcp_creator_profiles ||--o| creator_demographics : profile_id
+  gcp_creator_profiles |o--o{ creator_security_events : profile_id
+  gcp_creator_profiles |o--o{ creator_verification_attempts : profile_id
+  gcp_creators ||--o{ creator_portfolio_items : creator_id
+  gcp_creators ||--o| creator_public_profiles : creator_id
+  gcp_creators ||--o| creator_rate_cards : creator_id
+  gcp_creators ||--o{ escrow_orders : creator_id
+  wp_users ||--o| creator_accounts : user_id
+  wp_workspaces ||--o{ escrow_orders : brand_workspace_id
+  escrow_policy_settings {
+    text note "no foreign key"
+  }
