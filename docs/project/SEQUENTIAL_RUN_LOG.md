@@ -114,3 +114,35 @@ rule, as in Stage 1). Pre-existing files over 500 lines grew slightly: `journey.
 5. Creator pricing and fees: the sign-up page makes no price claim (C-policies).
 6. Creator emails: notice preferences are saved, but MUSHIN sends no creator email yet.
 7. Facebook followers are not measured; Facebook pages get no engagement score.
+8. Anchor-and-Link auto-verify is off (security review, 26 Dec): a link between accounts, in either direction, sends
+   the claim to staff (`anchor_link_match`); the spec's `auto_verified_via_anchor` path is not used by new claims.
+
+### Stage 2 follow-up — security review of `96be2d5` — PASS (`5026a1c`)
+
+An automated security review of `96be2d5` found 5 issues (2 high, 3 medium). All fixed in `5026a1c`, with tests:
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| 1 | High | A back-link (claimed account's bio links to the verified account) verified the claim alone | Goes to staff as `anchor_link_match`; staff approve against the link (`methods.ts`) |
+| 2 | High | A verified manager claim merged the client's account into the manager's creator | Only owner claims merge (`claims.ts`) |
+| 3 | Medium | Repeat claims and the owner's emailed link used the profile's shared rate budget | Checked before the limit; the owner's own link is exempt (`claims.ts`) |
+| 4 | Medium | Marking an impersonator left the account's other claims and published data live | Other claims frozen or rejected; marketplace reads active accounts only (`staff-routes.ts`, `portal-data.ts`) |
+| 5 | Medium | Only the bio was masked for contact details | Every brand-readable field masked: rates, audience labels, portfolio title, link, description (`portal-data.ts`) |
+
+Gates on `5026a1c` (working tree = commit content for these paths; logs in the job's `tmp/s2-gates/`):
+
+| Gate | Exit | Summary line |
+|---|---|---|
+| root typecheck | 0 | — |
+| lint | 0 | — |
+| boundaries | 0 | `✔ no dependency violations found (737 modules, 3180 dependencies cruised)` |
+| unit | 0 | `Test Files 139 passed (139)` / `Tests 984 passed (984)` |
+| frontend tsc | 0 | — |
+| frontend vitest | 0 | `Test Files 28 passed (28)` / `Tests 123 passed (123)` |
+| frontend build (`NODE_ENV=production`) | 0 | `index-BlUgEcTH.js 809.04 kB │ gzip: 241.48 kB` (unchanged from `96be2d5`) |
+| customer E2E `customer-20261226-070308-1` | 0 | main 129/0, break-it 51/0, after-restart 54/0, creator 47/0 |
+| staff E2E `staff-20261226-071801-1` | 0 | 74/0 |
+| creator-portal int (`mushin_test_s2b`, :54331) | 0 | `Test Files 2 passed (2)` / `Tests 28 passed (28)` |
+
+NOT RUN for the follow-up: the full int suite (last full run on `96be2d5`: 100 files / 939 tests passed). It runs
+again in Stage 4.
