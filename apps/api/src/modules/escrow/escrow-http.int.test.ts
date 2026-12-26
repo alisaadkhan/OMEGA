@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { AppError } from "@mushin/core";
 import { createTestDatabase, ownerQuery, resetTables } from "@mushin/db/testing";
@@ -68,6 +69,54 @@ describe("escrow routes", () => {
     expect(await ownerQuery(`select count(*)::int n from escrow.orders`)).toEqual([{ n: 1 }]);
     expect(first.json()).toMatchObject({ order: { status: "offer_sent", role: "brand" }, liveMoney: true });
     expect(first.json().depositReference).toMatch(/^MUSHIN-[0-9A-F]{10}$/);
+  });
+
+  it("Brand B and Creator B are refused on every order route of Brand A and Creator A, and nothing changes (Stage 4, scope 19.4)", async () => {
+    const { h, app, as } = await setup();
+    const ceo = await h.staffer();
+    await h.liveMoney(ceo);
+    const [brA, brB] = [await h.brand(), await h.brand()];
+    const [cA, cB] = [await h.verifiedCreator(), await h.verifiedCreator()];
+    const id = await h.deals.createOffer(brA.b, h.offer(cA.creatorId));
+    await h.deals.accept(cA.who, id);
+    await h.fund(brA.who, id, ceo);
+    await h.deals.changeRequest(brA.who, id, { kind: "scope", description: "One more story", newDueDate: null, extraAmountMinor: 0 });
+    const [change] = await ownerQuery<{ id: string }>(`select id from escrow.order_change_requests where order_id = '${id}'`);
+    // Every action the routes register, with a body that passes validation, so the refusal comes from ownership.
+    const body: Record<string, unknown> = {
+      "fund-now": {}, cancel: {}, "refund-request": {}, approve: {}, revision: { note: "Please redo it" },
+      deposit: { transferReference: "IBFT-424242", imageBase64: PNG.toString("base64") }, messages: { body: "Let me in" },
+      dispute: { reason: "other", details: "Opening someone else's order" }, changes: { kind: "scope", description: "More" },
+      review: { rating: 1, comment: "x" }, accept: {}, decline: { reason: "Not mine" }, start: {}, deliver: { note: "Here", links: [] },
+    };
+    const registered = [...readFileSync(new URL("./routes.ts", import.meta.url), "utf8").matchAll(/(?:brandStep|creatorStep|step)\("([a-z-]+)"|\/:id\/(deposit)`?"/g)].map((m) => m[1] ?? m[2]);
+    expect(new Set(registered)).toEqual(new Set(Object.keys(body)));
+    const state = () => ownerQuery(`select o.status, (select count(*) from escrow.order_events e where e.order_id = o.id)::int events,
+      (select count(*) from escrow.deposit_submissions d where d.order_id = o.id)::int deposits, (select count(*) from escrow.order_disputes d where d.order_id = o.id)::int disputes,
+      (select count(*) from escrow.order_reviews r where r.order_id = o.id)::int reviews, (select count(*) from escrow.order_change_requests c where c.order_id = o.id and c.status = 'open')::int open_changes,
+      (select count(*) from escrow.ledger_postings p where p.order_id = o.id)::int postings from escrow.orders o where o.id = '${id}'`);
+    const before = await state();
+    const strangers = [
+      as("brand-b", { userId: brB.b.userId, workspaceId: brB.b.workspaceId, email: "b@brand-b.pk" }),
+      as("creator-b", { userId: cB.userId, workspaceId: cB.workspaceId, email: cB.email }),
+    ];
+    const answers: { url: string; status: number }[] = [];
+    for (const headers of strangers) {
+      for (const prefix of ["/v1/deals", "/v1/creator/deals"]) {
+        const get = await app.inject({ method: "GET", url: `${prefix}/${id}`, headers: headers() });
+        answers.push({ url: `GET ${prefix}/:id`, status: get.statusCode });
+        for (const [path, payload] of [...Object.entries(body), [`changes/${change?.id}/answer`, { answer: "accept" }] as const]) {
+          const r = await app.inject({ method: "POST", url: `${prefix}/${id}/${path}`, headers: headers(`iso-${randomUUID()}`), payload: payload as object });
+          answers.push({ url: `POST ${prefix}/:id/${path.replace(change?.id ?? "-", ":changeId")}`, status: r.statusCode });
+          expect(r.body).not.toContain(cA.creatorId);
+        }
+      }
+    }
+    // 2 strangers x 2 prefixes x (1 read + 15 actions). Brand-only actions under /v1/creator/deals do not exist (404 too).
+    expect(answers).toHaveLength(64);
+    expect(answers.filter((a) => a.status !== 403 && a.status !== 404)).toEqual([]);
+    expect(await state()).toEqual(before);
+    expect((await app.inject({ method: "GET", url: `/v1/deals/${id}`, headers: as("brand-a", { userId: brA.b.userId, workspaceId: brA.b.workspaceId, email: "a@brand-a.pk" })() })).statusCode).toBe(200);
   });
 
   it("a deposit receipt must be an image; the brand's list shows only its own orders", async () => {

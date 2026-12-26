@@ -88,6 +88,13 @@ describe("staff AI review routes (CP-3)", () => {
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({ target_id: id, metadata: { task: "creator_checks", outcome: "advisory", recommendation: "needs_human_review", model: "org/model" } });
     expect(JSON.stringify(audit[0]?.metadata)).not.toContain("Food vlogs");
+
+    // Stage 4 (scope 20.9): a re-run after the case changed is a new entry next to the first, each tied to its case version.
+    await ownerQuery(`update gcp.creators set city = 'Lahore', updated_at = updated_at + interval '1 second' where id = '${id}'`);
+    const again = await app.inject({ method: "POST", url: `/admin/v1/ai-review/creators/${id}`, headers: support });
+    const history = await ownerQuery<{ v: string }>(`select metadata->>'caseVersion' v from staff.audit_log where action = 'ai_review.requested' order by created_at`);
+    expect(history.map((x) => x.v)).toEqual([r.json().outcome.meta.caseVersion, again.json().outcome.meta.caseVersion]);
+    expect(new Set(history.map((x) => x.v)).size).toBe(2);
   });
 
   it("possible minors, hidden creators and reserved creators are never sent to the model", async () => {

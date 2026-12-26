@@ -496,4 +496,39 @@ describe("customer routes over HTTP (sign-in, ownership, brand visibility)", () 
     const [stub] = await ownerQuery<{ creator_id: string }>(`select p.creator_id from creator.claims k join gcp.creator_profiles p on p.id = k.profile_id where k.id = '${extra.claimId}'`);
     expect((await app.inject({ method: "GET", url: `/v1/creators/${stub?.creator_id}/marketplace`, headers: brand.headers })).statusCode).toBe(404);
   });
+
+  it("Creator B is refused on every claim and audience route of Creator A's account, and nothing changes (Stage 4, scope 19.4)", async () => {
+    const { s, app, as } = await api();
+    const c = await listed({ name: "Iso Creator", handle: "iso.creator", email: "a@iso.pk" });
+    const a = await as("a@iso.pk");
+    const b = await as("b@iso.pk");
+    for (const p of [a, b]) await app.inject({ method: "POST", url: "/v1/creator/account", headers: p.headers, payload: { agreementVersion: "creator-2026-12-26-draft" } });
+    const claimId = (await app.inject({ method: "POST", url: "/v1/creator/claims", headers: a.headers, payload: { token: await linkFor(s, c.creatorId, "a@iso.pk"), relationship: "owner" } })).json().claim.id;
+    const [{ profile_id: profileId } = { profile_id: "" }] = await ownerQuery<{ profile_id: string }>(`select profile_id from creator.claims where id = '${claimId}'`);
+    const shot = `data:image/png;base64,${PNG.toString("base64")}`;
+    const audience = { countries: [{ label: "Pakistan", pct: 80 }] };
+    expect((await app.inject({ method: "PUT", url: `/v1/creator/demographics/${profileId}`, headers: a.headers, payload: audience })).statusCode).toBe(200);
+    const state = () => ownerQuery(`select (select state from creator.claims where id = '${claimId}') claim, (select count(*) from creator.verification_codes where claim_id = '${claimId}')::int codes,
+      (select count(*) from creator.verification_proofs where claim_id = '${claimId}')::int proofs, (select count(*) from creator.verification_attempts where claim_id = '${claimId}')::int attempts,
+      (select json_agg(json_build_object('account', account_id, 'status', status, 'breakdown', breakdown)) from creator.demographics where profile_id = '${profileId}') audience`);
+    const before = await state();
+    const tries: [string, string, object][] = [
+      ["GET", `claims/${claimId}`, {}], ["POST", `claims/${claimId}/anchor-check`, {}], ["POST", `claims/${claimId}/codes`, { method: "tier3c_bio_code" }],
+      ["POST", `claims/${claimId}/bio-check`, {}], ["POST", `claims/${claimId}/screenshot`, { image: shot }], ["POST", `claims/${claimId}/oauth/start`, {}],
+      ["PUT", `demographics/${profileId}`, { countries: [{ label: "India", pct: 90 }] }], ["POST", `demographics/${profileId}/proof`, { image: shot }],
+    ];
+    const answers = [];
+    for (const [method, path, payload] of tries) {
+      const r = await app.inject({ method: method as "GET", url: `/v1/creator/${path}`, headers: b.headers, ...(method === "GET" ? {} : { payload }) });
+      answers.push([path.replace(claimId, ":claim").replace(profileId, ":profile"), r.statusCode]);
+      expect(r.body).not.toMatch(/Pakistan|iso\.creator/);
+    }
+    // Someone else's claim does not exist for B (404). Audience edits need one verified account of B's own first (409),
+    // so B is refused before A's profile is even looked up.
+    expect(answers).toEqual([
+      ["claims/:claim", 404], ["claims/:claim/anchor-check", 404], ["claims/:claim/codes", 404], ["claims/:claim/bio-check", 404],
+      ["claims/:claim/screenshot", 404], ["claims/:claim/oauth/start", 404], ["demographics/:profile", 409], ["demographics/:profile/proof", 409],
+    ]);
+    expect(await state()).toEqual(before);
+  });
 });

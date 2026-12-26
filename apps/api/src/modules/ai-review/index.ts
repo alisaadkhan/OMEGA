@@ -66,7 +66,8 @@ export function createAiReviewModule(o: { db: Db; provider: AiReviewProvider; re
         await o.db.withSystem((tx) => recordStaffAudit(tx, {
           staffId: staff.staffId, action: "ai_review.requested", targetType: "creator", targetId: id, ip: req.ip, requestId: req.id,
           metadata: {
-            task: "creator_checks", outcome: outcome.kind, reason: outcome.kind === "manual" ? outcome.reason : null,
+            // The case version the advice is about, so every re-run stays in the history next to the earlier ones.
+            task: "creator_checks", caseVersion: creator.version, outcome: outcome.kind, reason: outcome.kind === "manual" ? outcome.reason : null,
             recommendation: outcome.kind === "advisory" ? outcome.result.recommendation : null, model: outcome.meta?.model ?? null,
           },
         }));

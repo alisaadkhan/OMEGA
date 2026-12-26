@@ -19,7 +19,8 @@ export const staffOrder = (r: StaffOrderRow) => ({ id: r.id, title: r.title, sta
 export async function listDeposits(tx: SystemTx, status: "submitted" | "verified" | "rejected") {
   const rows = await tx.execute<StaffOrderRow & { sid: string; transfer_reference: string; amount_minor: string; receipt_type: string; sstatus: "submitted" | "verified" | "rejected"; review_note: string | null; created_at: string }>(sql`
     select ${STAFF_ORDER}, d.id sid, d.transfer_reference, d.amount_minor::text amount_minor, d.receipt_type, d.status sstatus, d.review_note, d.created_at
-    from escrow.deposit_submissions d join ${FROM_ORDERS} on o.id = d.order_id where d.status = ${status} order by d.created_at desc limit 100`);
+    from escrow.deposit_submissions d join ${FROM_ORDERS} on o.id = d.order_id where d.status = ${status}
+    order by d.created_at ${status === "submitted" ? sql`asc` : sql`desc`} limit 100`);
   return rows.map((r) => ({ id: r.sid, order: staffOrder(r), transferReference: r.transfer_reference, amountMinor: Number(r.amount_minor), receiptType: r.receipt_type, status: r.sstatus, reviewNote: r.review_note, createdAt: isoNow(r.created_at) }));
 }
 
@@ -66,7 +67,8 @@ export async function refundOrder(tx: SystemTx, orderId: string, transferReferen
 export async function listDisputes(tx: SystemTx, status: "open" | "resolved") {
   const rows = await tx.execute<StaffOrderRow & { did: string; opened_by_role: "brand" | "creator"; reason: string; details: string; dstatus: "open" | "resolved"; resolution: "full_release" | "full_refund" | "split" | null; creator_share_minor: string | null; created_at: string }>(sql`
     select ${STAFF_ORDER}, x.id did, x.opened_by_role, x.reason, x.details, x.status dstatus, x.resolution, x.creator_share_minor::text creator_share_minor, x.created_at
-    from escrow.order_disputes x join ${FROM_ORDERS} on o.id = x.order_id where x.status = ${status} order by x.created_at desc limit 100`);
+    from escrow.order_disputes x join ${FROM_ORDERS} on o.id = x.order_id where x.status = ${status}
+    order by x.created_at ${status === "open" ? sql`asc` : sql`desc`} limit 100`);
   const ids = rows.map((r) => r.id);
   const deliveries = ids.length ? await tx.execute<{ order_id: string; note: string; links: string[]; created_at: string }>(sql`select order_id, note, links, created_at from escrow.order_deliverables where order_id in ${ids} order by created_at`) : [];
   const messages = ids.length ? await tx.execute<{ order_id: string; actor: string; body: string | null; created_at: string }>(sql`
@@ -149,7 +151,13 @@ export async function reconcile(tx: SystemTx, now: Date) {
 }
 
 // ── Payout queue ────────────────────────────────────────────────────────────────────────────────────────────────────
-export async function payoutQueue(tx: SystemTx, filter: "ready" | "awaiting_claim" | "cooldown" | "paid", now: Date) {
+/** How many paid orders the Paid tab lists (newest first); the open buckets are never cut. */
+export const PAID_HISTORY = 300;
+
+// Stage 4 (26 Dec): one window of 300 rows, newest first, used to hold every bucket, so once 300 orders were paid a payout
+// waiting longer than that left Ready and every count stopped at the window. Open payouts are now all listed, oldest
+// first; only the Paid history is cut, and its count comes from the whole table.
+export async function payoutQueue(tx: SystemTx, filter: "ready" | "awaiting_claim" | "cooldown" | "paid", now: Date, paidLimit = PAID_HISTORY) {
   const rows = await tx.execute<StaffOrderRow & { payable: string; held: string; mid: string | null; rail: string | null; last4: string | null; title_on_account: string | null; verified_at: string | null; cooldown_until: string | null; owners: number; paid_at: string | null; paid_ref: string | null; paid: string | null }>(sql`
     select ${STAFF_ORDER}, escrow.balance(o.id, 'creator_payable')::text payable, escrow.balance(o.id, 'payable_awaiting_claim')::text held,
       m.id mid, m.rail, m.identifier_last4 last4, m.account_title title_on_account, m.verified_at, m.cooldown_until,
@@ -162,7 +170,10 @@ export async function payoutQueue(tx: SystemTx, filter: "ready" | "awaiting_clai
       where p.creator_id = o.creator_id and a.status = 'active' and k.relationship = 'owner' and k.state in ('verified_anchor', 'auto_verified_via_anchor')) own on true
     left join escrow.payout_methods m on m.creator_account_id = own.id and own.n = 1 and m.revoked_at is null
     left join escrow.payouts po on po.order_id = o.id
-    where o.status in ('payout_queued', 'completed_payout_on_hold', 'paid') order by o.updated_at desc limit 300`);
+    where o.status in ('payout_queued', 'completed_payout_on_hold')
+      or o.id in (select id from escrow.orders where status = 'paid' order by updated_at desc limit ${paidLimit})
+    order by o.updated_at`);
+  const [paid] = await tx.execute<{ n: number }>(sql`select count(*)::int n from escrow.orders where status = 'paid'`);
   const bucket = (r: (typeof rows)[number]) => {
     if (r.status === "paid") return "paid";
     if (r.status === "completed_payout_on_hold" || r.owners > 1) return "awaiting_claim";
@@ -170,10 +181,11 @@ export async function payoutQueue(tx: SystemTx, filter: "ready" | "awaiting_clai
     return ready ? "ready" : "cooldown";
   };
   const counts = { ready: 0, awaiting_claim: 0, cooldown: 0, paid: 0 };
-  for (const r of rows) counts[bucket(r)] += 1;
+  for (const r of rows) if (r.status !== "paid") counts[bucket(r)] += 1;
+  counts.paid = paid?.n ?? 0;
   return {
     counts,
-    payouts: rows.filter((r) => bucket(r) === filter).map((r) => ({
+    payouts: (filter === "paid" ? [...rows].reverse() : rows).filter((r) => bucket(r) === filter).map((r) => ({
       order: staffOrder(r),
       amountMinor: Number(r.paid ?? (r.status === "completed_payout_on_hold" ? r.held : r.payable)),
       method: r.mid ? { id: r.mid, rail: r.rail as never, last4: r.last4 ?? "", accountTitle: r.title_on_account ?? "", verified: r.verified_at !== null, cooldownUntil: isoNow(r.cooldown_until as string) } : null,
