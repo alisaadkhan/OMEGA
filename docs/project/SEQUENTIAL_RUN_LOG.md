@@ -496,3 +496,81 @@ text after the contact → `… call [phone hidden] thanks …`.
 | root typecheck · lint (creator-portal, escrow) | 0 · 0 | — |
 
 NOT RUN for this follow-up: full unit, full int and both E2E suites; they run in the Stage 4 gate.
+
+## Stage 4 — CP-7 full verification (with the CP-6 admin-readiness checks) — PASS
+
+Commits on `feat/overnight-2026-12-24` (local only, not pushed): `c765091` (generated staff role matrix; rate routes
+match the database), `189825b` (tenant isolation, escrow concurrency and volume tests; payout-queue and AI-audit
+fixes), `990426d` (customer E2E axe wait), `4222f76` (reports). The contact-masker security follow-ups #2–#6 of Stage 3
+(`bdf2c14` … `60068ab`, logged above) were found and fixed during this stage. No migration in Stage 4 (next: `0162`).
+Everything ran on the disposable cluster `127.0.0.1:54331`; `:54330`, the port-5432 `postmaster.pid`, live Supabase,
+Vercel, Paddle and every provider untouched; no email, payment or paid call.
+
+### Item-by-item closure (scope 11, 12, 17–21, 23 CP-6/CP-7, 24, 25; checklist from the scope PDF re-read)
+
+| Item | Where | Status |
+|---|---|---|
+| Codex work-completion matrix (17.2) | `docs/audit/codex-work-completion-matrix.md` §6 | PASS (updated) |
+| Feature / route / job / admin inventory with the status words (18.1, 24.3) | `docs/audit/01-feature-inventory-and-status.md` §8 | PASS |
+| Admin role matrix CEO / Admin / Reviewer / Support / Brand / Creator, positive and negative (21.4) | `scripts/e2e-staff/role-matrix.mjs`; `admin-console-readiness.md` §7 | PASS for the roles in code; **Reviewer does not exist** (NEEDS APPROVAL) |
+| Unit, int (fresh UTF-8 DB), E2E customer + staff, 1440 / 390 / 375 widths | gate below | PASS |
+| Regression list (12) | `09-regression-compatibility-frontend-report.md` §4.1 | PASS (each item mapped to a test that ran) |
+| Security 19.4: Brand A vs B, Creator A vs B (orders, messages, claims, audience, drafts, rates, payouts); unverified / disputed users; Support vs CEO-only; AI cannot change money or identity | `escrow-http.int.test.ts`, `portal-flow.int.test.ts`, `portal-security.int.test.ts`, role matrix, `ai-review.int.test.ts`; `03-security-audit-report.md` §5.2 | PASS |
+| Dependency scan against the lockfiles | `03-security-audit-report.md` §5.3 | Done; critical/high only in dev / install tooling (vite, tar): NEEDS APPROVAL to upgrade |
+| AI review 20.9 (routing, failures, budget, no secrets, prompt injection, human approval, settings, re-run history, fallback) | `03-security-audit-report.md` §5.4 | PASS (provider disabled, `AI_REVIEW_ENABLED=false`, 20.7 upload disabled, no paid call) |
+| Performance 19.1: bundle; query plans on queues and escrow | `04-…` §6, `05-…` §8.2 | PASS; web vitals NOT RUN (no Preview deployment) |
+| Load / stress / spike / volume 19.2 (local): escrow money path, deposit review, escrow transitions, dispute split, payout prep | `escrow-load.int.test.ts`; `05-…` §8 | PASS (service + DB level); HTTP-level load on the new routes NOT RUN |
+| Reliability 19.3: DB outage mid-transaction, restore, duplicate steps, timer backlog, provider failures, API restart | `06-…` §5, `07-…` §6 | PASS; cache outage N/A (no cache), worker kill and SIGTERM NOT RUN |
+| Admin 21.2 / 21.3: every route reachable by the intended role, counts reconcile, actions persist, RBAC server-side | role matrix; queue-window fix; staff E2E | PASS |
+| Accessibility (axe on every page visited, keyboard, dialogs) | customer + staff E2E | PASS |
+
+### Found and fixed in Stage 4
+
+| # | Found by | Problem | Fix | Test |
+|---|---|---|---|---|
+| 1 | generated role matrix | Rate routes declared `catalogue.review.*` (every staff role), the database allows Admin+: Support got 500 on three reads (follows FUNC-005) | `catalogue.rates.read` / `.manage` (Admin+, manage with two-factor); every rate method maps 42501 to 403 (`c765091`) | staff E2E role matrix; `rates.int.test.ts` |
+| 2 | 1,000-order volume run | Staff payout queue: one 300-row window held every bucket, so a waiting payout could leave Ready and counts stopped at 300 | open payouts all listed oldest first; Paid history cut separately; counts from the table; deposits and disputes oldest first (`189825b`) | queue-window test; volume run |
+| 3 | AI review checklist (20.9) | Audit entries had no case version | `caseVersion` on each entry (`189825b`) | re-run test |
+| 4 | five automated security reviews | Contact masker: nine Medium differentials and one **High** (each emoji before a contact moved the mask one character early) | Stage 3 follow-ups #2–#6 | `creator-portal.test.ts` |
+| 5 | customer E2E (2 of 23 runs) | axe scanned the sign-up button mid-fade | the scan waits for finite animations; contrast findings print colours and ratio (`990426d`) | customer E2E rerun |
+
+Found, not fixed (register): **SEC-010** (Low) the audience proof image is stored under the caller's own prefix before
+the profile check, leaving an orphan file on a refused request; **PERF-006** (Low) no index on `escrow.orders.status`.
+
+### Gate (final code `990426d`; raw lines and exit codes)
+
+| Gate | Command | Exit | Result |
+|---|---|---|---|
+| Typecheck (root) | `npm run -s typecheck` | 0 | clean |
+| Lint | `npm run -s lint` | 0 | clean |
+| Boundaries | `npm run -s boundaries` | 0 | `✔ no dependency violations found (758 modules, 3326 dependencies cruised)` |
+| Unit | `npm run -s test:unit` | 0 | `Test Files  139 passed (139)` / `Tests  1024 passed (1024)` (73.4 s) |
+| Frontend typecheck | `npx tsc --noEmit -p tsconfig.json` | 0 | clean |
+| Frontend tests | `npx vitest run` | 0 | `Test Files  29 passed (29)` / `Tests  130 passed (130)` |
+| Frontend production build | `NODE_ENV=production npx vite build` | 0 | `index-14wTyNgE.js 763.15 kB │ gzip: 228.27 kB` (baseline 799.17 / 238.26) |
+| Integration (full, fresh DB `mushin_test_stage4_full`, code `189825b`) | `TEST_DATABASE_URL=…54331/mushin_test_stage4_full npx vitest run --project int` without the 4 Meilisearch files | 0 | `Test Files  104 passed \| 6 skipped (110)` / `Tests  975 passed \| 14 skipped (989)`, 4,374.7 s. Skipped: the 5 live / paid-provider files and the one needing the Meilisearch engine |
+| Customer E2E, first run (code `189825b`) | `E2E_PG_PORT=54331 npm run -s e2e:customer` | **1** | `customer-20261226-170333-1`: main 129/0, break-it 51/0, after-restart **53/1** (axe, sign-up button mid-fade), creator 47/0, escrow 47/0 |
+| Customer E2E, after `990426d` | same | 0 | `customer-20261226-173102-1`: main **129/0**, break-it **51/0**, after-restart **54/0**, creator **47/0**, escrow **47/0** |
+| Staff E2E (code `189825b`) | `E2E_PG_PORT=54331 npm run -s e2e:staff` | 0 | `staff-20261226-171936-1`: **84/0**; role matrix 159 routes, 578 refusals, 190 allowed reads, 186 allowed changes not called |
+| Escrow volume | `ESCROW_LOAD_ORDERS=1000 ESCROW_LOAD_CONCURRENCY=50 … escrow-load.int.test.ts` | 0 | 1,000 orders in 125.1 s (7.99 orders/s), 3 timer runs, every order paid once, 3 postings each, ledger sum 0 |
+| Database outage drill | `pg_ctl stop -m fast` mid-transaction, then `start` | 0 | write in flight rolled back; `ECONNREFUSED` in 14 ms during the outage; back in 0.9 s; same pool answers |
+| Restore drill | `pg_dump -Fc` → `pg_restore --exit-on-error` | 0 | 2 s / 9 s; every count, trigger, policy, grant and the append-only ledger identical |
+| Migration mirrors 0155–0161 | `cmp` | 0 | all identical |
+
+### Limits, NOT RUN and stubs (stated, not hidden)
+
+- **NOT RUN:** the 4 Meilisearch integration files (engine stopped, owner rule); HTTP-level load on the new routes;
+  a soak over 10 minutes; web vitals (needs a Preview deployment); worker killed mid-job; SIGTERM during a request.
+- Load numbers are from one laptop with one PostgreSQL; the projection (~25,000 complete orders an hour) is labelled
+  as such. The manual bank-transfer rail is limited by people checking statements, not by the system.
+- The axe fix addresses a flake seen in 2 of 23 runs; one clean run does not prove it gone. A future failure prints
+  the measured colours.
+
+### Founder decisions needed (NEEDS APPROVAL; nothing below is switched on)
+
+1. Add a Reviewer staff role (the scope's matrix names one; the code has CEO, Admin and Support).
+2. Let Support read creator rates (Admin and CEO only today, in the database and the console).
+3. Upgrade `vite` / `tar` (critical / high advisories, development and install tooling only).
+4. Remove the unused `staff.security.read` action.
+5. Everything listed under Stage 3 (commission, tax, timers, live money, deposit account, money-role split, escrow
+   legal text, payout e-mails) is still open.
