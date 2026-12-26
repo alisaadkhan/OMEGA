@@ -42,13 +42,15 @@ export function createMethods(d: ClaimDeps, core: ClaimCore) {
       if (!anchor || anchor.id === c.id) throw new AppError("CONFLICT", "Verify one account first; then link this one from its bio.");
       if (c.state_reason === "lookalike_handle" || c.protected_minor) throw new AppError("CONFLICT", "MUSHIN staff review this account.");
       if (c.relationship !== "owner") throw new AppError("CONFLICT", "MUSHIN staff check accounts you manage for a creator.");
-      // Ownership must come from the claimed account itself (security review, 26 Dec): the claimant controls their verified
-      // bio, so a link from it to another account proves nothing about that account. Only the claimed account's own bio (as
-      // MUSHIN last read it), or its own link-in-bio page, linking back to the verified account verifies it.
+      // A link never verifies an account by itself (security reviews, 26 Dec). A link from the claimant's verified bio proves
+      // nothing (they control it), and a link back from the claimed account's bio may be a mention of someone else's account
+      // ("photos by @…") that was there before the claim. Both go to staff with the evidence; a bio code verifies at once.
       const back = await scanAnchor({ anchorUrl: c.canonical_url, anchorBio: c.bio, anchorLinks: [], target: anchor.canonical_url, bioFetch: d.bioFetch });
       if (back.result === "passed") {
-        const v = await core.verify(tx, c, "tier3a_anchor_link", { evidenceUrl: back.evidenceUrl });
-        return { result: v.outcome, reindex: v.reindex, message: v.outcome === "auto_verified" ? "This account links to your verified account: it is verified." : messageFor(v.outcome) };
+        await repo.logAttempt(tx, { accountId: c.account_id, claimId: c.id, profileId: c.profile_id, method: "tier3a_anchor_link", result: "pending_review", sourceUrl: back.evidenceUrl, detail: "this account links back to the verified account" });
+        // Replaces a one-way reason (look-alike, minor and manager claims were refused above, so no staff flag is lost).
+        await repo.moveClaim(tx, c.id, "pending_review", { reason: "anchor_link_match" });
+        return { result: "pending_review", reindex: [] as string[], message: "This account links to your verified account. MUSHIN staff will confirm it; to verify it now, use a bio code instead." };
       }
       const links = await tx.execute<{ url: string }>(sql`select url from gcp.creator_links where creator_id = ${anchor.creator_id} and source in ('bio', 'profile_link') limit 50`);
       const forward = await scanAnchor({ anchorUrl: anchor.canonical_url, anchorBio: anchor.bio, anchorLinks: links.map((l) => l.url), target: c.canonical_url, bioFetch: d.bioFetch });

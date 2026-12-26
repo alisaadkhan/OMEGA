@@ -131,8 +131,18 @@ export function registerCreatorStaffRoutes(app: FastifyInstance, d: Deps): void 
         if (c.relationship === "owner" && (await repo.otherVerifiedOwner(tx, c.profile_id, c.account_id))) throw new AppError("CONFLICT", "Another account is the verified owner. Freeze that claim first.");
         await move("verified_anchor");
       } else {
+        // An impersonator keeps nothing (security review): every other claim of the account is frozen (verified) or
+        // rejected (open), and brands stop seeing what it published (marketplaceFor reads active, verified owners only).
+        const reason = `impersonator: ${body.reason}`.slice(0, 500);
+        const others = await tx.execute<{ id: string; state: ClaimState; creator_id: string }>(sql`
+          select k.id, k.state, p.creator_id from creator.claims k join gcp.creator_profiles p on p.id = k.profile_id
+          where k.account_id = ${c.account_id} and k.id <> ${c.id} and k.state not in ('suspended', 'rejected') for update of k`);
+        for (const o of others) {
+          await repo.moveClaim(tx, o.id, o.state === "verified_anchor" || o.state === "auto_verified_via_anchor" ? "suspended" : "rejected", { reason });
+          reindex.push(o.creator_id);
+        }
         if (c.state === "verified_anchor") await move("suspended");
-        await repo.moveClaim(tx, c.id, "rejected", { reason: `impersonator: ${body.reason}`.slice(0, 500) });
+        await repo.moveClaim(tx, c.id, "rejected", { reason });
         await tx.execute(sql`update creator.accounts set status = 'suspended' where id = ${c.account_id}`);
         await repo.securityEvent(tx, { kind: "impersonator_marked", profileId: c.profile_id, claimId: c.id });
       }

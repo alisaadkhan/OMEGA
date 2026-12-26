@@ -41,6 +41,7 @@ const REASON: Record<string, string> = {
   another_verified_owner: "Another person already verified this account.",
   manager_request: "Asks to manage the account for the creator.",
   anchor_link_one_way: "Only the claimant's verified account links here; this account does not link back. Ask for a bio code or a settings screenshot.",
+  anchor_link_match: "This account's bio links to the claimant's verified account. Check it reads as the same person, not a mention of someone else.",
   anchor_link_check: "Link-in-bio page not read automatically: open it and look for a link back to the verified account.",
 };
 const ok = z.object({ ok: z.boolean() }).passthrough();

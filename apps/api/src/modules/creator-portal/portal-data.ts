@@ -38,6 +38,27 @@ export async function logLeak(tx: SystemTx, e: { actor: "brand" | "creator"; use
 }
 
 const BIO_KINDS: readonly LeakKind[] = ["phone", "email", "messaging_link", "payment_link"];
+const LINK_KINDS: readonly LeakKind[] = ["email", "messaging_link", "payment_link"];
+
+/** Every free-text value brands read goes through the masker, not only the bio (security review, 26 Dec). */
+function brandText(tx: SystemTx, userId: string, context: "creator_bio" | "portfolio") {
+  let masked = false;
+  const one = async (text: string): Promise<string> => {
+    if (!text) return text;
+    const m = await maskForBrands(tx, { userId, text, context, kinds: BIO_KINDS });
+    masked ||= m.masked;
+    return m.text;
+  };
+  const many = async (list: readonly string[]): Promise<string[]> => { const out: string[] = []; for (const t of list) out.push(await one(t)); return out; };
+  /** A link that is itself a contact or payment link (wa.me, a wallet) is dropped, not shown masked. */
+  const link = async (url: string | null): Promise<string | null> => {
+    if (!url) return url;
+    const m = await maskForBrands(tx, { userId, text: url, context, kinds: LINK_KINDS });
+    masked ||= m.masked;
+    return m.masked ? null : url;
+  };
+  return { one, many, link, masked: () => masked };
+}
 
 async function upsertDraft(tx: SystemTx, claimId: string, field: DraftField, value: unknown): Promise<void> {
   await tx.execute(sql`
@@ -109,13 +130,16 @@ export async function readPortal(tx: SystemTx, c: PortalCtx): Promise<CreatorPor
 const textArray = (list: readonly string[]) => (list.length ? sql`array[${sql.join(list.map((v) => sql`${v}`), sql`, `)}]::text[]` : sql`'{}'::text[]`);
 
 async function publishProfile(tx: SystemTx, c: PortalCtx, f: CreatorProfileFields): Promise<boolean> {
-  const bio = f.bio ? await maskForBrands(tx, { userId: c.userId, text: f.bio, context: "creator_bio", kinds: BIO_KINDS }) : { text: f.bio ?? null, masked: false };
+  const t = brandText(tx, c.userId, "creator_bio");
+  const bio = f.bio ? await t.one(f.bio) : null;
+  const city = f.city ? await t.one(f.city) : null;
+  const [languages, niches, brandSafety] = [await t.many(f.languages ?? []), await t.many(f.niches ?? []), await t.many(f.brandSafety ?? [])];
   await tx.execute(sql`
     insert into creator.public_profiles (creator_id, account_id, bio, languages, city, country, niches, brand_safety)
-    values (${c.creatorId}, ${c.accountId}, ${bio.text}, ${textArray(f.languages ?? [])}, ${f.city ?? null}, ${f.country ?? null}, ${textArray(f.niches ?? [])}, ${textArray(f.brandSafety ?? [])})
+    values (${c.creatorId}, ${c.accountId}, ${bio}, ${textArray(languages)}, ${city}, ${f.country ?? null}, ${textArray(niches)}, ${textArray(brandSafety)})
     on conflict (creator_id) do update set account_id = excluded.account_id, bio = excluded.bio, languages = excluded.languages, city = excluded.city,
       country = excluded.country, niches = excluded.niches, brand_safety = excluded.brand_safety, updated_at = now()`);
-  return bio.masked;
+  return t.masked();
 }
 
 /** Profile fields: published when verified (contact details masked), otherwise staged. */
@@ -137,10 +161,10 @@ export async function saveProfile(tx: SystemTx, c: PortalCtx, f: CreatorProfileF
 
 export async function saveRates(tx: SystemTx, c: PortalCtx, tiers: CreatorRateTier[]): Promise<boolean> {
   if (c.creatorId) {
-    const clean = [];
-    for (const t of tiers) {
-      const terms = t.terms ? (await maskForBrands(tx, { userId: c.userId, text: t.terms, context: "creator_bio", kinds: BIO_KINDS })).text : "";
-      clean.push({ ...t, terms });
+    const t = brandText(tx, c.userId, "creator_bio");
+    const clean: CreatorRateTier[] = [];
+    for (const r of tiers) {
+      clean.push({ ...r, service: await t.one(r.service), amountLabel: r.amountLabel ? await t.one(r.amountLabel) : null, usageRights: await t.one(r.usageRights), terms: await t.one(r.terms) });
     }
     await tx.execute(sql`
       insert into creator.rate_cards (creator_id, account_id, tiers) values (${c.creatorId}, ${c.accountId}, ${JSON.stringify(clean)}::jsonb)
@@ -156,9 +180,12 @@ export async function saveDemographics(tx: SystemTx, c: PortalCtx, profileId: st
   const p = c.profiles.find((x) => x.profileId === profileId);
   if (!p) return false;
   if (c.creatorId && p.verified) {
+    const t = brandText(tx, c.userId, "creator_bio");
+    const labels = async (list: DemographicsBreakdown["countries"]) => { const out = []; for (const x of list) out.push({ ...x, label: await t.one(x.label) }); return out; };
+    const shown: DemographicsBreakdown = { countries: await labels(breakdown.countries), cities: await labels(breakdown.cities), ages: await labels(breakdown.ages), gender: await labels(breakdown.gender) };
     // A changed breakdown goes back to self-reported (0158 demographics_guard), so a verified badge never covers new numbers.
     await tx.execute(sql`
-      insert into creator.demographics (profile_id, account_id, breakdown) values (${profileId}, ${c.accountId}, ${JSON.stringify(breakdown)}::jsonb)
+      insert into creator.demographics (profile_id, account_id, breakdown) values (${profileId}, ${c.accountId}, ${JSON.stringify(shown)}::jsonb)
       on conflict (profile_id) do update set account_id = excluded.account_id, breakdown = excluded.breakdown,
         status = case when creator.demographics.status = 'rejected' then 'self_reported' else creator.demographics.status end`);
     return true;
@@ -181,11 +208,12 @@ export async function requestDemographicsCheck(tx: SystemTx, c: PortalCtx, profi
 export async function savePortfolio(tx: SystemTx, c: PortalCtx, items: PortfolioInput[]): Promise<boolean> {
   if (c.creatorId) {
     await tx.execute(sql`delete from creator.portfolio_items where creator_id = ${c.creatorId} and kind = 'creator_added'`);
+    const t = brandText(tx, c.userId, "portfolio");
     for (const i of items) {
-      const description = i.description ? (await maskForBrands(tx, { userId: c.userId, text: i.description, context: "portfolio", kinds: BIO_KINDS })).text : "";
+      const [title, url, description] = [await t.one(i.title), await t.link(i.url), i.description ? await t.one(i.description) : ""];
       await tx.execute(sql`
         insert into creator.portfolio_items (creator_id, account_id, title, url, platform, description, position)
-        values (${c.creatorId}, ${c.accountId}, ${i.title}, ${i.url}, ${i.platform}, ${description}, ${i.position})`);
+        values (${c.creatorId}, ${c.accountId}, ${title}, ${url}, ${i.platform}, ${description}, ${i.position})`);
     }
     return true;
   }
@@ -216,19 +244,24 @@ export async function promoteDrafts(tx: SystemTx, c: PortalCtx): Promise<void> {
 
 /** What brands see on a creator's profile (published creator data only; private data never). */
 export async function marketplaceFor(tx: SystemTx, creatorId: string): Promise<CreatorMarketplace> {
-  const verified = await tx.execute<{ platform: "instagram" | "tiktok" | "youtube" | "facebook"; profile_id: string; handle: string }>(sql`
-    select p.platform, p.id profile_id, p.handle from creator.claims k join gcp.creator_profiles p on p.id = k.profile_id
-    where p.creator_id = ${creatorId} and k.relationship = 'owner' and k.state in ('verified_anchor', 'auto_verified_via_anchor') and not p.pending_creator_verification`);
+  // Only what an active account holding a verified owner claim published (a suspended impersonator's data never shows).
+  const verified = await tx.execute<{ platform: "instagram" | "tiktok" | "youtube" | "facebook"; profile_id: string; handle: string; account_id: string }>(sql`
+    select p.platform, p.id profile_id, p.handle, k.account_id from creator.claims k join gcp.creator_profiles p on p.id = k.profile_id
+    join creator.accounts a on a.id = k.account_id
+    where p.creator_id = ${creatorId} and k.relationship = 'owner' and k.state in ('verified_anchor', 'auto_verified_via_anchor')
+      and a.status = 'active' and not p.pending_creator_verification`);
   if (verified.length === 0) return { claimed: false, verifiedPlatforms: [], creatorProvided: null, demographics: [], portfolio: [], rateCard: [], reviews: [] };
+  const owners = [...new Set(verified.map((v) => v.account_id))];
   const [pub] = await tx.execute<{ bio: string | null; languages: string[]; city: string | null; country: string | null; niches: string[]; brand_safety: string[]; availability: "available" | "busy" | "paused" | null }>(sql`
     select pp.bio, pp.languages, pp.city, pp.country, pp.niches, pp.brand_safety, a.availability
-    from creator.public_profiles pp join creator.accounts a on a.id = pp.account_id where pp.creator_id = ${creatorId} and a.status = 'active'`);
+    from creator.public_profiles pp join creator.accounts a on a.id = pp.account_id where pp.creator_id = ${creatorId} and pp.account_id in ${owners}`);
   const demo = await tx.execute<{ profile_id: string; status: "self_reported" | "verified"; breakdown: DemographicsBreakdown }>(sql`
     select profile_id, status, breakdown from creator.demographics
-    where profile_id in ${verified.map((v) => v.profile_id)} and status in ('self_reported', 'verified')`);
+    where profile_id in ${verified.map((v) => v.profile_id)} and account_id in ${owners} and status in ('self_reported', 'verified')`);
   const items = await tx.execute<{ id: string; kind: "creator_added" | "mushin_order"; title: string; url: string | null; platform: string | null; description: string | null; position: number; created_at: string }>(sql`
-    select id, kind, title, url, platform, description, position, created_at from creator.portfolio_items where creator_id = ${creatorId} order by position, created_at limit 30`);
-  const [card] = await tx.execute<{ tiers: CreatorRateTier[] }>(sql`select tiers from creator.rate_cards where creator_id = ${creatorId}`);
+    select id, kind, title, url, platform, description, position, created_at from creator.portfolio_items
+    where creator_id = ${creatorId} and account_id in ${owners} order by position, created_at limit 30`);
+  const [card] = await tx.execute<{ tiers: CreatorRateTier[] }>(sql`select tiers from creator.rate_cards where creator_id = ${creatorId} and account_id in ${owners}`);
   const byProfile = new Map(verified.map((v) => [v.profile_id, v]));
   return {
     claimed: true,

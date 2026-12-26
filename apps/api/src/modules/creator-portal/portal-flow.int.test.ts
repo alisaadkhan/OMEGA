@@ -74,6 +74,11 @@ const linkFor = async (s: ReturnType<typeof setup>, creatorId: string, email: st
   const url = await db.withSystem((tx) => s.claims.issueClaimLink(tx, creatorId, sha256Hex(email)));
   return new URL(url ?? "https://x/?t=").searchParams.get("t") ?? "";
 };
+// A staff member, and their approval of a claim's proof (what the /_omega_ decision route does).
+const staffer = async () => (await ownerQuery<{ id: string }>(`insert into staff.staff_users (email, name, password_hash, totp_secret_encrypted, role) values ('r-${randomUUID().slice(0, 6)}@mushin.pk', 'R', 'hash', 'enc', 'admin') returning id`))[0]?.id ?? "";
+const staffApprove = (s: ReturnType<typeof setup>, claimId: string, method: "tier3a_anchor_link" | "tier3d_screenshot") => db.withSystem(async (tx) => {
+  const c = (await repo.claimById(tx, claimId)) as repo.ClaimRow;
+  return s.core.verify(tx, c, method, { reviewedBy: await staffer(), evidenceUrl: method === "tier3a_anchor_link" ? c.canonical_url : null }); });
 const stateOf = async (claimId: string) => (await ownerQuery<{ state: string; state_reason: string | null }>(`select state, state_reason from creator.claims where id = '${claimId}'`))[0];
 
 describe("claims: Tier 1, the forwarded-link trap and races", () => {
@@ -150,20 +155,23 @@ describe("claims: Tier 1, the forwarded-link trap and races", () => {
     expect(await ownerQuery(`select kind from creator.security_events`)).toEqual([{ kind: "claim_conflict" }]);
   });
 
-  it("rate limits claim starts per person, per IP and per social account", async () => {
+  it("rate limits claim starts per person, per IP and per social account; repeats and the owner's own link use none of the account's share", async () => {
     const s = setup({ buckets: { ...buckets, claim: { limit: 2, windowSeconds: 3600 } } });
-    const c = await listed({ name: "Limit Creator", handle: "limit.creator" });
+    const c = await listed({ name: "Limit Creator", handle: "limit.creator", email: "owner@limit.pk" });
     const p = await person("p@limit.pk");
     await s.claims.startFromUrl(p, c.url, "owner", "6.6.6.6");
-    await s.claims.startFromUrl(p, c.url, "owner", "6.6.6.6");
+    await s.claims.startFromUrl(p, c.url, "owner", "6.6.6.6"); // the same claim again: not counted for the social account
     await expect(s.claims.startFromUrl(p, c.url, "owner", "6.6.6.6")).rejects.toThrow(/Too many requests/);
-    // Another person from another address is still stopped once that social account has had its share.
-    await expect(s.claims.startFromUrl(await person("q@limit.pk"), c.url, "owner", "6.6.6.7")).rejects.toThrow(/Too many requests/);
+    await s.claims.startFromUrl(await person("q@limit.pk"), c.url, "owner", "6.6.6.7");
+    // A third stranger is stopped once that social account has had its share; the owner's own emailed link still works.
+    await expect(s.claims.startFromUrl(await person("r@limit.pk"), c.url, "owner", "6.6.6.8")).rejects.toThrow(/Too many requests/);
+    const owner = await person("owner@limit.pk");
+    expect((await s.claims.startFromToken(owner, await linkFor(s, c.creatorId, "owner@limit.pk"), "owner", "6.6.6.9")).outcome).toBe("verified");
   });
 });
 
 describe("Anchor-and-Link, look-alikes, Facebook and protected minors", () => {
-  it("an extra account is added hidden; a link only from the verified anchor is not proof, a link back from the account is (security review, 26 Dec)", async () => {
+  it("an extra account is added hidden; a link either way only sends it to staff, who verify it; a managed account stays its client's (security reviews, 26 Dec)", async () => {
     const s = setup();
     const c = await listed({ name: "Sana Bridal", handle: "sana.bridal", email: "sana@bridal.pk", bio: "Bridal looks. TikTok: tiktok.com/@sana.tiktok" });
     const sana = await person("sana@bridal.pk");
@@ -182,10 +190,15 @@ describe("Anchor-and-Link, look-alikes, Facebook and protected minors", () => {
     // Accounts managed for someone else never verify by links.
     const managed = await s.claims.startFromUrl(sana, "https://www.tiktok.com/@another.creator", "authorized_manager", "1.1.1.1");
     await expect(s.methods.scan(sana, managed.claimId)).rejects.toThrow(/manage/);
-    // Two-way: the TikTok account's own bio (as MUSHIN reads it) links back to the verified Instagram account.
+    // A manager's verified client account is the client's own entry, never merged into the manager's creator.
+    await staffApprove(s, managed.claimId, "tier3d_screenshot");
+    expect((await ownerQuery<{ creator_id: string }>(`select creator_id from gcp.creator_profiles where handle = 'another.creator'`))[0]?.creator_id).not.toBe(c.creatorId);
+    // A link back from the TikTok bio may be a mention of someone else's account, so it also goes to staff, with the evidence.
     await ownerQuery(`update gcp.creator_profiles set bio = 'Main account: instagram.com/sana.bridal' where platform = 'tiktok' and handle = 'sana.tiktok'`);
-    const r = await s.methods.scan(sana, extra.claimId);
-    expect(r.result).toBe("verified");
+    expect((await s.methods.scan(sana, extra.claimId)).result).toBe("pending_review");
+    expect(await stateOf(extra.claimId)).toEqual({ state: "pending_review", state_reason: "anchor_link_match" });
+    expect(await ownerQuery(`select pending_creator_verification pending from gcp.creator_profiles where handle = 'sana.tiktok'`)).toEqual([{ pending: true }]);
+    expect((await staffApprove(s, extra.claimId, "tier3a_anchor_link")).outcome).toBe("verified");
     expect(await stateOf(extra.claimId)).toMatchObject({ state: "verified_anchor" });
     const [moved] = await ownerQuery<{ creator_id: string; pending: boolean; merged_from: string }>(`select creator_id, pending_creator_verification pending, merged_from_creator_id merged_from from gcp.creator_profiles where platform = 'tiktok' and handle = 'sana.tiktok'`);
     expect(moved).toEqual({ creator_id: c.creatorId, pending: false, merged_from: stub?.creator_id });
@@ -199,10 +212,11 @@ describe("Anchor-and-Link, look-alikes, Facebook and protected minors", () => {
     const f = await person("f@fb.pk");
     await s.claims.startFromToken(f, await linkFor(s, c.creatorId, "f@fb.pk"), "owner", "1.1.1.1");
     const fb = await s.claims.startFromUrl(f, "https://www.facebook.com/profile.php?id=100099988877", "owner", "1.1.1.1");
-    // The page's own bio links back to the verified Instagram account: verified at once through the anchor.
+    // The page's own bio links back to the verified Instagram account: staff confirm it, and the page joins the creator.
     await ownerQuery(`update gcp.creator_profiles set bio = 'Same person as instagram.com/fb.creator' where platform = 'facebook'`);
-    expect((await s.methods.scan(f, fb.claimId)).result).toBe("auto_verified");
-    expect(await stateOf(fb.claimId)).toMatchObject({ state: "auto_verified_via_anchor" });
+    expect((await s.methods.scan(f, fb.claimId)).result).toBe("pending_review");
+    await staffApprove(s, fb.claimId, "tier3a_anchor_link");
+    expect(await stateOf(fb.claimId)).toMatchObject({ state: "verified_anchor" });
     expect(await ownerQuery(`select platform, followers from gcp.creator_profiles where creator_id = '${c.creatorId}' order by platform`)).toEqual([{ platform: "facebook", followers: null }, { platform: "instagram", followers: c.followers }]);
     await createCreatorIndexer({ db, index: null, logger: createLogger({ level: "silent" }) }).sync([c.creatorId]);
     const cards = await db.withSystem((tx) => rankCards(tx, [c.creatorId], searchFiltersSchema.parse({}), new Date()));
@@ -255,7 +269,7 @@ describe("drafts, publishing and what brands read", () => {
     const ctx = () => db.withSystem(async (tx) => s.core.ctxFor(tx, (await repo.accountOf(tx, d.userId)) ?? (() => { throw new Error("no account"); })()));
     await db.withSystem(async (tx) => {
       await data.saveProfile(tx, await ctx(), { bio: "Bridal artist. WhatsApp 0300 1234567", languages: ["Urdu", "English"], niches: ["Beauty"] });
-      await data.saveRates(tx, await ctx(), [{ service: "Reel", amount: 40_000, amountLabel: null, currency: "PKR", turnaroundDays: 5, revisions: 1, usageRights: "30 days", exclusivityFee: null, terms: "" }]);
+      await data.saveRates(tx, await ctx(), [{ service: "Reel (WhatsApp 0300 1234567)", amount: 40_000, amountLabel: null, currency: "PKR", turnaroundDays: 5, revisions: 1, usageRights: "30 days", exclusivityFee: null, terms: "" }]);
     });
     expect(await ownerQuery(`select count(*)::int n from creator.public_profiles`)).toEqual([{ n: 0 }]);
     expect(await ownerQuery(`select field from creator.profile_drafts where status = 'draft' order by field`)).toEqual([{ field: "bio" }, { field: "brand_safety" }, { field: "city" }, { field: "country" }, { field: "languages" }, { field: "niches" }, { field: "rates" }].filter((f) => ["bio", "languages", "niches", "rates"].includes(f.field)));
@@ -269,12 +283,14 @@ describe("drafts, publishing and what brands read", () => {
     });
     expect(await ownerQuery(`select bio, languages, niches from creator.public_profiles`)).toEqual([{ bio: "Bridal artist. WhatsApp [phone hidden]", languages: ["Urdu", "English"], niches: ["Beauty"] }]);
     expect(await ownerQuery(`select count(*)::int n from creator.profile_drafts where status = 'draft'`)).toEqual([{ n: 0 }]);
-    expect(await ownerQuery(`select actor, context, kinds from platform.leakage_events`)).toEqual([{ actor: "creator", context: "creator_bio", kinds: ["phone"] }]);
+    // Every field brands read is masked, not only the bio (security review): the rate card too, and a WhatsApp link is dropped.
+    expect(await ownerQuery(`select actor, context, kinds from platform.leakage_events`)).toEqual([1, 2].map(() => ({ actor: "creator", context: "creator_bio", kinds: ["phone"] })));
+    await db.withSystem(async (tx) => data.savePortfolio(tx, await ctx(), [{ title: "Eid shoot", url: "https://wa.me/923001234567", platform: null, description: "", position: 0 }]));
     expect(await ownerQuery(`select followers, engagement_rate, verified from gcp.creator_profiles where id = '${c.profileId}'`)).toEqual(before);
 
     const m = await db.withSystem((tx) => data.marketplaceFor(tx, c.creatorId));
     expect(m).toMatchObject({ claimed: true, verifiedPlatforms: ["instagram"], creatorProvided: { bio: "Bridal artist. WhatsApp [phone hidden]", availability: "available" }, reviews: [] });
-    expect(m.rateCard).toHaveLength(1);
+    expect([m.rateCard.map((r) => r.service), m.portfolio.map((i) => [i.title, i.url])]).toEqual([["Reel (WhatsApp [phone hidden])"], [["Eid shoot", null]]]);
     expect(await db.withSystem((tx) => tx.execute(sql`select id from creator.claimed_creator_ids(${`{${c.creatorId}}`}::uuid[]) id`))).toEqual([{ id: c.creatorId }]);
   });
 
@@ -382,6 +398,19 @@ describe("/_omega_ queues over HTTP (server-side permissions and audit)", () => 
     expect(await ownerQuery(`select action, target_type from staff.audit_log where action like 'creator_claims.%' order by created_at`)).toEqual([
       { action: "creator_claims.proof.read", target_type: "creator_claim" }, { action: "creator_claims.approve", target_type: "creator_claim" },
     ]);
+  });
+
+  it("marking an impersonator freezes or rejects every claim of the account and hides what it published (security review)", async () => {
+    const { s, app: api, as } = await app();
+    const c = await listed({ name: "Imp Creator", handle: "imp.creator", email: "imp@x.pk" });
+    const p = await person("imp@x.pk");
+    const anchor = await s.claims.startFromToken(p, await linkFor(s, c.creatorId, "imp@x.pk"), "owner", "1.1.1.1");
+    const open = await s.claims.startFromUrl(p, "https://www.tiktok.com/@imp.other", "owner", "1.1.1.1");
+    expect((await api.inject({ method: "POST", url: `/admin/v1/creator-claims/${open.claimId}/decision`, headers: (await as("admin")).headers, payload: { decision: "mark_impersonator", reason: "Fake account" } })).statusCode).toBe(200);
+    expect([await stateOf(anchor.claimId), await stateOf(open.claimId)].map((x) => x?.state)).toEqual(["suspended", "rejected"]);
+    expect(await ownerQuery(`select status from creator.accounts where user_id = '${p.userId}'`)).toEqual([{ status: "suspended" }]);
+    expect((await db.withSystem((tx) => data.marketplaceFor(tx, c.creatorId))).claimed).toBe(false);
+    expect(s.reindexed).toContain(c.creatorId);
   });
 
   it("a DM claim needs the exact code; contact-sharing warnings are admin-only, numbered and flag the suspension step after two", async () => {

@@ -102,14 +102,14 @@ export function createClaimCore(d: ClaimDeps) {
     }
     await repo.addProof(tx, { claimId: c.id, method, ...proof });
     const anchor = await repo.verifiedAnchor(tx, c.account_id);
-    const auto = method === "tier3a_anchor_link" && c.state === "linked_pending" && anchor !== null && !proof.reviewedBy;
-    await repo.moveClaim(tx, c.id, auto ? "auto_verified_via_anchor" : "verified_anchor", { method, anchorClaimId: auto && anchor ? anchor.id : null });
+    await repo.moveClaim(tx, c.id, "verified_anchor", { method, anchorClaimId: null });
     await repo.logAttempt(tx, { accountId: c.account_id, claimId: c.id, profileId: c.profile_id, method, result: proof.reviewedBy ? "approved" : "passed", sourceUrl: proof.evidenceUrl ?? null, reviewedBy: proof.reviewedBy ?? null });
-    const home = anchor && anchor.id !== c.id ? anchor.creator_id : null;
+    // Only the creator's own accounts join their creator; an account managed for a client stays the client's (security review).
+    const home = c.relationship === "owner" && anchor && anchor.id !== c.id ? anchor.creator_id : null;
     const reindex = await repo.settleVerifiedProfile(tx, c.profile_id, home);
     const account = await tx.execute<repo.AccountRow>(sql`select * from creator.accounts where id = ${c.account_id}`);
     if (account[0]) await promoteDrafts(tx, await ctxFor(tx, account[0]));
-    return { outcome: auto ? "auto_verified" : "verified", reindex };
+    return { outcome: "verified" as const, reindex };
   }
 
   return { limit, confirmedEmail, requireAccount, view, ctxFor, verify };
@@ -179,9 +179,10 @@ export function createClaimService(d: ClaimDeps, core: ClaimCore = createClaimCo
         select id, profile_id, email_hash, attempt_count from creator.claim_tokens
         where token_hash = ${hash} and used_at is null and revoked_at is null and expires_at > now() for update`);
       if (!t) throw new AppError("NOT_FOUND", "This claim link has expired or was already used. Ask MUSHIN for a new one, or claim with another method.");
-      await core.limit([`profile:${t.profile_id}`]);
       const email = await core.confirmedEmail(tx, id.userId);
       const decision = tier1Decision({ loginEmail: email ?? id.email, loginEmailVerified: email !== null, outreachEmailHash: t.email_hash });
+      // The owner arriving from their own outreach email is never held back by other people's claims on the profile.
+      if (!(decision.kind === "instant_tier1" && relationship === "owner")) await core.limit([`profile:${t.profile_id}`]);
       const claimId = await repo.insertClaim(tx, { accountId: a.id, profileId: t.profile_id, relationship, linked: false });
       // This person may already hold a claim on the profile (insertClaim returns it). A frozen, rejected or disputed one is
       // staff's to decide: a claim link never moves it, and the link stays unused (security review, 26 Dec).
@@ -236,9 +237,10 @@ export function createClaimService(d: ClaimDeps, core: ClaimCore = createClaimCo
         profile = await repo.profileByUrl(tx, parsed.platform, parsed.canonicalUrl);
         if (!profile || profile.id !== profileId) throw new Error("added profile not found");
       }
-      await core.limit([`profile:${profile.id}`]);
+      // Each account counts once per profile, so one person repeating a claim cannot use up the owner's budget (security review).
       const existing = await repo.existingClaim(tx, a.id, profile.id);
       if (existing) return { claimId: existing, outcome: "unverified" as const, reindex: [] as string[] };
+      await core.limit([`profile:${profile.id}`]);
       const claimId = await repo.insertClaim(tx, { accountId: a.id, profileId: profile.id, relationship, linked: anchor !== null && relationship === "owner" });
       const c = await mustClaim(tx, a.id, claimId);
       if (profile.protected_minor) {
