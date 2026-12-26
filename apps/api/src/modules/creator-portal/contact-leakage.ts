@@ -85,54 +85,68 @@ export function foldConfusables(input: string): Folded {
 }
 
 /**
- * Every word that names a contact or payment host from CONTACT_HOSTS, the list checkLink uses, also when
- * percent-encoded (`wa%2Eme`): the whole word is the leak (security review of 003e1ed: one host list for text and
- * links, so "whatsapp.com", "m.me" or "paypal.com" in a note or title is caught as in a portfolio link).
- * Decoding never fails as a whole (reviews of bdf2c14 and 1393c28): every run of %XX escapes is read as UTF-8 on its
- * own, so a stray "%" elsewhere cannot stop it; every intermediate form is checked with its look-alikes folded, against
- * the host list and every contact pattern (an encoded "@" or "-" hides an email or a phone as well as a host); a word
- * still changing after MAX_DECODES rounds is hidden as a link: only someone hiding an address encodes it that often.
+ * Percent-encoding (reviews of 003e1ed, bdf2c14, 1393c28 and 75cd631). The whole text is decoded, not word by word, so a
+ * contact split over several words is still one match; every run of %XX escapes is read as UTF-8 on its own (Buffer,
+ * never throws), so a stray "%" cannot stop it; each round's result is folded for look-alikes again. Every pass runs on
+ * every form, and each match maps back to the characters the person wrote (the run of escapes it came from). Text still
+ * changing after MAX_DECODES rounds has each still-encoded word hidden as a link: only someone hiding an address
+ * encodes it that often.
  */
 const MAX_DECODES = 10;
 const ESCAPE_RUN = /(?:%[0-9a-f]{2})+/gi;
-const decodeRuns = (word: string) => word.replace(ESCAPE_RUN, (r) => Buffer.from(r.replace(/%/g, ""), "hex").toString("utf8"));
-const once = (re: RegExp) => new RegExp(re.source, re.flags.replace("g", ""));
-const WORD_PATTERNS = PATTERNS.map((p) => ({ kind: p.kind, re: once(p.re) }));
-/** The contact kind a word names once decoded (a host first, in any form); the word as written is read by the normal passes. */
-function wordKind(raw: string): LeakKind | null {
-  if (!raw.includes("%")) return contactHostKind(raw);
-  const forms = [raw];
-  for (let i = 0; ; i++) {
-    const last = forms[forms.length - 1] as string;
-    const next = decodeRuns(last);
-    if (next === last) break;
-    if (i === MAX_DECODES) return "messaging_link";
-    forms.push(next);
-  }
-  const folded = forms.map((f) => foldConfusables(f).text);
-  const host = folded.map(contactHostKind).find((k) => k !== null);
-  if (host) return host;
-  for (const form of folded.slice(1)) {
-    const hit = WORD_PATTERNS.find((p) => p.re.test(form) && (p.kind !== "phone" || isPhoneLike(form.match(p.re)?.[0] ?? "")));
-    if (hit) return hit.kind;
-  }
-  return null;
+
+/** `outer` was computed on `inner.text`; the result maps `outer.text` straight to what `inner` maps to. */
+function compose(outer: Folded, inner: Folded): Folded {
+  return {
+    text: outer.text,
+    from: outer.from.map((a) => inner.from[a] ?? 0),
+    to: outer.to.map((b) => inner.to[b - 1] ?? inner.to[inner.to.length - 1] ?? 0),
+  };
 }
 
-function hostLeaks(text: string): Leak[] {
-  const out: Leak[] = [];
+/** One decoding round: each run of %XX escapes becomes its UTF-8 text, every character of it mapped to the run. */
+function decodeRound(f: Folded): Folded {
+  const text: string[] = [];
+  const from: number[] = [];
+  const to: number[] = [];
+  let i = 0;
+  const copy = (until: number) => {
+    for (; i < until; i++) { text.push(f.text[i] as string); from.push(f.from[i] ?? 0); to.push(f.to[i] ?? 0); }
+  };
+  for (const m of f.text.matchAll(ESCAPE_RUN)) {
+    copy(m.index);
+    const a = f.from[m.index] ?? 0;
+    const b = f.to[m.index + m[0].length - 1] ?? a;
+    for (const unit of Buffer.from(m[0].replace(/%/g, ""), "hex").toString("utf8").split("")) { text.push(unit); from.push(a); to.push(b); }
+    i = m.index + m[0].length;
+  }
+  copy(f.text.length);
+  return { text: text.join(""), from, to };
+}
+
+/** The text as written (folded), then each decoding round (folded again); the last flag: still changing at the bound. */
+function decodedForms(input: string): { forms: Folded[]; endless: boolean } {
+  const forms = [foldConfusables(input)];
+  for (let i = 0; i < MAX_DECODES; i++) {
+    const last = forms[forms.length - 1] as Folded;
+    if (!last.text.includes("%")) return { forms, endless: false };
+    const decoded = decodeRound(last);
+    if (decoded.text === last.text) return { forms, endless: false };
+    forms.push(compose(foldConfusables(decoded.text), decoded));
+  }
+  const last = forms[forms.length - 1] as Folded;
+  return { forms, endless: decodeRound(last).text !== last.text };
+}
+
+/** Every match of every pass on one form, in that form's positions. */
+function formLeaks(text: string): Leak[] {
+  const leaks: Leak[] = [];
+  // One host list for text and links (security review of 003e1ed): "whatsapp.com", "m.me" or "paypal.com" in a note is
+  // caught as in a portfolio link; the whole word is the leak.
   for (const m of text.matchAll(/\S+/g)) {
-    const kind = wordKind(m[0]);
-    if (kind) out.push({ kind, start: m.index, end: m.index + m[0].length });
+    const kind = contactHostKind(m[0]);
+    if (kind) leaks.push({ kind, start: m.index, end: m.index + m[0].length });
   }
-  return out;
-}
-
-/** Every match of every pass, overlaps included, in positions of the original text (longest first at a start). */
-function rawLeaks(input: string): Leak[] {
-  const folded = foldConfusables(input);
-  const text = folded.text;
-  const leaks: Leak[] = hostLeaks(text);
   const words = normaliseDigitWords(text);
   const passes: { kind: LeakKind; re: RegExp; v: string }[] = PATTERNS.map((p) => ({ ...p, v: text }));
   // Only when a digit was written as a word: the wider gaps this pass allows would otherwise join unrelated numbers.
@@ -143,10 +157,21 @@ function rawLeaks(input: string): Leak[] {
       leaks.push({ kind, start: m.index, end: m.index + m[0].length });
     }
   }
-  // Back to positions in what the person wrote.
-  return leaks
-    .map((l) => ({ kind: l.kind, start: folded.from[l.start] ?? 0, end: folded.to[l.end - 1] ?? input.length }))
-    .sort((a, b) => a.start - b.start || b.end - a.end);
+  return leaks;
+}
+
+/** Every match of every pass on every form, overlaps included, in positions of the original text (longest first). */
+function rawLeaks(input: string): Leak[] {
+  const { forms, endless } = decodedForms(input);
+  const out: Leak[] = [];
+  for (const f of forms) {
+    for (const l of formLeaks(f.text)) out.push({ kind: l.kind, start: f.from[l.start] ?? 0, end: f.to[l.end - 1] ?? input.length });
+  }
+  if (endless) {
+    const f = forms[forms.length - 1] as Folded;
+    for (const m of f.text.matchAll(/\S*%[0-9a-f]{2}\S*/gi)) out.push({ kind: "messaging_link", start: f.from[m.index] ?? 0, end: f.to[m.index + m[0].length - 1] ?? input.length });
+  }
+  return out.sort((a, b) => a.start - b.start || b.end - a.end);
 }
 
 /**
@@ -244,7 +269,7 @@ export function checkLink(raw: string): { href: string | null; host: string | nu
   const kinds = new Set<LeakKind>();
   for (const text of [host, ...forms]) {
     // One host list for the address itself and for any address inside its path, query or fragment.
-    // maskLeaks reads the same host list (hostLeaks); the address itself is checked as one token.
+    // maskLeaks reads the same host list (formLeaks); the address itself is checked as one token.
     const k0 = contactHostKind(text);
     if (k0) kinds.add(k0);
     for (const k of maskLeaks(text, ["email", "messaging_link", "payment_link"]).kinds) kinds.add(k);

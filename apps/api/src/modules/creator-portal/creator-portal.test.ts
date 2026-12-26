@@ -171,7 +171,8 @@ describe("overlapping contacts and partial encodings (security review of bdf2c14
       const r = maskLeaks(`Ping ${written} ok`);
       expect({ written, text: r.text, link: r.kinds.includes("messaging_link") }).toEqual({ written, text: "Ping [messaging link hidden] ok", link: true });
     }
-    expect(maskLeaks(`Ping ${encode("x.y", 11)} ok`).kinds).toEqual(["messaging_link"]);
+    const endless = maskLeaks(`Ping ${encode("x.y", 11)} ok`);
+    expect([endless.text, endless.kinds.includes("messaging_link")]).toEqual(["Ping [messaging link hidden] ok", true]);
     expect(maskLeaks("Discount 100% for 50%25 of buyers").kinds).toEqual([]);
   });
 
@@ -183,6 +184,17 @@ describe("overlapping contacts and partial encodings (security review of bdf2c14
       const r = maskLeaks(`Ping ${written} ok`);
       expect({ written, text: r.text, kinds: r.kinds }).toEqual({ written, text: `Ping [${kind.replace("_", " ")} hidden] ok`, kinds: [kind] });
     }
+  });
+
+  it("decoding reads the whole text: every kind, every phone candidate, and contacts split over words (review of 75cd631)", () => {
+    // A word holding an encoded phone and an encoded email: a caller asking only for emails still gets the email hidden.
+    const mixed = "Ping 0300%2D1234567%2Fsana%40gmail.com ok";
+    expect(maskLeaks(mixed, ["email"]).text).not.toMatch(/sana|gmail/);
+    expect(maskLeaks(mixed).kinds.sort()).toEqual(["email", "phone"]);
+    // The first number-like run is no phone; the second one is.
+    expect(maskLeaks("Order 12345%2D67890 call 0300%2D1234567 ok").text).toBe("Order 12345%2D67890 call [phone hidden] ok");
+    // A phone split over three words, one of them encoded.
+    expect(maskLeaks("Call 0300 %3123 4567 today")).toEqual({ text: "Call [phone hidden] today", kinds: ["phone"] });
   });
 });
 
