@@ -26,6 +26,15 @@ export type ClaimDeps = {
 
 const MAX_TOKEN_ATTEMPTS = 3;
 
+/**
+ * A different listed handle that reads the same as this profile's (parody / impersonation). Checked fresh on every
+ * automatic path, never read from a stored reason that a later step could overwrite (security review, 26 Dec).
+ */
+async function lookalikeOf(tx: SystemTx, p: { id: string; platform: string; handle: string }): Promise<string | null> {
+  const similar = (await repo.similarHandles(tx, p.platform, handleSkeleton(p.handle), p.id)).find((h) => isLookalike(h.handle, p.handle));
+  return similar?.handle ?? null;
+}
+
 export function createClaimCore(d: ClaimDeps) {
   async function limit(keys: string[]): Promise<void> {
     for (const key of keys) {
@@ -96,10 +105,14 @@ export function createClaimCore(d: ClaimDeps) {
     }
     // An account managed for a creator, or a handle that reads like another listed one, verifies only by a staff decision:
     // a bio code or a platform sign-in proves control of the account, not whose it is (security review, 26 Dec).
-    if (!proof.reviewedBy && (c.relationship !== "owner" || c.state_reason === "lookalike_handle")) {
-      if (c.state !== "pending_review") await repo.moveClaim(tx, c.id, "pending_review", { reason: c.relationship !== "owner" ? "manager_request" : "lookalike_handle" });
-      await repo.logAttempt(tx, { accountId: c.account_id, claimId: c.id, profileId: c.profile_id, method, result: "pending_review", detail: c.relationship !== "owner" ? "manager_request" : "lookalike_handle" });
-      return { outcome: "pending_review", reindex: [] };
+    if (!proof.reviewedBy) {
+      const similar = c.relationship === "owner" ? await lookalikeOf(tx, { id: c.profile_id, platform: c.platform, handle: c.handle }) : null;
+      if (c.relationship !== "owner" || similar || c.state_reason === "lookalike_handle") {
+        const reason = c.relationship !== "owner" ? "manager_request" : "lookalike_handle";
+        if (c.state !== "pending_review") await repo.moveClaim(tx, c.id, "pending_review", { reason });
+        await repo.logAttempt(tx, { accountId: c.account_id, claimId: c.id, profileId: c.profile_id, method, result: "pending_review", detail: similar ? `Reads like @${similar}` : reason });
+        return { outcome: "pending_review", reindex: [] };
+      }
     }
     if (c.relationship === "owner" && (await repo.otherVerifiedOwner(tx, c.profile_id, c.account_id))) {
       await repo.moveClaim(tx, c.id, "disputed_claim", { reason: "another_verified_owner" });
@@ -197,7 +210,8 @@ export function createClaimService(d: ClaimDeps, core: ClaimCore = createClaimCo
       if (current.state === "suspended" || current.state === "disputed_claim") throw new AppError("CONFLICT", "MUSHIN staff are reviewing this claim.");
       if (current.state === "rejected") throw new AppError("CONFLICT", "This claim was rejected. Contact MUSHIN support.");
       if (isVerified(current.state)) return { claimId, outcome: "verified" as const, reindex: [] as string[] };
-      if (decision.kind === "instant_tier1" && relationship === "owner") {
+      // Decide from the claim as stored (an existing claim keeps its relationship), not from what this request asked for.
+      if (decision.kind === "instant_tier1" && current.relationship === "owner") {
         const [used] = await tx.execute<{ profile_id: string }>(sql`select profile_id from creator.consume_claim_token(${hash}, ${a.id})`);
         if (!used) throw new AppError("CONFLICT", "This claim link was just used. Refresh and check your claims.");
         const c = await mustClaim(tx, a.id, claimId);
@@ -214,8 +228,9 @@ export function createClaimService(d: ClaimDeps, core: ClaimCore = createClaimCo
         where id = ${t.id}`);
       await repo.logAttempt(tx, { accountId: a.id, claimId, profileId: t.profile_id, method: "tier1_email", result: "email_mismatch", detail: decision.kind === "downgrade" ? decision.reason : "manager_request" });
       if (decision.kind === "downgrade" && decision.notifyOriginalAddress) await repo.securityEvent(tx, { kind: "claim_email_mismatch", profileId: t.profile_id, claimId, recipientHash: t.email_hash, detail: { attempts } });
-      if (relationship === "authorized_manager") {
-        await repo.moveClaim(tx, claimId, "pending_review", { reason: "manager_request" });
+      if (current.relationship === "authorized_manager") {
+        // A reason staff are already reviewing (a look-alike, a protected minor) is never replaced.
+        if (current.state !== "pending_review") await repo.moveClaim(tx, claimId, "pending_review", { reason: "manager_request" });
         await repo.securityEvent(tx, { kind: "manager_request", profileId: t.profile_id, claimId });
       }
       return { claimId, outcome: "email_mismatch" as const, reindex: [] as string[] };
@@ -262,11 +277,10 @@ export function createClaimService(d: ClaimDeps, core: ClaimCore = createClaimCo
       }
       // Parody / look-alike: a different, listed handle that reads the same goes to staff, never an automatic path. Checked
       // for managers too, so the reason is always recorded (security review, 26 Dec).
-      const handle = profile.handle;
-      const similar = (await repo.similarHandles(tx, profile.platform, handleSkeleton(handle), profile.id)).find((h) => isLookalike(h.handle, handle));
+      const similar = await lookalikeOf(tx, profile);
       if (similar) {
         await repo.moveClaim(tx, claimId, "pending_review", { reason: "lookalike_handle" });
-        await repo.logAttempt(tx, { accountId: a.id, claimId, profileId: profile.id, method: "tier3a_anchor_link", result: "lookalike_handle", detail: `Reads like @${similar.handle}` });
+        await repo.logAttempt(tx, { accountId: a.id, claimId, profileId: profile.id, method: "tier3a_anchor_link", result: "lookalike_handle", detail: `Reads like @${similar}` });
       }
       if (relationship === "authorized_manager") {
         if (!similar) await repo.moveClaim(tx, claimId, "pending_review", { reason: "manager_request" });

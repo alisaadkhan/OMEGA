@@ -213,5 +213,21 @@ describe("fourth security review (26 Dec)", () => {
     expect(await state(owner.claimId)).toEqual({ state: "pending_review", state_reason: "lookalike_handle" });
     expect((await auto(s, owner.claimId, "tier2_oauth")).outcome).toBe("pending_review");
     expect(await proofs(owner.claimId)).toBe(0);
+    // The flag is checked fresh on every automatic path: overwriting the stored reason does not clear it.
+    await ownerQuery(`update creator.claims set state_reason = 'bio_code_check' where id = '${owner.claimId}'`);
+    expect((await auto(s, owner.claimId, "tier3c_bio_code")).outcome).toBe("pending_review");
+    expect(await proofs(owner.claimId)).toBe(0);
+  });
+
+  it("a claim link for a listed look-alike never verifies instantly, even from the contacted address", async () => {
+    const s = await app();
+    await addCreator(db, { displayName: "Zara Bakes", primaryHandle: "zara.bakes", primaryPlatform: "instagram", profiles: [{ platform: "instagram", handle: "zara.bakes", followers: 60_000, bio: "Cakes" }] });
+    const parody = await addCreator(db, { displayName: "Zara Bakes Fan", primaryHandle: "zara_bakes_official", primaryPlatform: "instagram", profiles: [{ platform: "instagram", handle: "zara_bakes_official", followers: 12_000, bio: "Cakes" }], contacts: [{ kind: "email", value: "parody@example.pk", trust: "unverified", source: "bio" }] });
+    const who = await person("parody@example.pk");
+    const url = await db.withSystem((tx) => s.claims.issueClaimLink(tx, parody, sha256Hex("parody@example.pk")));
+    const r = await s.claims.startFromToken(who, new URL(url ?? "https://x/?t=").searchParams.get("t") ?? "", "owner", "1.1.1.1");
+    expect(r.outcome).toBe("unverified");
+    expect(await state(r.claimId)).toEqual({ state: "pending_review", state_reason: "lookalike_handle" });
+    expect(await proofs(r.claimId)).toBe(0);
   });
 });
