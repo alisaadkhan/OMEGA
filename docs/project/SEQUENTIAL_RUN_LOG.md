@@ -174,3 +174,26 @@ Gates (working tree = `d59e69a` plus the uncommitted Stage 3 escrow edits `escro
 | creator-portal int (`mushin_test_s2b`, :54331) | 0 | `Test Files 3 passed (3)` / `Tests 31 passed (31)` |
 
 NOT RUN: the full int suite (runs again in Stage 4).
+
+### Stage 2 follow-up #3 — security review of `d59e69a` — PASS (`e58e94b`)
+
+A third automated security review (of `d59e69a`) found 5 medium issues. All fixed in `e58e94b`, with tests:
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | A malformed `%` escape skipped decoding, so the link was checked as written (fail-open) | Malformed or more than 4× encoded addresses are refused; every decoded form is checked (`contact-leakage.ts`) |
+| 2 | Hosts inside the path/query were checked against a shorter pattern list (`m.me`, `signal.me`, `paypal.com` missed); a phone in the host name passed | One host list for the address and every address-like token inside it; phone check covers the host (`contact-leakage.ts`) |
+| 3 | Un-merging hid entries row by row, so a self-added anchor could stay visible depending on order | Two passes: move every profile, then hide every touched entry left with no settled account (`repository.ts`) |
+| 4 | Un-merging picked any profile the marked account had any claim on (a frozen real owner's account could be unmerged) | Only profiles the marked account proved itself (proof receipt), never one another active account holds a proven claim on; unfreeze settles the account back (`repository.ts`, `staff-routes.ts`) |
+| 5 | Any verified claimant (a manager) could delete the owner's audience numbers | Owner-only (403 `owner_only`); another row is replaced only when its author is no longer the active verified owner; no takeover (`portal-data.ts`, `claims.ts`, `index.ts`) |
+
+Tests run (working tree with the uncommitted Stage 3 files present; the commit excludes the Stage 3 `maskOrderText` hunks):
+
+| Gate | Exit | Summary line |
+|---|---|---|
+| creator-portal unit | 0 | `Test Files 2 passed (2)` / `Tests 59 passed (59)` |
+| creator-portal + escrow int (`mushin_test_s3`, :54331, fresh DB) | 1 (an escrow test, fixed after) | creator-portal 3 files / 34 tests passed; `Test Files 1 failed \| 5 passed (6)` |
+| API typecheck, creator-portal lint | 0 | — |
+
+NOT RUN for this follow-up alone: fast gates, E2E and the full int suite. They run on the Stage 3 commit, which
+contains this one.
