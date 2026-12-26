@@ -39,6 +39,7 @@ import { createTrialService, createTrialsModule } from "./modules/trials";
 import { createInsightsModule } from "./modules/insights";
 import { createAiReviewModule } from "./modules/ai-review/index";
 import { createCreatorPortalModule, logBrandLeak, pendingReviewAdapter, youtubeOAuth } from "./modules/creator-portal/index";
+import { createEscrowModule } from "./modules/escrow/index";
 import { MemoryRateLimiter } from "./rate-limit/memory";
 import { ipRateLimitHook } from "./rate-limit/plugin";
 import { PostgresRateLimiter } from "./rate-limit/postgres";
@@ -282,6 +283,8 @@ const app = await buildApp({
     createCreatorsModule({ service: creators, limiter, removals, requireStaff: staff.requireStaff, humanCheck }),
     createCreatorReviewsModule({ db, limiter, reindex: reindexCreators }),
     creatorPortal.module,
+    // Escrow marketplace (Stage 3): every money step refuses until the founder confirms the policy and live money is on.
+    createEscrowModule({ db, encryptionKey: config.dataEncryptionKey, requireStaff: staff.requireStaff }).module,
     createDiscoveryModule({ service: createDiscoveryService({ db, billing, sourcePolicy: config.sourcePolicy, workerAvailable }), limiter, uploads: createUploadService({ db, billing, workerAvailable }), opener: createAccountOpener({ db, billing, workerAvailable }) }),
     createListsModule({ service: createListsService({ db, sourcePolicy: config.sourcePolicy }) }),
     createImportsModule({ service: createImportsService({ db, encryptionKey: config.dataEncryptionKey }) }),

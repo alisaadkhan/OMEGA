@@ -41,6 +41,15 @@ export const STAFF_PERMISSIONS = {
   "creator_demographics.decide": ALL,
   "conduct.leakage.read": ALL,
   "conduct.leakage.decide": ADMIN,
+  // Escrow marketplace (Stage 3). Admins read every queue and moderate reviews; money steps (verifying a deposit, paying
+  // out, refunding, settling a dispute) and the policy are the CEO's (founder decision pending, like billing.bank.decide).
+  "escrow.read": ADMIN,
+  "escrow.reviews.decide": ADMIN,
+  "escrow.timers.run": ADMIN,
+  "escrow.deposits.decide": SUPER,
+  "escrow.payouts.decide": SUPER,
+  "escrow.disputes.decide": SUPER,
+  "escrow.policy.manage": SUPER,
   // Owner, 30 Nov: Support views every user's account (plan, credits, people, activity) and the stats, without changing
   // them, and approves trials. Credits, plans, suspensions, pricing and staff stay with Admin and the CEO.
   "ops.account.read": ALL,
@@ -122,7 +131,8 @@ export const isViewOnly = (a: StaffAction): boolean => a.endsWith(".read") || a 
  * and deciding country, brand, age and customer reports. Admin or CEO only, and every change is audited. Passkeys were
  * removed on 9 Dec (owner): no other action asks for more than the role.
  */
-export const TWO_FACTOR_ACTIONS: ReadonlySet<StaffAction> = new Set<StaffAction>(["catalogue.review.decide", "ops.inbox.reply", "creator_claims.decide", "creator_demographics.decide", "conduct.leakage.decide"]);
+export const TWO_FACTOR_ACTIONS: ReadonlySet<StaffAction> = new Set<StaffAction>(["catalogue.review.decide", "ops.inbox.reply", "creator_claims.decide", "creator_demographics.decide", "conduct.leakage.decide",
+  "escrow.reviews.decide", "escrow.timers.run", "escrow.deposits.decide", "escrow.payouts.decide", "escrow.disputes.decide", "escrow.policy.manage"]);
 
 /**
  * High-impact actions that need a second person (staff spec §2), who may request them, and whether the approver must be

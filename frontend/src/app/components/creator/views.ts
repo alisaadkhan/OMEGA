@@ -2,7 +2,8 @@
  * Creator portal (Stage 2): its pages, the "Brand / Creator" choice on sign-in, and the claim-link token. The words for claim states are in
  * copy.ts. Kept free of React so it can be unit-tested and read by the router.
  */
-export const CREATOR_VIEWS = ["profile", "rates", "demographics", "portfolio", "messages", "settings"] as const;
+// Stage 3: escrow orders (the Workroom) and where MUSHIN pays the creator.
+export const CREATOR_VIEWS = ["profile", "rates", "demographics", "portfolio", "messages", "orders", "payouts", "settings"] as const;
 export type CreatorView = "home" | (typeof CREATOR_VIEWS)[number];
 export type CreatorRoute = { kind: "portal"; view: CreatorView } | { kind: "claim" } | { kind: "oauth" } | { kind: "onboarding" };
 

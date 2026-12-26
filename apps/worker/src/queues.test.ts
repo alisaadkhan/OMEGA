@@ -193,6 +193,8 @@ describe("audience handlers", () => {
     expect(calls).toEqual(["run:a1:w1", "sweep", "purge"]);
     await expect(dispatch([{ id: "j3", data: job("audience.estimate_requested", { jobId: "a1" }, null) }])).rejects.toThrow(/workspace/);
     expect(SCHEDULES.find((s) => s.key === "audience_sweep")).toMatchObject({ queue: "system", cron: "*/5 * * * *" });
+    // Escrow timers (Stage 3): auto-release, warnings, clearance and unclaimed refunds every 5 minutes on the system queue.
+    expect(SCHEDULES.find((s) => s.key === "escrow_timers")).toMatchObject({ queue: "system", cron: "*/5 * * * *", data: { eventType: "system.escrow_timers" } });
   });
 });
 

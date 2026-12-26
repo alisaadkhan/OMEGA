@@ -15,7 +15,10 @@ describe("creator portal routes", () => {
     expect(creatorRoute("creator/claim")).toEqual({ kind: "claim" });
     expect(creatorRoute("creator/oauth/callback")).toEqual({ kind: "oauth" });
     expect(creatorRoute("creator/onboarding")).toEqual({ kind: "onboarding" });
-    expect(creatorRoute("creator/payouts")).toBeNull(); // escrow is Stage 3
+    // Stage 3: escrow orders and payouts are portal pages.
+    expect(creatorRoute("creator/payouts")).toEqual({ kind: "portal", view: "payouts" });
+    expect(creatorRoute("creator/orders")).toEqual({ kind: "portal", view: "orders" });
+    expect(creatorRoute("creator/payouts/extra")).toBeNull();
     expect(creatorRoute("creatorx")).toBeNull();
     expect(creatorRoute("dashboard")).toBeNull();
     expect(creatorRoute("_omega_/claims")).toBeNull();

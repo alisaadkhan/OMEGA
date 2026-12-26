@@ -48,4 +48,7 @@ export const SCHEDULES: Schedule[] = [
   { queue: "system", key: "purge_removal_emails", cron: "40 3 * * *", data: data("purge_removal_emails", "system.purge_removal_emails", {}) },
   { queue: "system", key: "purge_trash", cron: "55 3 * * *", data: data("purge_trash", "system.purge_trash", {}) },
   { queue: "system", key: "purge_support_attachments", cron: "45 3 * * *", data: data("purge_support_attachments", "system.purge_support_attachments", {}) },
+  // Escrow timers (Stage 3, spec D.3): 72-hour auto-release and its 24-hour warning, clearance, unclaimed reminders on
+  // days 2/5/10 and the day-14 refund. Each order in its own locked transaction; notices are logged only (no email).
+  { queue: "system", key: "escrow_timers", cron: "*/5 * * * *", data: data("escrow_timers", "system.escrow_timers", {}) },
 ];

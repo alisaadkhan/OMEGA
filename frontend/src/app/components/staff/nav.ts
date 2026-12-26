@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import { BadgeCheck, BadgeDollarSign, BarChart3, ClipboardList, Send, CreditCard, Flag, LayoutGrid, LifeBuoy, Mail, MessageSquareWarning, PieChart, Radar, Settings, Shield, ShieldCheck, UserCog, Users, type LucideIcon } from "lucide-react";
+import { BadgeCheck, BadgeDollarSign, BarChart3, ClipboardList, Send, CreditCard, Flag, Landmark, LayoutGrid, LifeBuoy, Mail, MessageSquareWarning, PieChart, Radar, Scale, Settings, Shield, ShieldCheck, SlidersHorizontal, Star, UserCog, Users, Wallet, type LucideIcon } from "lucide-react";
 import { creatorFlagListSchema, staffClaimListSchema, staffOverviewSchema } from "@mushin/contracts";
 import type { AdminRole } from "../../admin/AdminAuthContext";
 import { adminRequest } from "../../admin/adminApi";
@@ -9,7 +9,8 @@ import { adminRequest } from "../../admin/adminApi";
 export type StaffView =
   | "overview" | "users" | "subscriptions" | "tickets" | "scans"
   | "checks" | "reports" | "claims" | "demographics" | "conduct"
-  | "stats" | "staff" | "trials" | "activity" | "outreach" | "rates" | "inbox" | "emails" | "settings";
+  | "stats" | "staff" | "trials" | "activity" | "outreach" | "rates" | "inbox" | "emails" | "settings"
+  | "escrow" | "payouts" | "disputes" | "reviews" | "policy";
 
 const ALL: AdminRole[] = ["support", "admin", "super_admin"];
 const ADMINS: AdminRole[] = ["admin", "super_admin"];
@@ -37,6 +38,17 @@ export const NAV: { group: string; items: NavItem[] }[] = [
       { id: "claims", label: "Creator Claims", icon: BadgeCheck, roles: ALL, badge: "claims" },
       { id: "demographics", label: "Demographics", icon: PieChart, roles: ALL },
       { id: "conduct", label: "Contact Sharing", icon: MessageSquareWarning, roles: ALL },
+    ],
+  },
+  {
+    // Stage 3 escrow marketplace (spec D.5). Admins read and moderate; money decisions are the CEO's, with two-factor.
+    group: "Marketplace",
+    items: [
+      { id: "escrow", label: "Escrow & Deposits", icon: Landmark, roles: ADMINS },
+      { id: "payouts", label: "Payouts & Holds", icon: Wallet, roles: ADMINS },
+      { id: "disputes", label: "Disputes", icon: Scale, roles: ADMINS },
+      { id: "reviews", label: "Reviews", icon: Star, roles: ADMINS },
+      { id: "policy", label: "Marketplace Policy", icon: SlidersHorizontal, roles: ADMINS },
     ],
   },
   {

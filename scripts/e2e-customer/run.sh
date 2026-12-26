@@ -38,5 +38,7 @@ stop; start restart || { stop; exit 1; }
 cd "$H" && node journey.mjs "$LABEL" after-restart || RC=1
 # Creator portal (Stage 2): claim link, portal edits, brand badge and panel, negative paths; last, so it changes no earlier check.
 cd "$H" && node creator.mjs "$LABEL" || RC=1
+# Escrow marketplace (Stage 3): live money is switched on in this disposable database only, then off again; no money moves.
+cd "$H" && node escrow.mjs "$LABEL" || RC=1
 stop
 exit $RC

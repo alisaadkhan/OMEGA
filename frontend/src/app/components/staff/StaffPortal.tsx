@@ -16,6 +16,8 @@ import { TrialRequests } from "../admin/TrialRequests";
 import { ALL_VIEWS, viewFromHash, type StaffView } from "./nav";
 import { CreatorChecksPage } from "./CreatorChecksPage";
 import { CreatorClaimsPage, DemographicsQueuePage, ContactSharingPage } from "./CreatorClaimsPage";
+import { EscrowDepositsPage, EscrowPayoutsPage } from "./EscrowPages";
+import { EscrowDisputesPage, EscrowPolicyPage, EscrowReviewsPage } from "./EscrowCasePages";
 import { OverviewPage } from "./OverviewPage";
 import { SettingsPage } from "./SettingsPage";
 import { StaffLogin } from "./StaffLogin";
@@ -77,6 +79,11 @@ export function StaffPortal() {
       {current === "claims" && <CreatorClaimsPage />}
       {current === "demographics" && <DemographicsQueuePage />}
       {current === "conduct" && <ContactSharingPage canDecide={isAdmin} />}
+      {current === "escrow" && <EscrowDepositsPage />}
+      {current === "payouts" && <EscrowPayoutsPage />}
+      {current === "disputes" && <EscrowDisputesPage />}
+      {current === "reviews" && <EscrowReviewsPage />}
+      {current === "policy" && <EscrowPolicyPage canEdit={role === "super_admin"} />}
       {current === "staff" && <StaffTeamPage me={admin.id} role={role} />}
       {current === "trials" && <TrialRequests role={role} />}
       {current === "stats" && <StatsPage role={role} />}

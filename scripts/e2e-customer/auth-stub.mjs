@@ -1,4 +1,4 @@
-/* global process, console, Buffer -- Node script */
+/* global process, console, Buffer, URL -- Node script */
 // Local-only sign-in stub for customer E2E: one JWKS on :4999 and ES256 tokens (Supabase claim shape) for fixed test
 // identities, written to ./identities.json. Real Supabase sign-in is not exercised by this stub.
 import { createServer } from "node:http";
@@ -93,6 +93,19 @@ createServer((req, res) => {
     const p = Object.values(people).find((x) => x.sub === admin[1]);
     res.writeHead(p ? 200 : 404, { "content-type": "application/json" });
     return res.end(p ? JSON.stringify({ id: p.sub, email: p.email, email_confirmed_at: p === people.unverified ? null : confirmedAt }) : "{}");
+  }
+  // Escrow E2E (Stage 3): a new sign-in for one fixed identity, issued ?age= seconds ago (0 to 1 day; default now). The API
+  // asks for a sign-in in the last 15 minutes before a payout method changes, so the journey checks an old and a fresh
+  // one. Local stub only; nothing here exists in production.
+  const fresh = /^\/e2e\/fresh\/([a-z]+)$/.exec(path);
+  if (fresh && people[fresh[1]] && req.method === "POST") {
+    const p = people[fresh[1]];
+    const age = Math.min(86400, Math.max(0, Number(new URL(req.url ?? "/", "http://stub").searchParams.get("age")) || 0));
+    void new jose.SignJWT({ email: p.email, role: "authenticated", user_metadata: { full_name: p.name, email_verified: true } })
+      .setProtectedHeader({ alg: "ES256", kid: "e2e" }).setIssuer(issuer).setAudience("authenticated").setSubject(p.sub)
+      .setIssuedAt(Math.floor(Date.now() / 1000) - age).setExpirationTime(exp).sign(privateKey)
+      .then((token) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ token, exp })); });
+    return;
   }
   if (req.url === "/jwks.json") {
     res.writeHead(200, { "content-type": "application/json" });

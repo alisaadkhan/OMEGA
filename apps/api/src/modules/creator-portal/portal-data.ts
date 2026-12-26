@@ -40,6 +40,13 @@ export async function logLeak(tx: SystemTx, e: { actor: "brand" | "creator"; use
 
 const BIO_KINDS: readonly LeakKind[] = ["phone", "email", "messaging_link", "payment_link"];
 
+/** Escrow order text the other side reads (Stage 3): contact details hidden, the attempt logged for the same staff review. */
+export async function maskOrderText(tx: SystemTx, o: { actor: "brand" | "creator"; userId: string; workspaceId: string | null; text: string; context: "order_message" | "order_review"; contextId: string | null }): Promise<string> {
+  const m = maskLeaks(o.text, BIO_KINDS);
+  if (m.kinds.length) await logLeak(tx, { actor: o.actor, userId: o.userId, workspaceId: o.workspaceId, context: o.context, contextId: o.contextId, kinds: m.kinds, excerpt: m.text });
+  return m.kinds.length ? m.text : o.text;
+}
+
 /**
  * Published rows count only while their author is an active account with a verified claim on the creator (security
  * review, 26 Dec): a suspended impersonator's text never shows to, or merges into, the real owner's profile.

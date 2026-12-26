@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -13,17 +13,37 @@ export function nextFocusIndex(current: number, count: number, backwards: boolea
 }
 
 /**
+ * Open modal dialogs, oldest first. A dialog opened from inside another (the funded-order checkout from the Approach
+ * picker or the creator profile) is the newest: only it takes Escape and Tab, so one Escape closes one dialog.
+ */
+const openModals: object[] = [];
+export const modalStack = {
+  open(t: object): void {
+    openModals.push(t);
+  },
+  close(t: object): void {
+    const i = openModals.lastIndexOf(t);
+    if (i >= 0) openModals.splice(i, 1);
+  },
+  isTop: (t: object): boolean => openModals[openModals.length - 1] === t,
+};
+
+/**
  * Keyboard behaviour of a modal dialog (UX-A11Y-01, 25 Dec 2026): focus moves into it when it opens, Tab stays inside,
  * Escape closes it and only it (the panel underneath stays open), and focus returns to the control that opened it.
  * Escape is taken in the capture phase, before window listeners of panels underneath see it.
  */
 export function useModalFocus(ref: RefObject<HTMLElement | null>, onEscape: () => void, { escapeEnabled = true }: { escapeEnabled?: boolean } = {}) {
+  const token = useRef<object>({});
   useEffect(() => {
+    const me = token.current;
+    modalStack.open(me);
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const box = ref.current;
     const first = box?.querySelector<HTMLElement>(FOCUSABLE);
     (first ?? box)?.focus();
     return () => {
+      modalStack.close(me);
       if (opener && opener.isConnected) opener.focus();
     };
     // Runs once per opening: the dialog's own re-renders must not move focus.
@@ -32,9 +52,10 @@ export function useModalFocus(ref: RefObject<HTMLElement | null>, onEscape: () =
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const box = ref.current;
-      if (!box) return;
+      if (!box || !modalStack.isTop(token.current)) return;
       if (e.key === "Escape") {
-        e.stopPropagation();
+        // Immediate: a dialog underneath must not see the same Escape once this one has closed.
+        e.stopImmediatePropagation();
         e.preventDefault();
         if (escapeEnabled) onEscape();
         return;

@@ -20,6 +20,7 @@ import * as repo from "./repository";
 import { registerCreatorStaffRoutes } from "./staff-routes";
 
 export { logBrandLeak } from "./messages";
+export { maskOrderText } from "./portal-data";
 export { youtubeOAuth, pendingReviewAdapter } from "./verification";
 
 const idParams = z.object({ id: z.uuid() });

@@ -29,3 +29,4 @@ export * from "./uploads";
 export * from "./approach";
 export * from "./email-templates";
 export * from "./creator-portal";
+export * from "./escrow";

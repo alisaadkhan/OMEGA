@@ -85,7 +85,9 @@ const serverErrors = [];
 const pageErrors = [];
 const coverageCards = {};
 // Owner, 30 Nov: Support sees Overview, Users, Tickets, Creator Checks, Reported Profiles, Trials, Stats and Settings.
-const ADMIN_ONLY = ["Subscriptions", "YouTube Creators", "Staff Team", "Activity Log", "Outreach", "Emails"];
+const ADMIN_ONLY = ["Subscriptions", "YouTube Creators", "Staff Team", "Activity Log", "Outreach", "Emails",
+  // Stage 3 (CP-5): the escrow marketplace queues are Admin+ (money decisions inside them are CEO with two-factor).
+  "Escrow & Deposits", "Payouts & Holds", "Disputes", "Reviews", "Marketplace Policy"];
 // Stage 2 (CP-4): Creator Claims, Demographics and Contact Sharing are offered to every role (Contact Sharing decisions are Admin+).
 const EVERYONE = ["Overview", "Users", "Tickets", "Creator Checks", "Reported Profiles", "Trials", "Stats & Usage", "Settings", "Creator Claims", "Demographics", "Contact Sharing"];
 const nav = (p) => p.getByRole("navigation", { name: "Staff portal" });
@@ -254,6 +256,14 @@ for (const who of ["super1", "support"]) {
     await flag.getByRole("button", { name: "Dismiss", exact: true }).click();
     await p.getByText("Report dismissed").first().waitFor({ timeout: 20000 }).catch(() => {});
     check("flags", "a Super Admin dismisses the report with a note", await p.getByText("Report dismissed").first().isVisible().catch(() => false));
+    // Marketplace Policy (Stage 3): live money OFF, and every number the founder has not confirmed is marked as such.
+    await open("Marketplace Policy");
+    await p.getByText(/Live money is OFF/).first().waitFor({ timeout: 20000 }).catch(() => {});
+    check("escrow", "Marketplace Policy shows live money OFF and REQUIRES_FOUNDER_CONFIRMATION on unconfirmed numbers",
+      await p.getByText(/Live money is OFF/).first().isVisible().catch(() => false) && (await p.getByText("REQUIRES_FOUNDER_CONFIRMATION", { exact: true }).count()) >= 1);
+    await open("Escrow & Deposits");
+    await p.getByText(/^Balanced: /).first().waitFor({ timeout: 20000 }).catch(() => {});
+    check("escrow", "Escrow & Deposits shows the ledger check balanced (every order zero-sum)", await p.getByText(/^Balanced: /).first().isVisible().catch(() => false));
     // Activity Log (owner design, 29 Nov): plain words, searchable, with the reason under each action.
     await open("Activity Log");
     // Owner, 30 Nov: the log opens on the CEO's own actions; the bootstraps were done by the harness, so show everyone.

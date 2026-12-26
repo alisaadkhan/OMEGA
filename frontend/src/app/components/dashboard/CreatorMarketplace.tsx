@@ -1,6 +1,11 @@
+import { useState } from "react";
 import { BadgeCheck, ExternalLink } from "lucide-react";
 import type { CreatorMarketplace } from "@mushin/contracts";
 import { useCreatorMarketplace } from "../../api/creator";
+import { useCreatorDealReviews } from "../../api/escrow";
+import { navigate } from "../../lib/route";
+import { FundedOrderButton } from "../orders/Orders";
+import { Stars } from "../orders/WorkroomParts";
 import { PLATFORM_LABEL } from "./PlatformIcon";
 
 const AVAILABILITY = { available: "Taking new work", busy: "Busy for now", paused: "Not taking work" } as const;
@@ -32,15 +37,51 @@ function Audience({ d }: { d: CreatorMarketplace["demographics"][number] }) {
  * Brand view of what the creator published in the creator portal (Stage 2): their own words, rate card, audience (with
  * whether MUSHIN checked it) and past work. Only published data; MUSHIN's measured figures stay in the panel above.
  */
-export function CreatorMarketplaceSection({ creatorId }: { creatorId: string }) {
+/** Stage 3: a funded order through MUSHIN escrow, for a claimed creator or one MUSHIN holds the money for until they claim. */
+function OrderAction({ creatorId, creatorName, claimed }: { creatorId: string; creatorName: string; claimed: boolean }) {
+  const [sent, setSent] = useState(false);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <FundedOrderButton creatorId={creatorId} creatorName={creatorName} claimed={claimed} onCreated={() => setSent(true)} />
+      {sent && <p className="text-[12.5px] text-emerald-800" role="status">Order sent. <button type="button" onClick={() => navigate("dashboard/orders")} className="font-semibold underline">Open Orders</button> to pay the deposit once the creator accepts.</p>}
+    </div>
+  );
+}
+
+/** "Start a funded order" anywhere in the brand app (Approach, campaign terms): reads whether the creator claimed their profile. */
+export function FundedOrderAction({ creatorId, creatorName }: { creatorId: string; creatorName: string }) {
+  const m = useCreatorMarketplace(creatorId).data;
+  if (!m) return null;
+  return <OrderAction creatorId={creatorId} creatorName={creatorName} claimed={m.claimed} />;
+}
+
+function DealReviews({ creatorId }: { creatorId: string }) {
+  const r = useCreatorDealReviews(creatorId).data;
+  if (!r || r.count === 0) return <p className="text-[12px] text-slate-600"><span className="font-semibold text-slate-800">Reviews:</span> none yet. Reviews come only from orders completed through MUSHIN.</p>;
+  return (
+    <div>
+      <h4 className="mb-1.5 flex items-center gap-2 text-[12px] font-bold uppercase tracking-wide text-slate-500">Reviews from MUSHIN orders <span className="normal-case tracking-normal text-slate-700">{r.average?.toFixed(1)} / 5 · {r.count}</span></h4>
+      <ul className="space-y-2">
+        {r.reviews.slice(0, 5).map((x, i) => (
+          <li key={i} className="text-[13px]"><Stars value={x.rating} />{x.comment && <span className="mt-0.5 block whitespace-pre-wrap text-slate-700">{x.comment}</span>}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function CreatorMarketplaceSection({ creatorId, creatorName }: { creatorId: string; creatorName: string }) {
   const q = useCreatorMarketplace(creatorId);
   const m = q.data;
   if (!m) return null;
   if (!m.claimed) {
     return (
-      <section aria-label="Creator's own profile" className="rounded-2xl border border-dashed border-slate-200 p-4">
-        <p className="text-[13px] font-semibold text-slate-800">Not yet claimed by the creator</p>
-        <p className="mt-0.5 text-[12.5px] text-slate-600">Everything here is measured by MUSHIN. The creator has not added their own rates, audience or past work yet.</p>
+      <section aria-label="Creator's own profile" className="space-y-3 rounded-2xl border border-dashed border-slate-200 p-4">
+        <div>
+          <p className="text-[13px] font-semibold text-slate-800">Not yet claimed by the creator</p>
+          <p className="mt-0.5 text-[12.5px] text-slate-600">Everything here is measured by MUSHIN. The creator has not added their own rates, audience or past work yet.</p>
+        </div>
+        <OrderAction creatorId={creatorId} creatorName={creatorName} claimed={false} />
       </section>
     );
   }
@@ -97,7 +138,8 @@ export function CreatorMarketplaceSection({ creatorId }: { creatorId: string }) 
         </div>
       )}
 
-      <p className="text-[12px] text-slate-600"><span className="font-semibold text-slate-800">Reviews:</span> {m.reviews.length === 0 ? "none yet. Reviews come only from deals completed through MUSHIN." : `${m.reviews.length}`}</p>
+      <DealReviews creatorId={creatorId} />
+      <OrderAction creatorId={creatorId} creatorName={creatorName} claimed />
     </section>
   );
 }

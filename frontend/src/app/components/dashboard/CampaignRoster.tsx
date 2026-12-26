@@ -12,6 +12,7 @@ import { cn } from "../ui/utils";
 import { PLATFORM_NAME, STAGE_LABEL } from "./Campaigns";
 import type { Creator } from "./CreatorProfilePanel";
 import { CreatorLinkIcons } from "./CreatorLinkIcons";
+import { FundedOrderAction } from "./CreatorMarketplace";
 import { VerifiedBadge } from "./VerifiedBadge";
 
 const STAGES: PipelineStage[] = ["identified", "contacted", "negotiating", "confirmed"];
@@ -194,6 +195,7 @@ function TermsDrawer({ campaignId, m, onClose }: { campaignId: string; m: Member
             <label className="block"><span className={lbl}>Due Date</span><input type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} className={fld} /></label>
             <label className="block"><span className={lbl}>Deliverables &amp; Notes</span><textarea aria-label="Deliverables and notes" rows={4} maxLength={2000} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="e.g. 1 Reel + 2 Stories, swipe-up link" className={cn(fld, "resize-none")} /></label>
             <Alert tone="error">{feeBad ? "Enter the fee as a number of rupees." : error ? (error instanceof Error ? error.message : "Couldn't save.") : null}</Alert>
+            <div className="rounded-2xl border border-surface-top/70 p-3"><span className={lbl}>Pay through MUSHIN</span><p className="mb-2 text-[12px] text-slate-600">Fund this creator's fee as an escrow order: MUSHIN holds it until you approve the work.</p><FundedOrderAction creatorId={m.creator.id} creatorName={m.creator.displayName} /></div>
           </div>
           <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-surface-mid bg-white p-4">
             <Button variant="ghost" onClick={onClose}>Cancel</Button>

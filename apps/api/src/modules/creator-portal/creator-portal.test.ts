@@ -83,6 +83,10 @@ describe("contact-leakage scanner", () => {
     "Delivered 12 videos in 2026, 4.8 out of 5",
     "Price 15000 PKR",
     "Order #20261225",
+    // Spec edge case 15, word for word.
+    "Post at 03:00 PM",
+    "100,000 views",
+    "2026-12-14",
   ])("leaves %j alone", (text) => {
     expect(findContactLeaks(text)).toEqual([]);
   });

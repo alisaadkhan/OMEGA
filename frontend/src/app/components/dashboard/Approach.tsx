@@ -11,6 +11,7 @@ import { nextUntitled, requestReachOut, type ComposeTo } from "../../lib/reach-o
 import { ErrorState, LoadingBlock } from "./states";
 import { PlatformIcon } from "./PlatformIcon";
 import { AttachmentPicker, MessageFiles, useAttachments } from "./ApproachAttachments";
+import { FundedOrderAction } from "./CreatorMarketplace";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-PK", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
@@ -73,6 +74,10 @@ export function ApproachPicker({ creator, onClose }: { creator: ComposeTo; onClo
               </li>
             </ul>
           )}
+        </div>
+        <div className="border-t border-slate-100 px-5 py-3">
+          <p className="mb-2 text-xs text-slate-600">Or skip the email and pay through MUSHIN escrow: MUSHIN holds the money until you approve the work.</p>
+          <FundedOrderAction creatorId={creator.id} creatorName={creator.name} />
         </div>
         <p className="border-t border-slate-100 px-5 py-3 text-[11.5px] text-slate-500">Sending costs {creator.cost} credits, only if the email goes out.</p>
       </div>

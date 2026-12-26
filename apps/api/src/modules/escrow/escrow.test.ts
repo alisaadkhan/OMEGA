@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ManualVerifiedRailAdapter } from "./manual-rail";
+import { depositReference, FUTURE_RAILS, ManualVerifiedRailAdapter, RailUnavailableError, railFor } from "./manual-rail";
 import { pkrToMinor, splitGross } from "./money";
 import { canMoveOrder, ORDER_STATUSES } from "./order-state";
 import { claimResolved, deposit, entriesJson, payableResolved, payout, refund, release, type Posting } from "./postings";
@@ -65,14 +65,16 @@ describe("ledger postings balance to zero", () => {
     ["release", release("o1", s, true)],
     ["release (payable held)", release("o1", s, false)],
     ["payable resolved", payableResolved("o1", s)],
-    ["payout", payout("o1", s, "RAAST-123")],
-    ["refund", refund("o1", s, "BANK-REF-2", "escrow_hold")],
+    ["payout", payout("o1", s.netMinor, "RAAST-123")],
+    ["refund", refund("o1", s.grossMinor, "BANK-REF-2", "escrow_hold")],
+    ["split release (creator share)", release("o1", splitGross(1_000_000n, 1000, 100), true)],
+    ["split refund (brand share)", refund("o1", 1_500_000n, "BANK-REF-3", "escrow_hold")],
   ])("%s", (_n, p) => {
     expect(sum(p)).toBe(0n);
     expect(p.entries.every((e) => e.delta !== 0n)).toBe(true);
   });
   it("a whole funded → released → paid order nets to zero, with commission and tax kept", () => {
-    const all = [deposit("o1", s, "BANK-1", true), release("o1", s, true), payout("o1", s, "RAAST-1")].flatMap((p) => p.entries);
+    const all = [deposit("o1", s, "BANK-1", true), release("o1", s, true), payout("o1", s.netMinor, "RAAST-1")].flatMap((p) => p.entries);
     const by = (a: string) => all.filter((e) => e.account === a).reduce((x, e) => x + e.delta, 0n);
     expect(all.reduce((x, e) => x + e.delta, 0n)).toBe(0n);
     expect([by("escrow_hold"), by("creator_payable")]).toEqual([0n, 0n]);
@@ -83,8 +85,9 @@ describe("ledger postings balance to zero", () => {
   });
   it("keys are fixed per order and step; references are required for money that moves", () => {
     expect(deposit("o1", s, "BANK-1", true).idempotencyKey).toBe(deposit("o1", s, "OTHER", true).idempotencyKey);
-    expect(() => payout("o1", s, " ")).toThrow(RangeError);
-    expect(JSON.parse(entriesJson(payout("o1", s, "RAAST-1")))).toEqual([{ account: "creator_payable", delta: -Number(s.netMinor) }, { account: "payout_disbursed", delta: Number(s.netMinor) }]);
+    expect(() => payout("o1", s.netMinor, " ")).toThrow(RangeError);
+    expect(() => payout("o1", 0n, "RAAST-1")).toThrow(RangeError);
+    expect(JSON.parse(entriesJson(payout("o1", s.netMinor, "RAAST-1")))).toEqual([{ account: "creator_payable", delta: -Number(s.netMinor) }, { account: "payout_disbursed", delta: Number(s.netMinor) }]);
   });
 });
 
@@ -96,5 +99,34 @@ describe("manual verified rail", () => {
     expect(r.posting).toMatchObject({ kind: "payout", externalRef: "RAAST-998877" });
     expect(() => rail.confirmTransfer({ orderId: "o1", split: s, transferReference: "RAAST-1", confirmedByStaffId: "someone" })).toThrow(RangeError);
     expect(() => rail.confirmTransfer({ orderId: "o1", split: s, transferReference: "", confirmedByStaffId: STAFF })).toThrow(RangeError);
+  });
+});
+
+describe("payment rails (spec D.4): one contract, only the manual rail works, every future rail fails closed", () => {
+  const s = splitGross(500_000n, 1000, 0);
+  it("the manual rail turns staff-confirmed transfers into balanced deposit, payout and refund postings", () => {
+    const rail = railFor("manual_verified");
+    expect(rail.createDepositIntent("1b2c3d4e-0000-4000-8000-000000000001", 500_000n)).toMatchObject({ reference: "MUSHIN-1B2C3D4E00", instructions: "bank_transfer" });
+    expect(rail.verifyDeposit({ orderId: "o1", split: s, transferReference: "HBL-1", confirmedByStaffId: STAFF, creatorAccepted: false }).posting.entries.map((e) => e.account)).toEqual(["brand_deposit", "escrow_awaiting_claim"]);
+    expect(rail.verifyPayout({ orderId: "o1", amountMinor: 300_000n, transferReference: "RAAST-2", confirmedByStaffId: STAFF }).posting).toMatchObject({ kind: "payout", externalRef: "RAAST-2" });
+    expect(rail.processRefund({ orderId: "o1", amountMinor: 200_000n, transferReference: "HBL-REF-3", confirmedByStaffId: STAFF, from: "escrow_hold" }).posting.entries).toEqual([{ account: "escrow_hold", delta: -200_000n }, { account: "brand_refund", delta: 200_000n }]);
+    expect(() => rail.verifyPayout({ orderId: "o1", amountMinor: 1n, transferReference: "RAAST-2", confirmedByStaffId: "not-staff" })).toThrow(RangeError);
+    expect(() => rail.handleWebhook({ paid: true })).toThrow(RailUnavailableError);
+    expect(depositReference("abcdef12-3456-4789-8abc-def012345678")).toBe("MUSHIN-ABCDEF1234");
+  });
+  it.each(FUTURE_RAILS)("%s refuses every call, so no payment can be reported without a real connection", (mode) => {
+    const rail = railFor(mode);
+    const calls = [
+      () => rail.createDepositIntent("o1", 1n),
+      () => rail.verifyDeposit({ orderId: "o1", split: s, transferReference: "X-1", confirmedByStaffId: STAFF, creatorAccepted: true }),
+      () => rail.initiatePayout("o1"),
+      () => rail.verifyPayout({ orderId: "o1", amountMinor: 1n, transferReference: "X-1", confirmedByStaffId: STAFF }),
+      () => rail.processRefund({ orderId: "o1", amountMinor: 1n, transferReference: "X-1", confirmedByStaffId: STAFF, from: "escrow_hold" }),
+      () => rail.handleWebhook({ status: "paid" }),
+    ];
+    for (const c of calls) expect(c).toThrow(RailUnavailableError);
+  });
+  it("an unknown mode has no rail", () => {
+    expect(() => railFor("paddle")).toThrow(RailUnavailableError);
   });
 });

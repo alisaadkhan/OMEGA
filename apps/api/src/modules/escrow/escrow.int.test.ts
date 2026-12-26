@@ -29,6 +29,8 @@ async function order(gross = 2_500_000n, commissionBps = 1000, taxBps = 0): Prom
   const [o] = await ownerQuery<{ id: string }>(`insert into escrow.orders (brand_workspace_id, creator_id, gross_minor, commission_bps, tax_bps, commission_minor, tax_minor, net_minor, contract_snapshot, revisions_allowed)
     values ('${workspaceId}', '${creatorId}', ${split.grossMinor}, ${commissionBps}, ${taxBps}, ${split.commissionMinor}, ${split.taxMinor}, ${split.netMinor}, '{"deliverables":["1 reel"]}', 1) returning id`);
   if (!o) throw new Error("no order");
+  // 0159: an offer is sent only with milestones that add up to its amount.
+  await ownerQuery(`insert into escrow.order_milestones (order_id, position, title, amount_minor) values ('${o.id}', 0, 'The work', ${split.grossMinor})`);
   return { id: o.id, creatorId, split };
 }
 const post = (orderId: string, p: Posting) =>
@@ -69,7 +71,7 @@ describe("escrow orders and ledger (0157)", () => {
     await move(o.id, "clearing");
     await move(o.id, "payout_queued");
     expect(await reason(move(o.id, "paid"))).toMatch(/payout posted/);
-    await post(o.id, payout(o.id, o.split, "RAAST-778899"));
+    await post(o.id, payout(o.id, o.split.netMinor, "RAAST-778899"));
     await move(o.id, "paid");
 
     const [total] = await ownerQuery<{ s: string }>(`select sum(delta_minor)::text s from escrow.ledger_entries where order_id = '${o.id}'`);
@@ -112,8 +114,8 @@ describe("escrow orders and ledger (0157)", () => {
     await move(o.id, "delivered");
     await move(o.id, "completed");
     await post(o.id, release(o.id, o.split, true));
-    expect(await reason(post(o.id, refund(o.id, o.split, "BANK-REFUND-9", "escrow_hold")))).toMatch(/below zero/);
-    expect(await reason(post(o.id, { ...payout(o.id, o.split, "RAAST-1"), idempotencyKey: `payout-twice:${o.id}`, entries: [{ account: "creator_payable", delta: -(o.split.netMinor * 2n) }, { account: "payout_disbursed", delta: o.split.netMinor * 2n }] }))).toMatch(/below zero/);
+    expect(await reason(post(o.id, refund(o.id, o.split.grossMinor, "BANK-REFUND-9", "escrow_hold")))).toMatch(/below zero/);
+    expect(await reason(post(o.id, { ...payout(o.id, o.split.netMinor, "RAAST-1"), idempotencyKey: `payout-twice:${o.id}`, entries: [{ account: "creator_payable", delta: -(o.split.netMinor * 2n) }, { account: "payout_disbursed", delta: o.split.netMinor * 2n }] }))).toMatch(/below zero/);
   });
 
   it("the ledger is append-only for everyone and is written only through escrow.post", async () => {
@@ -173,7 +175,7 @@ describe("payouts (0157): only the verified owner, a verified method, after the 
     expect(await reason(queue())).toMatch(/verified owner/);
     await ownerQuery(`insert into creator.verification_proofs (claim_id, method) values ('${claim?.id}', 'tier3c_bio_code')`);
     await ownerQuery(`update creator.claims set state = 'verified_anchor', method = 'tier3c_bio_code' where id = '${claim?.id}'`);
-    expect(await reason(ownerQuery(`insert into escrow.payouts (order_id, payout_method_id, amount_minor) values ('${o.id}', '${m?.id}', 1)`))).toMatch(/net amount/);
+    expect(await reason(ownerQuery(`insert into escrow.payouts (order_id, payout_method_id, amount_minor) values ('${o.id}', '${m?.id}', 1)`))).toMatch(/owes the creator/);
     expect(await reason(queue())).toBe("allowed");
     expect(await reason(ownerQuery(`update escrow.payouts set status = 'sent' where order_id = '${o.id}'`))).toMatch(/check constraint/);
     expect(await reason(ownerQuery(`update escrow.payouts set status = 'sent', transfer_reference = 'RAAST-55', confirmed_by_staff_id = '${staff?.id}' where order_id = '${o.id}'`))).toBe("allowed");

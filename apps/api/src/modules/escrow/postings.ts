@@ -51,19 +51,29 @@ export function payableResolved(orderId: string, split: Split): Posting {
   };
 }
 
-/** A staff-confirmed transfer to the creator's verified payout method. */
-export function payout(orderId: string, split: Split, transferReference: string): Posting {
+const positive = (v: bigint) => {
+  if (v <= 0n) throw new RangeError("an amount that moves is more than zero");
+  return v;
+};
+
+/**
+ * A staff-confirmed transfer to the creator's verified payout method: what the order owes the creator (the net, or a
+ * dispute split's share; the database checks it equals the creator's payable balance).
+ */
+export function payout(orderId: string, amountMinor: bigint, transferReference: string): Posting {
+  const a = positive(amountMinor);
   return {
     kind: "payout", idempotencyKey: `payout:${orderId}`, externalRef: ref(transferReference),
-    entries: [{ account: "creator_payable", delta: -split.netMinor }, { account: "payout_disbursed", delta: split.netMinor }],
+    entries: [{ account: "creator_payable", delta: -a }, { account: "payout_disbursed", delta: a }],
   };
 }
 
-/** Money back to the brand from whichever hold has it (before release only). */
-export function refund(orderId: string, split: Split, transferReference: string, from: "escrow_hold" | "escrow_awaiting_claim"): Posting {
+/** Money back to the brand from whichever hold has it (before release; for a dispute split, the brand's part). */
+export function refund(orderId: string, amountMinor: bigint, transferReference: string, from: "escrow_hold" | "escrow_awaiting_claim"): Posting {
+  const a = positive(amountMinor);
   return {
     kind: "refund", idempotencyKey: `refund:${orderId}`, externalRef: ref(transferReference),
-    entries: [{ account: from, delta: -split.grossMinor }, { account: "brand_refund", delta: split.grossMinor }],
+    entries: [{ account: from, delta: -a }, { account: "brand_refund", delta: a }],
   };
 }
 

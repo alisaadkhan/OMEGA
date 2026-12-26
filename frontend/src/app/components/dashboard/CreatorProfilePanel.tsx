@@ -210,7 +210,7 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
                   {p.otherAccounts.length > 0 && <OtherAccountsRow creatorId={p.id} accounts={p.otherAccounts} onShow={setSide} />}
                   <Figures p={p} platform={shownPlatform} fallbackFollowers={creator.followersNum} />
                   {/* Stage 2: what the creator published themselves (claimed profiles), kept apart from MUSHIN's measured figures. */}
-                  <CreatorMarketplaceSection creatorId={p.id} />
+                  <CreatorMarketplaceSection creatorId={p.id} creatorName={p.displayName} />
                   {/* Owner, 6 Dec: no email, phone or link is shown; MUSHIN writes to the creator for the customer (Approach). */}
                   <CardActions
                     canApproach={canApproach}

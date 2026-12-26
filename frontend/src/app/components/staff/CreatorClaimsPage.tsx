@@ -237,7 +237,7 @@ export function DemographicsQueuePage() {
   );
 }
 
-const CONTEXT: Record<string, string> = { approach_message: "Brand message", creator_reply: "Creator reply", creator_bio: "Creator bio", portfolio: "Portfolio" };
+const CONTEXT: Record<string, string> = { approach_message: "Brand message", creator_reply: "Creator reply", creator_bio: "Creator bio", portfolio: "Portfolio", order_message: "Order message", order_review: "Order review" };
 
 /** Contact Sharing: contact details hidden from messages and profiles. Warnings are numbered; suspending is a separate, manual step. */
 export function ContactSharingPage({ canDecide }: { canDecide: boolean }) {

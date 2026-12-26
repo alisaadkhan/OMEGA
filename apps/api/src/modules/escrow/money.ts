@@ -1,6 +1,6 @@
 /**
  * Marketplace escrow money rules (Phase 2B foundation, spec §7 / D, overnight CP-5). Integer minor units (paisa) only,
- * computed with BigInt so no amount ever passes through a float. Nothing calls this yet.
+ * computed with BigInt so no amount ever passes through a float. Used by the Stage 3 escrow services.
  */
 export type Split = { grossMinor: bigint; commissionMinor: bigint; taxMinor: bigint; netMinor: bigint };
 

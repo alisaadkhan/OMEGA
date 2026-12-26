@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BarChart3, BriefcaseBusiness, FileText, Home, LogOut, MessageSquare, Settings as SettingsIcon, Tag, UserRound, type LucideIcon } from "lucide-react";
+import { BarChart3, BriefcaseBusiness, FileText, Handshake, Home, LogOut, MessageSquare, Settings as SettingsIcon, Tag, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import { CREATOR_AGREEMENT_VERSION, type CreatorStudio } from "@mushin/contracts";
 import { useAcceptAgreement, useCreatorPortalData, useCreatorStudio } from "../../api/creator";
 import { useAuth } from "../../auth/AuthContext";
@@ -8,6 +8,8 @@ import { navigate, onRouteChange, routePath } from "../../lib/route";
 import { AddAccount, ClaimCard, ClaimLinkPage, OAuthReturn } from "./ClaimFlow";
 import { DemographicsEditor, PortfolioEditor, ProfileEditor, RatesEditor } from "./PortalEditors";
 import { CreatorSettings, Messages } from "./PortalInbox";
+import { Orders } from "../orders/Orders";
+import { Payouts } from "./Payouts";
 import { BTN_CYAN, BTN_PRIMARY, Note, Section, errorText } from "./parts";
 import { MISSING_COPY } from "./copy";
 import { creatorPath, creatorRoute, pendingClaimToken, saveRole, takeClaimTokenFromAddress, type CreatorRoute, type CreatorView } from "./views";
@@ -19,6 +21,8 @@ const NAV: { id: CreatorView; label: string; icon: LucideIcon }[] = [
   { id: "demographics", label: "Audience", icon: BarChart3 },
   { id: "portfolio", label: "Past work", icon: BriefcaseBusiness },
   { id: "messages", label: "Messages", icon: MessageSquare },
+  { id: "orders", label: "Orders", icon: Handshake },
+  { id: "payouts", label: "Payouts", icon: Wallet },
   { id: "settings", label: "Settings", icon: SettingsIcon },
 ];
 
@@ -116,6 +120,8 @@ export function CreatorPortal({ onBrand, onExit }: { onBrand: () => void; onExit
   else if (route.kind === "oauth") body = <OAuthReturn onDone={() => go("home")} />;
   else if (view === "home" || route.kind === "onboarding") body = <Overview studio={s} />;
   else if (view === "messages") body = <Messages enabled={s.verified && !s.protectedMinor} />;
+  else if (view === "orders") body = <Orders side="creator" />;
+  else if (view === "payouts") body = <Payouts onSignInAgain={() => void logout()} />;
   else if (view === "settings") body = <CreatorSettings studio={s} />;
   else body = <Editors view={view ?? "home"} studio={s} />;
 

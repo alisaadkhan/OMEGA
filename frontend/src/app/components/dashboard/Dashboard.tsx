@@ -16,6 +16,7 @@ import { BillingStatusBanner } from "./BillingStatusBanner";
 import { Support } from "./Support";
 import { Lists } from "./Lists";
 import { Campaigns } from "./Campaigns";
+import { Orders } from "../orders/Orders";
 import { Settings, type SettingsTab } from "./Settings";
 import { SupportAccessBanner } from "./SupportAccessSettings";
 import { useAuth } from "../../auth/AuthContext";
@@ -25,7 +26,7 @@ import { useCampaigns } from "../../api/campaigns";
 import { CreatorProfilePanel, type Creator } from "./CreatorProfilePanel";
 import { REACH_OUT_EVENT, type ComposeTo, type ReachOut } from "../../lib/reach-out";
 import { useMarkNotificationsRead, useNotifications } from "../../api/notifications";
-import { routePath } from "../../lib/route";
+import { onRouteChange, routePath } from "../../lib/route";
 
 /** The page named in a "/dashboard/<page>" address (notification emails and the bell). */
 export function viewFromHash(path = routePath()): DashView | null {
@@ -55,8 +56,8 @@ export function Dashboard({ onExit }: { onExit: () => void }) {
     const back = () => {
       if (routePath().startsWith("dashboard")) setView(viewFromHash() ?? "overview");
     };
-    window.addEventListener("popstate", back);
-    return () => window.removeEventListener("popstate", back);
+    // Back/Forward, and navigate() from a panel (a funded order opens Orders, Stage 3).
+    return onRouteChange(back);
   }, []);
   // Opening a page marks its notifications read, which clears its sidebar badge (owner, 26 Nov).
   const pageUnread = useNotifications().data?.unreadByView[view] ?? 0;
@@ -184,6 +185,15 @@ export function Dashboard({ onExit }: { onExit: () => void }) {
               {/* Messages moved into each campaign (owner, 7 Dec); old #/dashboard/messages links open Campaigns. */}
               {(view === "campaigns" || view === "messages") && <Campaigns key={navKey} initialId={openCampaignId} composeTo={composeTo} onOpenCreator={setOmniCreator} onGoToSearch={() => setView("search")} />}
               {view === "settings" && <Settings key={settingsTab} initialTab={settingsTab} onOpenSupport={() => setView("support")} onOpenBilling={() => setView("billing")} />}
+              {view === "orders" && (
+                <div className="space-y-6">
+                  <div>
+                    <h1 className="text-[32px] font-bold leading-10 tracking-[-0.025em] text-slate-900">Orders</h1>
+                    <p className="mt-1 text-sm text-slate-600">Funded orders with creators. You pay MUSHIN, MUSHIN holds the money until you approve the work, then pays the creator.</p>
+                  </div>
+                  <Orders key={navKey} side="brand" />
+                </div>
+              )}
               {view === "billing" && <Billing checkoutResult={checkoutResult} />}
               {view === "support" && <Support />}
             </motion.div>
