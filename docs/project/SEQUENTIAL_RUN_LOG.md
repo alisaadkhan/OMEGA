@@ -455,3 +455,23 @@ Two MEDIUM decoding differentials, both real, both fixed in `contact-leakage.ts`
 | root typecheck · lint (creator-portal) | 0 · 0 | — |
 
 NOT RUN for this follow-up: full unit, full int and both E2E suites; they run in the Stage 4 gate.
+
+### Stage 3 follow-up #5 — security review of `75cd631` — PASS (`fd0e048`)
+
+Three MEDIUM findings, all from decoding one word at a time; all real. The masker now decodes the **whole text** round by
+round with a position map back to what the person wrote (the same technique as the look-alike folding), and every pass
+(host list, email, links, phone with `isPhoneLike`, handle, digit words) runs on every decoded form.
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | One kind per decoded word: a kinds filter could drop the kind it asked for | every match of every kind kept, then filtered, then merged | `0300%2D1234567%2Fsana%40gmail.com` with only emails asked for: the email is hidden; both kinds logged |
+| 2 | Only the first phone candidate was validated | every match validated | `Order 12345%2D67890 call 0300%2D1234567`: the order number stays, the phone is hidden |
+| 3 | A contact split over words with an encoded piece was missed | whole-text decoding | `Call 0300 %3123 4567 today` → `Call [phone hidden] today` |
+
+| Gate | Exit | Summary line |
+|---|---|---|
+| unit: creator-portal, escrow | 0 | `Test Files  3 passed (3)` / `Tests  99 passed (99)` |
+| creator-portal + escrow int (`mushin_test_s3`) | 0 | `Test Files  7 passed (7)` / `Tests  72 passed (72)` |
+| root typecheck · lint (creator-portal) | 0 · 0 | — |
+
+NOT RUN for this follow-up: full unit, full int and both E2E suites; they run in the Stage 4 gate.
