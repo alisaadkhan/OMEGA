@@ -2,8 +2,7 @@
  * Contact-leakage scanner (spec C.4 bio scanner and pre-deposit message masking; overnight CP-4 foundation). Finds
  * phone numbers, emails, WhatsApp / Telegram links, @handles and outside payment links, including common
  * obfuscations ("name [at] gmail [dot] com", spaced digits, digits written as words). The bare word "at" is not read as
- * "@" (too many false alarms: "pay at paypal.me"). Times, prices, dates and follower counts are not contacts. No route
- * uses it yet.
+ * "@" (too many false alarms: "pay at paypal.me"). Times, prices, dates and follower counts are not contacts.
  */
 export type LeakKind = "phone" | "email" | "messaging_link" | "handle" | "payment_link";
 export type Leak = { kind: LeakKind; start: number; end: number };
@@ -85,10 +84,35 @@ export function foldConfusables(input: string): Folded {
   return { text, from, to };
 }
 
+/**
+ * Every word that names a contact or payment host from CONTACT_HOSTS, the list checkLink uses, also when
+ * percent-encoded (`wa%2Eme`): the whole word is the leak (security review of 003e1ed: one host list for text and
+ * links, so "whatsapp.com", "m.me" or "paypal.com" in a note or title is caught as in a portfolio link).
+ */
+function hostLeaks(text: string): Leak[] {
+  const out: Leak[] = [];
+  for (const m of text.matchAll(/\S+/g)) {
+    let word = m[0];
+    for (let i = 0; i < 3; i++) {
+      let next: string;
+      try {
+        next = decodeURIComponent(word);
+      } catch {
+        break;
+      }
+      if (next === word) break;
+      word = next;
+    }
+    const kind = contactHostKind(word);
+    if (kind) out.push({ kind, start: m.index, end: m.index + m[0].length });
+  }
+  return out;
+}
+
 export function findContactLeaks(input: string): Leak[] {
   const folded = foldConfusables(input);
   const text = folded.text;
-  const leaks: Leak[] = [];
+  const leaks: Leak[] = hostLeaks(text);
   const words = normaliseDigitWords(text);
   const passes: { kind: LeakKind; re: RegExp; v: string }[] = PATTERNS.map((p) => ({ ...p, v: text }));
   // Only when a digit was written as a word: the wider gaps this pass allows would otherwise join unrelated numbers.
@@ -133,11 +157,18 @@ export function maskLeaks(text: string, kinds: readonly LeakKind[] = ALL_KINDS):
   return { text: out + text.slice(at), kinds: [...new Set(leaks.map((l) => l.kind))] };
 }
 
-const CONTACT_HOSTS: { kind: LeakKind; hosts: readonly string[] }[] = [
+export const CONTACT_HOSTS: { kind: LeakKind; hosts: readonly string[] }[] = [
   { kind: "messaging_link", hosts: ["wa.me", "whatsapp.com", "t.me", "telegram.me", "telegram.org", "m.me", "messenger.com", "signal.me"] },
   { kind: "payment_link", hosts: ["paypal.me", "paypal.com", "buymeacoffee.com", "ko-fi.com", "payoneer.com", "wise.com", "easypaisa.com.pk", "jazzcash.com.pk", "sadapay.pk", "nayapay.com"] },
 ];
 const HOST_TOKEN = /(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}/g;
+/** The contact kind of the first CONTACT_HOSTS host (or a subdomain of one) named in the text, if any. */
+function contactHostKind(text: string): LeakKind | null {
+  for (const token of text.toLowerCase().match(HOST_TOKEN) ?? []) {
+    for (const g of CONTACT_HOSTS) if (g.hosts.some((h) => token === h || token.endsWith(`.${h}`))) return g.kind;
+  }
+  return null;
+}
 // Inside a link only a Pakistani mobile counts as a phone: long numeric post and video ids are not phone numbers.
 const PK_MOBILE = /(?<!\d)(?:\+92|0092|92|0)[\s.-]?3\d{2}[\s.-]?\d{7}(?!\d)/;
 
@@ -173,9 +204,9 @@ export function checkLink(raw: string): { href: string | null; host: string | nu
   const kinds = new Set<LeakKind>();
   for (const text of [host, ...forms]) {
     // One host list for the address itself and for any address inside its path, query or fragment.
-    for (const token of text.toLowerCase().match(HOST_TOKEN) ?? []) {
-      for (const g of CONTACT_HOSTS) if (g.hosts.some((h) => token === h || token.endsWith(`.${h}`))) kinds.add(g.kind);
-    }
+    // maskLeaks reads the same host list (hostLeaks); the address itself is checked as one token.
+    const k0 = contactHostKind(text);
+    if (k0) kinds.add(k0);
     for (const k of maskLeaks(text, ["email", "messaging_link", "payment_link"]).kinds) kinds.add(k);
     if (PK_MOBILE.test(text)) kinds.add("phone");
   }

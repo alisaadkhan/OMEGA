@@ -88,7 +88,7 @@ describe("escrow orders and ledger (0157)", () => {
 
   it("refuses unbalanced, single-entry and fractional postings", async () => {
     const o = await order();
-    const bad = (entries: string) => reason(db.withSystem((tx) => tx.execute(sql`select escrow.post(${o.id}::uuid, 'deposit', ${`bad:${randomUUID()}`}, ${`REF-${randomUUID()}`}, ${entries}::jsonb)`)));
+    const bad = (entries: string) => reason(db.withSystem((tx) => tx.execute(sql`select escrow.post(${o.id}::uuid, 'deposit', ${`bad:${randomUUID()}`}, ${`REF${randomUUID().replaceAll("-", "").toUpperCase()}`}, ${entries}::jsonb)`)));
     expect(await bad(`[{"account":"brand_deposit","delta":-100},{"account":"escrow_hold","delta":99}]`)).toMatch(/balance to zero/);
     expect(await bad(`[{"account":"escrow_hold","delta":100}]`)).toMatch(/at least two/);
     expect(await bad(`[{"account":"brand_deposit","delta":-100.5},{"account":"escrow_hold","delta":100.5}]`)).toMatch(/whole minor units/);

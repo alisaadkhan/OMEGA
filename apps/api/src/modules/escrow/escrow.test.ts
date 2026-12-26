@@ -136,5 +136,8 @@ describe("transfer references (security review of 9449390)", () => {
     for (const r of ["IBFT-778899", "ibft 778899", "I.B.F.T/778899", " ibft_778_899 "]) expect(normalizeReference(r)).toBe("IBFT778899");
     expect(deposit("o1", splitGross(100_000n, 1000, 0), "ibft-77-88", true).externalRef).toBe("IBFT7788");
     expect(() => deposit("o1", splitGross(100_000n, 1000, 0), "--1-", true)).toThrow(RangeError);
+    // Letters outside ASCII are refused, not case-mapped: "ı".toUpperCase() is "I" in the API but the database strips it
+    // (security review of 003e1ed), and full-width digits look like a reference but are another one.
+    for (const r of ["ıBFT778899", "straße-12345", "ＩＢＦＴ778899", "IBFT\u200B778899", "IBFT+778899"]) expect(() => normalizeReference(r)).toThrow(RangeError);
   });
 });

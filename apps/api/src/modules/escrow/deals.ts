@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { AppError } from "@mushin/core";
-import type { changeRequestSchema, createOfferSchema, CreatorDealReviews, deliverSchema, disputeOpenSchema } from "@mushin/contracts";
+import { TRANSFER_REFERENCE, type changeRequestSchema, type createOfferSchema, type CreatorDealReviews, type deliverSchema, type disputeOpenSchema } from "@mushin/contracts";
 import type { Db, SystemTx } from "@mushin/db";
 import type { z } from "zod";
 import { splitGross } from "./money";
@@ -114,8 +114,8 @@ export function createDeals(d: DealDeps) {
     await requireLiveMoney(tx);
     if (o.status !== "awaiting_deposit") throw conflict("This order is not waiting for a deposit.");
     // Compared in one normal form (security review of 9449390); the unique index deposits_reference_once settles a race.
-    const norm = normalizeReference(r.transferReference);
-    if (norm.length < 3) throw new AppError("VALIDATION_FAILED", "Enter the bank's transfer reference (at least 3 letters or digits).", { reason: "reference" });
+    const norm = TRANSFER_REFERENCE.test(r.transferReference.trim()) ? normalizeReference(r.transferReference) : "";
+    if (norm.length < 3) throw new AppError("VALIDATION_FAILED", "Enter the bank's transfer reference as printed: at least 3 letters or digits, and only . _ / # : - between them.", { reason: "reference" });
     const [used] = await tx.execute(sql`select 1 from escrow.deposit_submissions where escrow.normalized_reference(transfer_reference) = ${norm} and status <> 'rejected' limit 1`);
     if (used) throw conflict("This transfer reference was already sent for a payment.", "reference_used");
     try {

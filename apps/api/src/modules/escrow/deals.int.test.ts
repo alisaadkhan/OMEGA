@@ -342,6 +342,10 @@ describe("security review of 9449390 (Stage 3 follow-up #1)", () => {
     expect(await reasonOf(Promise.reject((race.find((r) => r.status === "rejected") as PromiseRejectedResult).reason))).toBe("reference_used");
     expect(await reasonOf(send(2, "I.B.F.T/5566"))).toBe("reference_used");
     expect(await reasonOf(send(2, "--"))).toBe("reference");
+    // A dotless ı would upper-case to the same reference in the API but not in the database: refused before both.
+    expect(await reasonOf(send(2, "ıBFT5566"))).toBe("reference");
+    await expect(ownerQuery(`insert into escrow.deposit_submissions (order_id, submitted_by_user_id, transfer_reference, amount_minor, receipt, receipt_type)
+      select id, '${orders[2]?.br.b.userId}', 'ıBFT5566', gross_minor, '\\x89504e47'::bytea, 'image/png' from escrow.orders where id = '${orders[2]?.id}'`)).rejects.toThrow(/deposit_submissions_reference_chars/);
   });
 
   it("two verified owner accounts on one creator: nobody is paid, by the API or the database, until staff settle it", async () => {

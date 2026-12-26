@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowLeft, Clock, Landmark, ShieldCheck } from "lucide-react";
-import type { DealAction, Workroom as Room } from "@mushin/contracts";
+import { transferReferenceSchema, type DealAction, type Workroom as Room } from "@mushin/contracts";
 import { fileToBase64, useDeal, useDealStep, type Side } from "../../api/escrow";
 import { BANK_ACCOUNT } from "../dashboard/BankTransfer";
 import { BTN_CYAN, BTN_PRIMARY, BTN_QUIET, Dialog, INPUT, Note, Section, errorText } from "../creator/parts";
@@ -42,6 +42,9 @@ function DepositPanel({ room, onSent, busy, error, onSubmit }: { room: Room; onS
   const [fileError, setFileError] = useState<string | null>(null);
   const send = async () => {
     if (!file) return;
+    // The server checks the same rule; saying it here saves a round trip with a 2.5 MB photo.
+    const checked = transferReferenceSchema.safeParse(ref);
+    if (!checked.success) return setFileError(checked.error.issues[0]?.message ?? "Check the transfer reference.");
     try {
       onSubmit({ transferReference: ref.trim(), imageBase64: await fileToBase64(file) }, onSent);
     } catch (e) {
@@ -58,7 +61,7 @@ function DepositPanel({ room, onSent, busy, error, onSubmit }: { room: Room; onS
           ))}
         </dl>
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-          <Field label="Transfer reference" hint="from your bank or wallet receipt">{(id) => <input id={id} value={ref} onChange={(e) => setRef(e.target.value)} maxLength={200} className={INPUT} required minLength={3} />}</Field>
+          <Field label="Transfer reference" hint="as printed on your bank or wallet receipt">{(id) => <input id={id} value={ref} onChange={(e) => setRef(e.target.value)} maxLength={200} className={INPUT} required minLength={3} />}</Field>
           <Field label="Receipt photo" hint="JPG, PNG or WebP, up to 2.5 MB">{(id) => <input id={id} type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setFileError(null); }} className="block w-full text-[13px] text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-[13px] file:font-semibold" />}</Field>
           {(fileError || error) && <Note tone="error">{fileError ?? error}</Note>}
           <button type="submit" disabled={busy || ref.trim().length < 3 || !file} className={BTN_PRIMARY}>{busy ? "Sending…" : "Send receipt"}</button>

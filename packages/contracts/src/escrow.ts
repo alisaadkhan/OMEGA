@@ -59,8 +59,18 @@ export const createOfferSchema = z.object({
 });
 export type CreateOffer = z.input<typeof createOfferSchema>;
 
+/**
+ * A bank or wallet transfer reference as printed (security review of 003e1ed): letters, digits, spaces and . _ / # : -
+ * only, with at least 3 letters or digits, so it has one normal form everywhere: the API's normalizeReference and the
+ * database's escrow.normalized_reference (0160) strip the rest and upper-case, and 0161 checks the same characters.
+ */
+export const TRANSFER_REFERENCE = /^[A-Za-z0-9 ._/#:-]+$/;
+export const transferReferenceSchema = z.string().trim().min(3).max(200)
+  .regex(TRANSFER_REFERENCE, "Write the reference with the letters, digits and . _ / # : - printed on the receipt.")
+  .refine((r) => r.replace(/[^A-Za-z0-9]/g, "").length >= 3, "A reference has at least 3 letters or digits.");
+
 export const depositSubmitSchema = z.object({
-  transferReference: z.string().trim().min(3).max(200),
+  transferReference: transferReferenceSchema,
   /** A photo of the bank / wallet receipt: JPEG, PNG or WebP, base64, at most 2.5 MB. */
   imageBase64: z.string().min(8).max(3_500_000).regex(/^[A-Za-z0-9+/]+=*$/),
 });
@@ -185,9 +195,9 @@ export const staffPayoutListSchema = z.object({
     ownerAmbiguous: z.boolean(),
   })),
 });
-export const staffPayoutConfirmSchema = z.object({ transferReference: z.string().trim().min(3).max(200), reason: z.string().trim().min(3).max(500) });
+export const staffPayoutConfirmSchema = z.object({ transferReference: transferReferenceSchema, reason: z.string().trim().min(3).max(500) });
 export const staffReasonSchema = z.object({ reason: z.string().trim().min(3).max(500) });
-export const staffRefundSchema = z.object({ transferReference: z.string().trim().min(3).max(200), reason: z.string().trim().min(3).max(500) });
+export const staffRefundSchema = z.object({ transferReference: transferReferenceSchema, reason: z.string().trim().min(3).max(500) });
 export const staffDisputeListSchema = z.object({
   disputes: z.array(z.object({
     id: z.uuid(), order: staffOrder, openedBy: z.enum(["brand", "creator"]), reason: z.string(), details: z.string(), status: z.enum(["open", "resolved"]),
@@ -201,7 +211,7 @@ export const staffDisputeListSchema = z.object({
 export const staffDisputeResolveSchema = z.object({
   resolution: z.enum(["full_release", "full_refund", "split"]),
   creatorShareMinor: z.number().int().min(1).max(100_000_000_000).optional(),
-  refundReference: z.string().trim().min(3).max(200).optional(),
+  refundReference: transferReferenceSchema.optional(),
   reason: z.string().trim().min(3).max(2000),
 });
 export const staffReviewListSchema = z.object({

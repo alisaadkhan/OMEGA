@@ -1,3 +1,4 @@
+import { TRANSFER_REFERENCE } from "@mushin/contracts";
 import type { Split } from "./money";
 
 /**
@@ -12,11 +13,16 @@ export type PostingKind = "deposit" | "hold_for_claim" | "claim_resolved" | "rel
 export type Posting = { kind: PostingKind; idempotencyKey: string; externalRef: string | null; entries: { account: LedgerAccount; delta: bigint }[] };
 
 /**
- * One form for a bank or provider reference (security review of 9449390): upper case, letters and digits only, so
+ * One form for a bank or provider reference (security review of 9449390): letters and digits only, upper case, so
  * "IBFT-778899", "ibft 778899" and "IBFT778899" are the same transfer everywhere a reference may be used only once.
  * The same rule is `escrow.normalized_reference` in migration 0160.
  */
-export const normalizeReference = (r: string): string => r.toUpperCase().replace(/[^A-Z0-9]/g, "");
+export const normalizeReference = (r: string): string => {
+  // Printable ASCII only (security review of 003e1ed): upper-casing other letters ("ı" → "I", "ß" → "SS") would give
+  // the API and the database different forms. Stripped first, then upper-cased, in the database's order.
+  if (!TRANSFER_REFERENCE.test(r.trim())) throw new RangeError("a reference has letters, digits, spaces and . _ / # : - only");
+  return r.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+};
 const ref = (r: string) => {
   const t = normalizeReference(r);
   if (t.length < 3 || t.length > 200) throw new RangeError("a bank or provider reference has 3 to 200 letters or digits");

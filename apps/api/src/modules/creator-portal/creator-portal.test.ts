@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canSeePrivateData, canTransition, CLAIM_STATES, DRAFT_FIELDS, editableField, hashClaimToken, LOCKED_FIELDS, maskEmail, newClaimToken, sha256Hex, tier1Decision,
 } from "./claim-state";
-import { checkLink, findContactLeaks, maskContactLeaks } from "./contact-leakage";
+import { checkLink, CONTACT_HOSTS, findContactLeaks, maskContactLeaks, maskLeaks } from "./contact-leakage";
 
 describe("claim state machine (spec B.2)", () => {
   it("a verified owner never drops back to unverified, and a rejected claim reopens only through review", () => {
@@ -131,3 +131,24 @@ describe("portfolio links are parsed, not pattern-matched (second security revie
     for (const bad of ["https://example.com/wa%2Eme/923001234567%ZZ", "https://example.com/x?to=wa%25252525252Eme"]) expect(checkLink(bad)).toMatchObject({ href: null, kinds: [] });
   });
 });
+
+describe("one contact-host list for text and links (security review of 003e1ed)", () => {
+  it("every contact and payment host is masked in text, plain, percent-encoded and double-encoded, with its kind", () => {
+    for (const g of CONTACT_HOSTS) {
+      for (const h of g.hosts) {
+        for (const written of [h, h.replaceAll(".", "%2E"), h.replaceAll(".", "%252E"), `https://www.${h}/pay/x1`, h.toUpperCase()]) {
+          const r = maskLeaks(`Reach me on ${written} today`);
+          expect({ written, kinds: r.kinds, text: r.text }).toEqual({ written, kinds: [g.kind], text: `Reach me on [${g.kind.replace("_", " ")} hidden] today` });
+          expect(checkLink(`https://example.com/go?to=${encodeURIComponent(written)}`).kinds).toContain(g.kind);
+        }
+      }
+    }
+  });
+
+  it("other words and ordinary links stay as written", () => {
+    for (const t of ["Shot in Lahore, otherwise.com is a client", "Reels on instagram.com/p/abc", "Let's meet at the mall", "Budget 50% upfront", "Rate: 5% off"]) {
+      expect(maskLeaks(t)).toEqual({ text: t, kinds: [] });
+    }
+  });
+});
+
