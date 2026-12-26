@@ -92,14 +92,20 @@ export async function profileByUrl(tx: SystemTx, platform: string, canonicalUrl:
   return p ?? null;
 }
 
-/** Catalogue handles on one platform that might be the same name written differently (narrowed further in code). */
-export async function similarHandles(tx: SystemTx, platform: string, letters: string, exceptProfile: string): Promise<{ handle: string; followers: number | null }[]> {
-  if (letters.length < 3) return [];
-  return [...(await tx.execute<{ handle: string; followers: number | null }>(sql`
-    select p.handle, p.followers from gcp.creator_profiles p join gcp.creators c on c.id = p.creator_id
-    where p.platform = ${platform} and p.id <> ${exceptProfile} and c.status = 'active' and p.added_via <> 'creator'
-      and lower(regexp_replace(p.handle, '[^a-zA-Z]', '', 'g')) like ${`${letters.slice(0, 3)}%`}
-    order by p.followers desc nulls last limit 200`))];
+/**
+ * Every listed handle on one platform (active creators: catalogue entries and creator-added accounts once verified),
+ * most followed first, for the look-alike comparison in code. No narrowing in SQL: the comparison folds homoglyphs, leet
+ * digits, decoration words and repeated letters, so a SQL prefix on the raw letters missed real look-alikes (security
+ * review, 26 Dec). shortcut: one query and a code-side comparison per automatic claim step; fine for the Pakistan-only
+ * catalogue (thousands of profiles a platform); past ~50k a platform, store handleSkeleton in an indexed column instead.
+ */
+export async function listedHandles(tx: SystemTx, platform: string, exceptProfile: string): Promise<string[]> {
+  const rows = await tx.execute<{ handle: string }>(sql`
+    select p.handle from gcp.creator_profiles p join gcp.creators c on c.id = p.creator_id
+    where p.platform = ${platform} and p.id <> ${exceptProfile} and c.status = 'active'
+      and (p.added_via <> 'creator' or not p.pending_creator_verification)
+    order by p.followers desc nulls last`);
+  return rows.map((r) => r.handle);
 }
 
 /** Another account's verified owner claim on this social account, if any. */

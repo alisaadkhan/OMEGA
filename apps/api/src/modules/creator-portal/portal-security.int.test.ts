@@ -219,6 +219,20 @@ describe("fourth security review (26 Dec)", () => {
     expect(await proofs(owner.claimId)).toBe(0);
   });
 
+  it("look-alikes of listed handles with decoration words, leet digits or repeated letters are all found", async () => {
+    const s = await app();
+    await listed("real@creator.pk"); // real.creator: starts with the decoration word "real"
+    for (const handle of ["s4na.bridal", "zaraa.bakes"]) await addCreator(db, { displayName: handle, primaryHandle: handle, primaryPlatform: "instagram", profiles: [{ platform: "instagram", handle, followers: 30_000, bio: "x" }] });
+    let n = 0;
+    for (const claimed of ["realcreator.official", "sana_bridal", "zara.bakes"]) {
+      const who = await person(`fan${n++}@example.pk`);
+      const claim = await s.claims.startFromUrl(who, `https://www.instagram.com/${claimed}`, "owner", `4.4.4.${n}`);
+      expect(await state(claim.claimId)).toEqual({ state: "pending_review", state_reason: "lookalike_handle" });
+      expect((await auto(s, claim.claimId, "tier3c_bio_code")).outcome).toBe("pending_review");
+      expect(await proofs(claim.claimId)).toBe(0);
+    }
+  });
+
   it("a claim link for a listed look-alike never verifies instantly, even from the contacted address", async () => {
     const s = await app();
     await addCreator(db, { displayName: "Zara Bakes", primaryHandle: "zara.bakes", primaryPlatform: "instagram", profiles: [{ platform: "instagram", handle: "zara.bakes", followers: 60_000, bio: "Cakes" }] });

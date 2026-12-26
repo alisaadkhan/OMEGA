@@ -31,8 +31,8 @@ const MAX_TOKEN_ATTEMPTS = 3;
  * automatic path, never read from a stored reason that a later step could overwrite (security review, 26 Dec).
  */
 async function lookalikeOf(tx: SystemTx, p: { id: string; platform: string; handle: string }): Promise<string | null> {
-  const similar = (await repo.similarHandles(tx, p.platform, handleSkeleton(p.handle), p.id)).find((h) => isLookalike(h.handle, p.handle));
-  return similar?.handle ?? null;
+  if (handleSkeleton(p.handle).length < 3) return null;
+  return (await repo.listedHandles(tx, p.platform, p.id)).find((h) => isLookalike(h, p.handle)) ?? null;
 }
 
 export function createClaimCore(d: ClaimDeps) {
