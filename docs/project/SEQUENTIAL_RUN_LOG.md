@@ -17,7 +17,7 @@ taken from the locked master plan of 25 Dec (Stage 4 full verification, Stage 5 
 | Stage | Scope | Status | Commit |
 |---|---|---|---|
 | 2 | CP-4 creator portal, end to end | PASS | `96be2d5` |
-| 3 | CP-5 escrow marketplace, end to end, live money off | NOT STARTED | — |
+| 3 | CP-5 escrow marketplace, end to end, live money off | PASS | `9449390` |
 | 4 | CP-7 full verification and test campaign | NOT STARTED | — |
 | 5 | Diagrams | NOT STARTED | — |
 | 6 | CP-8 final documents and PDFs | NOT STARTED | — |
@@ -252,3 +252,99 @@ catalogue; past ~50k profiles a platform, store the skeleton in an indexed colum
 | creator-portal unit | 0 | `Test Files  2 passed (2)` / `Tests  61 passed (61)` |
 | creator-portal int (`mushin_test_s3`, :54331) | 0 | `Test Files  3 passed (3)` / `Tests  38 passed (38)` |
 | API typecheck, lint of the changed files | 0 | — |
+
+## Stage 3 — CP-5 escrow marketplace, end to end, live money OFF — PASS
+
+Commit: `9449390` on `feat/overnight-2026-12-24` (local only, not pushed). Migration
+`0159_escrow_marketplace_completion.sql` with its byte-identical mirror
+`supabase/migrations/20261001000159_escrow_marketplace_completion.sql` (`cmp` identical); additive with the four
+stated, non-destructive exceptions in its header (two 0157 guards relaxed only so a dispute split can be paid, the
+leakage context check widened, the API role's policy UPDATE narrowed, a definer function for brand names); forced RLS on
+every new table; `0154`–`0158` untouched. Next migration: `0160`. Paddle (`explorer` / `growth` / `scale`) and
+`wp.credit_ledger` untouched. **Live money stays OFF**: `live_money_enabled` defaults to `false`, cannot be set by any
+route or staff role, and cannot be `true` before the founder has confirmed the numbers and a commission is set.
+
+### Item-by-item closure
+
+| Item (mega prompt D.1–D.5, Stage 3 brief) | Where | Done |
+|---|---|---|
+| Policy settings (commission, tax, auto-release 72 h, clearance 72 h, unclaimed expiry 14 d, payout cooldown 72 h, refund rule), every number `REQUIRES_FOUNDER_CONFIRMATION`; a changed number needs confirming again; live switch OFF and DB-owner only | 0159 §1 `policy_guard`, `policy.ts`, `staff-routes.ts` `/admin/v1/escrow/policy` (+ `/confirm`) | yes |
+| Deposit rail: one provider-agnostic `PaymentRailAdapter`; pilot `ManualVerifiedRailAdapter` (brand bank/wallet transfer + receipt image, staff match on the statement, reference used once); future PSP adapters fail closed; Paddle untouched | `manual-rail.ts`, `deals.ts` `submitDeposit`, `staff-service.ts` `decideDeposit`, 0159 `deposit_submissions` | yes |
+| Payout security: destination encrypted (AES-GCM, last 4 only shown), change needs a sign-in in the last 15 min, 72 h cooldown, security alert logged (no email), staff verify the method, payout only to the verified owner | `payouts.ts`, 0159 `payout_method_events`, 0157 `payouts_guard` | yes |
+| Tables: milestones, change requests, deliverables, disputes, reviews (deal-gated, immutable), events/timeline (append-only, also the chat), invoices, deposit submissions, payout-method events | 0159 §3–§12 | yes |
+| Lifecycle D.3 incl. case 14 (a change order's extra deposit before the extra work) | `deals.ts`, `settle.ts`, `order-state.ts` (0157, 289 pairs), int tests | yes |
+| Jobs: 72 h auto-release with the 24 h warning, Day-14 unclaimed refund with reminders on days 2/5/10, dry-run preview, concurrency (auto-release vs dispute at the same moment: one wins, ledger whole); scheduled in the worker every 5 minutes (`escrow_timers`, system queue), each step refuses to move money while live money is off | `jobs.ts`, `apps/worker/src/schedules.ts` + `main.ts`, `/admin/v1/escrow/timers/run` (`dryRun`), int + schedule tests | yes |
+| Routes: `/v1/deals/*` (brand), `/v1/creator/deals/*`, `/v1/payouts/*`; `/admin/v1/escrow/*` deposits, payouts/holds, refunds, disputes, reviews, policy, ledger reconcile, timers — RBAC (read Admin+, money decisions Super Admin with two-factor), audit on every decision, Idempotency-Key on every write | `routes.ts`, `staff-routes.ts`, `staff/permissions.ts` | yes |
+| Contact details hidden in the brief, workroom messages and reviews before and after funding, logged for staff in the Contact Sharing queue, where a warning counts toward the 2026-12-14 two-warning rule; spec edge case 15 strings ("Post at 03:00 PM", "100,000 views", "2026-12-14") left alone | `portal-data.ts` `maskOrderText`, `deals.ts`, `creator-portal/staff-routes.ts`, `creator-portal.test.ts` | yes |
+| Spec edge cases 7, 8, 11–15: a transfer reference used once (any letter case, at submission and again at verification), approve/auto-release vs dispute race, payable-awaiting-claim, payout-method change cooldown, partial split, change order, false positives | `deals.ts`, `settle.ts`, `payouts.ts`; `deals.int.test.ts`, `escrow.int.test.ts`, `escrow-http.int.test.ts` | yes |
+| Cross-tenant negatives (spec section 11): another brand and another creator get 404 on the order, see nothing in their lists, cannot post in it, and another creator's payout balances stay at zero | `escrow-http.int.test.ts`, `deals.int.test.ts`, E2E outsider 404 | yes |
+| Frontend: Unified Order Workroom (Work / Messages / Changes / Money, timeline, milestones, deposit panel, banners "Funds secured…", step dialogs), brand checkout from the creator panel, from Approach and from a campaign's creator terms, dispute and review flows, `/dashboard/orders`, `/creator/orders`, `/creator/payouts` (masked method, cooldown, history), deal reviews on the creator panel; printable invoices, receipts and the creator's payment statement (Print or save as PDF, built from text nodes only) | `components/orders/*`, `creator/Payouts.tsx`, `CreatorMarketplace.tsx`, `Approach.tsx`, `CampaignRoster.tsx`, `Dashboard.tsx`, `CreatorPortal.tsx` | yes |
+| A dialog opened from inside another (checkout over Approach or the creator panel): only the newest takes Escape and Tab, so one Escape closes one dialog | `lib/modal-focus.ts` (+ test), E2E | yes |
+| `/_omega_` Marketplace: Escrow & Deposits (receipts, refunds, ledger check, timers preview/run), Payouts & Holds, Disputes (split preview), Reviews (hide/show), Marketplace Policy (Live money ON/OFF banner, `REQUIRES_FOUNDER_CONFIRMATION` badges) | `staff/EscrowPages.tsx`, `staff/EscrowCasePages.tsx`, `nav.ts`, `StaffPortal.tsx` | yes |
+| Tests: E2E (customer escrow phase + staff Marketplace pages), idempotency, zero-sum ledger | `scripts/e2e-customer/escrow.mjs`, `escrow-seed.ts`, `e2e-staff/journey.mjs`, `escrow/*.int.test.ts`, `deal-copy.test.ts` | yes |
+| Bundle: escrow screens are lazy route chunks (`Orders` 58.9 kB); `@mushin/contracts` marked `"sideEffects": false` (pure zod schemas, no registries or `.meta()`), so schemas no page on the first load uses leave the entry chunk. The production bundle was smoke-checked through `vite preview` with every non-local request aborted: 4 public pages render, all 9 chunks import, 0 script errors | `packages/contracts/package.json`; smoke script in the job's temp folder | yes |
+| Design: same tokens (`#0A0F24` / `#06B6D4` / `#0E7490` text on light), WCAG 2.2 AA (axe in E2E), 375–1440 px | as above | yes |
+
+### Found and fixed while gating Stage 3
+
+| # | Found by | Problem | Fix |
+|---|---|---|---|
+| 1 | first full customer E2E | The escrow seed used top-level `await` in a CommonJS folder and crashed | Wrapped in `main()` |
+| 2 | escrow E2E | Audit check looked for the wrong target; ambiguous Message box; star ratings used `aria-label` without a role (axe `aria-prohibited-attr`) on the Workroom and the staff Reviews page | Check `target_id = orderId` + `metadata.depositId`; exact label; `role="img"` / `radiogroup` |
+| 3 | escrow E2E | The page init script put the old sign-in back on every reload, so the stale sign-in check could not run | Init script sets the session only when none is stored |
+| 4 | full customer E2E (axe) | Timeline chips `text-slate-500` on `bg-slate-100` at 12 px: contrast below 4.5:1 | `text-slate-600`; chips are inline blocks so wrapped text keeps its shape |
+| 5 | scope re-read (D.3, D.5, section 8, 9, 11) | Escrow timers ran only from the staff console; no funded-order button in Approach or a campaign; invoices and statements not printable; spec edge case 15 strings and Creator-vs-Creator negatives not tested | Worker schedule `escrow_timers` (5 min); `FundedOrderAction` in Approach and the campaign terms drawer; `printStatement`; tests added |
+| 6 | E2E of the Approach checkout | Two open dialogs both took Escape and Tab (also true before Stage 3 for the creator panel and its checkout) | `modalStack` in `useModalFocus`: only the newest dialog takes the keyboard; Escape uses `stopImmediatePropagation` |
+| 7 | escrow E2E on a reused database | The fixed transfer reference `IBFT-E2E-0001` was refused as already used (the edge case 7 guard working); no test covered that refusal | E2E reference per run; int test: same reference in another letter case → 409 `reference_used` |
+| 8 | screenshots at 375 px | Payment history titles cut to "E2…"; the payout method card squeezed the account title one word per line | Title on its own line on phones; 12rem basis lets the badge wrap |
+| 9 | production build (+8 kB entry chunk) | `@mushin/contracts` re-exports all schemas and had no `sideEffects` flag, so every zod schema was in the entry chunk | `"sideEffects": false`: entry 817.06 → 763.15 kB (gzip 243.28 → 228.26), smoke-checked |
+
+
+### Gate (final code; raw lines and exit codes)
+
+Working tree = the Stage 3 commit's files. DB tests on the disposable cluster `127.0.0.1:54331` (fresh database
+`mushin_test_stage3_full`); `:54330` and the port-5432 `postmaster.pid` untouched. Logs in the job's temp folder.
+
+| Gate | Command | Exit | Result |
+|---|---|---|---|
+| Typecheck (root) | `npm run -s typecheck` | 0 | clean |
+| Lint | `npm run -s lint` | 0 | clean |
+| Boundaries | `npm run -s boundaries` | 0 | `✔ no dependency violations found (755 modules, 3313 dependencies cruised)` |
+| Unit | `npm run -s test:unit` | 0 | `Test Files  139 passed (139)` / `Tests  1016 passed (1016)` |
+| Frontend typecheck | `npx tsc --noEmit -p tsconfig.json` | 0 | clean |
+| Frontend tests | `npx vitest run` | 0 | `Test Files  29 passed (29)` / `Tests  130 passed (130)` |
+| Frontend production build | `NODE_ENV=production npx vite build` (after the `sideEffects` fix) | 0 | entry `index-*.js` **763.15 kB / gzip 228.26 kB** (baseline 799.17 / 238.26: −36.02 / −10.00; Stage 2 809.04 / 241.48: −45.89 / −13.22). Route chunks: Dashboard 382.53, StaffPortal 439.68, Orders 58.85, CreatorPortal 49.65 kB |
+| Production bundle smoke | `vite preview` + Chrome, every non-local request aborted | 0 | 4 public pages render, 9 chunks import, 0 script errors |
+| Integration (full, fresh DB) | `TEST_DATABASE_URL=…54331/mushin_test_stage3_full npx vitest run --project int` without the 4 Meilisearch files | 0 | `Test Files  103 passed \| 6 skipped (109)` / `Tests  965 passed \| 14 skipped (979)`, 4270.87 s. Skipped: the 5 live/paid-provider files and the acceptance corpus (same 6 as before). **NOT RUN**: the 4 Meilisearch files (Meilisearch stays stopped, owner rule) |
+| Customer E2E | `E2E_PG_PORT=54331 npm run -s e2e:customer` | 0 | run `customer-20261226-113511-1`: main **129/0**, break-it **51/0**, after-restart **54/0**, creator **47/0**, escrow **47/0** (incl. Approach checkout + one-Escape, printable invoice, payouts stale/fresh sign-in, 375 px layout and axe on Workroom and Payouts, no console errors, no 5xx) |
+| Staff E2E | `E2E_PG_PORT=54331 npm run -s e2e:staff` | 0 | run `staff-20261226-115120-1`: **81/0** (incl. the five Marketplace pages for Admin, Live money OFF banner, `REQUIRES_FOUNDER_CONFIRMATION` badge, ledger balanced) |
+| Migration mirror | `cmp 0159 … 20261001000159 …` | 0 | identical |
+
+
+### Limits, NOT RUN and stubs (stated, not hidden)
+
+- **NOT RUN:** the 4 Meilisearch integration files (Meilisearch stays stopped, owner rule). Search in the E2E runs
+  PostgreSQL-only.
+- **By design, not live:** future PSP adapters (NayaPay / Safepay / PayFast / Raast) are typed stubs that refuse
+  every call. No webhook is accepted; no money moves through an API. Payout, receipt and security-alert e-mails are
+  logged only (`delivery = 'logged_only'`).
+- **Live money is OFF** everywhere, including the escrow timers the worker now runs. The E2E switches it on only in
+  its disposable `mushin_e2e` database, then off again.
+- **Print:** "Print or save as PDF" opens a plain page and calls the browser's print. The E2E checks the page's
+  content with `print()` stubbed; real printing and PDF output were not tested in this environment.
+- **Nested dialogs:** the one-Escape fix covers dialogs built on `useModalFocus` (Approach, the creator-portal
+  dialogs, the checkout). Panels with their own Escape handler are still closed by an Escape no dialog takes.
+- Load, stress, soak, fault-injection and the whole-application inventory are Stage 4 (CP-7) work. They were not
+  part of this gate.
+
+### Founder decisions needed (NEEDS APPROVAL; nothing below is switched on)
+
+1. Commission rate, tax withholding and every timer (auto-release, clearance, unclaimed expiry, payout cooldown):
+   all `REQUIRES_FOUNDER_CONFIRMATION`; no commission is set.
+2. Switching live money on: a database-owner step after the founder confirms (no route or staff role can do it).
+3. The escrow deposit account shown to brands reuses the bank-transfer account already on the Billing page
+   (`BankTransfer.tsx`); confirm it is the right account for marketplace deposits.
+4. Money decisions (verify deposits, send payouts and refunds, resolve disputes, change the policy) are Super Admin
+   with two-factor; Admin reads every queue and moderates reviews. Confirm the split.
+5. Escrow terms and the Creator Agreement escrow clauses: legal text to approve (checkout shows a plain summary).
+6. Payout and receipt e-mails: MUSHIN sends none yet (alerts are logged only).
