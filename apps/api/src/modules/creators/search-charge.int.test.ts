@@ -72,7 +72,7 @@ describe("catalogue search price", () => {
       const c = await customer();
       const first = await creators.search(c, req("Sana"));
       expect(first).toMatchObject({ charged: true, creditsCharged: 50, page: 1, total: 7 });
-      expect(first.platformCounts).toEqual({ instagram: 7, tiktok: 0, youtube: 0 }); // the whole result set, not the page
+      expect(first.platformCounts).toEqual({ instagram: 7, tiktok: 0, youtube: 0, facebook: 0 }); // the whole result set, not the page (Facebook: Stage 2)
       const pages = [first];
       while (pages.at(-1)?.nextCursor) pages.push(await creators.search(c, req("Sana", {}, pages.at(-1)?.nextCursor)));
       expect(pages.map((p) => p.page)).toEqual([1, 2, 3, 4]);

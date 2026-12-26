@@ -74,7 +74,8 @@ export function contentPerformance(p: StandardProfile, o: { youtubeDerived?: boo
 }
 
 export type V3Input = {
-  platform: CreatorPlatform;
+  /** Facebook (or any platform without a rule) is never measured by MUSHIN: awaiting assessment, never eligible. */
+  platform: CreatorPlatform | "facebook";
   followers: number | null;
   following: number | null;
   /** Follower count is fresh (elig-2 freshness: 90 days, YouTube 30). */
@@ -88,7 +89,8 @@ export type V3Status = "eligible" | "below_minimum" | "awaiting_assessment";
 export type V3Result = { version: typeof ELIGIBILITY_V3; status: V3Status; reasons: string[]; warnings: string[] };
 
 export function evaluateV3(i: V3Input, rules: Record<CreatorPlatform, V3Rule> = ELIG3_RULES): V3Result {
-  const r = rules[i.platform];
+  const r = (rules as Partial<Record<string, V3Rule>>)[i.platform];
+  if (!r) return { version: ELIGIBILITY_V3, status: "awaiting_assessment", reasons: ["platform_not_measured"], warnings: [] };
   const below: string[] = [];
   const missing: string[] = [];
   const warnings: string[] = [];

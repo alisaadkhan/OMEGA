@@ -32,6 +32,15 @@ export const STAFF_PERMISSIONS = {
   // checks (edits creators and decides reports in Creator Checks and Reported Profiles).
   "catalogue.review.read": ALL,
   "catalogue.review.decide": ALL,
+  // Creator portal (Stage 2): claim and demographics queues for any staff member; contact-sharing warnings count toward
+  // the 2026-12-14 Terms suspension rule, so issuing one is for admins.
+  "creator_claims.read": ALL,
+  "creator_claims.decide": ALL,
+  "creator_claims.proof.read": ALL,
+  "creator_demographics.read": ALL,
+  "creator_demographics.decide": ALL,
+  "conduct.leakage.read": ALL,
+  "conduct.leakage.decide": ADMIN,
   // Owner, 30 Nov: Support views every user's account (plan, credits, people, activity) and the stats, without changing
   // them, and approves trials. Credits, plans, suspensions, pricing and staff stay with Admin and the CEO.
   "ops.account.read": ALL,
@@ -113,7 +122,7 @@ export const isViewOnly = (a: StaffAction): boolean => a.endsWith(".read") || a 
  * and deciding country, brand, age and customer reports. Admin or CEO only, and every change is audited. Passkeys were
  * removed on 9 Dec (owner): no other action asks for more than the role.
  */
-export const TWO_FACTOR_ACTIONS: ReadonlySet<StaffAction> = new Set<StaffAction>(["catalogue.review.decide", "ops.inbox.reply"]);
+export const TWO_FACTOR_ACTIONS: ReadonlySet<StaffAction> = new Set<StaffAction>(["catalogue.review.decide", "ops.inbox.reply", "creator_claims.decide", "creator_demographics.decide", "conduct.leakage.decide"]);
 
 /**
  * High-impact actions that need a second person (staff spec §2), who may request them, and whether the approver must be

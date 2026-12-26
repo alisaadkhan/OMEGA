@@ -42,7 +42,7 @@ async function setup() {
   const identity = createIdentityModule({ db, autoTrial: billing.startTrial });
   const platform = createPlatformModule({ db, ttlHours: 24 });
   const big = { limit: 1000, windowSeconds: 60 };
-  const limiter = new MemoryRateLimiter({ ip: big, user: big, auth: big, ai: big, lookup: big, jobs: big, workspaceJobs: big, callback: big });
+  const limiter = new MemoryRateLimiter({ ip: big, user: big, auth: big, ai: big, lookup: big, jobs: big, workspaceJobs: big, callback: big, claim: { limit: 1000, windowSeconds: 3600 }, verify: { limit: 1000, windowSeconds: 3600 } });
   const staff = createStaffModule({ db, tokens: createStaffTokens("c".repeat(48)), encryptionKey: Buffer.alloc(32, 4) });
   const storage = new MemoryStorage();
   const attachments = createAttachments({ db, storage });

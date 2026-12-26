@@ -44,6 +44,10 @@ export type ApproachDeps = {
   inboxEveryMs?: number;
   /** Attachments (owner, 9 Dec); null or unset = emails without files only. */
   files?: ApproachFiles | null;
+  /** Creator portal (Stage 2): a claim link for the first email (CREATOR_CLAIM_LINKS on); null = none. */
+  claimLink?: ((creatorId: string, recipientHash: string) => Promise<string | null>) | null;
+  /** Creator portal (Stage 2): contact details in a brand's message are logged for staff (log only). */
+  onBrandMessage?: ((o: { userId: string; workspaceId: string; approachId: string; text: string }) => Promise<void>) | null;
 };
 
 /** Abuse limit: one person sends at most this many Approach emails an hour. */
@@ -185,10 +189,10 @@ export function createApproachService(deps: ApproachDeps) {
   }
 
   /** A brand's message in the creator email design (apps/api/src/email/templates/creator-approach.ts). No contact details either way. */
-  const brandEmail = (o: { brand: string; subject: string; body: string; hash: string; token: string; first: boolean; files?: readonly { file_name: string; content_type: string; size_bytes: number | null }[] }) =>
+  const brandEmail = (o: { brand: string; subject: string; body: string; hash: string; token: string; first: boolean; files?: readonly { file_name: string; content_type: string; size_bytes: number | null }[]; claimUrl?: string | null }) =>
     creatorApproachEmail.render(
       {
-        brand: o.brand, subject: o.subject, body: o.body, first: o.first, unsubscribeUrl: unsubscribeUrl(o.hash), replyMailto: deps.mailbox ? `mailto:${replyAddress(deps.mailbox, o.token)}` : null,
+        brand: o.brand, subject: o.subject, body: o.body, first: o.first, unsubscribeUrl: unsubscribeUrl(o.hash), replyMailto: deps.mailbox ? `mailto:${replyAddress(deps.mailbox, o.token)}` : null, claimUrl: o.claimUrl ?? null,
         files: (o.files ?? []).map((f) => ({ fileName: f.file_name, contentType: f.content_type, sizeBytes: f.size_bytes })),
       },
       deps.appUrl,
@@ -347,8 +351,11 @@ export function createApproachService(deps: ApproachDeps) {
         const held = await deps.billing.engine.reserve(tx, ctx.workspaceId, { action, confirmedCost: price, refType: "approach", refId: a.id }, actor(ctx));
         return { approachId: a.id, messageId: m?.id ?? "", to, token, subject, brand, reservationId: held.reservationId, joined, name, files };
       });
+      // Best effort: a claim link or the leakage log never stops the email.
+      const claimUrl = deps.claimLink ? await deps.claimLink(input.creatorId, prepared.to.hash).catch((err: unknown) => { deps.logger.warn({ err }, "claim link not created"); return null; }) : null;
+      await deps.onBrandMessage?.({ userId: ctx.userId, workspaceId: ctx.workspaceId, approachId: prepared.approachId, text: input.message }).catch((err: unknown) => deps.logger.warn({ err }, "brand leakage log failed"));
       try {
-        const mail = brandEmail({ brand: prepared.brand, subject: prepared.subject, body, hash: prepared.to.hash, token: prepared.token, first: true, files: prepared.files });
+        const mail = brandEmail({ brand: prepared.brand, subject: prepared.subject, body, hash: prepared.to.hash, token: prepared.token, first: true, files: prepared.files, claimUrl });
         await send({ workspaceId: ctx.workspaceId, files: prepared.files, messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: mail.subject, text: mail.text, html: mail.html, creator: prepared.name });
       } catch (err) {
         await deps.db.withTenant(tenant(ctx), async (tx) => {
@@ -419,6 +426,7 @@ export function createApproachService(deps: ApproachDeps) {
         if (m && files.length > 0) await deps.files?.link(tx, ctx, m.id, files);
         return { messageId: m?.id ?? "", to, token: a.reply_token, subject: a.subject, brand: (ws?.name ?? "").trim() || "A brand", name, files };
       });
+      await deps.onBrandMessage?.({ userId: ctx.userId, workspaceId: ctx.workspaceId, approachId: id, text: message }).catch((err: unknown) => deps.logger.warn({ err }, "brand leakage log failed"));
       try {
         const mail = brandEmail({ brand: prepared.brand, subject: prepared.subject, body, hash: prepared.to.hash, token: prepared.token, first: false, files: prepared.files });
         await send({ workspaceId: ctx.workspaceId, files: prepared.files, messageId: prepared.messageId, to: prepared.to.value, hash: prepared.to.hash, token: prepared.token, subject: mail.subject, text: mail.text, html: mail.html, creator: prepared.name });

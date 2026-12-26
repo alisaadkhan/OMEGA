@@ -88,6 +88,7 @@ function SearchCreatorCardView({
             </span>
             <span className="mb-2 block text-xs font-medium text-slate-500">@{creator.handle}</span>
             <span className="mb-2 flex flex-wrap gap-1.5">
+              {creator.claimed && <span title="The creator claimed this profile on MUSHIN and verified it" className="rounded-full bg-[#ecfeff] px-2 py-0.5 text-[10px] font-semibold text-[#0E7490] ring-1 ring-[#06B6D4]/40">Claimed by creator</span>}
               {creator.provenCreator && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Verified Creator</span>}
               {creator.creatorTier && <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">{creator.creatorTier === "celebrity_mega" ? "Celebrity / Mega · 1M+" : creator.creatorTier.replace("_", " ")}</span>}
               {creator.approachable && <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700">Approachable</span>}
@@ -129,7 +130,7 @@ function SearchCreatorCardView({
               <button onClick={onShortlist} title="Save to shortlist" aria-label={`Save ${creator.name} to a shortlist`} className="rounded-xl border border-slate-200/70 p-2.5 text-slate-400 transition-colors hover:bg-slate-50 hover:text-[#06B6D4] focus:outline-none focus:ring-2 focus:ring-[#06B6D4]/50 disabled:opacity-50">
                 <Bookmark aria-hidden className="h-4 w-4" />
               </button>
-              <ReviewCreatorButton creatorId={creator.id} creatorName={creator.name} platform={creator.platform} sourceMode={sourceMode} compact />
+              <ReviewCreatorButton creatorId={creator.id} creatorName={creator.name} platform={creator.platform === "facebook" ? null : creator.platform} sourceMode={sourceMode} compact />
             </div>
           </div>
         </div>

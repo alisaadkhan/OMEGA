@@ -254,6 +254,14 @@ export const apiSchema = sharedObject
     // AI_REVIEW_ENABLED=true, a token, a model and a daily call cap above 0 (each a deliberate step, never a default).
     // The token is a server secret: never stored in the database, never returned to the browser.
     AI_REVIEW_ENABLED: z.enum(["true", "false"]).default("false"),
+    // Creator portal (Stage 2, CP-4). Each is off until the founder approves it:
+    // CREATOR_CLAIM_LINKS adds a "claim your profile" link to the first Approach email; CREATOR_BIO_FETCH lets claim
+    // checks read public link-in-bio and profile pages (SSRF-safe fetcher; off = a person checks instead).
+    CREATOR_CLAIM_LINKS: z.enum(["on", "off"]).default("off"),
+    CREATOR_BIO_FETCH: z.enum(["on", "off"]).default("off"),
+    // Tier 2 Google sign-in for YouTube claims (scope youtube.readonly). Works only with both values and YOUTUBE_API_CALLS=on.
+    YOUTUBE_OAUTH_CLIENT_ID: z.string().regex(/^[\w.-]+\.apps\.googleusercontent\.com$/, "must be a Google OAuth client id").optional(),
+    YOUTUBE_OAUTH_CLIENT_SECRET: z.string().min(10).optional(),
     HF_TOKEN: z.string().regex(/^hf_[A-Za-z0-9]{20,}$/, "must be a Hugging Face access token (hf_…)").optional(),
     AI_REVIEW_MODEL: z.string().regex(/^[\w.-]+\/[\w.-]+(?::[\w.-]+)?$/, "must be a Hub model id, e.g. org/model").optional(),
     AI_REVIEW_MODEL_REVISION: z.string().regex(/^[\w.-]{1,64}$/).optional(),

@@ -1,20 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import { BadgeDollarSign, BarChart3, ClipboardList, Send, CreditCard, Flag, LayoutGrid, LifeBuoy, Mail, Radar, Settings, Shield, ShieldCheck, UserCog, Users, type LucideIcon } from "lucide-react";
-import { creatorFlagListSchema, staffOverviewSchema } from "@mushin/contracts";
+import { BadgeCheck, BadgeDollarSign, BarChart3, ClipboardList, Send, CreditCard, Flag, LayoutGrid, LifeBuoy, Mail, MessageSquareWarning, PieChart, Radar, Settings, Shield, ShieldCheck, UserCog, Users, type LucideIcon } from "lucide-react";
+import { creatorFlagListSchema, staffClaimListSchema, staffOverviewSchema } from "@mushin/contracts";
 import type { AdminRole } from "../../admin/AdminAuthContext";
 import { adminRequest } from "../../admin/adminApi";
 
 /** Staff portal sections (owner design, 22 Nov). The server enforces every permission again; this only hides links. */
 export type StaffView =
   | "overview" | "users" | "subscriptions" | "tickets" | "scans"
-  | "checks" | "reports"
+  | "checks" | "reports" | "claims" | "demographics" | "conduct"
   | "stats" | "staff" | "trials" | "activity" | "outreach" | "rates" | "inbox" | "emails" | "settings";
 
 const ALL: AdminRole[] = ["support", "admin", "super_admin"];
 const ADMINS: AdminRole[] = ["admin", "super_admin"];
 // Owner, 30 Nov: Support sees Overview, Users, Tickets, Creator Checks, Reported Profiles, Trials, Stats and Settings.
-export type BadgeKey = "tickets" | "scans" | "checks" | "reports";
+export type BadgeKey = "tickets" | "scans" | "checks" | "reports" | "claims";
 export type NavItem = { id: StaffView; label: string; icon: LucideIcon; roles: AdminRole[]; badge?: BadgeKey };
 
 export const NAV: { group: string; items: NavItem[] }[] = [
@@ -33,6 +33,10 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { id: "checks", label: "Creator Checks", icon: ShieldCheck, roles: ALL, badge: "checks" },
       { id: "reports", label: "Reported Profiles", icon: Flag, roles: ALL, badge: "reports" },
+      // Creator portal (Stage 2): ownership claims, creator-reported audiences, and contact details shared in messages.
+      { id: "claims", label: "Creator Claims", icon: BadgeCheck, roles: ALL, badge: "claims" },
+      { id: "demographics", label: "Demographics", icon: PieChart, roles: ALL },
+      { id: "conduct", label: "Contact Sharing", icon: MessageSquareWarning, roles: ALL },
     ],
   },
   {
@@ -67,11 +71,13 @@ export function useNavBadges(_role: AdminRole): Partial<Record<BadgeKey, number>
   const overview = useQuery({ queryKey: ["admin", "overview"], queryFn: () => adminRequest("/admin/v1/ops/overview", staffOverviewSchema), ...opt });
   const review = useQuery({ queryKey: ["admin", "nav", "review"], queryFn: () => adminRequest("/admin/v1/catalogue/review?kind=country&offset=0", reviewCounts), ...opt });
   const flags = useQuery({ queryKey: ["admin", "nav", "flags"], queryFn: () => adminRequest("/admin/v1/catalogue/flags?status=pending", creatorFlagListSchema), ...opt });
+  const claims = useQuery({ queryKey: ["admin", "creator-claims", "pending_review"], queryFn: () => adminRequest("/admin/v1/creator-claims?filter=pending_review", staffClaimListSchema), ...opt });
   const c = review.data?.counts;
   return {
     tickets: overview.data?.openTickets,
     scans: overview.data?.openJobs,
     checks: c ? c.country + c.minor + c.organisation + c.assessment : undefined,
     reports: flags.data?.counts.pending,
+    claims: claims.data?.counts.pending_review,
   };
 }

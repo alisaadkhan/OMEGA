@@ -327,6 +327,60 @@ export function normalizeProfileUrl(input: string): { platform: CreatorPlatform;
   return null;
 }
 
+/** Catalogue platforms: the measured three plus Facebook, whose data only the creator, staff or a submitted link supply. */
+export type CatalogPlatform = CreatorPlatform | "facebook";
+export const CATALOG_PLATFORMS: readonly CatalogPlatform[] = [...PLATFORMS, "facebook"];
+export const isMeasuredPlatform = (p: string): p is CreatorPlatform => (PLATFORMS as readonly string[]).includes(p);
+
+/** Facebook paths that are app pages, posts or groups, not a person's or page's own profile. */
+const FACEBOOK_PAGES = new Set([
+  "pages", "groups", "events", "watch", "marketplace", "share", "sharer", "sharer.php", "photo", "photo.php", "photos", "story.php", "permalink.php",
+  "login", "login.php", "help", "policies", "privacy", "ads", "business", "gaming", "reel", "reels", "videos", "hashtag", "l.php", "dialog", "plugins",
+  "home.php", "settings", "notifications", "messages", "friends", "search", "public", "pg", "profile.php", "people", "media", "live", "fundraisers",
+]);
+
+/**
+ * A Facebook profile or page link → one canonical form (Stage 2): facebook.com/<username> (lower case), or
+ * facebook.com/profile.php?id=<number> for numeric ids (profile.php, /people/<name>/<id>, /pages/<name>/<id>), whose
+ * number is also returned as the platform's own account id. Display names never match a profile; only these forms do.
+ */
+export function normalizeFacebookUrl(input: string): { canonicalUrl: string; platformAccountId: string | null } | null {
+  let url: URL;
+  try {
+    url = new URL(/^https?:\/\//i.test(input.trim()) ? input.trim() : `https://${input.trim()}`);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.toLowerCase().replace(/^(www\.|m\.|web\.|mbasic\.)/, "");
+  if (host !== "facebook.com" && host !== "fb.com") return null;
+  const parts = url.pathname.split("/").filter(Boolean).map((x) => x.toLowerCase());
+  const numeric = (v: string | null | undefined) => (v && /^\d{5,20}$/.test(v) ? v : null);
+  const id =
+    (parts[0] === "profile.php" ? numeric(url.searchParams.get("id")) : null) ??
+    ((parts[0] === "people" || parts[0] === "pages") && parts.length >= 3 ? numeric(parts[2]) : null) ??
+    (parts.length === 1 ? numeric(parts[0]) : null);
+  if (id) return { canonicalUrl: `https://facebook.com/profile.php?id=${id}`, platformAccountId: id };
+  const first = parts[0];
+  if (!first || FACEBOOK_PAGES.has(first) || !/^[a-z0-9.]{5,50}$/.test(first) || /^\.|\.$/.test(first)) return null;
+  return { canonicalUrl: `https://facebook.com/${first}`, platformAccountId: null };
+}
+
+/** Any catalogue profile link: the measured platforms first (unchanged rules), then Facebook. */
+export function normalizeCatalogProfileUrl(input: string): { platform: CatalogPlatform; canonicalUrl: string; platformAccountId: string | null } | null {
+  const measured = normalizeProfileUrl(input);
+  if (measured) return { ...measured, platformAccountId: null };
+  const fb = normalizeFacebookUrl(input);
+  return fb ? { platform: "facebook", ...fb } : null;
+}
+
+/** The handle shown for a canonical URL: "@name", or the numeric id for a Facebook profile.php link. */
+export function handleFromCanonical(canonicalUrl: string): string {
+  const id = /profile\.php\?id=(\d+)$/.exec(canonicalUrl)?.[1];
+  if (id) return id;
+  const last = canonicalUrl.replace(/\/$/, "").split("/").pop() ?? "";
+  return last.replace(/^@/, "");
+}
+
 /** SRS §5.5: only MUSHIN staff can lift the possible-minor protection. */
 export function isMinorProtected(c: { isMinor: boolean; minorOverrideByStaffId: string | null }): boolean {
   return c.isMinor && c.minorOverrideByStaffId === null;

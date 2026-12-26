@@ -1,4 +1,4 @@
-/* global process, console -- Node script */
+/* global process, console, Buffer -- Node script */
 // Local-only sign-in stub for customer E2E: one JWKS on :4999 and ES256 tokens (Supabase claim shape) for fixed test
 // identities, written to ./identities.json. Real Supabase sign-in is not exercised by this stub.
 import { createServer } from "node:http";
@@ -19,6 +19,10 @@ const people = {
   invitee: { sub: "66666666-6666-4666-8666-666666666666", email: "invitee@e2e.test", name: "Ivy Invitee" },
   // Signed up but never opened the confirmation link (owner directive 2026-11-15: the API serves such an account nothing).
   unverified: { sub: "99999999-9999-4999-8999-999999999999", email: "unverified@e2e.test", name: "Una Unverified" },
+  // Creator portal (Stage 2): the synthetic creator fxchaicorner signs in with the address MUSHIN wrote to (instant claim),
+  // and a second person opens the same forwarded link with another address (downgraded, logged).
+  creator: { sub: "c1111111-1111-4111-8111-111111111111", email: "fxchaicorner@e2e-fixtures.mushiniq.com", name: "Fixture Chai Corner" },
+  forwarded: { sub: "c2222222-2222-4222-8222-222222222222", email: "forwarded@e2e.test", name: "Fran Forwarded" },
 };
 const exp = Math.floor(Date.now() / 1000) + 10 * 3600;
 const out = {};
@@ -34,7 +38,28 @@ writeFileSync(join(dir, "identities.json"), JSON.stringify(out));
 // Supabase Auth admin lookup (audit SEC-03): the API reads a user's confirmed email here, with the service key.
 export const E2E_SERVICE_KEY = "e2e-service-key-not-a-secret";
 const confirmedAt = new Date().toISOString();
+
+// Supabase Storage, in memory (Stage 2): creator proof screenshots go to a private bucket. Local only, never persisted;
+// the same calls the API's storage client makes (bucket create/update, object put/get/delete).
+const objects = new Map();
+function storage(req, res, key) {
+  const path = (req.url ?? "").split("?")[0];
+  if (!path.startsWith("/storage/v1/")) return false;
+  if (key && (req.headers.apikey !== key || req.headers.authorization !== `Bearer ${key}`)) { res.writeHead(401); res.end(); return true; }
+  const send = (status, body = "{}", type = "application/json") => { res.writeHead(status, { "content-type": type }); res.end(body); };
+  if (/^\/storage\/v1\/bucket(\/[\w-]+)?$/.test(path)) return send(200), true;
+  const m = /^\/storage\/v1\/object\/([\w-]+)$|^\/storage\/v1\/object\/([\w-]+)\/(.+)$/.exec(path);
+  if (!m) return send(404, '{"statusCode":"404"}'), true;
+  if (req.method === "DELETE") { req.resume(); for (const k of objects.keys()) if (k.startsWith(`${m[1] ?? m[2]}/`)) objects.delete(k); return send(200), true; }
+  const id = `${m[2]}/${m[3]}`;
+  if (req.method === "GET") { const o = objects.get(id); return (o ? send(200, o.body, o.type) : send(404, '{"statusCode":"404"}')), true; }
+  const chunks = [];
+  req.on("data", (c) => chunks.push(c));
+  req.on("end", () => { objects.set(id, { body: Buffer.concat(chunks), type: req.headers["content-type"] ?? "application/octet-stream" }); send(200, JSON.stringify({ Key: id })); });
+  return true;
+}
 createServer((req, res) => {
+  if (storage(req, res, E2E_SERVICE_KEY)) return;
   // The browser's Supabase client talks to this stub, never to a hosted project (mandate v3 §2.2). It answers the
   // calls the app makes the way Supabase Auth does: CORS, refresh refused (sessions here are minted by the harness, so
   // there is nothing to refresh), sign-out accepted, current user unknown.

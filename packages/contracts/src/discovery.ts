@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { creatorCardSchema, creatorPlatformSchema, searchFiltersSchema } from "./search";
+import { creatorCardSchema, creatorPlatformSchema, measuredPlatformSchema, searchFiltersSchema } from "./search";
 
 const iso = z.iso.datetime();
 
@@ -21,7 +21,9 @@ export const liveDiscoveryProgressSchema = z.object({
   billableCreators: z.number().int().nonnegative(),
 });
 
-const liveFiltersSchema = searchFiltersSchema.safeExtend({ niches: z.array(z.string().trim().min(1).max(40)).max(5).default([]) });
+const liveFiltersSchema = searchFiltersSchema.safeExtend({ niches: z.array(z.string().trim().min(1).max(40)).max(5).default([]) })
+  // Facebook is never collected automatically (Stage 2): live search covers the platforms MUSHIN measures.
+  .refine((f) => f.platform !== "facebook", { message: "Live search covers Instagram, TikTok and YouTube. Facebook pages are added by the creator or MUSHIN staff.", path: ["platform"] });
 export const liveSearchSchema = z.object({ text: z.string().trim().max(500).default(""), filters: liveFiltersSchema });
 export type LiveSearch = z.output<typeof liveSearchSchema>;
 export const liveRunSizeSchema = z.union([z.literal(5), z.literal(10), z.literal(15)]);
@@ -92,7 +94,7 @@ export type LiveEstimate = z.output<typeof liveEstimateSchema>;
 export const startDiscoveryJobSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("add_by_url"), url: z.string().trim().min(3).max(500), confirmedCost: z.number().int().min(1) }),
   // platform (owner, 8 Dec): refresh that one of the creator's accounts; without it, the main account.
-  z.object({ kind: z.literal("refresh"), creatorId: z.uuid(), platform: creatorPlatformSchema.optional(), confirmedCost: z.number().int().min(1) }),
+  z.object({ kind: z.literal("refresh"), creatorId: z.uuid(), platform: measuredPlatformSchema.optional(), confirmedCost: z.number().int().min(1) }),
   z.object({ kind: z.literal("live"), estimateId: z.uuid() }),
 ]);
 export type StartDiscoveryJob = z.output<typeof startDiscoveryJobSchema>;

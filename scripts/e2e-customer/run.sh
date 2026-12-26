@@ -36,5 +36,7 @@ if [ "${E2E_LOADCHECK:-}" = 1 ]; then cd "$H/../.." && node --import tsx scripts
 cd "$H" && node breakit.mjs "$LABEL" || RC=1
 stop; start restart || { stop; exit 1; }
 cd "$H" && node journey.mjs "$LABEL" after-restart || RC=1
+# Creator portal (Stage 2): claim link, portal edits, brand badge and panel, negative paths; last, so it changes no earlier check.
+cd "$H" && node creator.mjs "$LABEL" || RC=1
 stop
 exit $RC

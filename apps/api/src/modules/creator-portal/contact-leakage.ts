@@ -27,7 +27,67 @@ function normaliseDigitWords(text: string): string {
 // In the digit-word copy, a written-out number leaves up to 5 spaces between digits.
 const WORD_PHONE = /(?<![\d:,.])\d(?:[\s.-]{1,6}\d){9,14}(?![\d:,])/g;
 
-export function findContactLeaks(text: string): Leak[] {
+/**
+ * Homoglyphs and look-alike digits (Stage 2): Cyrillic/Greek letters that look Latin, full-width forms, Arabic-Indic and
+ * circled digits become their ASCII twins; zero-width characters are dropped; "name at gmail dot com" style spellings
+ * of well-known mail domains become "@" and ".". Matching runs on this copy; every match maps back to the original
+ * text through `from`/`to`, so masking replaces exactly what the person wrote.
+ */
+const CONFUSABLES: Record<string, string> = {
+  "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "і": "i", "ј": "j", "ѕ": "s", "ԁ": "d", "ɡ": "g", "һ": "h", "ӏ": "l",
+  "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H", "О": "O", "Р": "P", "С": "C", "Т": "T", "Х": "X",
+  "α": "a", "ο": "o", "ε": "e", "ρ": "p", "ν": "v", "τ": "t", "ι": "i", "κ": "k", "Ο": "O", "Α": "A", "Ε": "E",
+  "＠": "@", "﹫": "@", "．": ".", "。": ".", "․": ".",
+};
+const ZERO_WIDTH = /[\u200B-\u200D\u2060\uFEFF\u00AD]/;
+type Folded = { text: string; from: number[]; to: number[] };
+
+export function foldConfusables(input: string): Folded {
+  const out: string[] = [];
+  const from: number[] = [];
+  const to: number[] = [];
+  const push = (ch: string, a: number, b: number) => { out.push(ch); from.push(a); to.push(b); };
+  let i = 0;
+  for (const ch of input) {
+    const start = i;
+    i += ch.length;
+    if (ZERO_WIDTH.test(ch)) continue;
+    const cp = ch.codePointAt(0) ?? 0;
+    let mapped = CONFUSABLES[ch];
+    if (!mapped && cp >= 0xff01 && cp <= 0xff5e) mapped = String.fromCharCode(cp - 0xfee0); // full-width ASCII
+    if (!mapped && cp >= 0x0660 && cp <= 0x0669) mapped = String(cp - 0x0660); // Arabic-Indic digits
+    if (!mapped && cp >= 0x06f0 && cp <= 0x06f9) mapped = String(cp - 0x06f0); // Extended Arabic-Indic (Urdu)
+    if (!mapped && cp >= 0x2460 && cp <= 0x2468) mapped = String(cp - 0x245f); // circled 1–9
+    if (!mapped && cp === 0x24ea) mapped = "0";
+    if (!mapped && cp >= 0x1d7ce && cp <= 0x1d7ff) mapped = String((cp - 0x1d7ce) % 10); // mathematical digits
+    if (!mapped && ch.length === 1) {
+      const nfkc = ch.normalize("NFKC");
+      if (nfkc.length === 1 && nfkc.charCodeAt(0) < 0x80) mapped = nfkc;
+    }
+    push(mapped ?? ch, start, i);
+  }
+  let text = out.join("");
+  // Spelled-out mail domains: " at gmail dot com" → "@gmail.com" (only well-known providers and real TLDs).
+  const spelled = /\s+(?:at|\(at\)|\[at\])\s+(gmail|yahoo|hotmail|outlook|icloud|proton|protonmail|live|ymail)\s+(?:dot|\(dot\)|\[dot\])\s+(com|pk|net|org|co)\b/gi;
+  const domainDot = /\b(gmail|yahoo|hotmail|outlook|icloud|proton|protonmail|live|ymail)\s+(?:dot|\(dot\)|\[dot\])\s+(com|pk|net|org|co)\b/gi;
+  for (const re of [spelled, domainDot]) {
+    let m: RegExpExecArray | null;
+    const pieces: { s: number; e: number; r: string }[] = [];
+    while ((m = re.exec(text))) pieces.push({ s: m.index, e: m.index + m[0].length, r: re === spelled ? `@${m[1]}.${m[2]}` : `${m[1]}.${m[2]}` });
+    for (const p of pieces.reverse()) {
+      const a = from[p.s] ?? 0;
+      const b = to[p.e - 1] ?? a;
+      text = text.slice(0, p.s) + p.r + text.slice(p.e);
+      from.splice(p.s, p.e - p.s, ...Array.from({ length: p.r.length }, () => a));
+      to.splice(p.s, p.e - p.s, ...Array.from({ length: p.r.length }, () => b));
+    }
+  }
+  return { text, from, to };
+}
+
+export function findContactLeaks(input: string): Leak[] {
+  const folded = foldConfusables(input);
+  const text = folded.text;
   const leaks: Leak[] = [];
   const words = normaliseDigitWords(text);
   const passes: { kind: LeakKind; re: RegExp; v: string }[] = PATTERNS.map((p) => ({ ...p, v: text }));
@@ -42,7 +102,10 @@ export function findContactLeaks(text: string): Leak[] {
       leaks.push({ kind, start, end });
     }
   }
-  return leaks.sort((a, b) => a.start - b.start);
+  // Back to positions in what the person wrote.
+  return leaks
+    .map((l) => ({ kind: l.kind, start: folded.from[l.start] ?? 0, end: folded.to[l.end - 1] ?? input.length }))
+    .sort((a, b) => a.start - b.start);
 }
 
 function isPhoneLike(s: string): boolean {
@@ -53,11 +116,19 @@ function isPhoneLike(s: string): boolean {
 
 /** Replaces each leak with a placeholder (pre-deposit masking). */
 export function maskContactLeaks(text: string): string {
+  return maskLeaks(text).text;
+}
+
+const ALL_KINDS: readonly LeakKind[] = ["phone", "email", "messaging_link", "handle", "payment_link"];
+
+/** Replaces each found contact of the given kinds with "[kind hidden]"; returns the kinds found (for the leakage log). */
+export function maskLeaks(text: string, kinds: readonly LeakKind[] = ALL_KINDS): { text: string; kinds: LeakKind[] } {
+  const leaks = findContactLeaks(text).filter((l) => kinds.includes(l.kind));
   let out = "";
   let at = 0;
-  for (const l of findContactLeaks(text)) {
+  for (const l of leaks) {
     out += text.slice(at, l.start) + `[${l.kind.replace("_", " ")} hidden]`;
     at = l.end;
   }
-  return out + text.slice(at);
+  return { text: out + text.slice(at), kinds: [...new Set(leaks.map((l) => l.kind))] };
 }

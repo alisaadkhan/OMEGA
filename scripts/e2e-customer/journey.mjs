@@ -1,4 +1,4 @@
-/* global process, console, URL, fetch, setTimeout, document, localStorage, window, getComputedStyle, Event, Buffer -- Node script; document/localStorage run inside the browser page */
+/* global process, console, URL, fetch, setTimeout, document, localStorage, window, getComputedStyle, Event, Buffer, performance -- Node script; document/localStorage run inside the browser page */
 // Customer E2E journey through the real local UI → API → worker → PostgreSQL (mushin_e2e) → Meilisearch (e2e_ index).
 // Usage: node journey.mjs <run-label> <phase: main|after-restart>. Paid providers and LLMs are blank by environment.
 import { execFileSync } from "node:child_process";
@@ -223,6 +223,15 @@ if (phase === "main") {
     if (!(await form.waitFor({ timeout: 15000 }).then(() => true, () => false))) {
       const stored = await t.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("auth-token")).map((k) => { try { const v = JSON.parse(localStorage.getItem(k) ?? "{}"); return `${k} expires_at=${v.expires_at} now=${Math.floor(Date.now() / 1000)} confirmed=${Boolean(v.user?.email_confirmed_at)}`; } catch { return `${k} unreadable`; } }));
       dbg(`TRIAL-STALL ${t.url()} :: ${stored.join(" | ") || "no stored session"}`);
+      // Cause found 26 Dec (Stage 2): the sign-in settled while the landing page was still fading out, and the free-trial
+      // page mounted with the props it was given before (AnimatePresence mode "wait"). FreeTrial now reads the sign-in
+      // itself. Kept: if it happens again, record whether the page runs timers and what it shows.
+      const probe = await Promise.race([
+        t.evaluate(() => new Promise((r) => { const at = performance.now(); setTimeout(() => r(`timer ${Math.round(performance.now() - at)} ms, visibility=${document.visibilityState}, focus=${document.hasFocus()}, status=${document.querySelector('[role="status"]')?.textContent ?? "none"}`), 50); })),
+        new Promise((r) => setTimeout(() => r("page did not answer within 5 s (main thread blocked or frozen)"), 5000)),
+      ]).catch((e) => `probe failed: ${e.message}`);
+      dbg(`TRIAL-STALL probe :: ${probe}`);
+      console.log(`TRIAL-STALL probe ${probe}`);
       console.log(`TRIAL-STALL ${stored.join(" | ") || "no stored session"}`);
       await form.waitFor({ timeout: 1000 });
     }

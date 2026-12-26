@@ -9,6 +9,8 @@ import { createIdentityService, type StartTestingAllowance, type StartTrial } fr
 
 export type { StartTrial };
 export { createIdentityService };
+/** PNG / JPEG / WebP from the first bytes (avatars; creator proof screenshots). */
+export { imageTypeOf } from "./routes";
 
 /**
  * `appUrl` builds invitation links; `onWorkspaceErased` clears per-workspace caches (the billing access cache) after a

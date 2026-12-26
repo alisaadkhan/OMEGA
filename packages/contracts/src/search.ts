@@ -1,7 +1,14 @@
 import { z } from "zod";
 import { bioLinkSchema } from "./creator-links";
 
-export const creatorPlatformSchema = z.enum(["instagram", "tiktok", "youtube"]);
+/**
+ * Catalogue platforms. Facebook (Stage 2, 26 Dec) is listed, filtered and claimed like the others, but its data comes
+ * only from the creator, MUSHIN staff or a submitted link: MUSHIN collects no Facebook data itself.
+ */
+export const creatorPlatformSchema = z.enum(["instagram", "tiktok", "youtube", "facebook"]);
+/** Platforms MUSHIN measures itself (refresh, live search, audience estimates). */
+export const measuredPlatformSchema = z.enum(["instagram", "tiktok", "youtube"]);
+export type MeasuredPlatform = z.output<typeof measuredPlatformSchema>;
 /** Owner rule 2026-11-03: under 30 days since the platform profile's last fetch "current", 30 or more "aging", no fetch "unknown". "stale" is kept for older clients only. */
 export const freshnessSchema = z.enum(["current", "aging", "unknown", "stale"]);
 /**
@@ -33,6 +40,8 @@ export const searchFiltersShape = z.object({
   // Up to every catalogue niche: a niche group in the filter sends all of its niches (owner directive 2026-11-15 §4).
   niches: z.array(z.string().trim().min(1).max(40)).max(30).default([]),
   verifiedOnly: z.boolean().default(false),
+  /** Only creators who claimed and verified their MUSHIN profile (Stage 2). */
+  claimedOnly: z.boolean().optional(),
   minAuthenticity: z.number().int().min(0).max(100).optional(),
   hasContact: z.boolean().default(false),
   /** Only creators with an email / a phone number not shown to be invalid (owner, 22 Nov). The values stay server-side. */
@@ -99,6 +108,8 @@ export type EligibilityCoverage = z.output<typeof eligibilityCoverageSchema>;
 
 export const creatorCardSchema = z.object({
   id: z.uuid(),
+  /** The creator verified this profile in the creator portal (Stage 2); absent = not known on this read. */
+  claimed: z.boolean().optional(),
   displayName: z.string(),
   handle: z.string(),
   platform: creatorPlatformSchema,
@@ -171,7 +182,7 @@ export const searchResponseSchema = z.object({
    * Matches per creator's main platform across the whole result set (not only this page), so a mostly-YouTube answer
    * to "All platforms" is visibly the catalogue's coverage, not a filter (search audit 2026-10-22).
    */
-  platformCounts: z.object({ instagram: z.number().int(), tiktok: z.number().int(), youtube: z.number().int() }),
+  platformCounts: z.object({ instagram: z.number().int(), tiktok: z.number().int(), youtube: z.number().int(), facebook: z.number().int().default(0) }),
   /** What was searched: the topic words and any filters read from the text (not the ones the user set). */
   understood: z.object({
     text: z.string(),

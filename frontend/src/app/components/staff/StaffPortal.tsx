@@ -15,6 +15,7 @@ import { SupportQueue } from "../admin/SupportQueue";
 import { TrialRequests } from "../admin/TrialRequests";
 import { ALL_VIEWS, viewFromHash, type StaffView } from "./nav";
 import { CreatorChecksPage } from "./CreatorChecksPage";
+import { CreatorClaimsPage, DemographicsQueuePage, ContactSharingPage } from "./CreatorClaimsPage";
 import { OverviewPage } from "./OverviewPage";
 import { SettingsPage } from "./SettingsPage";
 import { StaffLogin } from "./StaffLogin";
@@ -73,6 +74,9 @@ export function StaffPortal() {
       {current === "scans" && <YouTubeCreatorsPage canAct={isAdmin} />}
       {current === "checks" && <CreatorChecksPage canEdit canManageRates={isAdmin} />}
       {current === "reports" && <CreatorFlags canDecide />}
+      {current === "claims" && <CreatorClaimsPage />}
+      {current === "demographics" && <DemographicsQueuePage />}
+      {current === "conduct" && <ContactSharingPage canDecide={isAdmin} />}
       {current === "staff" && <StaffTeamPage me={admin.id} role={role} />}
       {current === "trials" && <TrialRequests role={role} />}
       {current === "stats" && <StatsPage role={role} />}

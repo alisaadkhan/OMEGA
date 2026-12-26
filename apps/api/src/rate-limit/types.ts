@@ -1,7 +1,7 @@
 import { AppError } from "@mushin/core";
 
 export type Bucket = { limit: number; windowSeconds: number };
-export type RateLimitBuckets = { ip: Bucket; user: Bucket; auth: Bucket; ai: Bucket; lookup: Bucket; jobs: Bucket; workspaceJobs: Bucket; callback: Bucket };
+export type RateLimitBuckets = { ip: Bucket; user: Bucket; auth: Bucket; ai: Bucket; lookup: Bucket; jobs: Bucket; workspaceJobs: Bucket; callback: Bucket; claim: Bucket; verify: Bucket };
 export type BucketName = keyof RateLimitBuckets;
 export type LimitResult = { allowed: boolean; retryAfterSeconds: number };
 
@@ -28,6 +28,11 @@ export function bucketsFromConfig(c: { windowMs: number; maxRequests: number }):
     workspaceJobs: { limit: 100, windowSeconds: 3600 },
     // The public trial callback form (no sign-in): a few honest retries per address, not a spam channel.
     callback: { limit: 5, windowSeconds: 3600 },
+    // Creator claims (Stage 2): starting a claim or opening a claim link, counted per person, per IP and per social
+    // account ("user:", "ip:", "profile:" keys), so guessing links or flooding one creator with claims stops early.
+    claim: { limit: 10, windowSeconds: 3600 },
+    // Verification checks that read a page or a code (bio code, link hub, DM code, screenshot): per person.
+    verify: { limit: 20, windowSeconds: 3600 },
   };
 }
 

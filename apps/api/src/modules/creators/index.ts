@@ -32,7 +32,7 @@ export { backfillAttributes, restoreBeforeImages } from "./enrichment/backfill";
 export type { BackfillReport, BeforeImage } from "./enrichment/backfill";
 export type { AttributeDecision, EvidenceRow } from "./enrichment/attribute-evidence";
 export type { Assessment } from "./enrichment/assessment";
-export { maskContact, normalizeProfileUrl, organisationCategory, refreshActionFor } from "./rules";
+export { CATALOG_PLATFORMS, handleFromCanonical, isMeasuredPlatform, maskContact, normalizeCatalogProfileUrl, normalizeFacebookUrl, normalizeProfileUrl, organisationCategory, refreshActionFor, type CatalogPlatform } from "./rules";
 export { countryCode } from "./enrichment/country-evidence";
 export { conceptsOf, NICHE_TAXONOMY } from "./terminology";
 export type { CreatorPlatform } from "./rules";

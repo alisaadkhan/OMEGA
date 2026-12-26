@@ -198,6 +198,8 @@ export type ApiConfig = {
   approachTestRecipient: string | null;
   /** Advisory AI review (CP-3). `enabled` is true only when every switch, the token and the model are set. */
   aiReview: AiReviewConfig;
+  /** Creator portal switches (Stage 2); all off by default. */
+  creatorPortal: { claimLinks: boolean; bioFetch: boolean; youtubeOAuth: { clientId: string; clientSecret: string } | null };
   /** The inbox creators reply to when email goes out through Resend (owner, 9 Dec); null = not set (both values needed). */
   approachMailbox: { user: string; pass: string; imapHost: string } | null;
   /** Incoming-webhook URL for alerts (audit OPS-03); null = logged only. */
@@ -269,6 +271,12 @@ export function loadApiConfig(env: Env): ApiConfig {
     emailSenders: { staff: sender(v.NOTIFY_EMAIL_FROM_STAFF), creators: sender(v.NOTIFY_EMAIL_FROM_CREATORS) },
     approachTestRecipient: v.APPROACH_TEST_RECIPIENT ?? null,
     aiReview: aiReviewFrom(v),
+    creatorPortal: {
+      claimLinks: v.CREATOR_CLAIM_LINKS === "on",
+      bioFetch: v.CREATOR_BIO_FETCH === "on",
+      youtubeOAuth:
+        v.YOUTUBE_API_CALLS === "on" && v.YOUTUBE_OAUTH_CLIENT_ID && v.YOUTUBE_OAUTH_CLIENT_SECRET ? { clientId: v.YOUTUBE_OAUTH_CLIENT_ID, clientSecret: v.YOUTUBE_OAUTH_CLIENT_SECRET } : null,
+    },
     approachMailbox: approachMailboxFrom(v),
     outreachEmail:
       v.OUTREACH_EMAIL_MODE === "resend" && v.RESEND_API_KEY && v.RESEND_WEBHOOK_SECRET && v.OUTREACH_EMAIL_FROM && v.OUTREACH_POSTAL_ADDRESS

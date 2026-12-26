@@ -109,7 +109,7 @@ export function createCreatorsService(deps: CreatorsDeps) {
   ): Promise<{ hits: SearchHit[]; total: number; backend: "postgres" | "meilisearch" }> {
     if (deps.nativeSearch) return { ...(await native(deps.nativeSearch)), backend: "postgres" };
     if (o.needsPostgres) {
-      if (!deps.fallbackSearch) throw new AppError("PROVIDER_UNAVAILABLE", "The price filter is not available right now. Remove it or try again later.");
+      if (!deps.fallbackSearch) throw new AppError("PROVIDER_UNAVAILABLE", "The price or claimed filter is not available right now. Remove it or try again later.");
       return { ...(await native(deps.fallbackSearch)), backend: "postgres" };
     }
     try {
@@ -199,7 +199,7 @@ export function createCreatorsService(deps: CreatorsDeps) {
           ...(q.text ? {} : { sort: FILTER_ONLY_SORT }),
         }),
       (s) => s.search({ text: q.text, boost: understood.optional, filters: q.filters, freshCurrentDays: settings.fresh.agingDays, now: t, limit: settings.candidatePool, relevance, ...(v2?.groups.length ? { plan: v2.groups } : {}) }, tenant(ctx)),
-      { needsPostgres: q.filters.rateMinPkr !== undefined || q.filters.rateMaxPkr !== undefined },
+      { needsPostgres: q.filters.rateMinPkr !== undefined || q.filters.rateMaxPkr !== undefined || q.filters.claimedOnly === true },
     );
     const scores = new Map(hits.map((h) => [h.id, h.rankingScore]));
 
@@ -213,10 +213,12 @@ export function createCreatorsService(deps: CreatorsDeps) {
     // Why each creator on this page matched (CAT-005), from the text the projection indexed; ordering is unchanged.
     const page = cards.slice(start, start + settings.pageSize);
     const fields = q.text ? new Map((await deps.db.withTenant(tenant(ctx), (tx) => repo.matchFieldRows(tx, page.map((c) => c.id)))).map((f) => [f.id, f])) : new Map();
+    // Claimed badge (Stage 2): which creators on this page verified their profile in the creator portal.
+    const claimed = page.length ? new Set((await deps.db.withTenant(tenant(ctx), (tx) => tx.execute<{ id: string }>(sql`select id from creator.claimed_creator_ids(${`{${page.map((c) => c.id).join(",")}}`}::uuid[]) id`))).map((r) => r.id)) : new Set<string>();
     // Owner, 6 Dec: customers see no profile or bio links, so none are read.
     const results = page.map((c) => {
       const f = fields.get(c.id);
-      return { ...c, bioLinks: [], matchedOn: f ? matchReasons(q.text, f) : [] };
+      return { ...c, claimed: claimed.has(c.id), bioLinks: [], matchedOn: f ? matchReasons(q.text, f) : [] };
     });
     // A new search is its first page; paging, sorting and repeats are the same search.
     if (!req.cursor) {
@@ -239,6 +241,7 @@ export function createCreatorsService(deps: CreatorsDeps) {
         instagram: cards.filter((c) => c.platform === "instagram").length,
         tiktok: cards.filter((c) => c.platform === "tiktok").length,
         youtube: cards.filter((c) => c.platform === "youtube").length,
+        facebook: cards.filter((c) => c.platform === "facebook").length,
       },
     };
   }

@@ -25,6 +25,8 @@ export RATE_LIMIT_MAX_REQUESTS=2000
 export RATE_LIMIT_STORE=memory
 # Fixed, non-secret values so a run never depends on a developer's .env (audit OPS-02).
 export SUPABASE_URL=http://localhost:4998
+# A fixed test key (Stage 2): without it the API would take SUPABASE_SERVICE_ROLE_KEY from .env and send it to this stub.
+export SUPABASE_SERVICE_ROLE_KEY=e2e-service-key-not-a-secret
 export DATA_ENCRYPTION_KEY="$(node -p 'Buffer.from("mushin-e2e-fixed-key-not-secret!").toString("base64")')" # 32 bytes, readable on purpose
 export STAFF_JWT_SECRET=e2e-staff-jwt-secret-fixed-value-not-a-secret
 export MOCK_PADDLE_WEBHOOK_SECRET=e2e-mock-paddle-webhook-secret-not-a-secret

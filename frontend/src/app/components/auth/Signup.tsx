@@ -4,7 +4,8 @@ import { rememberLegalAcceptance } from "../../api/legal";
 import { motion } from "motion/react";
 import { ArrowRight, Check, User } from "lucide-react";
 import { Button } from "../ui/button";
-import { AuthAlert, AuthShell, CheckEmailState, FormField, StaggerItem } from "./AuthShell";
+import { AuthAlert, AuthShell, CheckEmailState, FormField, RoleSwitch, StaggerItem } from "./AuthShell";
+import { readRole, saveRole, type Role } from "../creator/views";
 import { useAuth } from "../../auth/AuthContext";
 import { humanCheckLabel, useHumanCheckSlot, useHumanCheckState } from "../../lib/turnstile";
 import { checkEmailText } from "../../api/signup-outcome";
@@ -21,6 +22,8 @@ type Props = {
 
 export function Signup({ onSuccess, goLogin, goForgot }: Props) {
   const { days } = useTrialTerms();
+  const [role, setRole] = useState<Role>(readRole);
+  const pickRole = (r: Role) => { saveRole(r); setRole(r); };
   const { signup, resendConfirmation } = useAuth();
   const humanCheck = useHumanCheckSlot("sign_up");
   const checkLabel = humanCheckLabel(useHumanCheckState("sign_up"));
@@ -83,8 +86,8 @@ export function Signup({ onSuccess, goLogin, goForgot }: Props) {
   return (
     <AuthShell
       formKey="signup"
-      title="Create your account"
-      subtitle="Discover Pakistani creators in minutes. No card required."
+      title={role === "creator" ? "Join MUSHIN as a creator" : "Create your account"}
+      subtitle={role === "creator" ? "Claim your profile, set your rates and hear from brands." : "Discover Pakistani creators in minutes. No card required."}
       footer={
         <>
           Already on MUSHIN?{" "}
@@ -95,6 +98,7 @@ export function Signup({ onSuccess, goLogin, goForgot }: Props) {
       }
     >
       <form onSubmit={submit} className="space-y-4" noValidate>
+        <RoleSwitch role={role} onChange={pickRole} />
         <StaggerItem index={0}>
           <FormField label="Full name" value={name} onChange={setName} placeholder="Ayesha Malik" autoFocus autoComplete="name" icon={User} error={missing.name ? "Enter your full name." : null} />
         </StaggerItem>
@@ -116,7 +120,7 @@ export function Signup({ onSuccess, goLogin, goForgot }: Props) {
 
         <StaggerItem index={3}>
           <ul className="space-y-2 rounded-2xl bg-slate-50 p-3.5 text-xs text-slate-700">
-            {[`Free ${days} trial, activated after a short call`.replace("  ", " "), "No credit card required", "Nothing charged when it ends"].map((t, i) => (
+            {(role === "creator" ? ["No card needed", "Claim your profile and set your own rates", "Brands write to you through MUSHIN"] : [`Free ${days} trial, activated after a short call`.replace("  ", " "), "No credit card required", "Nothing charged when it ends"]).map((t, i) => (
               <motion.li key={t} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.55 + i * 0.06, duration: 0.3 }} className="flex items-center gap-2.5 font-medium">
                 <span className="flex h-4 w-4 items-center justify-center rounded-full bg-cyan-100 text-cyan-800">
                   <Check className="h-3 w-3" strokeWidth={3} />

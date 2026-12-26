@@ -136,6 +136,8 @@ export function createPostgresCatalogSearch(db: Db): CatalogSearch {
     if (f.engagementMax !== undefined) conditions.push(sql`d.engagement_rate <= ${f.engagementMax}`);
     if (f.niches.length) conditions.push(sql`d.niches && array[${sql.join(f.niches.map((niche) => sql`${niche}`), sql`, `)}]::text[]`);
     if (f.verifiedOnly) conditions.push(sql`d.verified`);
+    // Claimed in the creator portal (0158): a yes/no per creator; brands never read the claims themselves.
+    if (f.claimedOnly) conditions.push(sql`creator.creator_is_claimed(c.id)`);
     if (f.minAuthenticity !== undefined) conditions.push(sql`d.authenticity_score >= ${f.minAuthenticity}`);
     if (f.hasContact) conditions.push(sql`d.has_contact`);
     if (f.hasPhone) conditions.push(sql`exists (select 1 from gcp.creator_contacts k where k.creator_id = c.id and k.kind = 'phone' and k.status <> 'invalid')`);

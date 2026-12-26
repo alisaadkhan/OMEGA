@@ -15,6 +15,7 @@ const buckets: RateLimitBuckets = {
   ai: { limit: 1, windowSeconds: 60 }, lookup: { limit: 1, windowSeconds: 60 },
   jobs: { limit: 1, windowSeconds: 3600 },
   workspaceJobs: { limit: 2, windowSeconds: 3600 }, callback: { limit: 1000, windowSeconds: 3600 },
+  claim: { limit: 1000, windowSeconds: 3600 }, verify: { limit: 1000, windowSeconds: 3600 },
 };
 
 describe("MemoryRateLimiter", () => {
@@ -143,6 +144,8 @@ describe("bucketsFromConfig", () => {
       jobs: { limit: 20, windowSeconds: 3600 },
       workspaceJobs: { limit: 100, windowSeconds: 3600 },
       callback: { limit: 5, windowSeconds: 3600 },
+      claim: { limit: 10, windowSeconds: 3600 },
+      verify: { limit: 20, windowSeconds: 3600 },
     });
   });
 });

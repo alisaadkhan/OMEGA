@@ -38,6 +38,7 @@ import { createAlertNotifier, createLogSender, createStaffActions, createStaffOp
 import { createTrialService, createTrialsModule } from "./modules/trials";
 import { createInsightsModule } from "./modules/insights";
 import { createAiReviewModule } from "./modules/ai-review/index";
+import { createCreatorPortalModule, logBrandLeak, pendingReviewAdapter, youtubeOAuth } from "./modules/creator-portal/index";
 import { MemoryRateLimiter } from "./rate-limit/memory";
 import { ipRateLimitHook } from "./rate-limit/plugin";
 import { PostgresRateLimiter } from "./rate-limit/postgres";
@@ -147,6 +148,9 @@ const approach = createApproachModule({
   logger,
   testRecipient: config.approachTestRecipient,
   files: config.storage ? approachFiles : null,
+  // Creator portal (Stage 2): claim links only with CREATOR_CLAIM_LINKS=on (founder decision); the leakage log always.
+  claimLink: config.creatorPortal.claimLinks ? (creatorId, hash) => db.withSystem((tx) => creatorPortal.issueClaimLink(tx, creatorId, hash)) : null,
+  onBrandMessage: (o) => logBrandLeak(db, o),
 });
 const searchIndex = createSearchIndex(config.search, logger);
 const nativeSearch = createPostgresCatalogSearch(db);
@@ -217,6 +221,18 @@ const reindexCreators = async (ids: string[]) => {
     logger.error({ err, creatorIds: ids }, "staff creator change saved; re-projecting it into search failed");
   }
 };
+// Creator portal (Stage 2, CP-4). Platform sign-in, bio page reads and claim links each stay off until switched on.
+const creatorPortal = createCreatorPortalModule({
+  db,
+  limiter,
+  storage: createObjectStorage(config.storage, logger),
+  encryptionKey: config.dataEncryptionKey,
+  appUrl: config.appUrl,
+  bioFetch: config.creatorPortal.bioFetch,
+  oauth: { youtube: youtubeOAuth(config.creatorPortal.youtubeOAuth), instagram: pendingReviewAdapter("instagram"), tiktok: pendingReviewAdapter("tiktok"), facebook: pendingReviewAdapter("facebook") },
+  reindex: reindexCreators,
+  requireStaff: staff.requireStaff,
+});
 const staffCreators = {
   encryptionKey: config.dataEncryptionKey,
   reindex: reindexCreators,
@@ -265,6 +281,7 @@ const app = await buildApp({
     }),
     createCreatorsModule({ service: creators, limiter, removals, requireStaff: staff.requireStaff, humanCheck }),
     createCreatorReviewsModule({ db, limiter, reindex: reindexCreators }),
+    creatorPortal.module,
     createDiscoveryModule({ service: createDiscoveryService({ db, billing, sourcePolicy: config.sourcePolicy, workerAvailable }), limiter, uploads: createUploadService({ db, billing, workerAvailable }), opener: createAccountOpener({ db, billing, workerAvailable }) }),
     createListsModule({ service: createListsService({ db, sourcePolicy: config.sourcePolicy }) }),
     createImportsModule({ service: createImportsService({ db, encryptionKey: config.dataEncryptionKey }) }),

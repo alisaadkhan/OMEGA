@@ -68,3 +68,29 @@ describe("price filter with Meilisearch as the backend (FUNC-001)", () => {
     expect((await billing.summary(c)).balance.available).toBe(before);
   });
 });
+
+describe("claimed filter and badge (creator portal, Stage 2)", () => {
+  async function claimOn(creatorId: string, verify: boolean) {
+    const { userId } = await createTestWorkspace();
+    const [a] = await ownerQuery<{ id: string }>(`insert into creator.accounts (user_id) values ('${userId}') returning id`);
+    const [k] = await ownerQuery<{ id: string }>(`insert into creator.claims (account_id, profile_id) select '${a?.id}', id from gcp.creator_profiles where creator_id = '${creatorId}' limit 1 returning id`);
+    if (!verify) return;
+    await ownerQuery(`insert into creator.verification_proofs (claim_id, method) values ('${k?.id}', 'tier3c_bio_code')`);
+    await ownerQuery(`update creator.claims set state = 'verified_anchor', method = 'tier3c_bio_code' where id = '${k?.id}'`);
+  }
+
+  it("marks verified owners on cards and, with the filter, shows only them from PostgreSQL; an unverified claim does not count", async () => {
+    await claimOn(cheap, true);
+    await claimOn(dear, false);
+    const all = await withFallback.search(await customer(), req({ rateMaxPkr: 100_000 }));
+    expect(Object.fromEntries(all.results.map((x) => [x.displayName, x.claimed]))).toEqual({ "Sana Bridal": true, "Hira Bridal": false });
+    meiliCalls = 0;
+    const only = await withFallback.search(await customer(), req({ claimedOnly: true }));
+    expect(only.results.map((x) => x.displayName)).toEqual(["Sana Bridal"]);
+    expect(meiliCalls).toBe(0);
+  });
+
+  it("refuses the claimed filter when PostgreSQL is not available instead of ignoring it", async () => {
+    await expect(withoutFallback.search(await customer(), req({ claimedOnly: true }))).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
+  });
+});

@@ -238,3 +238,22 @@ export function CheckEmailState({ email, message, onResend, onBack, action = "re
     </div>
   );
 }
+
+/**
+ * Brand or creator (Stage 2): the same MUSHIN account works for both; this only decides which side opens after signing in.
+ * A radio group, so arrow keys move between the two and the choice is announced.
+ */
+export function RoleSwitch({ role, onChange }: { role: "brand" | "creator"; onChange: (r: "brand" | "creator") => void }) {
+  const opts = [["brand", "I'm a brand"], ["creator", "I'm a creator"]] as const;
+  return (
+    <div role="radiogroup" aria-label="I am signing in as" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1"
+      onKeyDown={(e) => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) { e.preventDefault(); onChange(role === "brand" ? "creator" : "brand"); } }}>
+      {opts.map(([id, label]) => (
+        <button key={id} type="button" role="radio" aria-checked={role === id} tabIndex={role === id ? 0 : -1} onClick={() => onChange(id)}
+          className={`rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${role === id ? "bg-[#0A0F24] text-white shadow-sm" : "text-slate-700 hover:text-slate-900"}`}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}

@@ -22,8 +22,9 @@ export function iqLevel(score: number): Level {
 }
 
 const TYPICAL: Level = { word: "Typical", chip: "bg-cyan-100 text-cyan-800", text: "text-cyan-700", dot: "fill-[#06B6D4] text-[#06B6D4]" };
-export type ErPlatform = "instagram" | "tiktok" | "youtube";
-const ER_BANDS: Record<ErPlatform, [high: number, typical: number]> = { instagram: [2.5, 0.5], youtube: [0.8, 0.15], tiktok: [1.0, 0.2] };
+export type ErPlatform = "instagram" | "tiktok" | "youtube" | "facebook";
+// Facebook engagement is not measured by MUSHIN (Stage 2); should a rate ever be shown, the strictest (Instagram) bands apply.
+const ER_BANDS: Record<ErPlatform, [high: number, typical: number]> = { instagram: [2.5, 0.5], youtube: [0.8, 0.15], tiktok: [1.0, 0.2], facebook: [2.5, 0.5] };
 
 /** Engagement level per follower; without a platform the Instagram bands apply (the strictest). */
 export function erLevel(rate: number, platform: ErPlatform = "instagram"): Level {

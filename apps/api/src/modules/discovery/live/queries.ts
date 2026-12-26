@@ -12,7 +12,9 @@ const ALL: CreatorPlatform[] = ["instagram", "tiktok", "youtube"];
 const URDU_TERMS = LIVE_TOPIC_TERMS;
 const URDU_PLACES = LIVE_PLACE_URDU;
 
-export const platformsFor = (s: LiveSearch): CreatorPlatform[] => (s.filters.platform ? [s.filters.platform] : ALL);
+// Facebook is refused by the live search schema; should one slip through, it plans no query rather than all platforms.
+export const platformsFor = (s: LiveSearch): CreatorPlatform[] =>
+  s.filters.platform === "facebook" ? [] : s.filters.platform ? [s.filters.platform] : ALL;
 
 /**
  * The YouTube-native video search for a brief: its Latin-script topic words (or niches) and place; Urdu requested or

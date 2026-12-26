@@ -1,0 +1,42 @@
+/**
+ * Creator portal (Stage 2): its pages, the "Brand / Creator" choice on sign-in, and the claim-link token. The words for claim states are in
+ * copy.ts. Kept free of React so it can be unit-tested and read by the router.
+ */
+export const CREATOR_VIEWS = ["profile", "rates", "demographics", "portfolio", "messages", "settings"] as const;
+export type CreatorView = "home" | (typeof CREATOR_VIEWS)[number];
+export type CreatorRoute = { kind: "portal"; view: CreatorView } | { kind: "claim" } | { kind: "oauth" } | { kind: "onboarding" };
+
+/** "creator/rates" → the Rates page; null for an address outside the portal or an unknown page. */
+export function creatorRoute(path: string): CreatorRoute | null {
+  if (path === "creator") return { kind: "portal", view: "home" };
+  if (!path.startsWith("creator/")) return null;
+  const rest = path.slice("creator/".length);
+  if (rest === "claim") return { kind: "claim" };
+  if (rest === "oauth/callback") return { kind: "oauth" };
+  if (rest === "onboarding") return { kind: "onboarding" };
+  return (CREATOR_VIEWS as readonly string[]).includes(rest) ? { kind: "portal", view: rest as CreatorView } : null;
+}
+export const creatorPath = (v: CreatorView) => (v === "home" ? "creator" : `creator/${v}`);
+
+/** Which side the person chose on the sign-in and sign-up pages; the same account can use both. */
+export type Role = "brand" | "creator";
+const ROLE_KEY = "mushin.role";
+export const readRole = (): Role => (typeof localStorage !== "undefined" && localStorage.getItem(ROLE_KEY) === "creator" ? "creator" : "brand");
+export const saveRole = (r: Role) => localStorage.setItem(ROLE_KEY, r);
+
+/**
+ * A claim link (/creator/claim?t=…) is taken out of the address at once (it must not stay in history or be sent on as a
+ * Referer) and kept for this tab only while the person signs in or signs up.
+ */
+const TOKEN_KEY = "mushin.claimToken";
+export function takeClaimTokenFromAddress(): string | null {
+  if (typeof window === "undefined") return null;
+  const t = new URLSearchParams(window.location.search).get("t");
+  if (t && /^[A-Za-z0-9_-]{20,100}$/.test(t)) {
+    sessionStorage.setItem(TOKEN_KEY, t);
+    window.history.replaceState(null, "", window.location.pathname);
+  }
+  return sessionStorage.getItem(TOKEN_KEY);
+}
+export const pendingClaimToken = () => (typeof sessionStorage === "undefined" ? null : sessionStorage.getItem(TOKEN_KEY));
+export const clearClaimToken = () => sessionStorage.removeItem(TOKEN_KEY);

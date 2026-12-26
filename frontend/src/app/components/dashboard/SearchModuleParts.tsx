@@ -244,6 +244,7 @@ export function AdvancedFilterDrawer(props: {
   niche: string | null; setNiche: (v: string | null) => void;
   followerBand: string | null; setFollowerBand: (v: string | null) => void;
   rateBand: string | null; setRateBand: (v: string | null) => void;
+  claimedOnly: boolean; setClaimedOnly: (v: boolean) => void;
   onReset: () => void;
   onSavePreset: () => void;
 }) {
@@ -316,6 +317,11 @@ export function AdvancedFilterDrawer(props: {
                     {b}
                   </Chip>
                 ))}
+              </FilterGroup>
+
+              {/* Stage 2: creators who claimed their profile and keep their own rates, audience and past work up to date. */}
+              <FilterGroup label="Profile" icon={Users}>
+                <Chip active={props.claimedOnly} onClick={() => props.setClaimedOnly(!props.claimedOnly)}>Claimed by creator</Chip>
               </FilterGroup>
 
             </div>

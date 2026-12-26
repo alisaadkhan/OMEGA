@@ -5,6 +5,7 @@ import { apiRequest } from "../../api/client";
 import { humanToken, useHumanCheckSlot } from "../../lib/turnstile";
 import { LogoMark } from "../landing/Logo";
 import { useTrialTerms } from "../../api/public-plans";
+import { useAuth } from "../../auth/AuthContext";
 
 /**
  * The owner's business number, set at build time (VITE_TRIAL_PHONE, international format such as +923001234567).
@@ -26,8 +27,13 @@ const WINDOWS = [
 /**
  * Mandate v4 Phase 3: "Call us for a free trial", or ask for a call back. Owner, 7 Dec: the form needs a signed-in
  * account, and the request is made for that account's email (the one the trial is activated on).
+ * The sign-in state is read here, not passed in (TEST-008, 26 Dec): a page whose sign-in settled while the previous
+ * page was still fading out kept the props it was first given, and stayed on "Checking your sign-in…".
  */
-export function FreeTrial({ accountEmail, checking, onExit, onLogin, onSignup }: { accountEmail: string | null; checking: boolean; onExit: () => void; onLogin: () => void; onSignup: () => void }) {
+export function FreeTrial({ onExit, onLogin, onSignup }: { onExit: (signedIn: boolean) => void; onLogin: () => void; onSignup: () => void }) {
+  const { status, user } = useAuth();
+  const accountEmail = user?.email ?? null;
+  const checking = status === "loading";
   const { days, credits } = useTrialTerms();
   const phone = trialPhone();
   const [f, setF] = useState({ contactName: "", businessName: "", phone: "", callbackWindow: "anytime", useCase: "" });
@@ -69,7 +75,7 @@ export function FreeTrial({ accountEmail, checking, onExit, onLogin, onSignup }:
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
       <div className="w-full max-w-lg rounded-2xl border border-slate-200/80 bg-white p-6">
-        <button onClick={onExit} className="mb-4 flex items-center gap-2 text-xs text-slate-500 hover:text-slate-800"><LogoMark size={20} /> Back to mushin.io</button>
+        <button onClick={() => onExit(accountEmail !== null)} className="mb-4 flex items-center gap-2 text-xs text-slate-500 hover:text-slate-800"><LogoMark size={20} /> Back to mushin.io</button>
         <h1 className="text-slate-900" style={{ fontSize: 20, fontWeight: 600 }}>Get a free {days} trial</h1>
         <p className="mt-2 text-sm text-slate-600">
           Send the form and our team activates your {days} trial with {credits} on your account. No card is needed and

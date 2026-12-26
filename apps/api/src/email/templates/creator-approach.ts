@@ -15,7 +15,11 @@ export type CreatorApproachData = {
   replyMailto: string | null;
   /** Files attached to this email (owner, 9 Dec), listed in it as well. */
   files?: { fileName: string; contentType: string; sizeBytes: number | null }[];
+  /** "Claim your MUSHIN profile" link (Stage 2; only with CREATOR_CLAIM_LINKS on, first message only). */
+  claimUrl?: string | null;
 };
+
+const CLAIM_LINE = "Is this your account? Claim your free MUSHIN creator profile to manage your rates, audience details and portfolio:";
 
 const INK = "#0A0F24";
 const BODY = "#475569";
@@ -70,6 +74,7 @@ ${attachments}
   <td style="padding:14px 14px 14px 8px;vertical-align:middle;font-family:${FONT};font-size:13px;line-height:19px;color:${BODY};">Replying to this email sends your message directly to <strong style="color:${INK};">${brand}</strong>. Neither side sees the other's email address.</td>
 </tr></table></td></tr>
 ${button}
+${d.claimUrl ? `<tr><td style="padding:20px 0 0;font-family:${FONT};font-size:13px;line-height:20px;color:${BODY};">${escapeHtml(CLAIM_LINE)} <a href="${safeUrl(d.claimUrl)}" target="_blank" style="color:#0E7490;font-weight:700;">Claim my profile</a></td></tr>` : ""}
 <tr><td align="center" style="padding:32px 0 0;"><div style="border-top:1px solid ${LINE};padding:24px 0 0;font-family:${FONT};font-size:12px;line-height:20px;color:${MUTED};">
   MUSHIN Technologies &middot; Karachi, Pakistan<br>
   <a href="${safeUrl(d.unsubscribeUrl)}" style="color:#0891B2;font-weight:700;text-decoration:none;">Unsubscribe from brand messages</a>
@@ -94,7 +99,8 @@ export const creatorApproachEmail = defineEmail<CreatorApproachData>({
   html: approachHtml,
   text: (d) => {
     const attached = d.files?.length ? ["", `Attached: ${d.files.map((f) => f.fileName).join(", ")}`] : [];
-    const footer = [...attached, "", "—", `Sent through MUSHIN on behalf of ${d.brand}. Reply to this email to answer them; MUSHIN passes your reply on.`, "MUSHIN Technologies · Karachi, Pakistan", `To stop receiving emails sent through MUSHIN: ${d.unsubscribeUrl}`];
+    const claim = d.claimUrl ? ["", CLAIM_LINE, d.claimUrl] : [];
+    const footer = [...attached, ...claim, "", "—", `Sent through MUSHIN on behalf of ${d.brand}. Reply to this email to answer them; MUSHIN passes your reply on.`, "MUSHIN Technologies · Karachi, Pakistan", `To stop receiving emails sent through MUSHIN: ${d.unsubscribeUrl}`];
     return (d.first ? [APPROACH_INTRO, "", `— Message from ${d.brand} —`, "", d.body, ...footer] : [d.body, ...footer]).join("\n");
   },
   content: (d) => ({

@@ -5,11 +5,19 @@ import type { SVGProps } from "react";
  * visible"): Instagram's gradient, YouTube red, TikTok black with its cyan and pink. One component for cards, tables,
  * filters and the staff console, so the platforms look the same everywhere.
  */
-export type Platform = "instagram" | "youtube" | "tiktok";
-export const PLATFORM_LABEL: Record<Platform, string> = { instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok" };
-export const PLATFORM_COLOR: Record<Platform, string> = { instagram: "#E1306C", youtube: "#FF0000", tiktok: "#010101" };
+export type Platform = "instagram" | "youtube" | "tiktok" | "facebook";
+export const PLATFORM_LABEL: Record<Platform, string> = { instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok", facebook: "Facebook" };
+export const PLATFORM_COLOR: Record<Platform, string> = { instagram: "#E1306C", youtube: "#FF0000", tiktok: "#010101", facebook: "#1877F2" };
 
 function Glyph({ platform, ...p }: { platform: Platform } & SVGProps<SVGSVGElement>) {
+  // Facebook (Stage 2: creators add their pages in the portal; followers there are not measured by MUSHIN).
+  if (platform === "facebook")
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden {...p}>
+        <rect width="24" height="24" rx="6.5" fill="#1877F2" />
+        <path fill="#fff" d="M13.4 20v-6.3h2.2l.4-2.6h-2.6V9.5c0-.8.3-1.3 1.4-1.3H16V5.9c-.3 0-1.1-.1-2-.1-2 0-3.3 1.2-3.3 3.4v1.9H8.5v2.6h2.2V20z" />
+      </svg>
+    );
   if (platform === "youtube")
     return (
       <svg viewBox="0 0 24 24" aria-hidden {...p}>

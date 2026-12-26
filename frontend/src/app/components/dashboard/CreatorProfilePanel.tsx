@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { CreatorMarketplaceSection } from "./CreatorMarketplace";
 import { AnimatePresence, motion } from "motion/react";
 import { Bookmark, Mail, MapPin, Plus, ShieldCheck, Star, type TrendingUp, X } from "lucide-react";
 import type { ContactAvailability, MatchReason } from "@mushin/contracts";
@@ -22,6 +23,8 @@ import { ApproachPicker } from "./Approach";
 import { OtherAccountsRow, type OpenedAccount } from "./LinkedAccounts";
 
 export type Creator = {
+  /** The creator claimed this MUSHIN profile and verified it (Stage 2); absent on cards from older responses. */
+  claimed?: boolean;
   /** Set on catalogue search cards: why the creator matched the query (CAT-005). */
   matchedOn?: MatchReason[];
   /** Set on cards found by Find New Creators (sub-project 4B). */
@@ -30,7 +33,8 @@ export type Creator = {
   handle: string;
   name: string;
   avatar: string;
-  platform: "instagram" | "tiktok" | "youtube";
+  /** Facebook pages are added by creators in the portal (Stage 2) and are not measured by MUSHIN. */
+  platform: "instagram" | "tiktok" | "youtube" | "facebook";
   city: string;
   country?: string | null;
   niche: string;
@@ -68,7 +72,7 @@ export type Creator = {
   contactAvailability: ContactAvailability | null;
 };
 
-const PLATFORM_NAME: Record<Creator["platform"], string> = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube" };
+const PLATFORM_NAME: Record<Creator["platform"], string> = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", facebook: "Facebook" };
 const COUNTRY: Record<string, string> = { PK: "Pakistan" };
 const CREATOR_TIER_LABEL: Record<NonNullable<Creator["creatorTier"]>, string> = { celebrity_mega: "Celebrity / Mega · 1M+", macro: "Macro", mid_tier: "Mid-tier", micro: "Micro", nano: "Nano", emerging: "Emerging" };
 
@@ -205,6 +209,8 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
                 <>
                   {p.otherAccounts.length > 0 && <OtherAccountsRow creatorId={p.id} accounts={p.otherAccounts} onShow={setSide} />}
                   <Figures p={p} platform={shownPlatform} fallbackFollowers={creator.followersNum} />
+                  {/* Stage 2: what the creator published themselves (claimed profiles), kept apart from MUSHIN's measured figures. */}
+                  <CreatorMarketplaceSection creatorId={p.id} />
                   {/* Owner, 6 Dec: no email, phone or link is shown; MUSHIN writes to the creator for the customer (Approach). */}
                   <CardActions
                     canApproach={canApproach}

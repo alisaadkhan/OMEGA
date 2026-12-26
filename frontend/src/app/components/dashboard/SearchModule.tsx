@@ -24,7 +24,8 @@ import {
 } from "lucide-react";
 import { CreatorProfilePanel, type Creator } from "./CreatorProfilePanel";
 import { Compare } from "./Compare";
-import { engagementScore, type InterpretResponse, type SearchFilters, type SearchRequest } from "@mushin/contracts";
+import { type InterpretResponse, type SearchFilters, type SearchRequest } from "@mushin/contracts";
+import { scoreFor } from "./EngagementScore";
 import { useCreateSavedSearch, useCreatorSearch, useDeleteSavedSearch, useInterpret, useSavedSearches } from "../../api/search";
 import { useActionCosts, useBillingSummary } from "../../api/billing";
 import { providerActionsLockedText } from "../../lib/provider-actions";
@@ -102,6 +103,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
   const [followerBand, setFollowerBand] = useState<string | null>(was?.followerBand ?? null);
   const [minEng, setMinEng] = useState<string | null>(null);
   const [rateBand, setRateBand] = useState<string | null>(null);
+  const [claimedOnly, setClaimedOnly] = useState(false);
   const [minScore, setMinScore] = useState<string | null>(null);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [contactOnly, setContactOnly] = useState(false);
@@ -161,7 +163,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
   const deleteSaved = useDeleteSavedSearch();
   const removePreset = (p: { id: string; name: string }) =>
     deleteSaved.mutate(p.id, { onSuccess: () => toast.success(`Removed saved search "${p.name}".`), onError: (err) => toast.error("Couldn't remove the saved search", err instanceof Error ? err.message : undefined) });
-  const uiFilters = (): UiFilters => ({ platform, city, niche, followerBand, minEng, minScore, verifiedOnly, contactOnly, freshOnly, rateBand, extra });
+  const uiFilters = (): UiFilters => ({ platform, city, niche, followerBand, minEng, minScore, verifiedOnly, contactOnly, freshOnly, rateBand, claimedOnly, extra });
   // A catalogue search is charged per logical search (server price, shown on the button). Filter changes therefore
   // wait for the user to search again instead of re-running, and nothing searches without a user action.
   const findNewLocked = providerActionsLockedText(useBillingSummary().data);
@@ -195,7 +197,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
     if (sortKey === "followers") return [...list].sort((a, b) => (a.followersNum === null ? 1 : b.followersNum === null ? -1 : b.followersNum - a.followersNum));
     // By the per-platform Engagement Score (owner, 25 Nov), so a YouTube and an Instagram creator compare fairly.
     if (sortKey === "engagement") {
-      const score = (c: Creator) => engagementScore(c.engagement, c.platform);
+      const score = (c: Creator) => scoreFor(c.engagement, c.platform);
       return [...list].sort((a, b) => { const x = score(a), y = score(b); return x === null ? 1 : y === null ? -1 : y - x; });
     }
     // Owner, 10 Dec: by the price the creator told MUSHIN; creators without one go last.
@@ -294,6 +296,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
     setFollowerBand(s.followerBand);
     setMinEng(s.minEng);
     setVerifiedOnly(s.verifiedOnly);
+    setClaimedOnly(p.filters.claimedOnly === true);
     setExtra(s.extra);
     setMinScore(p.filters.minAuthenticity !== undefined ? `${p.filters.minAuthenticity}+` : null);
     setContactOnly(p.filters.hasContact);
@@ -337,6 +340,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
     niche && { label: `${nicheGroupLabel(niche)} · Find new only`, onRemove: () => setNiche(null) },
     followerBand && { label: followerBand, onRemove: () => setFollowerBand(null) },
     rateBand && { label: `Price ${rateBand}`, onRemove: () => setRateBand(null) },
+    claimedOnly && { label: "Claimed by creator", onRemove: () => setClaimedOnly(false) },
     ...extraChips(extra).filter((c) => c.key !== "engagementMin" && c.key !== "niches").map((c) => ({ label: c.label, onRemove: () => setExtra((e) => withoutExtra(e, c.key)) })),
   ].filter(Boolean) as { label: string; onRemove: () => void }[];
 
@@ -346,6 +350,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
     setNiche(null);
     setFollowerBand(null);
     setRateBand(null);
+    setClaimedOnly(false);
     setMinEng(null);
     setMinScore(null);
     setVerifiedOnly(false);
@@ -922,6 +927,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
         niche={niche} setNiche={setNiche}
         followerBand={followerBand} setFollowerBand={setFollowerBand}
         rateBand={rateBand} setRateBand={setRateBand}
+        claimedOnly={claimedOnly} setClaimedOnly={setClaimedOnly}
         onReset={clearAll}
         onSavePreset={savePreset}
       />

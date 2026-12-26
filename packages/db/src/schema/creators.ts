@@ -133,6 +133,10 @@ export const creatorProfiles = gcp.table("creator_profiles", {
   mergedFromCreatorId: uuid("merged_from_creator_id"),
   /** This platform profile's own blue tick (0086). */
   verified: boolean("verified").notNull().default(false),
+  /** Creator portal (0158): who added the profile, the platform's own account id, and "added by the creator, not yet verified". */
+  addedVia: text("added_via", { enum: ["catalogue", "creator", "staff", "brand_url"] }).notNull().default("catalogue"),
+  canonicalPlatformId: text("canonical_platform_id"),
+  pendingCreatorVerification: boolean("pending_creator_verification").notNull().default(false),
   /** This platform profile's own photo (0084); the creator keeps the primary one. */
   avatarUrl: text("avatar_url"),
   avatarKey: text("avatar_key"),

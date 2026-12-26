@@ -2,6 +2,7 @@
 // Staff portal smoke at /_omega_ (local only, mushin_e2e_team): password + authenticator sign-in through the UI for a Super Admin
 // and a Support account, every console section each role is offered, role limits in the UI and the API, axe-core
 // (WCAG 2.2 A/AA, serious and critical) on each section, and no 5xx. Passkeys were removed (owner, 9 Dec).  Usage: node journey.mjs <label>
+import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +14,9 @@ const out = process.env.E2E_STAFF_OUT ?? join(tmpdir(), "mushin-e2e-staff");
 mkdirSync(out, { recursive: true });
 const staff = JSON.parse(readFileSync(join(out, "staff.json"), "utf8"));
 const APP = "http://localhost:5174";
+// Read-only checks in this run's disposable database (mushin_e2e_team).
+const PSQL = join(process.env.PG_BIN ?? "", process.platform === "win32" ? "psql.exe" : "psql");
+const sql = (q) => execFileSync(PSQL, ["-h", "localhost", "-p", process.env.E2E_PG_PORT ?? "54330", "-U", "postgres", "-d", "mushin_e2e_team", "-Atc", q], { encoding: "utf8" }).trim();
 const API = "http://localhost:4100";
 // Browser driver and axe-core come from the customer harness's local install (scripts/e2e-customer: npm install).
 const harness = createRequire(new URL("../e2e-customer/package.json", import.meta.url));
@@ -58,13 +62,32 @@ await fetch(`${API}/v1/public/trial-requests`, { method: "POST", headers: { "con
 // A bank transfer receipt (owner, 8 Dec), sent the way the Billing page sends it, for Subscriptions to show.
 const receiptPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const receiptSent = await fetch(`${API}/v1/billing/bank-transfers`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${trialToken}`, "idempotency-key": `e2e-receipt-${Date.now()}` }, body: JSON.stringify({ kind: "subscription", planId: "growth", interval: "month", imageType: "image/png", imageBase64: receiptPng, payerReference: "E2E-TRX-1" }) }).then((r) => r.status, () => 0);
+// Creator portal (Stage 2): two creators claim listed Instagram profiles and send a screenshot of the account's own
+// settings, through the real customer routes; the console decides them below (one approved, one rejected).
+const people = JSON.parse(readFileSync(join(out, "identities.json"), "utf8"));
+const cApi = async (who, method, path, body) => {
+  const r = await fetch(`${API}${path}`, { method, headers: { authorization: `Bearer ${people[who].token}`, "content-type": "application/json", ...(method === "GET" ? {} : { "idempotency-key": `e2e-${who}-${Date.now()}-${Math.random()}` }) }, body: body ? JSON.stringify(body) : undefined });
+  return { status: r.status, json: await r.json().catch(() => null) };
+};
+const pendingClaims = {};
+let contactBio = 0;
+for (const [who, handle] of [["creatorA", "fxlahorebridal"], ["creatorB", "fxlahorestyle"]]) {
+  await cApi(who, "GET", "/v1/me");
+  const { agreementVersion } = (await cApi(who, "GET", "/v1/creator/studio")).json ?? {};
+  const account = await cApi(who, "POST", "/v1/creator/account", { agreementVersion });
+  const start = await cApi(who, "POST", "/v1/creator/claims", { url: `https://www.instagram.com/${handle}/`, relationship: "owner" });
+  const shot = await cApi(who, "POST", `/v1/creator/claims/${start.json?.claim?.id}/screenshot`, { image: `data:image/png;base64,${receiptPng}` });
+  pendingClaims[who] = { id: start.json?.claim?.id, handle, steps: `${account.status}/${start.status}/${shot.status}`, state: shot.json?.claim?.state };
+}
+check("claims", "two creators claim listed profiles and send screenshots: both wait for a person", Object.values(pendingClaims).every((c) => c.state === "pending_review"), JSON.stringify(pendingClaims));
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: false, args: ["--headless=new"] /* Chrome 132+ has no --headless=old, which playwright-core 1.48 asks for */ });
 const serverErrors = [];
 const pageErrors = [];
 const coverageCards = {};
 // Owner, 30 Nov: Support sees Overview, Users, Tickets, Creator Checks, Reported Profiles, Trials, Stats and Settings.
 const ADMIN_ONLY = ["Subscriptions", "YouTube Creators", "Staff Team", "Activity Log", "Outreach", "Emails"];
-const EVERYONE = ["Overview", "Users", "Tickets", "Creator Checks", "Reported Profiles", "Trials", "Stats & Usage", "Settings"];
+// Stage 2 (CP-4): Creator Claims, Demographics and Contact Sharing are offered to every role (Contact Sharing decisions are Admin+).
+const EVERYONE = ["Overview", "Users", "Tickets", "Creator Checks", "Reported Profiles", "Trials", "Stats & Usage", "Settings", "Creator Claims", "Demographics", "Contact Sharing"];
 const nav = (p) => p.getByRole("navigation", { name: "Staff portal" });
 
 // Staff portal (owner, 22 Nov): staff sign in only at /_omega_; the old #/staff and #/admin links show not found.
@@ -184,6 +207,8 @@ for (const who of ["super1", "support"]) {
     await open("Creator Checks");
     await p.getByRole("button", { name: /^Trash/ }).first().waitFor({ timeout: 15000 }).catch(() => {});
     const trashPill = await p.getByRole("button", { name: /^Trash/ }).first().isVisible().catch(() => false);
+    // The actions belong to the selected creator, whose details load after the list (wait for them, as a person would).
+    await p.getByRole("button", { name: "Move to Trash" }).first().waitFor({ timeout: 15000 }).catch(() => {});
     const trashBtns = (await p.getByRole("button", { name: "Move to Trash" }).count()) > 0 && (await p.getByRole("button", { name: "Trash and Ban", exact: true }).count()) > 0;
     check("creators", "Creator Checks has a Trash filter and Move to Trash / Ban actions", trashPill && trashBtns, `pill=${trashPill} buttons=${trashBtns}`);
     const pages = p.getByRole("navigation", { name: "Creator pages" });
@@ -238,6 +263,50 @@ for (const who of ["super1", "support"]) {
     await rows.first().waitFor({ timeout: 20000 }).catch(() => {});
     const auditText = (await p.locator("tbody").innerText().catch(() => "")).replace(/\s+/g, " ");
     check("audit", "the audit log shows both Super Admin bootstraps with operator and reason", (await rows.count()) === 2 && auditText.includes("Staff E2E: first platform owner") && auditText.includes("Staff E2E: second owner for co-sign"), auditText.slice(0, 200));
+    // Creator Claims (Stage 2): the screenshot is shown, no decision without a reason, one approved and one rejected.
+    await open("Creator Claims");
+    const decided = [];
+    for (const [who, decision] of [["creatorA", "Approve"], ["creatorB", "Reject"]]) {
+      const c = pendingClaims[who];
+      await p.getByRole("row").filter({ hasText: `@${c.handle}` }).first().click({ timeout: 20000 }).catch(() => {});
+      const d = p.getByRole("dialog", { name: `@${c.handle} · instagram` });
+      if (!(await d.waitFor({ timeout: 15000 }).then(() => true, () => false))) { decided.push(`${who}: no drawer`); continue; }
+      if (who === "creatorA") {
+        const img = await d.getByRole("img").first().waitFor({ timeout: 15000 }).then(() => true, () => false);
+        const f = await axeFindings(p);
+        check("claims", "the claim drawer shows the screenshot and the claimant, with no serious or critical WCAG 2.2 A/AA issues", img && (await d.innerText()).includes(people.creatorA.email) && f.length === 0, f.join(" | "));
+      }
+      const button = d.getByRole("button", { name: decision, exact: true });
+      const needsReason = await button.isDisabled();
+      await d.getByLabel("Reason (kept in the audit log)").fill(who === "creatorA" ? "Settings screenshot shows the same handle and the claimant's email" : "Screenshot does not show this account's settings");
+      await button.click();
+      await d.waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
+      const state = (await cApi(who, "GET", `/v1/creator/claims/${c.id}`)).json?.state;
+      decided.push(`${who}:${needsReason}:${state}`);
+    }
+    check("claims", "a decision needs a reason; the approved claim is verified and the rejected one is rejected", decided.join(",") === "creatorA:true:verified_anchor,creatorB:true:rejected", decided.join(","));
+    // Demographics (Stage 2): the approved creator reports an audience with an insights screenshot; staff verify it.
+    const portalData = (await cApi("creatorA", "GET", "/v1/creator/portal")).json;
+    const profileId = portalData?.demographics?.[0]?.profileId;
+    await cApi("creatorA", "PUT", `/v1/creator/demographics/${profileId}`, { countries: [{ label: "Pakistan", pct: 80 }], cities: [{ label: "Lahore", pct: 45 }], ages: [], gender: [] });
+    const asked = await cApi("creatorA", "POST", `/v1/creator/demographics/${profileId}/proof`, { image: `data:image/png;base64,${receiptPng}` });
+    await open("Demographics");
+    await p.getByRole("row").filter({ hasText: "@fxlahorebridal" }).first().click({ timeout: 20000 }).catch(() => {});
+    const dd = p.getByRole("dialog", { name: "@fxlahorebridal · instagram" });
+    await dd.waitFor({ timeout: 15000 }).catch(() => {});
+    await dd.getByLabel("Reason (kept in the audit log)").fill("Insights screenshot matches the reported countries").catch(() => {});
+    await dd.getByRole("button", { name: "Mark verified", exact: true }).click({ timeout: 10000 }).catch(() => {});
+    await dd.waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
+    const demoStatus = (await cApi("creatorA", "GET", "/v1/creator/portal")).json?.demographics?.[0]?.status;
+    check("demographics", "a creator's audience with an insights screenshot is verified by staff in the console", asked.status === 200 && demoStatus === "verified", `${asked.status} ${demoStatus}`);
+    // Contact Sharing (Stage 2): a phone number in the published bio is hidden and logged; an Admin+ warns with a reason.
+    const bio = await cApi("creatorA", "PUT", "/v1/creator/profile", { bio: "Bridal looks in Lahore. Call me on 0300 7654321" });
+    await open("Contact Sharing");
+    const reasonBox = p.getByLabel(`Reason for ${people.creatorA.email}`).first();
+    await reasonBox.fill("Phone number in the public bio", { timeout: 20000 }).catch(() => {});
+    await p.getByRole("button", { name: "Warn", exact: true }).first().click({ timeout: 10000 }).catch(() => {});
+    await p.waitForTimeout(1500);
+    contactBio = bio.status;
   }
   const offered = [];
   for (const name of [...EVERYONE, ...ADMIN_ONLY]) if (await nav(p).getByRole("button", { name, exact: true }).isVisible().catch(() => false)) offered.push(name);
@@ -309,6 +378,15 @@ const adminToken = await apiToken("admin");
 const keyless = await fetch(`${API}/admin/v1/staff`, { headers: { authorization: `Bearer ${adminToken}` } });
 const keylessWrite = await fetch(`${API}/admin/v1/ops/jobs/00000000-0000-4000-8000-000000000000/retry`, { method: "POST", headers: { authorization: `Bearer ${adminToken}`, "content-type": "application/json" }, body: "{}" });
 check("security", "a signed-in Admin reads admin pages and reaches changes with no passkey (owner, 9 Dec): a change without a reason is 400, not 403", keyless.status === 200 && keylessWrite.status === 400, `${keyless.status}/${keylessWrite.status}`);
+// Contact Sharing and role limits (Stage 2), through the staff API.
+const pendingLeaks = await (await fetch(`${API}/admin/v1/conduct/leakage`, { headers: { authorization: `Bearer ${adminToken}` } })).json().catch(() => ({}));
+const [leakId, leakStatus, rawShown, warnings] = sql(`select e.id || '|' || e.status || '|' || (e.masked_excerpt like '%7654321%') || '|' || (select count(*) from platform.conduct_warnings w where w.user_id = e.user_id) from platform.leakage_events e where e.context = 'creator_bio' and e.masked_excerpt like 'Bridal looks in Lahore.%'`).split("|");
+check("conduct", "the phone number in a published bio was hidden and logged; an Admin+ warned once with a reason in the console, and it left the queue",
+  contactBio === 200 && leakStatus === "warning_issued" && rawShown === "false" && warnings === "1" && !(pendingLeaks.events ?? []).some((e) => e.id === leakId), `${contactBio} ${leakStatus} raw=${rawShown} warnings=${warnings}`);
+const supportWarn = await fetch(`${API}/admin/v1/conduct/leakage/${leakId}/decision`, { method: "POST", headers: { authorization: `Bearer ${supportToken}`, "content-type": "application/json" }, body: JSON.stringify({ decision: "dismiss", reason: "Support should not decide this" }) });
+const supportClaims = await fetch(`${API}/admin/v1/creator-claims?filter=rejected`, { headers: { authorization: `Bearer ${supportToken}` } });
+const customerClaims = await fetch(`${API}/admin/v1/creator-claims?filter=pending_review`, { headers: { authorization: `Bearer ${people.creatorA.token}` } });
+check("roles", "Support reads the claims queue but may not decide contact sharing (403); a customer token gets no staff queue (401)", supportClaims.status === 200 && supportWarn.status === 403 && customerClaims.status === 401, `${supportClaims.status}/${supportWarn.status}/${customerClaims.status}`);
 check("health", "no 5xx responses", serverErrors.length === 0, serverErrors.join(" | "));
 check("health", "no uncaught page errors", pageErrors.length === 0, pageErrors.join(" | "));
 await browser.close();

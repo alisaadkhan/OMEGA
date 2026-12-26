@@ -17,6 +17,8 @@ export type UiFilters = {
   freshOnly: boolean;
   /** Price per video band (owner, 10 Dec), e.g. "Under Rs 25k"; optional so saved searches from before still load. */
   rateBand?: string | null;
+  /** Only creators who claimed their MUSHIN profile (Stage 2); optional so saved searches from before still load. */
+  claimedOnly?: boolean;
   /** Filters the screen has no control for (e.g. from AI chips): sent as-is and shown as removable chips. */
   extra: Partial<SearchFilters>;
 };
@@ -73,6 +75,7 @@ export function appliedFilterLabels(f: SearchFilters): string[] {
   if (f.engagementMax !== undefined) out.push(`engagement up to ${f.engagementMax}%`);
   if (f.minAuthenticity !== undefined) out.push(`authenticity ${f.minAuthenticity}+`);
   if (f.verifiedOnly) out.push("verified only");
+  if (f.claimedOnly) out.push("claimed by the creator");
   if (f.hasContact) out.push("has contact");
   if (f.freshOnly) out.push("fresh data only");
   return out;
@@ -157,6 +160,7 @@ export function toFilters(s: UiFilters): SearchFilters {
     niches: s.niche ? expandNiche(s.niche) : (extra.niches ?? []),
     ...(band ? band : {}),
     ...(s.rateBand && RATE_BANDS[s.rateBand] ? RATE_BANDS[s.rateBand] : {}),
+    ...(s.claimedOnly ? { claimedOnly: true } : {}),
     ...(engagementMin !== undefined ? { engagementMin } : {}),
     ...(minAuthenticity !== undefined ? { minAuthenticity } : {}),
     verifiedOnly: s.verifiedOnly,
@@ -201,7 +205,8 @@ export function fromChips(chips: InterpretResponse["chips"]): ChipState {
   if (e !== undefined && minEng === null) extra.engagementMin = e;
   if (chips.engagementMax !== undefined) extra.engagementMax = chips.engagementMax;
   return {
-    platform: chips.platform ?? "all",
+    // Facebook pages are creator-added and unmeasured (Stage 2): no search qualifies on them, so no Facebook filter.
+    platform: chips.platform && chips.platform !== "facebook" ? chips.platform : "all",
     city: CITY_FILTER_ENABLED ? (chips.creatorCity ?? null) : null,
     niche: chips.niches.length === 1 && chips.niches[0] ? nicheGroupLabel(chips.niches[0]) : null,
     followerBand: band ?? null,
@@ -259,6 +264,7 @@ export function toCreator(c: CreatorCard): Creator {
     score: c.fitScore,
     fitLabel: c.fitLabel,
     verified: c.verified,
+    claimed: c.claimed ?? false,
     provenCreator: c.provenCreator,
     approachable: c.approachable,
     creatorTier: c.creatorTier,

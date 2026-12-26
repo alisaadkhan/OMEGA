@@ -14,8 +14,11 @@ const TIER_CHIP: Record<ScoreTier, string> = {
  * per-follower line under it). Size "sm" for cards, "md" for the profile panel.
  */
 /** `tier` false hides the Typical / Strong word (owner, 7 Dec: not on cards). */
-export function EngagementScore({ rate, platform, size = "sm", tier: showTier = true }: { rate: number | null; platform: ScorePlatform; size?: "sm" | "md"; tier?: boolean }) {
-  const score = engagementScore(rate, platform);
+/** Facebook pages are creator-added and not measured by MUSHIN (Stage 2), so they never get a score. */
+export const scoreFor = (rate: number | null, platform: ScorePlatform | "facebook") => (platform === "facebook" ? null : engagementScore(rate, platform));
+
+export function EngagementScore({ rate, platform, size = "sm", tier: showTier = true }: { rate: number | null; platform: ScorePlatform | "facebook"; size?: "sm" | "md"; tier?: boolean }) {
+  const score = scoreFor(rate, platform);
   const tier = scoreTier(score);
   return (
     <div className="min-w-0">
