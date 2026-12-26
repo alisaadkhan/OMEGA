@@ -16,7 +16,7 @@ taken from the locked master plan of 25 Dec (Stage 4 full verification, Stage 5 
 
 | Stage | Scope | Status | Commit |
 |---|---|---|---|
-| 2 | CP-4 creator portal, end to end | PASS | see Stage 2 below |
+| 2 | CP-4 creator portal, end to end | PASS | `96be2d5` |
 | 3 | CP-5 escrow marketplace, end to end, live money off | NOT STARTED | — |
 | 4 | CP-7 full verification and test campaign | NOT STARTED | — |
 | 5 | Diagrams | NOT STARTED | — |
@@ -24,7 +24,7 @@ taken from the locked master plan of 25 Dec (Stage 4 full verification, Stage 5 
 
 ## Stage 2 — CP-4 creator portal, end to end — PASS
 
-Commit: recorded by the follow-up log commit (a commit cannot name its own SHA) on `feat/overnight-2026-12-24` (local only, not pushed). Migration `0158_creator_portal_completion.sql`
+Commit: `96be2d5` on `feat/overnight-2026-12-24` (local only, not pushed). Migration `0158_creator_portal_completion.sql`
 with its byte-identical mirror `supabase/migrations/20261001000158_creator_portal_completion.sql` (`cmp` identical);
 additive only, forced RLS on every new table, `0154`–`0157` untouched. Next migration: `0159`.
 
