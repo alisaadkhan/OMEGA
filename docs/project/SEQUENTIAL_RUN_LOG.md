@@ -388,3 +388,34 @@ role) while the database functions behind them (0146, Codex, Dec) allow only Adm
 **500** on `GET /admin/v1/catalogue/rate-questions`, `/rate-targets` and `/creators/:id/rate-history`, and 403 on
 `/creators/:id/rates`. The console already hides these from Support. Fixed as the first Stage 4 item.
 
+
+### Stage 3 follow-up #2 — security review of `003e1ed` — PASS (`bdf2c14`)
+
+The automated review of follow-up #1 flagged two MEDIUM parser/validator differentials. Both are fixed in one commit
+with migration **0161** (`0161_escrow_reference_chars.sql` and its byte-identical
+`supabase/migrations/20261001000161_escrow_reference_chars.sql`). Live money stays off.
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | Transfer-reference normal form differs between the API and the database for letters outside ASCII: JavaScript upper-cases `ı` to `I` and `ß` to `SS`, `escrow.normalized_reference` strips them, so `ıBFT5566` and `IBFT5566` could pass the duplicate check as two references | a reference is ASCII letters, digits, spaces and `. _ / # : -` only, with ≥ 3 letters or digits (`transferReferenceSchema` for deposit, payout, refund and dispute refund); `normalizeReference` refuses anything else and strips before it upper-cases, the database's order; 0161 adds the same character CHECKs on the three reference columns and keeps only the normal form in `ledger_postings.external_ref` (NOT VALID: existing rows not re-read, every new row checked); the Workroom checks the reference before uploading the receipt | unit: `ıBFT778899`, `straße-12345`, full-width, zero-width and `+` refused; int: `ıBFT5566` refused by the API (`reference`) and by the database (`deposit_submissions_reference_chars`) |
+| 2 | The text masker had its own, shorter host list than `checkLink`: `whatsapp.com`, `m.me`, `paypal.com` or `wa%2Eme` in a note, title or usage rights stayed visible | one list, `CONTACT_HOSTS`: every word of a text is percent-decoded (up to 3 times) and checked against it, so text and links hide the same hosts and log them | unit: every host plain, `%2E`, `%252E`, as a URL and upper case is masked with its kind; ordinary text (`otherwise.com`, `instagram.com/p/abc`, "Budget 50% upfront") unchanged |
+
+`escrow.int.test.ts` posted a raw `REF-<uuid>` straight through `escrow.post`; it now posts a normal-form reference (the
+new CHECK would otherwise fire before the balance checks it means to test). Not done: showing staff the normal form
+next to the reference as typed.
+
+| Gate | Exit | Summary line |
+|---|---|---|
+| unit: escrow, creator-portal, contracts | 0 | `Test Files  10 passed (10)` / `Tests  146 passed (146)` |
+| escrow + creator-portal int (`mushin_test_s3`, 0161 applied) | 0 | `Test Files  6 passed (6)` / `Tests  66 passed (66)` |
+| db package + escrow + creator-portal int on a fresh database (`mushin_test_f2`; 0161 from scratch) | 0 | `Test Files  18 passed (18)` / `Tests  191 passed (191)` (618 s) |
+| api tsc · root typecheck · lint · boundaries | 0 · 0 · 0 · 0 | — · — · — · ``✔ no dependency violations found (756 modules, 3321 dependencies cruised)`` |
+| unit (full) | **1**, then 0 | `first run under load: `Test Files  3 failed | 136 passed (139)`, 4 tests **timed out** (5 s / 60 s limits: migration-mirror check, payments-closed scan, committed-tree secret scan; 117 s run); rerun idle: `Test Files  139 passed (139)` / `Tests  1019 passed (1019)` (80 s)` |
+| frontend tsc · vitest | 0 · 0 | — · `Test Files  29 passed (29)` / `Tests  130 passed (130)` |
+| frontend production build (`NODE_ENV=production`) | 0 | `index-*.js 763.15 kB │ gzip: 228.27 kB` |
+| customer E2E `customer-20261226-140146-1` | 0 | main 129/0, breakit 51/0, after-restart 54/0, creator 47/0, escrow 47/0 (328/0) |
+| staff E2E `staff-20261226-141914-1` (with the Stage 4 rate-route fix, uncommitted at the time) | 0 | `{"passed":84,"failed":0}`; role matrix: 159 staff routes, 578 refusals checked, 190 allowed reads, 186 allowed changes not called |
+
+The unit timeouts are load, not code: the same three files pass in the idle rerun, and none of their inputs is in this
+diff except the new migration mirror, which `cmp` confirmed byte-identical. NOT RUN here: the full int suite (it runs in
+the Stage 4 gate).
