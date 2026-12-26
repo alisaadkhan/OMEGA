@@ -15,10 +15,18 @@ const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.mi
 async function axeFindings(p) {
   // Entry animations fade content in; measuring mid-fade reports contrast for semi-transparent text.
   await p.waitForTimeout(1200);
+  // Then every finite animation and transition still running (a button fading back in when the security check
+  // finishes, Stage 4: 2 of 23 runs flagged /signup mid-fade), up to 3 s; spinners and other endless ones are skipped.
+  await p.evaluate(() => Promise.race([
+    Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => {}))),
+    new Promise((r) => setTimeout(r, 3000)),
+  ]));
   await p.addScriptTag({ content: AXE });
   const out = await p.evaluate(async () => {
     const r = await globalThis.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"] } });
-    return r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id} (${v.nodes.length}): ${[...new Set(v.nodes.map((n) => n.html.replace(/\s+/g, " ").slice(0, 110)))].slice(0, 8).join(" ; ")}`);
+    // Contrast findings carry the measured colours and ratio, so a failure says what was seen.
+    const seen = (n) => { const d = n.any?.[0]?.data; return d?.contrastRatio ? ` [${d.fgColor} on ${d.bgColor} = ${d.contrastRatio}:1]` : ""; };
+    return r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id} (${v.nodes.length}): ${[...new Set(v.nodes.map((n) => n.html.replace(/\s+/g, " ").slice(0, 110) + seen(n)))].slice(0, 8).join(" ; ")}`);
   });
   return out;
 }
