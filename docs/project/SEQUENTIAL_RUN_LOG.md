@@ -219,3 +219,20 @@ listed handle that starts with a decoration word (`real.creator`) is never compa
 not sent to staff, and its owner can verify that (their own) parody account by a bio code or sign-in without a person
 looking. Fix 1 holds for every claim that is flagged.
 Fast gates, E2E and the full int suite run on the Stage 3 commit, which contains this one.
+
+### Stage 2 follow-up #5 — security review of `d7fc8d0` — PASS (`1aecc5d`)
+
+The automated review of `d7fc8d0` found 2 medium issues in that fix. Both fixed in `1aecc5d`, with tests:
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | The new gate trusted the stored `state_reason = 'lookalike_handle'`, which a later step could overwrite (a claim link opened as "manager" rewrote it while the stored relationship stayed owner) | `verify` recomputes the look-alike check from the claim's platform, handle and profile on every automatic path (one shared `lookalikeOf`); the claim-link path decides from the stored claim and never replaces a reason under review (`claims.ts`) |
+| 2 | The look-alike check ran only for profile links; a claim link to a listed look-alike could verify instantly | Covered by the same recomputation in `verify`: it goes to staff as `lookalike_handle`, no proof row |
+
+| Gate | Exit | Summary line |
+|---|---|---|
+| creator-portal unit | 0 | `Test Files  2 passed (2)` / `Tests  61 passed (61)` |
+| creator-portal int (`mushin_test_s3`, :54331) | 0 | `Test Files  3 passed (3)` / `Tests  37 passed (37)` |
+| API typecheck, lint of the changed files | 0 | — |
+
+Fast gates, E2E and the full int suite run on the Stage 3 commit, which contains this one.
