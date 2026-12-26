@@ -197,3 +197,25 @@ Tests run (working tree with the uncommitted Stage 3 files present; the commit e
 
 NOT RUN for this follow-up alone: fast gates, E2E and the full int suite. They run on the Stage 3 commit, which
 contains this one.
+
+### Stage 2 follow-up #4 — security review of the creator portal — PASS (`d7fc8d0`)
+
+A fourth automated security review found 2 medium issues in Stage 2 code. Both fixed in `d7fc8d0`, with tests:
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | A claim for an account managed for a creator went to staff, but a bio code or a platform sign-in could still verify it automatically; the manager branch skipped the look-alike check | `core.verify` refuses any non-owner or look-alike claim without a staff reviewer (`pending_review`, no proof row); bio-code and sign-in paths send managers to staff; the look-alike check runs first for managers too (`claims.ts`, `methods.ts`) |
+| 2 | With `CREATOR_BIO_FETCH` on, the code was matched anywhere on the fetched page, so a code posted by someone else (a comment or visitor post) could verify a stranger | The page must be the claimed profile (no redirect to another account) and the code must be in the profile's own description in the page head; anywhere else it goes to staff (`needs_review`). `CREATOR_BIO_FETCH` stays off by default (`verification.ts`, `methods.ts`) |
+
+| Gate | Exit | Summary line |
+|---|---|---|
+| creator-portal unit | 0 | `Test Files  2 passed (2)` / `Tests  61 passed (61)` |
+| creator-portal int (`mushin_test_s3`, :54331) | 0 | `Test Files  3 passed (3)` / `Tests  36 passed (36)` (first run 1 failed: the test's look-alike handle, see below) |
+| API typecheck, lint of the changed files | 0 | — |
+
+Known gap, not changed here (logged for Stage 4): the look-alike pre-filter in SQL compares the first 3 letters of the
+handle *skeleton* (decoration words such as "real", "official" and "the" removed) with the raw handle letters, so a
+listed handle that starts with a decoration word (`real.creator`) is never compared. A parody of such a handle is then
+not sent to staff, and its owner can verify that (their own) parody account by a bio code or sign-in without a person
+looking. Fix 1 holds for every claim that is flagged.
+Fast gates, E2E and the full int suite run on the Stage 3 commit, which contains this one.
