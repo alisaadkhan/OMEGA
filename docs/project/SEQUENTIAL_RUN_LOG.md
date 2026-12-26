@@ -475,3 +475,24 @@ round with a position map back to what the person wrote (the same technique as t
 | root typecheck · lint (creator-portal) | 0 · 0 | — |
 
 NOT RUN for this follow-up: full unit, full int and both E2E suites; they run in the Stage 4 gate.
+
+### Stage 3 follow-up #6 — security review of `fd0e048` — PASS (`60068ab`), finding **HIGH**
+
+The folding kept one position entry per code point while its text is indexed per UTF-16 unit: every emoji before a
+contact shifted the mask one character early. Confirmed against `fd0e048` with seven emoji:
+`call 0300 1234567 thanks` → `call 0300 123[phone hidden]` (most of the number visible, the word after it eaten).
+The defect dates from the Stage 2 folding (`96be2d5`) and reached every pass, so it was live in Stage 2/3 masking on
+this branch (local only; never pushed or deployed).
+
+Fix: one map entry per UTF-16 unit in `foldConfusables`; the folding, every decoding round and every composed map
+check `from.length === to.length === text.length` and throw on a mismatch (the text is refused, not mis-masked).
+Test: emoji (skin tone, flag) written and percent-encoded before a phone, an email, a link and an encoded email, with
+text after the contact → `… call [phone hidden] thanks …`.
+
+| Gate | Exit | Summary line |
+|---|---|---|
+| unit: creator-portal, escrow | 0 | `Test Files  3 passed (3)` / `Tests  100 passed (100)` |
+| creator-portal + escrow int (`mushin_test_s3`) | 0 | `Test Files  7 passed (7)` / `Tests  72 passed (72)` |
+| root typecheck · lint (creator-portal, escrow) | 0 · 0 | — |
+
+NOT RUN for this follow-up: full unit, full int and both E2E suites; they run in the Stage 4 gate.
