@@ -323,6 +323,12 @@ the unreleased Stage 2 code, was found and fixed on 26 Dec on the local branch).
   A unique index (`creator_profiles_facebook_key`) allows each Facebook key once; the migration stops with a clear
   error if two stored Facebook profiles already share one, and re-keys the do-not-re-add entries of Facebook
   profiles that still exist.
+- **Review of `70abc87` (fixed `5c41b15`):** (1) a ban that met a removal entry before 0163 was skipped; 0163 now
+  records every existing ban again and re-keys an entry only toward the stricter origin; (2) a re-listing's lift is
+  recorded (`creator.relist_lifts`) and put back (`creator.relist_restore`) when staff mark the account an impersonator;
+  (3) re-listing needs an account already verified on another profile, so an unverified account that ticks the box gets
+  the same refusal and nothing is written. Residual: a verified creator who re-lists learns the link was a removal, not
+  a ban (only verified creators can tell; recorded as a security event).
 - **Limits:** a `profile.php?id=` link and a username of the same page stay two keys; matching them needs Facebook,
   which MUSHIN never asks. A Facebook entry written before 0163 for an already erased profile with dots in its username
   stays keyed on the dotted form (only its hash was kept); this affects local test data only. `scripts/catalog/live-sync.ts`

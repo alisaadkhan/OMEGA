@@ -31,9 +31,11 @@ deployed, and the live database was not changed.
   the `semver` upgrade under `fastify` (one moderate advisory, 28 Dec), an OpenAPI generator.
 - [x] **Removed creators coming back through the creator portal (decided 28 Dec, done locally `70abc87`):** a ban
   blocks everyone, its verified owner too, until you lift it (Creator Checks Restore on a banned creator is now
-  CEO-only and logged as "ban lifted"). A removal the person asked for blocks staff and unverified accounts; its owner
-  can tick "I asked MUSHIN to remove it and want it listed again", which is recorded, and the account stays hidden until
-  it is verified. Nothing hidden is created for a refused link.
+  CEO-only and logged as "ban lifted"). A removal the person asked for blocks staff and unverified accounts; its owner,
+  once verified on another of their accounts, can tick "I asked MUSHIN to remove it and want it listed again", which is
+  recorded, and the account stays hidden until it is verified too. Nothing is created for a refused link. If staff
+  later mark that account an impersonator, the removal goes back on the list (`5c41b15`). Someone who removed every
+  account must contact support to be listed again.
 - [x] **Facebook links with dots (SEC-011, decided 28 Dec, fixed locally `70abc87`, migration 0163):** every
   spelling of one Facebook username is now one page for matching, removals and bans; stored links are unchanged.
   Known limit: a `profile.php?id=` link and the username of the same page cannot be matched without asking Facebook.

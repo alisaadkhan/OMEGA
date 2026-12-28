@@ -1,6 +1,6 @@
 # Data dictionary: `creator` schema
 
-Generated 2026-12-28 from the disposable test database (migrations up to `0163_facebook_match_key_and_relist.sql`), commit `70abc87`, by
+Generated 2026-12-28 from the disposable test database (migrations up to `0163_facebook_match_key_and_relist.sql`), commit `5c41b15`, by
 `scripts/docs/generate-reference-docs.mjs`. Types, nullability, defaults, keys, RLS and triggers are read from the
 database catalogue (Verified). "Sensitive?" is a name-based flag for review, not a classification (Proposed).
 Long defaults, comments and checks are cut and end with "…"; the migration files hold the full text.
@@ -234,6 +234,28 @@ RLS: on (forced), 1 policies · indexes: 2
 - Primary key: `PRIMARY KEY (id)`
 - Unique: `UNIQUE (account_id, profile_id)`
 
+## `creator.relist_lifts`
+
+RLS: on (forced), 1 policies · indexes: 2
+
+| Column | Type | Null | Default | Sensitive? | Comment |
+|---|---|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |  |  |
+| `account_id` | uuid | no |  |  |  |
+| `profile_id` | uuid | yes |  |  |  |
+| `url_hash` | text | no |  |  |  |
+| `platform` | text | no |  |  |  |
+| `removal_request_id` | uuid | no |  |  |  |
+| `lifted_at` | timestamp with time zone | no | `now()` |  |  |
+| `restored_at` | timestamp with time zone | yes |  |  |  |
+
+- Check: `CHECK ((platform = ANY (ARRAY['instagram'::text, 'tiktok'::text, 'youtube'::text, 'facebook'::text])))`
+- Check: `CHECK ((url_hash ~ '^[0-9a-f]{64}$'::text))`
+- Foreign key: `FOREIGN KEY (account_id) REFERENCES creator.accounts(id)`
+- Foreign key: `FOREIGN KEY (profile_id) REFERENCES gcp.creator_profiles(id) ON DELETE SET NULL`
+- Foreign key: `FOREIGN KEY (removal_request_id) REFERENCES gcp.removal_requests(id)`
+- Primary key: `PRIMARY KEY (id)`
+
 ## `creator.security_events`
 
 RLS: on (forced), 1 policies · indexes: 2 · triggers: security_events_append_only
@@ -251,7 +273,7 @@ RLS: on (forced), 1 policies · indexes: 2 · triggers: security_events_append_o
 
 - Check: `CHECK (((detail IS NULL) OR (octet_length((detail)::text) <= 4000)))`
 - Check: `CHECK ((delivery = 'logged_only'::text))`
-- Check: `CHECK ((kind = ANY (ARRAY['claim_email_mismatch'::text, 'claim_conflict'::text, 'impersonator_marked'::text, 'manager_request'::text, 'suppressed_link_refused'::text, 'relist_consented'::text, 'relist_completed'::text])))`
+- Check: `CHECK ((kind = ANY (ARRAY['claim_email_mismatch'::text, 'claim_conflict'::text, 'impersonator_marked'::text, 'manager_request'::text, 'suppressed_link_refused'::text, 'relist_consented'::text, 'relist_completed'::text, 'relist_restored'::text])))`
 - Check: `CHECK ((recipient_hash ~ '^[0-9a-f]{64}$'::text))`
 - Foreign key: `FOREIGN KEY (claim_id) REFERENCES creator.claims(id)`
 - Foreign key: `FOREIGN KEY (profile_id) REFERENCES gcp.creator_profiles(id)`

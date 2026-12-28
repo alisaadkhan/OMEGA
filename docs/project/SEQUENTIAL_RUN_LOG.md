@@ -817,3 +817,24 @@ confirmation shown, the creator stored as `facebook.com/john.smith55` now `remov
   pre-0163 Facebook entry of an already erased dotted username stays on the dotted hash (local test data only);
   `scripts/catalog/live-sync.ts` keeps the old hash until live has 0163.
 - **NEEDS APPROVAL:** live migrations 0155–0163, push, deploy.
+
+### Commit security review of `70abc87`: three findings, fixed in `5c41b15`
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | Medium: a ban that met a removal entry before 0163 was skipped, and 0163's re-keying kept the weaker entry on conflict, so an owner could lift what was really a ban | 0163 re-keys only toward the stricter origin and records every existing ban again (`gcp.ban_creator_links`) | Staged pre-0163 rows, then 0163's exact statements: old version `t \| f` (liftable) for all three cases, new `t \| t`, `t \| t`, `f \| f` (ban, ban, unknown origin) |
+| 2 | Medium: a re-listing's lift could not be undone when staff later mark the account an impersonator | `creator.relist_lifts` records each lift; `creator.relist_restore` puts it back from the impersonator decision (security event `relist_restored`) | `do-not-re-add.int.test.ts` over the staff route; control (restore off) `expected [] to deeply equal [ { …(3) } ]` |
+| 3 | Medium: any account could send `relist: true`, create hidden rows and learn the link was a removal | Re-list needs an account already verified on another profile; everyone else gets the same refusal and nothing is written; the consent box shows for verified accounts only | Unverified account with `relist: true` refused, nothing written; control (rule off) `promise resolved "{ …(3) }" instead of rejecting` |
+
+0163 edited in place (disposable test databases only; live is at 0154); mirror `cmp` exit 0, sha256 `0e2dec832966`
+both files, one blob `59b366d`. Checks (fresh `mushin_test_s13_fbkey`, 163 migrations): targeted int
+`Test Files  53 passed | 4 skipped (57)` / `Tests  486 passed | 10 skipped (496)`, int-exit=0; unit
+`Test Files  140 passed (140)` / `Tests  1033 passed (1033)`; root typecheck 0; eslint 0; boundaries
+`✔ no dependency violations found (764 modules, 3362 dependencies cruised)`; frontend typecheck 0; frontend
+`Test Files  31 passed (31)` / `Tests  136 passed (136)`; `NODE_ENV=production` build 0
+(`index-BtHC_9Gc.js 763.27 kB │ gzip: 228.31 kB`). Reference docs regenerated at `5c41b15`.
+
+- **Residual (recorded in SEC-011):** a verified creator who re-lists learns the link was a removal, not a ban; someone
+  who removed every account must contact support to be listed again.
+- **NOT RUN:** the Playwright removal-form check was not repeated (the public form and its route did not change in
+  `5c41b15`); browser test of the consent checkbox; full integration suite.
