@@ -200,7 +200,7 @@ describe("creator portal vs the do-not-re-add list", () => {
     await api.close();
   });
 
-  it("a lift goes back once its page is unsettled, whichever account was marked (review, 28 Dec)", async () => {
+  it("a re-listed page stands only on its consenting owner's claim, whoever else vouches for it (reviews, 28 Dec)", async () => {
     const s = setup();
     const { api, decide } = await staffApi(s);
     const { claimId, removalId } = await relisted(s);
@@ -208,13 +208,18 @@ describe("creator portal vs the do-not-re-add list", () => {
     const m = await anchored(s, "m@x.pk", "john.manager.ig");
     const managed = await s.claims.startFromUrl(m, "https://facebook.com/johnsmith55", "authorized_manager", "1.1.1.1");
     expect((await staffApprove(s, managed.claimId)).outcome).toBe("verified");
+    const back = [{ removal_request_id: removalId, banned_creator_id: null }];
 
+    expect(await decide(managed.claimId, "freeze")).toBe(200); // the owner's claim still stands
+    expect([await fbPending(), await entries()]).toEqual([[false], []]);
+    expect(await decide(claimId, "freeze")).toBe(200); // a frozen manager does not vouch
+    expect([await fbPending(), await entries()]).toEqual([[true], back]);
+    expect(await decide(claimId, "unfreeze")).toBe(200);
+    expect([await fbPending(), await entries()]).toEqual([[false], []]);
+    expect(await decide(managed.claimId, "unfreeze")).toBe(200);
     expect(await decide(claimId, "mark_impersonator", "Not the person who asked for removal")).toBe(200);
-    expect(await fbPending()).toEqual([false]); // the manager still vouches for it
-    expect(await entries()).toEqual([]);
-    expect(await decide(managed.claimId, "mark_impersonator", "Worked with the impersonator")).toBe(200);
-    expect(await fbPending()).toEqual([true]);
-    expect(await entries()).toEqual([{ removal_request_id: removalId, banned_creator_id: null }]);
+    expect([await fbPending(), await entries()]).toEqual([[true], back]); // a verified manager does not vouch either
+    expect(await facebookCreators()).toEqual([{ status: "hidden" }]);
     await api.close();
   });
 
@@ -224,7 +229,7 @@ describe("creator portal vs the do-not-re-add list", () => {
     const banned = await addCreator(db, { displayName: "Banned", primaryHandle: "banned.one", profiles: [{ platform: "instagram", handle: "banned.one", followers: 20_000 }] });
     await ownerQuery(`insert into gcp.creator_suppressions (url_hash, platform, banned_creator_id) values ('${urlHash("https://facebook.com/johnsmith55")}', 'facebook', '${banned}')`);
     await ownerQuery(`update gcp.creator_profiles set pending_creator_verification = true where platform = 'facebook'`);
-    await db.withSystem((tx) => repo.restoreLiftedRemovals(tx, claimId));
+    await db.withSystem((tx) => repo.undoStaleRelists(tx, claimId));
     expect(await entries()).toEqual([{ removal_request_id: removalId, banned_creator_id: banned }]);
     await ownerQuery(`select platform.staff_lift_ban('${banned}')`);
     expect(await entries()).toEqual([{ removal_request_id: removalId, banned_creator_id: null }]);

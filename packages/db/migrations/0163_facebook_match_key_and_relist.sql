@@ -17,9 +17,10 @@
 --     cannot be re-keyed.
 --  3. A creator who asked MUSHIN to remove an account can list it again: only its verified owner, only with consent
 --     recorded here (creator.relist_consents), and only creator.relist_lift removes the removal entry, keeping a record
---     (creator.relist_lifts). A lift stands only while its profile stays settled: creator.relist_restore puts back every
---     lift whose profile waits for verification again or is gone (staff froze, rejected or marked the claim), merging the
---     removal into an entry that was banned meanwhile. A ban, or an entry of unknown origin, is never lifted from the
+--     (creator.relist_lifts). A lift stands only while the owner who consented holds a verified owner claim on the page
+--     from an active account, and the page stays settled: creator.relist_restore puts back every other lift (staff
+--     froze, rejected or marked a claim; whoever else vouches for the page), merging the removal into an entry that was
+--     banned meanwhile, and returns those pages so the API hides any still visible. A ban, or an entry of unknown origin, is never lifted from the
 --     portal; the CEO lifts a ban in the staff console.
 --  4. A ban is always recorded. The list holds one entry per link, so a ban on a link that already had a removal
 --     entry used to leave it a removal entry, which its owner could now lift. gcp.ban_creator_links records the ban on
@@ -144,23 +145,27 @@ end $$;
 revoke all on function creator.relist_lift(uuid, uuid) from public;
 grant execute on function creator.relist_lift(uuid, uuid) to mushin_worker;
 
--- Puts back every lifted removal whose profile is gone or waits for verification again (unsettled), whichever account
--- lifted it: a lift stands only while its profile is settled. On an entry banned meanwhile, the removal is merged in,
--- so lifting the ban later leaves it. Returns the number of lifts put back.
-create function creator.relist_restore() returns integer
+-- Puts back every lifted removal that no longer stands: its page is gone or waits for verification again, or the owner
+-- who consented holds no verified owner claim on it from an active account (frozen, rejected, suspended). Who else
+-- vouches for the page does not count: only that owner consented. On an entry banned meanwhile, the removal is merged
+-- in, so lifting the ban later leaves it. Returns the page of each lift put back (null once the page is gone).
+create function creator.relist_restore() returns setof uuid
   language sql volatile security definer set search_path = pg_catalog as $$
   with back as (
     update creator.relist_lifts l set restored_at = now()
     where l.restored_at is null
-      and not exists (select 1 from gcp.creator_profiles p where p.id = l.profile_id and not p.pending_creator_verification)
-    returning l.url_hash, l.platform, l.removal_request_id),
+      and (not exists (select 1 from gcp.creator_profiles p where p.id = l.profile_id and not p.pending_creator_verification)
+        or not exists (select 1 from creator.claims k join creator.accounts a on a.id = k.account_id
+          where k.profile_id = l.profile_id and k.account_id = l.account_id and k.relationship = 'owner'
+            and k.state in ('verified_anchor', 'auto_verified_via_anchor') and a.status = 'active'))
+    returning l.profile_id, l.url_hash, l.platform, l.removal_request_id),
   put as (
     insert into gcp.creator_suppressions as s (url_hash, platform, removal_request_id)
     select b.url_hash, b.platform, b.removal_request_id from back b
     on conflict (url_hash) do update set removal_request_id = excluded.removal_request_id
       where s.removal_request_id is null and s.banned_creator_id is not null
     returning 1)
-  select count(*)::integer from back
+  select b.profile_id from back b
 $$;
 revoke all on function creator.relist_restore() from public;
 grant execute on function creator.relist_restore() to mushin_worker;
