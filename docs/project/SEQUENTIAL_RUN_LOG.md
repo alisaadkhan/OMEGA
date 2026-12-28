@@ -763,3 +763,15 @@ eslint 0; boundaries `✔ no dependency violations found (762 modules, 3343 depe
 **Open (founder decision):** the creator portal's `addCreatorProfile` (Stage 2) adds a creator's own unlisted account as
 a hidden entry without this check; whether a creator's own claim may override their earlier removal request is a policy
 question, so it was not changed.
+
+### Security follow-up: `555fd94` (review of `4867fca`)
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | Medium: the public removal form and the eraser read links with the three measured platforms only, so a staff-added Facebook page could not be named in a removal request, was never erased by one and never reached the do-not-re-add list; `4867fca`'s check had nothing to match for removal requests (bans already listed Facebook pages) | Removal requests and the eraser use `normalizeCatalogProfileUrl` (measured platforms unchanged, then Facebook); `suppress()`, the restore journal and the Drizzle type of `creator_suppressions.platform` take `facebook` (allowed by the database since 0158; no migration); form text names Facebook pages | `erasure.int.test.ts`: a request naming a Facebook page hides the creator, erasure deletes its profiles and lists the page (platform `facebook`) and its Instagram link. Negative control with Facebook links dropped: `AppError: Paste the link to your public Instagram, TikTok, YouTube or Facebook profile.` (exit 1) |
+
+Checks (fresh `mushin_test_s11_fbrm`): erasure, editor, privacy, lifecycle, discovery and accounts int files
+`Tests  52 passed (52)`; then erasure, editor, env and the database package int files `Test Files  15 passed (15)` /
+`Tests  155 passed (155)`; unit `Test Files  140 passed (140)` / `Tests  1032 passed (1032)`; root typecheck 0 (the
+first run failed, exit 2, on the narrow Drizzle type, fixed); eslint 0; boundaries 0; frontend typecheck 0;
+`NODE_ENV=production` build 0 (`index-CxBPKW-N.js 763.18 kB │ gzip: 228.28 kB`).
