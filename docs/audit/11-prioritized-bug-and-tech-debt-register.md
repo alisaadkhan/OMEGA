@@ -329,6 +329,11 @@ the unreleased Stage 2 code, was found and fixed on 26 Dec on the local branch).
   (3) re-listing needs an account already verified on another profile, so an unverified account that ticks the box gets
   the same refusal and nothing is written. Residual: a verified creator who re-lists learns the link was a removal, not
   a ban (only verified creators can tell; recorded as a security event).
+- **Second review (of `5c41b15`, fixed `2bd48d6`):** (1) a lift is put back by its profile, whichever account was marked
+  (two verified accounts on one page: marking the second one restores the first one's lift); (2) a lift put back on a
+  link banned meanwhile is merged into that entry, so a later CEO ban lift keeps the removal; (3) freezing or rejecting
+  the claim that lifted a removal hides the page again and puts the removal back; unfreezing lifts it again on the
+  consent already recorded.
 - **Limits:** a `profile.php?id=` link and a username of the same page stay two keys; matching them needs Facebook,
   which MUSHIN never asks. A Facebook entry written before 0163 for an already erased profile with dots in its username
   stays keyed on the dotted form (only its hash was kept); this affects local test data only. `scripts/catalog/live-sync.ts`

@@ -838,3 +838,26 @@ both files, one blob `59b366d`. Checks (fresh `mushin_test_s13_fbkey`, 163 migra
   who removed every account must contact support to be listed again.
 - **NOT RUN:** the Playwright removal-form check was not repeated (the public form and its route did not change in
   `5c41b15`); browser test of the consent checkbox; full integration suite.
+
+### Second commit security review (of `5c41b15`): three findings, fixed in `2bd48d6`
+
+| # | Finding | Fix | Test (negative control) |
+|---|---|---|---|
+| 1 | Medium: `relist_restore` put back only the marked account's lifts; with two verified accounts on a page, marking the second left the first one's lift | `creator.relist_restore()` takes no account: every lift whose page is gone or pending again goes back | owner + manager on one page, both marked; control (5c41b15 function) `expected [] to deeply equal [ { …(2) } ]` |
+| 2 | Medium: a lift put back on a link banned meanwhile was dropped (`do nothing`), so a CEO ban lift later deleted the removal | merged into the ban entry; unknown-origin entries untouched | restore then `staff_lift_ban` keeps the removal; control (`do nothing`) `expected [ { removal_request_id: null, …(1) } ] to deeply equal [ { …(2) } ]` |
+| 3 | Medium: rejecting or freezing the verified claim that lifted a removal left the page visible | `undoRelistOf`: that page only goes back to hidden + pending and the removal returns; unfreeze lifts again on the recorded consent | freeze → hidden + entry back; unfreeze → visible, lift again; freeze + reject → entry stays; control (undo off) `expected [] to deeply equal [ { …(2) } ]` |
+
+0163 edited in place (disposable test databases only); mirror `cmp` exit 0, sha256 `40575fb07071` both files. Checks on
+a clean `mushin_test_s15_fbkey` (163 migrations; controls ran on `mushin_test_s14_fbkey`): the targeted integration
+set, run in five pieces with one worker after the background run was stopped by the system for low memory before
+any test started: creator-portal `4 passed (4)` / `47 passed (47)`; staffops + packages/db + env `18 passed (18)` /
+`182 passed (182)`; creators + discovery in thirds `10 passed | 1 skipped (11)` / `84 passed | 7 skipped (91)`,
+`11 passed (11)` / `78 passed (78)`, `10 passed (10)` / `98 passed (98)`; all exit 0 (489 passed, 7 skipped; the three
+`.live.int` files left out, they skip). Root typecheck 0; eslint 0; boundaries
+`✔ no dependency violations found (764 modules, 3362 dependencies cruised)`; unit `140 passed (140)` /
+`1033 passed (1033)`. Reference docs regenerated at `2bd48d6`.
+
+- **NOT RUN:** frontend checks (no frontend file changed since `5c41b15`, where they passed); Playwright; full
+  integration suite. A claim can reach `rejected` from a verified state only through `suspended` or
+  `auto_verified_via_anchor`; nothing assigns the latter today, so the direct reject path is covered by the same
+  function but not by its own test.

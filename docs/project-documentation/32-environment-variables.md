@@ -1,6 +1,6 @@
 # Environment variables (names only)
 
-Generated 2026-12-28 from `packages/core/src/config-schema.ts`, commit `5c41b15`. Values are never read or printed.
+Generated 2026-12-28 from `packages/core/src/config-schema.ts`, commit `2bd48d6`. Values are never read or printed.
 Cross-field rules (production refusals, paired settings) live in the schema's `superRefine` blocks and are not
 summarised here; read them before changing production settings. Secret-looking names are flagged by name only.
 Notes longer than 200 characters are cut and end with "…"; the schema file holds the full comment.

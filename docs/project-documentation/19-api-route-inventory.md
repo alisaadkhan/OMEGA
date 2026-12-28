@@ -1,6 +1,6 @@
 # API route inventory
 
-Generated 2026-12-28 from a static scan of `apps/api/src` (route registrations; test files excluded), commit `5c41b15`.
+Generated 2026-12-28 from a static scan of `apps/api/src` (route registrations; test files excluded), commit `2bd48d6`.
 "Route options" is the second argument as written in the source: `guards.customer` (signed-in customer),
 `guards.idempotent` (needs an Idempotency-Key), staff permission helpers, or a variable defined in the same file.
 An empty cell means no route-level guard; such routes are public or authenticate in the handler (webhook signatures).
@@ -60,14 +60,14 @@ Read the source line before relying on a row. Request and response schemas are i
 | POST | `/admin/v1/catalogue/rates/preview` | `{ preHandler: r("catalogue.rates.read") }` | `apps/api/src/modules/staffops/index.ts:318` |
 | POST | `/admin/v1/catalogue/rates/send` | `{ preHandler: r("catalogue.rates.manage") }` | `apps/api/src/modules/staffops/index.ts:325` |
 | GET | `/admin/v1/catalogue/review` | `{ preHandler: r("catalogue.review.read") }` | `apps/api/src/modules/staffops/index.ts:249` |
-| GET | `/admin/v1/conduct/leakage` | `{ preHandler: r("conduct.leakage.read") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:214` |
-| POST | `/admin/v1/conduct/leakage/:id/decision` | `{ preHandler: r("conduct.leakage.decide") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:225` |
+| GET | `/admin/v1/conduct/leakage` | `{ preHandler: r("conduct.leakage.read") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:215` |
+| POST | `/admin/v1/conduct/leakage/:id/decision` | `{ preHandler: r("conduct.leakage.decide") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:226` |
 | GET | `/admin/v1/creator-claims` | `{ preHandler: r("creator_claims.read") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:48` |
 | POST | `/admin/v1/creator-claims/:id/decision` | `{ preHandler: r("creator_claims.decide") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:102` |
 | GET | `/admin/v1/creator-claims/attempts/:id/image` | `{ preHandler: r("creator_claims.proof.read") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:92` |
-| GET | `/admin/v1/creator-demographics` | `{ preHandler: r("creator_demographics.read") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:183` |
-| POST | `/admin/v1/creator-demographics/:id/decision` | `{ preHandler: r("creator_demographics.decide") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:201` |
-| GET | `/admin/v1/creator-demographics/:id/proof` | `{ preHandler: r("creator_demographics.read") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:191` |
+| GET | `/admin/v1/creator-demographics` | `{ preHandler: r("creator_demographics.read") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:184` |
+| POST | `/admin/v1/creator-demographics/:id/decision` | `{ preHandler: r("creator_demographics.decide") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:202` |
+| GET | `/admin/v1/creator-demographics/:id/proof` | `{ preHandler: r("creator_demographics.read") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:192` |
 | GET | `/admin/v1/email-log` | `{ preHandler: o.r("ops.emails.read") }` | `apps/api/src/modules/staffops/email-preview.ts:46` |
 | GET | `/admin/v1/emails` | `{ preHandler: o.r("ops.emails.read") }` | `apps/api/src/modules/staffops/email-preview.ts:39` |
 | GET | `/admin/v1/emails/:id` | `{ preHandler: o.r("ops.emails.read") }` | `apps/api/src/modules/staffops/email-preview.ts:60` |
