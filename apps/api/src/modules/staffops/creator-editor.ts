@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { AppError, encryptSecret, sha256Hex } from "@mushin/core";
 import { writeOutbox, type Db, type SystemTx } from "@mushin/db";
-import { ACCOUNT_TYPES, maskContact, NICHE_TAXONOMY, handleFromCanonical, normalizeCatalogProfileUrl, normPhone } from "../creators";
+import { ACCOUNT_TYPES, maskContact, NICHE_TAXONOMY, handleFromCanonical, normalizeCatalogProfileUrl, normPhone, suppressedUrls } from "../creators";
 import { recordStaffAudit, type StaffPrincipal } from "../staff/index";
 
 type Meta = { ip: string | null; requestId: string | null };
@@ -300,6 +300,11 @@ export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; rein
       if (source.platform === target.platform) throw new AppError("VALIDATION_FAILED", "The linked account must be on a different platform.");
       await deps.db.withSystem(async (tx) => {
         await exists(tx, id);
+        // A removal request or a ban put this link on the do-not-re-add list: refuse before anything is written, on
+        // every platform (a Facebook page is never queued for collection, so no later step would check it).
+        if ((await suppressedUrls(tx, [target.canonicalUrl])).size > 0) {
+          throw new AppError("CONFLICT", "This profile is on the do-not-re-add list (a removal request or a ban), so it cannot be added.");
+        }
         const [evidence] = await tx.execute<{ present: boolean }>(sql`
           select exists(select 1 from gcp.creator_profiles where creator_id = ${id} and canonical_url = ${source.canonicalUrl}) present`);
         if (!evidence?.present) throw new AppError("VALIDATION_FAILED", "Choose a source profile already attached to this creator.");

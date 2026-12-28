@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createLogger, decryptSecret } from "@mushin/core";
 import { createTestDatabase, createTestWorkspace, ownerQuery, resetTables } from "@mushin/db/testing";
@@ -137,6 +137,19 @@ describe("staff creator editor (owner, 22 Nov)", () => {
       { handle: "fbownerpage", canonical_url: "https://facebook.com/fbownerpage", added_via: "staff", canonical_platform_id: null },
       { handle: "100012345", canonical_url: "https://facebook.com/profile.php?id=100012345", added_via: "staff", canonical_platform_id: "100012345" },
     ]);
+    expect(await ownerQuery(`select 1 from platform.outbox where aggregate_id = '${creator}' and event_type = 'creator.manual_social_enrichment_requested'`)).toHaveLength(0);
+
+    // A link on the do-not-re-add list (a removal request or a ban) is refused on every platform and nothing is written.
+    const suppressed = async (url: string, platform: string) => ownerQuery(
+      `insert into gcp.creator_suppressions (url_hash, platform) values ('${createHash("sha256").update(url).digest("hex")}', '${platform}')`);
+    await suppressed("https://facebook.com/removedpage", "facebook");
+    await suppressed("https://tiktok.com/@removed_tt", "tiktok");
+    for (const url of ["https://www.facebook.com/removedpage", "https://www.tiktok.com/@removed_tt"]) {
+      const refused = await add(url);
+      expect([refused.statusCode, refused.json().error?.code]).toEqual([409, "CONFLICT"]);
+    }
+    expect(await ownerQuery(`select 1 from gcp.creator_profiles where canonical_url in ('https://facebook.com/removedpage', 'https://tiktok.com/@removed_tt')
+      union all select 1 from gcp.creator_links where url in ('https://facebook.com/removedpage', 'https://tiktok.com/@removed_tt')`)).toHaveLength(0);
     expect(await ownerQuery(`select 1 from platform.outbox where aggregate_id = '${creator}' and event_type = 'creator.manual_social_enrichment_requested'`)).toHaveLength(0);
 
     const list = async (q: string) => (await app.inject({ method: "GET", url: `/admin/v1/catalogue/all?filter=all${q}`, headers: admin })).json() as { items: { id: string; claimed: boolean }[] };
