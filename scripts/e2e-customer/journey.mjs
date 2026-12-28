@@ -1026,6 +1026,22 @@ this is not a creator!!`);
     check("a11y", `${route}: no serious or critical WCAG 2.1 A/AA issues (phone)`, found.length === 0, found.join(" | "));
   }
   await pub.context().close();
+
+  // ── Public removal form with a Facebook page link (SEC-011, 28 Dec): a mobile link with a mixed-case username and
+  // tracking parameters is stored as the one canonical page link. The page is not in the catalogue, so no fixture hides.
+  const rm = await pageAs(null);
+  await rm.goto("http://localhost:5173/remove-my-data");
+  await rm.getByLabel("Profile link 1").fill("https://m.facebook.com/E2E.Removal.Page/?ref=bookmarks&fbclid=e2e");
+  await rm.getByLabel("Your email").fill("removal-e2e@example.com");
+  await rm.getByLabel("I am this creator, or I am authorised to act for them.").check();
+  const sent = rm.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/v1/public/removal-requests"), { timeout: 30000 }).catch(() => null);
+  await rm.getByRole("button", { name: "Send removal request" }).click();
+  const rmRes = await sent;
+  const rmDone = await rm.getByText("We've received your request.").waitFor({ timeout: 15000 }).then(() => true, () => false);
+  check("removal", "the public removal form accepts a Facebook page link (202) and confirms", rmRes?.status() === 202 && rmDone, `status ${rmRes?.status() ?? "no response"}, confirmation ${rmDone}`);
+  const stored = sql("select urls::text || ' ' || status || ' ' || (creator_id is null)::text from gcp.removal_requests where 'https://facebook.com/e2e.removal.page' = any(urls)");
+  check("removal", "the request stores the one canonical Facebook link, waiting for review", stored === "{https://facebook.com/e2e.removal.page} received true", stored);
+  await rm.context().close();
   // Tablet and laptop widths (mandate v3 §8.5: 390, 768, 1280, 1440; 1440 is the default viewport elsewhere).
   for (const width of [768, 1280]) {
     const wp = await pageAs("owner", { width, height: 900 });
