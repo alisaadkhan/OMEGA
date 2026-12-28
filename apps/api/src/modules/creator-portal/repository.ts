@@ -277,12 +277,13 @@ async function moveBack(tx: SystemTx, rows: SettledRow[], reason: string): Promi
 
 /**
  * A re-listed page stands only while the owner who consented holds a verified owner claim on it from an active account
- * (reviews, 28 Dec). Run after every staff decision that freezes, rejects or suspends: creator.relist_restore puts back
+ * (reviews, 28 Dec). Run after every staff decision that freezes, rejects or suspends, after a creator asks to delete
+ * their account and after a MUSHIN account is deleted (creator.relist_stands holds the rule): creator.relist_restore puts back
  * each removal that no longer stands, whoever else vouches for the page, and its page goes back to its own hidden
  * entry, waiting for verification. Unfreezing that owner settles it again through settleVerifiedProfile, which lifts
  * the removal again on the consent already recorded. Returns the creators whose search entry must be rebuilt.
  */
-export async function undoStaleRelists(tx: SystemTx, claimId: string): Promise<string[]> {
+export async function undoStaleRelists(tx: SystemTx, claimId: string | null): Promise<string[]> {
   const back = await tx.execute<{ profile_id: string | null }>(sql`select r.p profile_id from creator.relist_restore() as r(p)`);
   if (back.length === 0) return [];
   await securityEvent(tx, { kind: "relist_restored", claimId, detail: { entriesRestored: back.length } });

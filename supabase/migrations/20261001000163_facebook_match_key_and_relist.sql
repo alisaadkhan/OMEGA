@@ -17,8 +17,8 @@
 --     cannot be re-keyed.
 --  3. A creator who asked MUSHIN to remove an account can list it again: only its verified owner, only with consent
 --     recorded here (creator.relist_consents), and only creator.relist_lift removes the removal entry, keeping a record
---     (creator.relist_lifts). A lift stands only while the owner who consented holds a verified owner claim on the page
---     from an active account, and the page stays settled: creator.relist_restore puts back every other lift (staff
+--     (creator.relist_lifts). A lift stands only while creator.relist_stands holds (the owner who consented keeps a
+--     verified owner claim from an active, undeleted account; no newer removal request) and the page stays settled: creator.relist_restore puts back every other lift (staff
 --     froze, rejected or marked a claim; whoever else vouches for the page), merging the removal into an entry that was
 --     banned meanwhile, and returns those pages so the API hides any still visible. A ban, or an entry of unknown origin, is never lifted from the
 --     portal; the CEO lifts a ban in the staff console.
@@ -110,6 +110,26 @@ alter table creator.security_events drop constraint security_events_kind_check,
 -- Lifts the removal entry of a profile its verified owner asked to list again, after checking everything again: the
 -- profile waits for verification, the account holds its verified owner claim and consented for this very link, and
 -- no ban or unknown-origin entry exists for it. Returns the number of entries removed (0: nothing was lifted).
+-- Whether a re-listing still stands on its owner's consent: that owner holds a verified owner claim on the page, from
+-- an active creator account with no deletion request, whose MUSHIN user is not deleted; the consent names this link;
+-- and no removal request naming the link (not rejected) arrived after the consent. The single rule both functions
+-- below use: the lift, and putting it back.
+create function creator.relist_stands(p_profile_id uuid, p_account_id uuid, p_url_hash text) returns boolean
+  language sql stable security definer set search_path = pg_catalog as $$
+  select exists (select 1 from creator.claims k
+                 join creator.accounts a on a.id = k.account_id
+                 join wp.users u on u.id = a.user_id
+                 where k.profile_id = p_profile_id and k.account_id = p_account_id and k.relationship = 'owner'
+                   and k.state in ('verified_anchor', 'auto_verified_via_anchor')
+                   and a.status = 'active' and a.deletion_requested_at is null and u.status <> 'deleted')
+     and exists (select 1 from creator.relist_consents c
+                 where c.profile_id = p_profile_id and c.account_id = p_account_id and c.url_hash = p_url_hash
+                   and not exists (select 1 from gcp.removal_requests r cross join lateral unnest(r.urls) as x(url)
+                                   where r.created_at > c.consented_at and r.status <> 'rejected'
+                                     and gcp.suppression_hash(x.url) = p_url_hash))
+$$;
+revoke all on function creator.relist_stands(uuid, uuid, text) from public;
+
 create function creator.relist_lift(p_profile_id uuid, p_account_id uuid) returns integer
   language plpgsql volatile security definer set search_path = pg_catalog as $$
 declare
@@ -120,15 +140,7 @@ begin
     from gcp.creator_profiles p join gcp.creators c on c.id = p.creator_id
     where p.id = p_profile_id and p.pending_creator_verification and c.status = 'hidden' and not c.trash_banned;
   if h is null then return 0; end if;
-  if not exists (select 1 from creator.claims k join creator.accounts a on a.id = k.account_id
-                 where k.profile_id = p_profile_id and k.account_id = p_account_id and a.status = 'active'
-                   and k.relationship = 'owner' and k.state in ('verified_anchor', 'auto_verified_via_anchor')) then
-    return 0;
-  end if;
-  if not exists (select 1 from creator.relist_consents c
-                 where c.profile_id = p_profile_id and c.account_id = p_account_id and c.url_hash = h) then
-    return 0;
-  end if;
+  if not creator.relist_stands(p_profile_id, p_account_id, h) then return 0; end if;
   if exists (select 1 from gcp.creator_suppressions s
              where s.url_hash = h and not (s.removal_request_id is not null and s.banned_creator_id is null)) then
     return 0;
@@ -145,9 +157,10 @@ end $$;
 revoke all on function creator.relist_lift(uuid, uuid) from public;
 grant execute on function creator.relist_lift(uuid, uuid) to mushin_worker;
 
--- Puts back every lifted removal that no longer stands: its page is gone or waits for verification again, or the owner
--- who consented holds no verified owner claim on it from an active account (frozen, rejected, suspended). Who else
--- vouches for the page does not count: only that owner consented. On an entry banned meanwhile, the removal is merged
+-- Puts back every lifted removal that no longer stands: its page is gone or waits for verification again, or
+-- creator.relist_stands is false (that owner's claim frozen, rejected or suspended; their account deleted or its
+-- deletion asked for; a newer removal request). Who else vouches for the page does not count: only that owner
+-- consented. On an entry banned meanwhile, the removal is merged
 -- in, so lifting the ban later leaves it. Returns the page of each lift put back (null once the page is gone).
 create function creator.relist_restore() returns setof uuid
   language sql volatile security definer set search_path = pg_catalog as $$
@@ -155,9 +168,7 @@ create function creator.relist_restore() returns setof uuid
     update creator.relist_lifts l set restored_at = now()
     where l.restored_at is null
       and (not exists (select 1 from gcp.creator_profiles p where p.id = l.profile_id and not p.pending_creator_verification)
-        or not exists (select 1 from creator.claims k join creator.accounts a on a.id = k.account_id
-          where k.profile_id = l.profile_id and k.account_id = l.account_id and k.relationship = 'owner'
-            and k.state in ('verified_anchor', 'auto_verified_via_anchor') and a.status = 'active'))
+        or not creator.relist_stands(l.profile_id, l.account_id, l.url_hash))
     returning l.profile_id, l.url_hash, l.platform, l.removal_request_id),
   put as (
     insert into gcp.creator_suppressions as s (url_hash, platform, removal_request_id)

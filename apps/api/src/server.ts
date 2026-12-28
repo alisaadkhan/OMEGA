@@ -188,6 +188,10 @@ const identity = createIdentityModule({
       .catch(() => undefined);
   },
   onWorkspaceErased: (id) => accessCache.invalidate(id),
+  // A Creator Portal page this person re-listed hides again (0163). The database rule (creator.relist_stands) already
+  // counts the deleted account out, so a failure here is caught by the next staff claim decision, which re-checks all.
+  onAccountDeleted: (userId) =>
+    creatorPortal.undoStaleRelists().catch((err: unknown) => logger.error({ err, userId, alert: "relist_undo_failed" }, "re-listed page not re-checked after account deletion")),
 });
 // Cloudflare Turnstile (owner, 7 Dec) on the public trial and remove-my-data forms and the staff sign-in and forgot
 // password; without the key they work as before.

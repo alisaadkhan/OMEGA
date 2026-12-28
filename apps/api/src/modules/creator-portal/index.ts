@@ -37,7 +37,12 @@ const OUTCOME_TEXT: Record<string, string> = {
  * Creator portal (Stage 2, CP-4): /v1/creator/* for the creator side of an account, the brand-side read of a creator's
  * published data, and the /_omega_ claim, demographics and contact-sharing queues. Payouts are Stage 3.
  */
-export function createCreatorPortalModule(o: ClaimDeps & { requireStaff: (a: StaffAction) => PreHandler }): { module: AppModule; issueClaimLink: (tx: SystemTx, creatorId: string, recipientHash: string) => Promise<string | null> } {
+export function createCreatorPortalModule(o: ClaimDeps & { requireStaff: (a: StaffAction) => PreHandler }): {
+  module: AppModule;
+  issueClaimLink: (tx: SystemTx, creatorId: string, recipientHash: string) => Promise<string | null>;
+  /** Re-checks every re-listed page (0163): for callers outside the portal, such as MUSHIN account deletion. */
+  undoStaleRelists: () => Promise<void>;
+} {
   const core = createClaimCore(o);
   const claims = createClaimService(o, core);
   const methods = createMethods(o, core);
@@ -85,7 +90,12 @@ export function createCreatorPortalModule(o: ClaimDeps & { requireStaff: (a: Sta
       });
       // Deleting creator data is done by MUSHIN staff (claims, proofs and catalogue links are audited); this records the request.
       app.post("/v1/creator/account/deletion-request", write, async (req, reply) => {
-        await o.db.withSystem(async (tx) => repo.updateAccount(tx, (await core.requireAccount(tx, who(req).userId)).id, { deletionRequested: true }));
+        const ids = await o.db.withSystem(async (tx) => {
+          await repo.updateAccount(tx, (await core.requireAccount(tx, who(req).userId)).id, { deletionRequested: true });
+          // A page re-listed on this person's consent hides again and its removal goes back on the list (0163).
+          return repo.undoStaleRelists(tx, null);
+        });
+        await o.reindex(ids);
         return sendOk(reply, creatorStudioSchema, await claims.studio(who(req)));
       });
 
@@ -170,6 +180,9 @@ export function createCreatorPortalModule(o: ClaimDeps & { requireStaff: (a: Sta
       registerCreatorStaffRoutes(app, { db: o.db, storage: o.storage, core, methods, reindex: o.reindex, requireStaff: o.requireStaff });
     },
   };
-  return { module, issueClaimLink: claims.issueClaimLink };
+  const undoStaleRelists = async () => {
+    await o.reindex(await o.db.withSystem((tx) => repo.undoStaleRelists(tx, null)));
+  };
+  return { module, issueClaimLink: claims.issueClaimLink, undoStaleRelists };
 }
 

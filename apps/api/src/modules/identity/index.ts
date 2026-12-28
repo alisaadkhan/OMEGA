@@ -28,6 +28,7 @@ export function createIdentityModule(o: {
   deleteIdentity?: DeleteIdentity | null;
   onIdentityDeleteFailed?: (userId: string) => void;
   onWorkspaceErased?: (workspaceId: string) => Promise<void>;
+  onAccountDeleted?: (userId: string) => Promise<void>;
 }): { resolveTenant: ResolveTenant; module: AppModule } {
   const service = createIdentityService(o.db, o.autoTrial, o.testingAllowance ?? null, o.verifyEmail ?? null);
   const privacy = createPrivacyService({
@@ -35,6 +36,7 @@ export function createIdentityModule(o: {
     deleteIdentity: o.deleteIdentity ?? null,
     ...(o.onIdentityDeleteFailed ? { onIdentityDeleteFailed: o.onIdentityDeleteFailed } : {}),
     ...(o.onWorkspaceErased ? { onWorkspaceErased: o.onWorkspaceErased } : {}),
+    ...(o.onAccountDeleted ? { onAccountDeleted: o.onAccountDeleted } : {}),
   });
   return {
     resolveTenant: service.resolveTenant,

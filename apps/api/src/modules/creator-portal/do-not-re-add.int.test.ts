@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { AppError } from "@mushin/core";
 import { createTestDatabase, createTestWorkspace, ownerQuery, resetTables } from "@mushin/db/testing";
 import type { ObjectStorage } from "@mushin/integrations";
 import { MemoryRateLimiter } from "../../rate-limit/memory";
 import { buildTestApp } from "../../test-support/app";
 import { urlHash } from "../creators/index";
+import { createIdentityModule } from "../identity/index";
 import { addCreator, TEST_KEY } from "../creators/test-fixtures";
 import { createStaffModule, createStaffTokens } from "../staff/index";
 import { staffToken } from "../staff/test-fixtures";
@@ -83,7 +85,26 @@ async function relisted(s: ReturnType<typeof setup>) {
   const claim = await s.claims.startFromUrl(p, "https://facebook.com/john.smith.55", "owner", "1.1.1.1", true);
   expect((await staffApprove(s, claim.claimId)).outcome).toBe("verified");
   expect(await ownerQuery(`select 1 from gcp.creator_suppressions`)).toEqual([]);
-  return { claimId: claim.claimId, removalId: r?.removal_request_id };
+  return { claimId: claim.claimId, removalId: r?.removal_request_id, owner: p };
+}
+
+/** Signed-in customer routes (portal + account deletion); the person comes from a test header, as in portal-flow. */
+async function signedIn(s: ReturnType<typeof setup>, p: Identity) {
+  const portal = createCreatorPortalModule({ ...s.deps, requireStaff: () => async () => {} });
+  const identity = createIdentityModule({ db, autoTrial: null, onAccountDeleted: () => portal.undoStaleRelists() });
+  const [ws] = await ownerQuery<{ id: string }>(`select id from wp.workspaces where owner_user_id = '${p.userId}'`);
+  const app = await buildTestApp({
+    guards: {
+      customer: async (req) => {
+        if (req.headers["x-test-user"] !== p.email) throw new AppError("UNAUTHENTICATED", "Authentication required");
+        req.customer = { userId: p.userId, email: p.email } as never;
+        req.tenant = { userId: p.userId, workspaceId: ws?.id ?? "", requestId: "req-relist", role: "owner" };
+      },
+      idempotent: async () => {},
+    },
+    modules: [identity.module, portal.module],
+  });
+  return { app, headers: { "x-test-user": p.email } };
 }
 
 const entries = () => ownerQuery<{ removal_request_id: string | null; banned_creator_id: string | null }>(`select removal_request_id, banned_creator_id from gcp.creator_suppressions`);
@@ -233,5 +254,55 @@ describe("creator portal vs the do-not-re-add list", () => {
     expect(await entries()).toEqual([{ removal_request_id: removalId, banned_creator_id: banned }]);
     await ownerQuery(`select platform.staff_lift_ban('${banned}')`);
     expect(await entries()).toEqual([{ removal_request_id: removalId, banned_creator_id: null }]);
+  });
+
+  it("unfreezing does not list a page again that was banned while it was frozen", async () => {
+    const s = setup();
+    const { api, decide } = await staffApi(s);
+    const { claimId, removalId } = await relisted(s);
+    expect(await decide(claimId, "freeze")).toBe(200);
+    const [home] = await ownerQuery<{ creator_id: string }>(`select creator_id from gcp.creator_profiles where platform = 'facebook'`);
+    await ownerQuery(`select gcp.ban_creator_links('${home?.creator_id ?? ""}')`); // what a staff ban in Creator Checks records
+    expect(await decide(claimId, "unfreeze")).toBe(200);
+    expect([await fbPending(), await entries()]).toEqual([[true], [{ removal_request_id: removalId, banned_creator_id: home?.creator_id }]]);
+    expect(await facebookCreators()).toEqual([{ status: "hidden" }]);
+    await api.close();
+  });
+
+  it("a removal request that arrives after the owner's consent stops the page being listed again; a rejected one does not", async () => {
+    const s = setup();
+    const { api, decide } = await staffApi(s);
+    const { claimId, removalId } = await relisted(s);
+    const request = (status: string) => ownerQuery(`insert into gcp.removal_requests (urls, status) values ('{https://facebook.com/john.smith.55}', '${status}')`);
+    expect(await decide(claimId, "freeze")).toBe(200);
+    await request("rejected");
+    expect(await decide(claimId, "unfreeze")).toBe(200);
+    expect([await fbPending(), await entries()]).toEqual([[false], []]);
+    expect(await decide(claimId, "freeze")).toBe(200);
+    await request("received");
+    expect(await decide(claimId, "unfreeze")).toBe(200);
+    expect([await fbPending(), await entries()]).toEqual([[true], [{ removal_request_id: removalId, banned_creator_id: null }]]);
+    await api.close();
+  });
+
+  it("deleting the owner's MUSHIN account hides the page they re-listed and puts the removal back", async () => {
+    const s = setup();
+    const { removalId, owner } = await relisted(s);
+    const { app, headers } = await signedIn(s, owner);
+    const r = await app.inject({ method: "POST", url: "/v1/me/delete", headers, payload: { confirmEmail: owner.email } });
+    expect(r.statusCode).toBe(200);
+    expect([await fbPending(), await entries()]).toEqual([[true], [{ removal_request_id: removalId, banned_creator_id: null }]]);
+    expect(await facebookCreators()).toEqual([{ status: "hidden" }]);
+    await app.close();
+  });
+
+  it("a creator asking to delete their portal account hides the page they re-listed and puts the removal back", async () => {
+    const s = setup();
+    const { removalId, owner } = await relisted(s);
+    const { app, headers } = await signedIn(s, owner);
+    expect((await app.inject({ method: "POST", url: "/v1/creator/account/deletion-request", headers })).statusCode).toBe(200);
+    expect([await fbPending(), await entries()]).toEqual([[true], [{ removal_request_id: removalId, banned_creator_id: null }]]);
+    expect(s.reindexed.length).toBeGreaterThan(0);
+    await app.close();
   });
 });

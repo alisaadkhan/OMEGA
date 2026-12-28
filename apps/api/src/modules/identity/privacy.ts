@@ -23,6 +23,8 @@ const RETAINED = [
 export function createPrivacyService(deps: {
   db: Db;
   onWorkspaceErased?: (workspaceId: string) => Promise<void>;
+  /** After the deletion: a Creator Portal page this person re-listed hides again (0163). Must not throw. */
+  onAccountDeleted?: (userId: string) => Promise<void>;
   /** Removes the sign-in identity at the provider (audit SEC-13); null when the API has no Auth admin access. */
   deleteIdentity?: DeleteIdentity | null;
   /** Called when the provider deletion failed, so operators can finish it (the database deletion stands). */
@@ -90,6 +92,7 @@ export function createPrivacyService(deps: {
         throw new AppError("CONFLICT", r?.v.reason === "subscription_active" ? "Your account still has a paid subscription. Cancel it first (Billing)." : "Your account is shared with other people. Contact Support to delete it.", { reason: r?.v.reason ?? "refused" });
       }
       for (const id of r.v.erasedWorkspaces ?? []) await deps.onWorkspaceErased?.(id);
+      await deps.onAccountDeleted?.(ctx.userId);
       // The email send log (0132) forgets this address too.
       await deps.db.withSystem((tx) => tx.execute(sql`delete from staff.email_log where lower(recipient) = lower(${identity.email})`));
       const identityGone = deps.deleteIdentity ? await deps.deleteIdentity(ctx.userId) : false;
