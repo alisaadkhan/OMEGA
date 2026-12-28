@@ -48,6 +48,7 @@ the unreleased Stage 2 code, was found and fixed on 26 Dec on the local branch).
 | SEC-010 | Audience proof image stored before the profile check (orphan file) | Low | P3 | Potential Risk | Tested |
 | PERF-006 | No index on `escrow.orders.status` (timers, payout queue scan the table) | Low | P3 | Architectural Recommendation | Tested (EXPLAIN) |
 | PRIV-001 | Account deletion and the privacy export do not reach the creator-portal and escrow schemas (local branch) | Medium | P1 | Potential Risk (privacy) | Tested (code + database read, 26 Dec) |
+| SEC-011 | One Facebook username, several stored forms: removal requests and the do-not-re-add list miss other spellings (local branch) | Medium | P1 | Confirmed Vulnerability (privacy) | Tested (normaliser output, 28 Dec) |
 
 ---
 
@@ -301,3 +302,17 @@ the unreleased Stage 2 code, was found and fixed on 26 Dec on the local branch).
   like the existing `privacy.int.test.ts` workspace-table check for every `creator` / `escrow` table. Effort: Med.
   Needs a founder decision on retention before the creator portal goes live.
 
+### SEC-011 — One Facebook username, several stored forms (Open, P1; found by the 28 Dec security review of `555fd94`)
+- **Location:** `normalizeFacebookUrl` (`apps/api/src/modules/creators/rules.ts`, Stage 2 `96be2d5`, 0158). It
+  lower-cases the username but keeps its dots, and it cannot relate a `profile.php?id=` link to the named form.
+- **Case (verified 28 Dec):** `facebook.com/john.smith55`, `facebook.com/johnsmith55` and `facebook.com/John.Smith.55`
+  give three canonical links, though Facebook's own help says dots and capitals do not count in a username. A removal
+  request or a ban stored under one spelling does not match the page stored under another, so the page stays listed,
+  and staff can add it again under another spelling (`4867fca`, `555fd94` match exact canonical links only).
+- **Scope:** local branch only; Facebook is not on live (live is at 0154), so no real person is affected yet.
+- **Remediation (needs a decision, not changed on 28 Dec):** either drop dots from the Facebook username in the
+  canonical link (one rule for every path: catalogue, claims, removal, suppression), with a forward migration that
+  rewrites stored Facebook links and handles any two rows that become one; or keep the stored link and add a
+  dot-free match key for lookups and suppression hashes. The `profile.php?id=` ↔ named form cannot be matched without
+  fetching Facebook (MUSHIN collects nothing from Facebook); erasure could at least list the `profile.php?id=` form of a
+  profile that has `canonical_platform_id`. Test: a removal request in one spelling erases and blocks the other.

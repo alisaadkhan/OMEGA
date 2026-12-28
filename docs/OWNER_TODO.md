@@ -31,6 +31,10 @@ deployed, and the live database was not changed.
   accounts that is on the do-not-re-add list (after a removal request or a ban), the portal still saves it as a hidden
   entry. Staff can no longer re-add such links (`4867fca`). Decide whether a creator's own claim may override their
   earlier removal request (allow, refuse, or send to staff).
+- [ ] **Facebook links with dots (28 Dec, SEC-011, local branch only):** `facebook.com/john.smith` and
+  `facebook.com/johnsmith` are one page to Facebook but two links to MUSHIN, so a removal or a ban under one spelling
+  misses the other. Fixing it changes how every Facebook link is matched (and needs a migration for stored links);
+  decide before Facebook goes live. Options in `docs/audit/11-prioritized-bug-and-tech-debt-register.md` SEC-011.
 - [ ] **Know this about the customer browser tests (25 Dec):** they had been stopping half-way, unseen, since about 6 Dec
   (the runner reported success anyway). Both are fixed locally; the full customer suite now passes 232/0. One stall on
   the free-trial page ("Checking your sign-in...") happened once and has no cause yet (TEST-008); it may be a real

@@ -775,3 +775,11 @@ Checks (fresh `mushin_test_s11_fbrm`): erasure, editor, privacy, lifecycle, disc
 `Tests  155 passed (155)`; unit `Test Files  140 passed (140)` / `Tests  1032 passed (1032)`; root typecheck 0 (the
 first run failed, exit 2, on the narrow Drizzle type, fixed); eslint 0; boundaries 0; frontend typecheck 0;
 `NODE_ENV=production` build 0 (`index-CxBPKW-N.js 763.18 kB │ gzip: 228.28 kB`).
+
+### Security review of `555fd94`: SEC-011 recorded, NOT FIXED (needs a decision)
+
+The review found that one Facebook username has several stored forms (dots are kept; Facebook ignores them), so a
+removal request or a ban under one spelling misses the others. Verified: `john.smith55`, `johnsmith55` and
+`John.Smith.55` normalise to three canonical links. The rule comes from Stage 2 (`96be2d5`); changing it changes how
+every Facebook link is matched and needs a migration for stored links, so it was recorded (register 11 SEC-011,
+`docs/OWNER_TODO.md`) and not changed. Facebook is not on live.
