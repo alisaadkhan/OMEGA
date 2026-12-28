@@ -1,0 +1,22 @@
+%% Activity: an advisory AI review from Creator Checks. IMPLEMENTED on the local branch, OFF by default (no token, no
+%% model, no budget); checked 28 Dec 2026. Sources: apps/api/src/modules/ai-review/index.ts, packages/integrations/src/
+%% ai-review/huggingface.ts, redact.ts, frontend/src/app/components/staff/AiReviewCard.tsx. Other AI tasks are PLANNED.
+flowchart TD
+  s([Reviewer presses Run AI review in the Creator Checks inspector]) --> perm{Staff with ai_review.request?}
+  perm -- no --> no([403])
+  perm -- yes --> prot{Possible minor without override, hidden, or reserved creator?}
+  prot -- yes --> manual
+  prot -- no --> cfg{Enabled, token, model, task on?}
+  cfg -- no --> manual
+  cfg -- yes --> red[Drop secret-like fields, mask emails and long numbers, cap each field]
+  red --> size{Within 12,000 characters?}
+  size -- no --> manual
+  size -- yes --> cap{Circuit closed and under the daily cap?}
+  cap -- no --> manual
+  cap -- yes --> call[One call to router.huggingface.co, 20 s timeout, at most 1 retry]
+  call --> ok{Valid JSON matching the strict schema, confidence at or above the minimum?}
+  ok -- no --> manual
+  ok -- yes --> adv[Advisory answer, labelled AI-assisted, not verified]
+  manual[Manual outcome with a plain reason] --> audit
+  adv --> audit[staff.audit_log ai_review.requested: task, case version, outcome, model, never evidence or answer text]
+  audit --> human([The reviewer decides with the usual Creator Checks actions, the AI changes nothing])

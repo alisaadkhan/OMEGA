@@ -1,0 +1,22 @@
+%% Sequence: approval, release and payout. IMPLEMENTED on the local branch (not live); checked 28 Dec 2026 at migration 0162. Live money OFF. Sources:
+%% apps/api/src/modules/escrow/deals.ts (approve), settle.ts (completeOrder, startClearing), jobs.ts (auto-release,
+%% clearance), payouts.ts confirmPayout, staff-routes.ts. The worker runs the timers every 5 minutes.
+sequenceDiagram
+  actor B as Brand
+  participant API as API
+  participant DB as Postgres
+  participant W as Worker (system.escrow_timers)
+  actor CEO as CEO (two-factor)
+  alt brand approves
+    B->>API: POST /v1/deals/:id/approve
+  else 72 hours after delivery with no answer
+    W->>API: escrowJobs.run (24-hour notice first)
+  end
+  API->>DB: requireLiveMoney, release posting: escrow_hold -gross, creator_payable or payable_awaiting_claim +net, commission, tax
+  API->>DB: completed, commission invoice and creator statement, then clearing (or completed_payout_on_hold)
+  W->>DB: clearance window passed: payout_queued
+  CEO->>API: GET /admin/v1/escrow/payouts
+  CEO->>CEO: send the transfer by hand to the verified method
+  CEO->>API: POST /admin/v1/escrow/payouts/:id/confirm (reference)
+  API->>DB: escrow.post payout: creator_payable -amount, payout_disbursed +amount (equals what is owed, reference once)
+  API->>DB: paid, timeline, staff.audit_log

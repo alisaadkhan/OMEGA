@@ -110,7 +110,7 @@ Design and safety envelope: `docs/architecture/ai-review.md`.
 
 ## CP-4 — Creator portal Phase 2A foundation — PARTIAL (foundation only; screens and routes not started)
 
-Design, rules and the full not-done list: `docs/architecture/creator-portal-phase-2a.md`.
+Design, rules and the full not-done list: `docs/architecture/creator-identity-verification.md`.
 
 | Item | Result (Verified) |
 |---|---|
@@ -123,7 +123,7 @@ Design, rules and the full not-done list: `docs/architecture/creator-portal-phas
 
 ## CP-5 — Escrow Phase 2B foundation — PARTIAL (foundation only; no flows, rails or screens)
 
-Design, rules and the not-done list: `docs/architecture/escrow-phase-2b.md`. Paddle billing and `wp.credit_ledger` untouched.
+Design, rules and the not-done list: `docs/architecture/creator-escrow-marketplace.md`. Paddle billing and `wp.credit_ledger` untouched.
 
 | Item | Result (Verified) |
 |---|---|

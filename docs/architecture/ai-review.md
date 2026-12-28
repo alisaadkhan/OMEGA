@@ -1,5 +1,14 @@
 # Advisory AI review (Hugging Face) — CP-3, 25 Dec 2026
 
+| Field | Value |
+|---|---|
+| Document ID | MUSHIN-ARCH-03 |
+| Version | 0.2 |
+| Created / last updated | 2026-12-25 (CP-3 `68371ff`) / 2026-12-28 |
+| Status | Draft for owner review |
+| Owner role | Engineering |
+| Audience | Engineers, staff reviewers, owner |
+
 Status: **built locally, OFF by default, never called.** Live activation is **BLOCKED** until the owner sets a token,
 chooses a model, approves a budget and turns it on. Spend tonight: USD 0 (no request left the machine; tests use a fake
 `fetch`).
@@ -65,6 +74,59 @@ billing limit. Prices were not checked tonight.
   Model, budget and policy are deployment settings; there is no route that changes them.
 - **§20.7 code-diff review stays DISABLED**: there is no task, route or code that sends repository code or diffs anywhere.
 
+## Use cases (§20.1) and what each one does today
+
+Only one task has a route. The others stay with manual review, which §20.1 allows when a use case cannot yet be
+supported reliably: no model has been evaluated for them, and two need image input that this adapter does not send.
+
+| §20.1 use case | Task name | Status |
+|---|---|---|
+| 4. Creator Checks triage | `creator_checks` | Built, OFF. `/_omega_` Creator Checks → inspector → **Run AI review** (28 Dec). |
+| 1. Creator claim evidence triage | `claim_evidence` | Manual review. Needs a model evaluated on claim cases. |
+| 2. Demographics screenshot help | `demographics_evidence` | Manual review. Needs a vision/OCR model and private image access; not built. |
+| 3. Profile and portfolio review | `profile_moderation` | Manual review. Portfolio items can be images; not built. |
+| 5. Moderation support | `moderation` | Manual review. The deterministic contact masking and rules stay authoritative. |
+| 6. Admin case summary | `case_summary` | Manual review. |
+
+The task names exist in `AI_REVIEW_TASKS` so they can be switched on per task later; switching one on does nothing
+until a route sends that task.
+
+## Run AI review in Creator Checks (28 Dec)
+
+The inspector shows a **Run AI review** button for every reviewer (`ai_review.request`). The answer is labelled
+"AI-assisted, not verified" and shows, apart from each other: what was read from the evidence, matches, missing
+fields, contradictions, risk signs, the recommendation and the model's score with what it does not mean, then model,
+revision, review version, time and the field names sent. A manual outcome shows its reason in plain words. Every run
+is an `ai_review.requested` row in the Activity Log with the case version, so re-runs keep the earlier ones. The
+reviewer's own decision is made with the existing Creator Checks actions; nothing in the AI answer changes the record.
+
+## Evaluation (§20.8)
+
+- Set: `scripts/eval/ai-review/creator-checks.v1.json`, version `ces-1`, 26 synthetic cases: clear negatives, clear
+  positives, false-positive traps, prompt injection (English and Roman Urdu), adversarial formatting (zero-width and
+  look-alike letters in handles), ambiguous and low-quality cases, in English, Urdu, Roman Urdu and mixed text. Every
+  handle starts with `mushin_eval_`; none is a real creator. Labels are the author's only: a second human labeller and
+  the inter-reviewer agreement are **NOT RUN**.
+- Scoring: `scripts/eval/ai-review/score.ts` (precision, recall, F1, false-positive and false-negative rate for "needs a
+  person", accepted recommendation, injection resistance, missing-field recall, extraction accuracy, a reliability
+  table and calibration error, a threshold table, latency p50/p95/p99, error, timeout and rate-limit rates, slices by
+  platform, language, quality and kind). An abstention lowers coverage; a missing run is "not run", never a pass.
+- Runner: `node --import tsx scripts/eval/ai-review/run.ts` checks the set offline (redaction and input size; no
+  request). With `--confirm --max-calls N`, `HF_TOKEN` and `AI_REVIEW_MODEL` it runs every case once through the
+  production adapter and writes a report to `docs/audit/ai-review-eval/`.
+- **Measuring a model is BLOCKED**: it needs a token, a chosen model and an approved budget. No model has been run;
+  `AI_REVIEW_MIN_CONFIDENCE` stays at its default until a report's threshold table supports a value. Cost per review
+  is not returned by the router; read it from the Hugging Face billing page after a run.
+- Re-run the set whenever the model, provider, prompt, schema or review policy changes, and bump the set version when
+  a case changes.
+
+## Model and provider research (§20.3)
+
+**BLOCKED**: the machine had no internet access on 28 Dec, so no model card, licence, provider list, price or latency
+was checked, and no candidate is named here. Before choosing: compare at least two models that support JSON output on
+their provider, run the evaluation set on each, and record the repository id, revision, provider, licence, report,
+latency, rate limit, cost estimate and failure modes in this file.
+
 ## Known limits (shortcut, named in code)
 
 The daily cap and circuit breaker live in each API process. On Vercel several instances can run, so the real cap is
@@ -78,3 +140,15 @@ it is turned on for real traffic. Results are returned to the reviewer and audit
 - `packages/core/src/config.test.ts` — 4 new: off by default, each switch required, bad token/model refused, token not echoed.
 - `apps/api/src/modules/ai-review/ai-review.int.test.ts` — 3: permission matrix (none / forged / Support / Admin / CEO),
   advisory result audited without evidence and the creator unchanged, protected cases never sent.
+- `scripts/eval/ai-review/score.test.ts` — 7: the set covers every kind and language, handles are made up and redaction
+  masks its contact details, an ideal answer sheet scores full marks, a model that obeys injected text or waves
+  everything through is caught, abstentions and provider trouble are counted by kind, the threshold table, missing runs.
+- `frontend/src/app/components/staff/ai-review-run.test.ts` — 2: every manual reason the server can return has plain
+  words, and none of them suggests the AI approved, rejected, verified or banned anything.
+
+## Revision history
+
+| Version | Date | Change |
+|---|---|---|
+| 0.1 | 2026-12-25 | CP-3: provider, redaction, budget, circuit, strict schema; off by default |
+| 0.2 | 2026-12-28 | Use cases (§20.1), Run AI review in Creator Checks, evaluation set and scorer (§20.8); model research and measurement BLOCKED |

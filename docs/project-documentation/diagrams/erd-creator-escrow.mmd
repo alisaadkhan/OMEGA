@@ -1,5 +1,6 @@
-%% ERD: creator portal (schema creator, 0156 + 0158) and escrow marketplace (schema escrow, 0157 + 0159-0161). Generated
-%% 26 Dec 2026 from the foreign keys of a fresh database at 0161. Entity = schema_table. Left out for readability: the
+%% ERD: creator portal (schema creator, 0156 + 0158) and escrow marketplace (schema escrow, 0157 + 0159-0162). Generated
+%% 26 Dec 2026 from the foreign keys of a fresh database at 0161; escrow_custom_offers added by hand from 0162 (28 Dec;
+%% wp.users author columns left out as above). Entity = schema_table. Left out for readability: the
 %% staff.staff_users columns (reviewed_by, confirmed_by, ...) and wp.users author columns (submitted_by, opened_by, ...).
 %% "|o" = the link column may be empty; "o|" = at most one row per parent by a unique index; five are partial and
 %% limit only some rows: one VERIFIED owner claim per profile, one OPEN dispute and one WAITING deposit receipt and one
@@ -37,6 +38,7 @@ erDiagram
   escrow_orders ||--o{ escrow_order_reviews : order_id
   escrow_orders |o--o{ escrow_orders : parent_order_id
   escrow_orders ||--o| escrow_payouts : order_id
+  escrow_orders |o--o| escrow_custom_offers : order_id
   escrow_payout_methods ||--o{ escrow_payout_method_events : payout_method_id
   escrow_payout_methods ||--o{ escrow_payouts : payout_method_id
   gcp_creator_profiles ||--o{ creator_claim_tokens : profile_id
@@ -48,8 +50,11 @@ erDiagram
   gcp_creators ||--o| creator_public_profiles : creator_id
   gcp_creators ||--o| creator_rate_cards : creator_id
   gcp_creators ||--o{ escrow_orders : creator_id
+  gcp_creators ||--o{ escrow_custom_offers : creator_id
   wp_users ||--o| creator_accounts : user_id
   wp_workspaces ||--o{ escrow_orders : brand_workspace_id
+  wp_workspaces ||--o{ escrow_custom_offers : brand_workspace_id
+  wp_approaches ||--o{ escrow_custom_offers : approach_id
   escrow_policy_settings {
     text note "no foreign key"
   }

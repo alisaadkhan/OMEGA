@@ -7,8 +7,9 @@ import { readPolicy } from "./policy";
 import { completeOrder, releaseHeldPayable } from "./settle";
 
 /**
- * Escrow timers (spec D.3, cases 9 and 10). No cron runs them: staff press "Run timers" in /_omega_ (or a test calls
- * run() with its own clock). Each order is handled in its own transaction under the order's row lock, so a brand
+ * Escrow timers (spec D.3, cases 9 and 10). The worker runs them every 5 minutes (system.escrow_timers,
+ * apps/worker/src/schedules.ts); staff can also press "Run timers" in /_omega_, and tests call run() with their own
+ * clock. Each order is handled in its own transaction under the order's row lock, so a brand
  * approving, a dispute opening and this job at the same moment are serialised and only the first takes effect.
  * dryRun does the same work and rolls every transaction back, reporting what would happen. Notices (the 24-hour
  * warning, claim reminders) are timeline entries only: MUSHIN sends no email for them yet.

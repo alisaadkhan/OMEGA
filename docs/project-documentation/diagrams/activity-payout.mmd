@@ -1,0 +1,19 @@
+%% Activity: paying a creator. IMPLEMENTED on the local branch (not live; live money OFF); checked 28 Dec 2026 at 0162.
+%% Sources: apps/api/src/modules/escrow/payouts.ts, settle.ts (completeOrder, startClearing, releaseHeldPayable),
+%% jobs.ts (clearance, holds), 0157 payouts_guard as replaced in 0159 and 0160.
+flowchart TD
+  s([Work approved, auto-released or a dispute settled]) --> rel[Release posting: escrow_hold to creator_payable or payable_awaiting_claim]
+  rel --> owner{The creator has exactly one verified owner account?}
+  owner -- no --> hold[completed_payout_on_hold: payable_awaiting_claim]
+  hold --> later{Claim verified later? timer job checks}
+  later -- yes --> move[payable_resolved posting] --> clearing
+  later -- no --> hold
+  owner -- yes --> clearing[clearing for the clearance window]
+  clearing --> queue[payout_queued: timer job]
+  queue --> m{Verified, unrevoked payout method past its 72-hour cooldown?}
+  m -- no --> wait([Waits: the creator adds a method, the CEO verifies it])
+  m -- yes --> send[CEO sends the transfer by hand to the stored account]
+  send --> rec[CEO records the transfer reference, with two-factor]
+  rec --> amt{Amount equals the creator_payable balance, reference unused?}
+  amt -- no --> refused([Refused by the database])
+  amt -- yes --> paid([paid: payout_disbursed +amount])

@@ -20,6 +20,23 @@ documents are kept unchanged as an audit trail, and are marked "superseded" wher
 | Source requirement documents (SRS, system diagrams, UI product experience specification; design sources: PDS, design-system brief, UI simplicity rule, UI acceptance criteria, ownership and evidence rules, Volume 14 notifications) | `../reference_files/` and `../reference_files/design-sources/` |
 | Prices, credits, plans, trial | The database seed is authoritative (`platform.plans`, `platform.credit_action_costs`, `platform.topup_packs`, `platform.billing_settings`). The values below are copied from it |
 
+## Documentation index (28 Dec 2026)
+
+| Set | Start here |
+|---|---|
+| Engineering documentation (charter, SRS, architecture, database, API, security, threat model, privacy, tests, operations: 20 documents and the data dictionary) | `project-documentation/00-documentation-index.md` |
+| The same documents as PDFs (14 files, edition 0.2) | `project-documentation/pdf/` (`pdf/README.md` says what was rendered and checked) |
+| Diagram sources (Mermaid, PlantUML; not rendered: no renderer approved) | `project-documentation/diagrams/` |
+| Requirement-by-requirement status, open gaps, contradictions C-1–C-8 | `project-documentation/99-traceability-and-gap-report.md` |
+| Creator identity verification (claims, proof tiers, anchor links, SSRF, token retention) | `architecture/creator-identity-verification.md` |
+| Creator escrow marketplace (state machine, ledger, rails, migrations, founder checklist) | `architecture/creator-escrow-marketplace.md` |
+| Advisory AI review (Hugging Face, off by default; evaluation set) | `architecture/ai-review.md` |
+| Audits (product / UX, feature inventory, security, performance, reliability, staff console readiness, Codex work) | `audit/` (`audit/01-feature-inventory-and-status.md` first) |
+| Role guides (brands and agencies, creators, Support, Admin and CEO) and the role matrix | `roles/` |
+| Running, operating and recovering | `completion/RUNBOOK.md` |
+| Run logs of the December work, newest last | `project/SEQUENTIAL_RUN_LOG.md`, `project/OVERNIGHT_RUN_LOG.md` |
+| Open items for the owner | `OWNER_TODO.md` |
+
 ## Pricing, credits and trial (copied from the database seed, 2026-10-21)
 
 | Plan (id) | Monthly price | Monthly price, billed yearly | Credits per month |

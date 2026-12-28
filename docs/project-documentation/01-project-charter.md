@@ -27,7 +27,7 @@ can also claim their profile, keep it up to date and take paid work from brands 
 | BUS-02 | Keep a catalogue of real, evidenced creators only (no invented creators, counts, badges or locations) | Verified as rules in code (eligibility gate `isSearchEligible`, evidence tables); catalogue size not re-measured in this run |
 | BUS-03 | Charge only for value delivered (free empty searches, free repeats, quotes the customer confirms) | Verified: `apps/api/src/modules/creators/search-charge.ts`, integration tests |
 | BUS-04 | Run the business with a small staff through a staff console | Verified: `/admin/v1` routes (160 on the local branch, `19-api-route-inventory.md`), staff roles CEO / admin / support |
-| BUS-05 | Let creators claim their profiles and be paid through escrow | Built and tested on the local branch (Stage 2 `96be2d5`, Stage 3 `9449390`, migrations 0155–0161 not on live); live money OFF until the founder confirms commission, tax and timers |
+| BUS-05 | Let creators claim their profiles and be paid through escrow | Built and tested on the local branch (Stage 2 `96be2d5`, Stage 3 `9449390`, migrations 0155–0162 not on live); live money OFF until the founder confirms commission, tax and timers |
 
 ## Scope
 
@@ -66,7 +66,7 @@ creator, credit refund rate and support tickets per workspace. Each needs an own
 ## Open questions
 
 1. Which success measures and targets does the owner approve?
-2. When do the creator portal and escrow go live (push, live migrations 0155–0161, deploy), and with which commission,
+2. When do the creator portal and escrow go live (push, live migrations 0155–0162, deploy), and with which commission,
    tax handling, timers and deposit account? Each is a founder decision (`docs/project/SEQUENTIAL_RUN_LOG.md`).
 
 ## Revision history

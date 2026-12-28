@@ -127,3 +127,20 @@ Status vocabulary from here on: **PASS**, **FAIL**, **PARTIAL**, **NOT TESTED**,
 | Tables: `platform` (row security on / forced) | 35 (9 / —) | 37 (11 / 8); the 2 new ones forced; `storage_deletions`, `creator_rate_history`, `reassessment_runs` (older) are on but not forced (owner role only; the app roles are not owners) |
 | Functions / user triggers / policies | 149 / 62 / 68 (as counted in §5) | 183 / 96 / 107 in schemas `wp`, `gcp`, `platform`, `staff`, `creator`, `escrow` (scope may differ from §5's; not a like-for-like delta) |
 
+
+## 9. Scope gap update (28 Dec, same branch, not pushed; migration 0162 on a disposable test copy, `mushin_test_s7`)
+
+Found by comparing the build against the scope document `MUSHIN_Creator_Marketplace_Complete_Execution_Mega_Prompt.pdf`.
+
+| Area | Server wiring | Screens | Status | Evidence |
+|---|---|---|---|---|
+| Facebook as a creator platform (**corrects the §8.1 row**: 0158 already added Facebook to the platform checks, claim verification and the safe fetcher; it is never collected by a job) | 0158 checks; `creator-portal/methods.ts`, `verification.ts`, `safe-fetch.ts`; `staffops/creator-editor.ts` accepts staff-added Facebook pages | Brand search and Creator Checks filter by Facebook; Find New explains Facebook is not collected; Add Other Socials takes a Facebook page; Creator Checks shows a Claimed chip | **PASS** locally (unit, int); browser E2E **NOT TESTED** (no internet 28 Dec) | `search-mapping.test.ts`, `find-new-facebook.test.ts`, `creator-editor.int.test.ts` |
+| Custom offers from a creator inside a brand conversation (scope C.4.7) | `escrow/custom-offers.ts`, 4 routes; table `escrow.custom_offers` (0162) | Creator: Messages thread; brand: Approach thread (owner or admin may accept) | **PASS** locally; live money **OFF** | `custom-offers.int.test.ts`, `escrow-http.int.test.ts` (cross-tenant refusals now 68) |
+| Creator reply to a review (once, masked, never edited) | `deals.ts` `replyToReview`; 0162 columns and guard | Workroom review card | **PASS** locally | `custom-offers.int.test.ts` |
+| Run AI review from Creator Checks (advisory, labelled; manual outcomes explained) | existing `/admin/v1/ai-review` route | Creator Checks inspector | **PASS** for the code; provider **OFF** (`AI_REVIEW_ENABLED=false`) | `ai-review-run.test.ts` |
+| AI evaluation set and scorer (scope §20.8) | `scripts/eval/ai-review/` (26 synthetic cases, offline check, guarded live runner) | — | **PASS** offline; model measurement **BLOCKED** (no token, model or budget); second labeller **NOT TESTED** | `score.test.ts` (7) |
+| Escrow policy change audit (before and after, founder confirmation cleared) | `PUT /admin/v1/escrow/policy` | Marketplace Policy | **PASS** | `escrow-http.int.test.ts` |
+
+Counts at 0162 (generated, `docs/project-documentation/18-data-dictionary/`, `19-api-route-inventory.md`): 162
+migrations, 146 tables in the documented schemas (`escrow` 16, row security on and forced on all), 1,584 columns,
+307 route registrations (156 under `/admin/v1`; Task A removed the staff workspace-access routes).

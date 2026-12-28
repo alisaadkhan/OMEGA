@@ -1,9 +1,50 @@
 # Data dictionary: `escrow` schema
 
-Generated 2026-12-26 from the disposable test database (migrations up to `0161_escrow_reference_chars.sql`), commit `5d98d80`, by
+Generated 2026-12-28 from the disposable test database (migrations up to `0162_custom_offers_and_review_replies.sql`), commit `d0cd45b`, by
 `scripts/docs/generate-reference-docs.mjs`. Types, nullability, defaults, keys, RLS and triggers are read from the
 database catalogue (Verified). "Sensitive?" is a name-based flag for review, not a classification (Proposed).
 Long defaults, comments and checks are cut and end with "…"; the migration files hold the full text.
+
+## `escrow.custom_offers`
+
+RLS: on (forced), 1 policies · indexes: 5 · triggers: custom_offers_guard
+
+| Column | Type | Null | Default | Sensitive? | Comment |
+|---|---|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |  |  |
+| `approach_id` | uuid | no |  |  |  |
+| `brand_workspace_id` | uuid | no |  |  |  |
+| `creator_id` | uuid | no |  |  |  |
+| `created_by_user_id` | uuid | no |  |  |  |
+| `title` | text | no |  |  |  |
+| `brief` | text | no | `''::text` |  |  |
+| `amount_minor` | bigint | no |  |  |  |
+| `currency` | text | no | `'PKR'::text` |  |  |
+| `due_days` | integer | no |  |  |  |
+| `revisions_allowed` | integer | no | `1` |  |  |
+| `status` | text | no | `'sent'::text` |  |  |
+| `order_id` | uuid | yes |  |  |  |
+| `decided_by_user_id` | uuid | yes |  |  |  |
+| `decided_at` | timestamp with time zone | yes |  |  |  |
+| `created_at` | timestamp with time zone | no | `now()` |  |  |
+
+- Check: `CHECK (((amount_minor > 0) AND (amount_minor <= '1000000000000'::bigint)))`
+- Check: `CHECK (((char_length(title) >= 3) AND (char_length(title) <= 200)))`
+- Check: `CHECK (((due_days >= 1) AND (due_days <= 365)))`
+- Check: `CHECK (((revisions_allowed >= 0) AND (revisions_allowed <= 10)))`
+- Check: `CHECK (((status = 'accepted'::text) = (order_id IS NOT NULL)))`
+- Check: `CHECK (((status = 'sent'::text) = (decided_at IS NULL)))`
+- Check: `CHECK ((char_length(brief) <= 4000))`
+- Check: `CHECK ((currency = 'PKR'::text))`
+- Check: `CHECK ((status = ANY (ARRAY['sent'::text, 'withdrawn'::text, 'declined'::text, 'accepted'::text])))`
+- Foreign key: `FOREIGN KEY (approach_id) REFERENCES wp.approaches(id) ON DELETE CASCADE`
+- Foreign key: `FOREIGN KEY (brand_workspace_id) REFERENCES wp.workspaces(id) ON DELETE CASCADE`
+- Foreign key: `FOREIGN KEY (created_by_user_id) REFERENCES wp.users(id)`
+- Foreign key: `FOREIGN KEY (creator_id) REFERENCES gcp.creators(id)`
+- Foreign key: `FOREIGN KEY (decided_by_user_id) REFERENCES wp.users(id)`
+- Foreign key: `FOREIGN KEY (order_id) REFERENCES escrow.orders(id)`
+- Primary key: `PRIMARY KEY (id)`
+- Unique: `UNIQUE (order_id)`
 
 ## `escrow.deposit_submissions`
 
@@ -268,15 +309,22 @@ RLS: on (forced), 1 policies · indexes: 2 · triggers: reviews_guard, reviews_n
 | `moderated_at` | timestamp with time zone | yes |  |  |  |
 | `moderation_reason` | text | yes |  |  |  |
 | `created_at` | timestamp with time zone | no | `now()` |  |  |
+| `reply` | text | yes |  |  |  |
+| `replied_at` | timestamp with time zone | yes |  |  |  |
+| `replied_by_user_id` | uuid | yes |  |  |  |
 
+- Check: `CHECK ((((reply IS NULL) = (replied_at IS NULL)) AND ((reply IS NULL) = (replied_by_user_id IS NULL))))`
 - Check: `CHECK (((char_length(moderation_reason) >= 3) AND (char_length(moderation_reason) <= 500)))`
+- Check: `CHECK (((char_length(reply) >= 1) AND (char_length(reply) <= 1000)))`
 - Check: `CHECK (((moderated_at IS NULL) = (moderated_by_staff_id IS NULL)))`
 - Check: `CHECK (((rating >= 1) AND (rating <= 5)))`
+- Check: `CHECK (((reply IS NULL) OR (reviewer_role = 'brand'::text)))`
 - Check: `CHECK ((char_length(comment) <= 2000))`
 - Check: `CHECK ((reviewer_role = ANY (ARRAY['brand'::text, 'creator'::text])))`
 - Check: `CHECK ((status = ANY (ARRAY['visible'::text, 'hidden'::text])))`
 - Foreign key: `FOREIGN KEY (moderated_by_staff_id) REFERENCES staff.staff_users(id)`
 - Foreign key: `FOREIGN KEY (order_id) REFERENCES escrow.orders(id)`
+- Foreign key: `FOREIGN KEY (replied_by_user_id) REFERENCES wp.users(id)`
 - Foreign key: `FOREIGN KEY (reviewer_user_id) REFERENCES wp.users(id)`
 - Primary key: `PRIMARY KEY (id)`
 - Unique: `UNIQUE (order_id, reviewer_role)`

@@ -1,0 +1,118 @@
+%% Class diagram: core domain entities and services of the creator portal and the marketplace. IMPLEMENTED on the local branch (not live); checked 28 Dec 2026 at migration 0162.
+%% Entities are database tables (packages/db/migrations 0156-0162); services are the API factories that own them.
+%% Only what exists is drawn; the ERDs (erd-*.mmd) carry the full column lists.
+classDiagram
+  class CreatorAccount {
+    user_id
+    status
+    agreement_version
+  }
+  class Claim {
+    state
+    relationship: owner | authorized_manager
+    method
+    state_reason
+  }
+  class ProofReceipt {
+    method
+    platform_account_id
+    provider_subject_hash
+    evidence_url
+    reviewed_by_staff_id
+  }
+  class ClaimToken {
+    token_hash
+    email_hash
+    expires_at: at most 14 days
+    attempt_count
+    revoked_at
+    used_at
+  }
+  class SocialProfile {
+    platform: instagram | tiktok | youtube | facebook
+    handle
+    canonical_url
+    added_via
+  }
+  class CatalogueCreator {
+    display_name
+    is_minor
+  }
+  class Order {
+    status
+    gross_minor
+    commission_bps
+    tax_bps
+    revisions_allowed
+  }
+  class Milestone
+  class LedgerPosting {
+    kind
+    idempotency_key
+    external_ref
+  }
+  class LedgerEntry {
+    account
+    delta_minor
+  }
+  class CustomOffer {
+    status: sent | withdrawn | declined | accepted
+    amount_minor
+  }
+  class Review {
+    reviewer_role
+    rating
+    reply
+  }
+  class Dispute
+  class PayoutMethod {
+    account_identifier_enc
+    identifier_last4
+    cooldown_until: 72 h
+    verified_by_staff_id
+    revoked_at
+  }
+  class Payout
+  class ClaimService {
+    startFromToken()
+    startFromUrl()
+    verify()
+  }
+  class DealService {
+    createOffer()
+    accept()
+    approve()
+    dispute()
+    replyToReview()
+  }
+  class CustomOfferService {
+    sendCustomOffer()
+    acceptCustomOffer()
+  }
+  class PaymentRailAdapter {
+    <<interface>>
+    verifyDeposit()
+    verifyPayout()
+    processRefund()
+  }
+  class ManualVerifiedRailAdapter
+  CreatorAccount "1" --> "*" Claim
+  Claim "*" --> "1" SocialProfile
+  Claim "1" --> "*" ProofReceipt
+  ClaimToken "*" --> "1" SocialProfile
+  CatalogueCreator "1" --> "1..*" SocialProfile
+  Order "*" --> "1" CatalogueCreator
+  Order "1" --> "1..20" Milestone
+  Order "1" --> "*" LedgerPosting
+  LedgerPosting "1" --> "2..*" LedgerEntry
+  Order "1" --> "0..2" Review
+  Order "1" --> "0..*" Dispute
+  Order "1" --> "0..1" Payout
+  CustomOffer "0..1" --> "0..1" Order : accepted creates
+  PayoutMethod "1" --> "*" Payout
+  CreatorAccount "1" --> "*" PayoutMethod : one active at a time
+  ClaimService ..> Claim
+  DealService ..> Order
+  CustomOfferService ..> DealService : createOfferIn
+  DealService ..> PaymentRailAdapter
+  ManualVerifiedRailAdapter ..|> PaymentRailAdapter

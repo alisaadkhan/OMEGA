@@ -1,0 +1,24 @@
+%% Activity: offer, deposit and escrow. IMPLEMENTED on the local branch (not live; live money OFF); checked 28 Dec 2026
+%% at 0162. Sources: apps/api/src/modules/escrow/deals.ts, custom-offers.ts, settle.ts verifyDeposit, postings.ts,
+%% 0160/0161 (one reference, one form). ManualVerifiedRailAdapter is the only rail; PSP adapters are PLANNED.
+flowchart TD
+  s([Brand sends an offer, or accepts a creator's custom offer]) --> lm{Live money on and a commission set?}
+  lm -- no --> off([Refused: escrow payments are not open])
+  lm -- yes --> c{Creator verified?}
+  c -- yes --> acc{Creator accepts?}
+  acc -- no --> cancelled([cancelled])
+  acc -- yes --> ad[awaiting_deposit]
+  c -- "no (unclaimed)" --> ad
+  ad --> up[Brand transfers and uploads the reference and a receipt image]
+  up --> ref{Reference unused, in its normal form?}
+  ref -- no --> reused([Refused: reference already used])
+  ref -- yes --> q["Receipt waits in /_omega_ Escrow and Deposits"]
+  q --> ceo{CEO, with two-factor, finds it on the bank statement?}
+  ceo -- refuse --> ad
+  ceo -- verify --> post[escrow.post deposit: brand_deposit -gross]
+  post --> who{Creator accepted?}
+  who -- yes --> funded([funded: escrow_hold +gross, safe to produce])
+  who -- no --> held([funded_awaiting_claim: escrow_awaiting_claim +gross, 14-day claim window])
+  held --> claim{Creator claims and accepts in time?}
+  claim -- yes --> funded
+  claim -- "declines, or day 14" --> refund([Full refund to the brand, sent by the CEO])

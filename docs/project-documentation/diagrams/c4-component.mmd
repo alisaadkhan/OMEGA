@@ -1,0 +1,41 @@
+%% C4 Level 3: components inside the API for the creator portal, marketplace and AI review. IMPLEMENTED on the local branch (not live); checked 28 Dec 2026 at migration 0162.
+%% Sources: apps/api/src/modules/creator-portal/*, escrow/*, ai-review/index.ts, staff/routes.ts; packages/integrations
+%% src/ai-review. The API container and its neighbours are in c4-container.mmd.
+flowchart TB
+  fe["Frontend SPA<br/>/creator portal, brand dashboard, /_omega_"]
+  subgraph api["API container (Fastify)"]
+    guard["Auth guards<br/>customer JWT, staff token + requireStaff (2FA list)"]
+    subgraph portal["creator-portal module"]
+      claims["Claim service<br/>claims.ts, claim-state.ts"]
+      methods["Proof methods 2, 3A-3D<br/>methods.ts, verification.ts"]
+      safe["Safe fetcher<br/>safe-fetch.ts"]
+      leak["Contact-leak scanner<br/>contact-leakage.ts"]
+      cq["Staff queues: Claims, Demographics, Contact Sharing<br/>staff-routes.ts"]
+    end
+    subgraph escrow["escrow module"]
+      deals["Deals and Workroom<br/>deals.ts, orders.ts, workroom.ts"]
+      offers["Custom offers<br/>custom-offers.ts"]
+      settle["Settlement<br/>settle.ts, postings.ts, money.ts"]
+      rail["PaymentRailAdapter<br/>ManualVerifiedRailAdapter"]
+      payouts["Payouts<br/>payouts.ts"]
+      jobs["Timers<br/>jobs.ts"]
+      es["Staff money pages<br/>staff-routes.ts, staff-service.ts, policy.ts"]
+    end
+    air["AI review route<br/>ai-review/index.ts"]
+  end
+  db[("Postgres<br/>creator.*, escrow.*, staff.audit_log<br/>forced RLS")]
+  hf["Hugging Face router<br/>(OFF)"]
+  web["Allow-listed profile pages<br/>(CREATOR_BIO_FETCH off)"]
+  worker["Worker<br/>system.escrow_timers every 5 min"]
+  fe --> guard
+  guard --> claims & methods & cq & deals & offers & payouts & es & air
+  methods --> safe --> web
+  claims --> leak
+  deals --> leak
+  offers --> deals
+  deals --> settle --> rail
+  es --> settle
+  jobs --> settle
+  worker --> jobs
+  claims & methods & cq & deals & offers & settle & payouts & es & air --> db
+  air --> hf

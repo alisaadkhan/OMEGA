@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Document ID | MUSHIN-DOC-00 |
-| Version | 0.2 (after Stages 2–5) |
-| Created / last updated | 2026-12-25 / 2026-12-26 |
+| Version | 0.3 (scope gaps, 28 Dec) |
+| Created / last updated | 2026-12-25 / 2026-12-28 |
 | Status | Draft for owner review |
 | Owner role | Engineering |
 | Audience | Everyone |
@@ -27,15 +27,15 @@ copying them (`docs/README.md` names the canonical source per subject). Status: 
 | 08 | Glossary and domain model | Created | `08-glossary-and-domain-model.md` |
 | 09 | Product requirements | Linked | `docs/design/FRONTEND_REQUIREMENTS.md`, `02-product-vision-and-scope.md` |
 | 10 | Software requirements specification | Created (as built) | `10-software-requirements-specification.md` |
-| 11 | Use cases | Partial | `diagrams/use-cases.puml` (19 use cases incl. creator portal and escrow), `docs/roles/` guides |
+| 11 | Use cases | Partial | `diagrams/use-cases.puml` (19 use cases incl. creator portal and escrow), activity and sequence diagrams (`diagrams/activity-*`, `diagrams/seq-*`), `docs/roles/` guides |
 | 12 | User stories and acceptance criteria | Linked | `docs/readiness/acceptance-matrix.md`, `docs/completion/E2E_COVERAGE_MATRIX.md` |
-| 13 | Business processes and workflows | Partial | `diagrams/seq-catalogue-search.mmd`, `diagrams/state-creator-claim.mmd`, `diagrams/state-escrow-order.mmd` (generated from the code), `docs/completion/SYSTEM_AUDIT_AND_MECHANICS_REPORT.md` |
+| 13 | Business processes and workflows | Partial | activity diagrams `diagrams/activity-*.mmd` (claim, verification, deposit and escrow, dispute, payout, AI review; 28 Dec), `diagrams/seq-catalogue-search.mmd`, `diagrams/state-creator-claim.mmd`, `diagrams/state-escrow-order.mmd` (generated from the code), `docs/completion/SYSTEM_AUDIT_AND_MECHANICS_REPORT.md` |
 | 14 | Requirements traceability matrix | Created + Linked | `14-requirements-traceability-matrix.md`, `docs/completion/REQUIREMENTS_TRACEABILITY.md` |
 | 15 | System architecture | Created | `15-system-architecture.md` |
 | 16 | Architecture decision records | Linked | `docs/readiness/adr-0001-target-architecture.md`, `docs/completion/DECISION_LOG.md` |
 | 17 | Database design | Created | `17-database-design.md` |
-| 18 | Data dictionary | Generated | `18-data-dictionary/` (7 schemas, 145 tables, 1,565 columns at 0161) |
-| 19 | API specification | Generated (inventory; no OpenAPI file) | `19-api-route-inventory.md` (309 routes) |
+| 18 | Data dictionary | Generated | `18-data-dictionary/` (7 schemas, 146 tables, 1,584 columns at 0162) |
+| 19 | API specification | Generated (inventory; no OpenAPI file) | `19-api-route-inventory.md` (307 routes at 0162) |
 | 20 | Integration specification | Linked | `docs/completion/TECHNOLOGY_INVENTORY.md`, `diagrams/c4-context.mmd` |
 | 21 | UI/UX and navigation | Linked | `docs/design/FIGMA_UI_SPEC.md`, `docs/design/FRONTEND_REQUIREMENTS.md` |
 | 22 | Data flow and classification | Partial | `diagrams/dataflow.mmd`, `25-privacy-and-data-protection.md` |
@@ -63,9 +63,11 @@ copying them (`docs/README.md` names the canonical source per subject). Status: 
 | — | Public API developer guide | Omitted | No public or partner API exists |
 | — | Traceability and gap report | Created | `99-traceability-and-gap-report.md` |
 
-Phase 2A/2B designs: `docs/architecture/creator-portal-phase-2a.md`, `docs/architecture/escrow-phase-2b.md`,
-`docs/architecture/ai-review.md`. Diagrams (editable sources): `diagrams/` (12 Mermaid, 1 PlantUML), checked against the
-code at 0161 on 26 Dec; not rendered (no renderer approved). Run log of Stages 2–6: `docs/project/SEQUENTIAL_RUN_LOG.md`.
+Creator portal, escrow and AI designs: `docs/architecture/creator-identity-verification.md`,
+`docs/architecture/creator-escrow-marketplace.md`, `docs/architecture/ai-review.md`. Diagrams (editable sources):
+`diagrams/` (29 Mermaid, 1 PlantUML; register against scope §22.2 in `15-system-architecture.md`), 13 checked against
+the code at 0161 on 26 Dec and 17 against 0162 on 28 Dec; not rendered (no renderer approved). The PDFs in `pdf/` are
+edition 0.2 (26 Dec) and do not include the 28 Dec changes. Run log of Stages 2–6: `docs/project/SEQUENTIAL_RUN_LOG.md`.
 PDFs: `pdf/` (see `pdf/README.md` for what was rendered and the visual QA result).
 
 ## Revision history
@@ -74,3 +76,4 @@ PDFs: `pdf/` (see `pdf/README.md` for what was rendered and the visual QA result
 |---|---|---|
 | 0.1 | 2026-12-25 | First baseline, written from the repository at branch `feat/overnight-2026-12-24` (overnight CP-8) |
 | 0.2 | 2026-12-26 | Stage 6: every document updated after Stages 2–5; generated references at 0161 |
+| 0.3 | 2026-12-28 | Scope gaps: references at 0162, 17 diagram sources, architecture documents renamed and rewritten, FR-46 to FR-49; PDFs not regenerated |

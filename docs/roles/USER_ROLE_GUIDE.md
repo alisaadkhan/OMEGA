@@ -98,7 +98,7 @@ updates your first one while it is open. Your name is not shown to the review te
 - **Settings:** profile, team members and invitations, staff support access (owner/admin), data export and account
   deletion.
 
-## 8. Paid work with a creator through escrow (*local branch*, 26 Dec)
+## 8. Paid work with a creator through escrow (*local branch*, 26 Dec; custom offers and replies 28 Dec)
 
 1. On a creator's profile (or from Approach, or a campaign's creator terms) choose **Send funded offer**: the work, the
    price and the deadline. Creators with a **Claimed** badge have proved the profile is theirs.
@@ -108,7 +108,12 @@ updates your first one while it is open. Your name is not shown to the review te
 3. The creator delivers in the order's **Workroom** (Work, Messages, Changes, Money). **Approve** it, ask for a revision,
    or open a dispute. If you do nothing, the work is approved automatically 72 hours after delivery (you are warned
    24 hours before).
-4. After the order is finished you can leave a review; reviews cannot be edited.
+4. After the order is finished you can leave a review; reviews cannot be edited. The creator can post one public reply
+   under your review, also never edited.
+5. A creator can also send you a **custom offer** inside an Approach conversation (title, what they will deliver,
+   price, days, revisions). The workspace owner or an admin sees the breakdown (commission, tax, what the creator
+   receives), ticks the terms and presses **Accept and create order**, or **Decline**. Accepting creates an ordinary
+   order with exactly those terms, which the creator then accepts, and you pay the deposit as in step 2.
 
 Contact details written in briefs, messages or reviews are hidden automatically. Money is held by MUSHIN until approval;
 **live money is OFF** on the local branch, so no real transfer is made. Commission, tax and timers are not final.
@@ -120,4 +125,9 @@ claim your profile: by the email MUSHIN has on file, a one-time code in a DM or 
 signing in with Google when MUSHIN has set that up. Until your claim is verified your edits stay drafts; follower and
 engagement numbers are measured by MUSHIN and cannot be edited. Your pages: Profile, Rates, Audience, Past work,
 Messages, Orders and Payouts. A new payout account becomes usable 72 hours after you add it.
+
+In **Messages**, inside a brand's conversation, you can **Send a custom offer** (one open offer per conversation;
+withdraw it while the brand has not answered). If the brand accepts, an order appears under Orders for you to accept.
+After a finished order you can reply once, publicly, to the brand's review; the reply cannot be edited. Custom offers
+open only once MUSHIN turns escrow payments on.
 

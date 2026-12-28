@@ -1,0 +1,23 @@
+%% Sequence: a dispute from opening to settlement. IMPLEMENTED on the local branch (not live); checked 28 Dec 2026 at migration 0162. Live money OFF. Sources:
+%% apps/api/src/modules/escrow/routes.ts (dispute step on both sides), deals.ts dispute, staff-service.ts resolveDispute,
+%% settle.ts completeOrder / confirmRefund.
+sequenceDiagram
+  actor X as Brand or creator
+  participant API as API
+  participant DB as Postgres
+  actor CEO as CEO (two-factor)
+  X->>API: POST /v1/deals/:id/dispute or /v1/creator/deals/:id/dispute {reason}
+  API->>DB: order in funded, in_progress, delivered or revision_requested (row lock)
+  API->>DB: order_disputes open, status disputed, timers frozen, timeline (contact details masked)
+  CEO->>API: GET /admin/v1/escrow/disputes
+  CEO->>API: POST /admin/v1/escrow/disputes/:id/resolve {full_release | full_refund | split, share, refund reference, reason}
+  API->>DB: dispute row lock, still open?
+  alt full release
+    API->>DB: completeOrder: release posting, invoices, clearing
+  else full refund
+    API->>DB: confirmRefund: escrow_hold -gross, brand_refund +gross (reference once), refunded
+  else split
+    API->>DB: release the creator's share, refund the brand's part with its reference
+  end
+  API->>DB: escrow.post refuses anything unbalanced or below zero, staff.audit_log
+  API-->>CEO: resolved (a second resolve answers 409)

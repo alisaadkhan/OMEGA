@@ -1,0 +1,23 @@
+%% Activity: a creator claims a catalogue profile. IMPLEMENTED on the local branch (not live); checked 28 Dec 2026 at
+%% migration 0162. Sources: apps/api/src/modules/creator-portal/claims.ts (start, claim link, verify), claim-state.ts
+%% (tier1Decision), rate-limit/types.ts (claim 10 an hour). The claim link in outreach emails is PLANNED behind
+%% CREATOR_CLAIM_LINKS=off (needs approval); the notice to the original address is logged, never sent.
+flowchart TD
+  start([Signed-in person chooses Creator and accepts the Creator Agreement]) --> how{Opened a claim link?}
+  how -- no --> lim{Under the claim limit?}
+  lim -- no --> later([Refused: try again later])
+  lim -- yes --> create[Claim created: unverified, or linked_pending for an extra account]
+  create --> flag{Look-alike handle, protected minor or manager claim?}
+  flag -- yes --> review([pending_review: staff decide])
+  flag -- no --> proof([Choose a proof: see activity-verification])
+  how -- yes --> tok{Link hash found, unused, not revoked, not expired?}
+  tok -- no --> dead([Refused: ask for a new link])
+  tok -- yes --> t1{Provider-confirmed sign-in email equals the outreach address, and the claimant is the owner?}
+  t1 -- no --> count[Count the attempt, revoke the link at the 3rd, log a notice for the original address]
+  count --> proof
+  t1 -- yes --> use[Use the link once: creator.consume_claim_token]
+  use --> v{Protected minor?}
+  v -- yes --> review
+  v -- no --> dup{Another verified owner of this account?}
+  dup -- yes --> disputed([disputed_claim: staff decide])
+  dup -- no --> verified([verified_anchor: portal and private data open])

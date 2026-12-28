@@ -1,0 +1,28 @@
+%% Sequence: a staff decision on a claim in /_omega_ Creator Claims. IMPLEMENTED on the local branch (not live); checked 28 Dec 2026 at migration 0162.
+%% Sources: apps/api/src/modules/creator-portal/staff-routes.ts (decision, proof the approval stands on),
+%% apps/api/src/modules/staff/routes.ts (requireStaff, TWO_FACTOR_ACTIONS), staff audit log (hash-chained).
+sequenceDiagram
+  actor S as Staff reviewer
+  participant UI as /_omega_ console
+  participant API as API
+  participant DB as Postgres
+  S->>UI: open Creator Claims
+  UI->>API: GET /admin/v1/creator-claims (staff token)
+  API->>API: requireStaff: token, active staff, role
+  API-->>UI: claims with method, attempts, reasons in words
+  opt screenshot proof
+    UI->>API: GET /admin/v1/creator-claims/attempts/:id/image
+    API->>DB: read from the private creator-proofs bucket
+    API-->>UI: image (no-store)
+  end
+  S->>UI: approve, reject, freeze, unfreeze or mark impersonator, with a reason (and the DM code if 3B)
+  UI->>API: POST /admin/v1/creator-claims/:id/decision
+  API->>API: requireStaff: decide actions need a two-factor sign-in
+  alt approve
+    API->>DB: the proof it stands on: typed DM code, else newest screenshot, bio code or link page
+    API->>DB: proof receipt with the reviewing staff member, lock the account row, verified_anchor (or disputed_claim)
+  else reject, freeze, unfreeze, mark impersonator
+    API->>DB: rejected, disputed_claim or suspended (freeze, impersonator), unfreeze: verified_anchor with a proof on file
+  end
+  API->>DB: staff.audit_log and verification_attempts (append-only)
+  API-->>UI: updated claim

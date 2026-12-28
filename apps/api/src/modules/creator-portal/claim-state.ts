@@ -1,9 +1,9 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 /**
- * Creator claims (Phase 2A foundation, spec Part B, overnight CP-4). Pure rules shared by the future /creator routes;
- * the database (migration 0156) enforces the same transition table and proof rules again, so a bug here cannot verify
- * anyone. No route uses these yet.
+ * Creator claims (spec Part B; foundation CP-4, routes Stage 2). Pure rules used by the /creator routes and the staff
+ * queues; the database (migrations 0156, 0158) enforces the same transition table and proof rules again, so a bug here
+ * cannot verify anyone. See docs/architecture/creator-identity-verification.md.
  */
 export const CLAIM_STATES = [
   "unverified", "pending_review", "verified_anchor", "linked_pending", "auto_verified_via_anchor", "disputed_claim", "rejected", "suspended",

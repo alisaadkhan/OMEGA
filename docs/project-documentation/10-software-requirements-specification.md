@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Document ID | MUSHIN-DOC-10 |
-| Version | 0.2 (after Stages 2–5) |
-| Created / last updated | 2026-12-25 / 2026-12-26 |
+| Version | 0.3 (scope gaps, 28 Dec) |
+| Created / last updated | 2026-12-25 / 2026-12-28 |
 | Status | Draft for owner review |
 | Owner role | Engineering, approved by the founder |
 | Audience | Engineers, testers, owner |
@@ -63,7 +63,7 @@ pg-boss worker for queued jobs (not hosted live; it also runs the escrow timers 
 | FR-31 | A daily job processes billing webhooks and clears YouTube API data older than 30 days | M | Built | `cron/cron.test.ts` |
 | FR-32 | Staff can request an AI review of a creator (Hugging Face); off without token and budget | S | Built-off | `ai-review/ai-review.int.test.ts` |
 | FR-33 | A creator can sign up as a creator (or add the creator role to a brand sign-in) and claim a catalogue profile; claims move only along the 25 allowed edges of 8 states | S | Built-local (0156, 0158) | `creator-portal/creator-portal.int.test.ts`, `portal-flow.int.test.ts`, customer E2E `creator` 47/0 |
-| FR-34 | Brand-to-creator escrow orders with a double-entry ledger and payouts; orders move only along the 28 allowed edges of 17 states | S | Built-local (0157, 0159–0161); live money OFF and BLOCKED on legal review | `escrow/escrow.int.test.ts`, `deals.int.test.ts`, customer E2E `escrow` 47/0 |
+| FR-34 | Brand-to-creator escrow orders with a double-entry ledger and payouts; orders move only along the 28 allowed edges of 17 states | S | Built-local (0157, 0159–0162); live money OFF and BLOCKED on legal review | `escrow/escrow.int.test.ts`, `deals.int.test.ts`, customer E2E `escrow` 47/0 |
 | FR-35 | A claim is proved by email to the confirmed contact address (instant), a one-time DM or bio code, a screenshot (type checked by magic bytes, private storage), YouTube sign-in (only with a client id), or a link from a verified profile (staff decide); tokens are 32 random bytes stored as sha256 and revoked at the 3rd mismatch; claim 10/h, verify 20/h | M | Built-local | `creator-portal/verification.test.ts`, `portal-security.int.test.ts` |
 | FR-36 | Link checks fetch only https pages on allow-listed hosts whose every DNS answer is public, pin the checked address, follow at most 3 checked redirects, stop at 5 s / 512 KB | M | Built-local | `creator-portal/verification.test.ts` (`safe-fetch`) |
 | FR-37 | A creator's edits stay drafts until the claim is verified; measured fields cannot be edited | M | Built-local | `creator-portal/creator-portal.test.ts`, `portal-flow.int.test.ts` |
@@ -75,6 +75,10 @@ pg-boss worker for queued jobs (not hosted live; it also runs the escrow timers 
 | FR-43 | A payout goes only to the verified owner's sealed payout method; a method change needs a sign-in in the last 15 min and waits 72 h | M | Built-local | `escrow/escrow.int.test.ts`, `deals.int.test.ts` |
 | FR-44 | Staff money decisions (deposit, payout, refund, dispute, policy) are CEO-only with two-factor; Admin reads the queues and moderates reviews; every decision is audited | M | Built-local | `escrow/escrow-http.int.test.ts` (64 cross-tenant and role refusals), staff E2E 84/0 |
 | FR-45 | Live money stays OFF until the founder confirms every policy number; no route or staff role can switch it on | M | Built-local | migration 0159 `policy_guard`, `escrow/escrow.int.test.ts` |
+| FR-46 | A verified creator can send a brand a custom offer inside a brand conversation (one open offer per conversation, withdrawable); the brand's owner or admin declines it or accepts it after seeing the breakdown and ticking the terms, which creates one ordinary order the creator then accepts (scope C.4.7) | S | Built-local (0162); live money OFF | `escrow/custom-offers.int.test.ts`, `escrow-http.int.test.ts` |
+| FR-47 | A creator can reply once, publicly, to the brand's review of a finished order; the reply is masked like other creator text and can never be edited | S | Built-local (0162) | `escrow/custom-offers.int.test.ts` |
+| FR-48 | Brand search and Creator Checks filter by Facebook; Find New refuses Facebook with an explanation (it is never collected); staff can record a Facebook page with Add Other Socials (staff-added, no collection job); Creator Checks shows a Claimed chip | S | Built-local | `search-mapping.test.ts`, `find-new-facebook.test.ts`, `staffops/creator-editor.int.test.ts` |
+| FR-49 | A reviewer can run an advisory AI review from the Creator Checks inspector; the answer is labelled AI-assisted and shows evidence, matches, gaps, contradictions, risks, model and version apart; a manual outcome says why; a synthetic evaluation set scores any model before use | S | Built-off; model measurement BLOCKED (token, budget) | `ai-review-run.test.ts`, `scripts/eval/ai-review/score.test.ts` |
 
 ## 4. Non-functional requirements
 
@@ -89,7 +93,7 @@ pg-boss worker for queued jobs (not hosted live; it also runs the escrow timers 
 | NFR-SEC-01 | Per-account rate limit for signed-in users; forged tokens charged to the IP | Built | `rate-limit/*.test.ts` (CP-2) |
 | NFR-SEC-02 | Secrets never in source or bundle | CI secret scans | `.github/workflows/ci.yml` |
 | NFR-SEC-03 | Contact values and payout destinations sealed with a 32-byte key; staff see masked values (last 4) | Built | `creators` contact tests, `escrow` payout tests |
-| NFR-SEC-04 | No tenant can read or change another's orders, claims, drafts or payouts | 0 leaks | Met: 64 cross-tenant refusals (`escrow-http.int.test.ts`), Creator B refused (`portal-flow.int.test.ts`), E2E outsider 404 |
+| NFR-SEC-04 | No tenant can read or change another's orders, claims, drafts or payouts | 0 leaks | Met: 68 cross-tenant refusals (`escrow-http.int.test.ts`, 28 Dec), Creator B refused (`portal-flow.int.test.ts`), E2E outsider 404 |
 | NFR-PRIV-01 | YouTube API data kept at most 30 days | 30 days | `cron` module |
 | NFR-ACC-01 | Key pages pass axe checks (WCAG 2.2 AA rules) on desktop and a 390x844 phone; creator and escrow screens 375–1440 px | No serious violations | Customer E2E `a11y` / `phone` checks incl. creator and escrow phases (26 Dec) |
 | NFR-MAINT-01 | Module boundaries enforced; files under 500 lines | 0 violations | `npm run boundaries` (758 modules, 3,326 dependencies, 0 violations, 26 Dec) |
@@ -106,8 +110,8 @@ for example `UNAUTHENTICATED` 401, `INSUFFICIENT_CREDITS` 402, `FORBIDDEN` 403, 
 
 Migrations are forward-only SQL files in `packages/db/migrations/` with byte-identical Supabase mirrors (CI checks
 them). Live is at 0154. Local only: 0155 (search document source time), 0156 (creator portal), 0157 (escrow),
-0158 (creator portal completion, Facebook), 0159 (escrow marketplace), 0160 and 0161 (escrow fixes). All seven mirrors
-are byte-identical (`cmp`, 26 Dec).
+0158 (creator portal completion, Facebook), 0159 (escrow marketplace), 0160 and 0161 (escrow fixes), 0162 (custom
+offers, review replies; 28 Dec). All eight mirrors are byte-identical (`cmp`).
 
 ## 7. Open questions
 
@@ -120,3 +124,4 @@ Google OAuth client for YouTube claims, Paddle reactivation, AI review budget.
 |---|---|---|
 | 0.1 | 2026-12-25 | First baseline, written from the repository at branch `feat/overnight-2026-12-24` (overnight CP-8) |
 | 0.2 | 2026-12-26 | FR-33/34 Built-local; FR-35 to FR-45 (creator portal, escrow); reveal retired; Stage 4 numbers |
+| 0.3 | 2026-12-28 | FR-46 to FR-49 (scope gaps: custom offers, review replies, Facebook filter, Run AI review); 0162 |

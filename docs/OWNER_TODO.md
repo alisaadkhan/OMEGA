@@ -1,7 +1,7 @@
 # Owner to-do list
 
 Things only you (the owner / CEO) can do or decide. Claude reminds you of these and keeps this file up to date.
-Last updated: 25 Dec 2026.
+Last updated: 28 Dec 2026.
 
 ## Overnight run 24-25 Dec: waiting for you (details: `docs/project/OVERNIGHT_RUN_LOG.md`)
 
@@ -9,14 +9,18 @@ All work is on the local branch `feat/overnight-2026-12-24`, one commit per chec
 deployed, and the live database was not changed.
 
 - [ ] **Review the branch, then decide whether to push it.** Each checkpoint is one commit; the run log lists them.
-- [ ] **Live migrations 0155, 0156, 0157** (search document source time, creator portal foundation, escrow
-  foundation). Applied only to the disposable test database. Each needs your OK and a backup first.
+- [ ] **Live migrations 0155 to 0162** (search document source time, creator portal, escrow, Facebook, escrow fixes,
+  custom offers and review replies). Applied only to disposable test databases. Each needs your OK and a backup first.
 - [ ] **Check the live site is not a development build (PERF-005, found 25 Dec).** A plain local build makes React's
   development bundle (about 30% more JavaScript); with `NODE_ENV=production` it is normal. Make sure Vercel's build
   settings and any `.env` used for builds do not set `NODE_ENV` to anything but `production`.
 - [ ] **Worker hosting** (discovery, refresh and audience jobs wait on live): pick a host and a budget
   (`docs/readiness/worker-hosting.md`).
-- [ ] **AI review (Hugging Face)** is built and off: it needs a token, a model and a monthly budget from you.
+- [ ] **AI review (Hugging Face)** is built and off: it needs a token, a model and a monthly budget from you. Since
+  28 Dec there is a test set of 26 made-up cases (`scripts/eval/ai-review/`) to measure a model before anyone relies on
+  it; running it needs the same token and a call limit you approve. A second person should also label those cases.
+- [ ] **Documentation PDFs** in `docs/project-documentation/pdf/` are the 26 Dec edition. On 28 Dec you asked me not
+  to regenerate them yet; tell me when.
 - [ ] **Escrow (Phase 2B)** stays a foundation until legal, tax and licence advice; commission and tax rates are yours.
 - [ ] **Settle the documentation contradictions** in `docs/project-documentation/99-traceability-and-gap-report.md`
   (old rupee prices in `docs/README.md`, annual billing, an unused top-up validity value).

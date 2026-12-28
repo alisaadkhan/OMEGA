@@ -1,0 +1,20 @@
+%% Sequence: a brand's deposit confirmed by MUSHIN. IMPLEMENTED on the local branch (not live); checked 28 Dec 2026 at migration 0162. Live money is OFF, so today
+%% every step after the upload is refused with live_money_off. Sources: apps/api/src/modules/escrow/routes.ts
+%% (/v1/deals/:id/deposit), staff-routes.ts (deposits decision), settle.ts verifyDeposit, manual-rail.ts, postings.ts.
+sequenceDiagram
+  actor B as Brand
+  participant API as API
+  participant DB as Postgres
+  actor CEO as CEO (two-factor)
+  B->>API: POST /v1/deals/:id/deposit (reference, receipt image)
+  API->>API: image type from its bytes, size cap, reference in the allowed alphabet
+  API->>DB: deposit_submissions (unique normal form of the reference among non-rejected receipts)
+  API-->>B: waiting for MUSHIN
+  CEO->>API: GET /admin/v1/escrow/deposits, open the receipt
+  CEO->>CEO: find the transfer on the bank statement
+  CEO->>API: POST /admin/v1/escrow/deposits/:id/decision {verify, reason}
+  API->>DB: requireLiveMoney, order is awaiting_deposit (row lock)
+  API->>API: ManualVerifiedRailAdapter.verifyDeposit: balanced posting
+  API->>DB: escrow.post deposit (brand_deposit -gross, escrow_hold or escrow_awaiting_claim +gross, reference once)
+  API->>DB: funded or funded_awaiting_claim, deposit receipt invoice, timeline events, staff.audit_log
+  API-->>CEO: done (a second press answers 409)

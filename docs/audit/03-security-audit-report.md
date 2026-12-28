@@ -105,6 +105,17 @@ below ran on the disposable cluster `127.0.0.1:54331`; no live database, provide
 Unchanged from SEC-002 apart from the moderate `semver` entries: every one is development or install tooling, none is
 in the API or the built bundle. Upgrading `vite` / `tar` is **NEEDS APPROVAL** (owner rule); no package was changed.
 
+**Re-run 28 Dec (`npm audit --omit=dev --json`, runtime dependencies only, lockfiles unchanged since 26 Dec):**
+
+| Project | Exit | Critical | High | Moderate | Low | Runtime packages | Entry |
+|---|---|---|---|---|---|---|---|
+| root (API, worker, packages) | 1 | 0 | 0 | 1 | 0 | 148 | `semver 7.0.0–7.8.5` ReDoS (GHSA-rfgr-cjwv-66j6) via `@mushin/api` → `fastify@5.12.7` → `semver@7.8.5`; fix available |
+| `frontend` | 0 | 0 | 0 | 0 | 0 | 59 | none |
+
+The `semver` entry is in the API's runtime tree. Inferred, not tested: Fastify uses it to compare plugin version ranges
+that are fixed in code, and no request text reaches it, so it is not reachable from a request. Upgrading it is a lockfile
+change: **NEEDS APPROVAL**; nothing was changed.
+
 ### 5.4 AI review (scope 20.9) — the provider stays disabled (`AI_REVIEW_ENABLED=false`), no paid inference, 20.7 HF code-diff upload disabled
 
 | Requirement | Status | Evidence |

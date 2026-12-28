@@ -1,5 +1,7 @@
 @startuml use-cases
-' Use-case diagram (as-built, checked 26 Dec 2026). Roles from apps/api/src/modules/staff/permissions.ts.
+' Use-case diagram (as-built, checked 26 Dec 2026; UC10, UC15 and UC16 re-checked 28 Dec at migration 0162). Roles from
+' apps/api/src/modules/staff/permissions.ts. UC15 needs the workspace owner or an admin (requireBrandManager in
+' apps/api/src/modules/escrow/orders.ts); other members can read orders. 28 Dec: the earlier "Brand customer" link to UC15 was wrong.
 ' Creator portal (UC13-UC14) and escrow marketplace (UC15-UC19) are built and tested on the local branch only;
 ' live money is OFF. Contact reveal was retired by the owner on 6 Dec: brands reach creators through Approach (UC5).
 left to right direction
@@ -21,13 +23,13 @@ rectangle MUSHIN {
   usecase "Upload creators" as UC7
   usecase "Buy plan / top-up (bank transfer)" as UC8
   usecase "Support tickets" as UC9
-  usecase "Creator Checks (catalogue review)" as UC10
+  usecase "Creator Checks (catalogue review,\nFacebook pages, Run AI review)" as UC10
   usecase "Users, subscriptions, payments review" as UC11
   usecase "Request removal (public form)" as UC12
   usecase "Claim and verify a profile" as UC13
   usecase "Edit profile draft, rates, portfolio, audience" as UC14
-  usecase "Send an escrow offer, deposit by transfer,\napprove, revise or dispute, review" as UC15
-  usecase "Accept, deliver, set a payout method, get paid" as UC16
+  usecase "Send an escrow offer or accept a creator's custom offer,\ndeposit by transfer, approve, revise or dispute, review" as UC15
+  usecase "Send a custom offer, accept, deliver, set a payout method,\nget paid, reply once to a review" as UC16
   usecase "Decide creator claims and audience proofs" as UC17
   usecase "Read escrow queues, moderate reviews" as UC18
   usecase "Verify deposits, confirm payouts and refunds,\nsettle disputes, policy (2FA)" as UC19
@@ -47,7 +49,7 @@ A --> UC11
 CR --> UC12
 CR --> UC13
 CR --> UC14
-C --> UC15
+O --> UC15
 CR --> UC16
 S --> UC17
 A --> UC18

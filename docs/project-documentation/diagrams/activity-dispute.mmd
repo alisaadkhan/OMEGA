@@ -1,0 +1,15 @@
+%% Activity: a dispute. IMPLEMENTED on the local branch (not live; live money OFF); checked 28 Dec 2026 at 0162.
+%% Sources: apps/api/src/modules/escrow/deals.ts (open), staff-service.ts resolveDispute, settle.ts completeOrder and
+%% confirmRefund, migration 0159 section 6. disputed -> in_progress is allowed by the lifecycle table but no code takes
+%% it today (resolveDispute offers full release, full refund or split), so it is not drawn.
+flowchart TD
+  s([Brand or creator opens a dispute on a funded, in-progress, delivered or revision order]) --> freeze[disputed: every timer on the order stops]
+  freeze --> both[Both sides add their side on the order timeline, contact details masked]
+  both --> ceo{CEO, with two-factor, decides with a reason}
+  ceo -- "full release" --> rel[completeOrder: release posting, commission and tax invoices] --> clr([clearing, then payout])
+  ceo -- "full refund" --> ref[CEO sends the refund by hand and records its reference] --> refunded([refunded: brand_refund +gross])
+  ceo -- "split" --> split[Preview the creator's share and the brand's part]
+  split --> sr[Release the creator's share, refund the rest with its reference]
+  sr --> chk{Order sums to zero and no hold below zero?}
+  chk -- yes --> done([completed, then clearing and payout of the share])
+  chk -- no --> refused([Refused by escrow.post: nothing changes])

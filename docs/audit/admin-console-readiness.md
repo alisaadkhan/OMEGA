@@ -16,20 +16,21 @@ integrity, role matrix, acceptance).
 | Catalogue refresh, API quotas, provider health | YouTube Creators; provider usage via `/admin/v1/ops/providers` | present (provider view is Admin-only) |
 | Background jobs, retries, failed jobs | `/admin/v1/ops/jobs` (+ retry / cancel) | present |
 | Activity / security audit events | Activity Log (hash-chained `staff.audit_log`, SEC-10) | present |
-| AI Review settings, provider health | Settings → AI review (read-only status, CP-3) | **partial**: status only; no review queue or history screen |
-| Creator Claims, disputes, impersonation reports | — | **missing** (schema 0156 only; CP-4) |
-| Anchor-link provenance / auto-verification audit | — | **missing** (proof table ready) |
-| Demographics verification | — | **missing** |
-| Reviews, portfolio moderation, appeals | — | **missing** |
-| Escrow, deposits, receipts, reconciliation, ledger integrity | Bank receipts exist for **SaaS** plans only | **missing** for marketplace escrow (schema 0157 only; CP-5) |
-| Payouts and payout cooldown | — | **missing** (enforced in 0157, no screen) |
-| Disputes and resolution | — | **missing** |
-| Marketplace policy / founder-confirmation settings | — | **missing** (row in `escrow.policy_settings`; commission unset) |
+| AI Review settings, provider health | Settings → AI review (read-only status, CP-3); Creator Checks inspector → **Run AI review** (28 Dec) | **partial**: status and a per-creator run; history is the Activity Log (`ai_review.requested`); no separate AI queue; OFF until the owner configures it |
+| Creator Claims, disputes, impersonation reports | Creator Claims (Stage 2) | present (25 Dec: missing) |
+| Anchor-link provenance / auto-verification audit | Creator Claims: each claim's method, proof and attempts log, with the link-back result in words | present (25 Dec: missing) |
+| Demographics verification | Demographics (Stage 2) | present (25 Dec: missing) |
+| Reviews, portfolio moderation, appeals | Reviews (hide, never edit; Stage 3); Contact Sharing (leak flags, warnings) | partial: no portfolio moderation queue or appeals screen (25 Dec: missing) |
+| Escrow, deposits, receipts, reconciliation, ledger integrity | Escrow & Deposits (receipts, verification, ledger reconcile; Stage 3) | present (25 Dec: missing) |
+| Payouts and payout cooldown | Payouts & Holds (Stage 3) | present (25 Dec: missing) |
+| Disputes and resolution | Disputes (full release, full refund, split; Stage 3) | present (25 Dec: missing) |
+| Marketplace policy / founder-confirmation settings | Marketplace Policy (CEO edits, founder confirmation; Stage 3) | present; commission still unset and live money OFF (25 Dec: missing) |
 | Feature flags, webhooks, integration settings | provider controls (`ops.providers.control`), webhooks are server config | partial |
 | Deployment / runtime health, monitoring links | `/health/ready`; no in-console link list | partial |
 
-The missing rows are the Phase 2A / 2B operator screens. They are not presented as working anywhere in the console
-(no dead menu entries were found), so nothing is a fake control; they are simply not built.
+On 25 Dec the Phase 2A / 2B operator screens were missing; Stages 2 and 3 built them (statuses above updated on 28 Dec
+from `frontend/src/app/components/staff/nav.ts`). No dead menu entries were found then or now, so nothing is a fake
+control.
 
 ## 2. Real implementation behind every control (§21.2)
 
@@ -52,8 +53,8 @@ Browser evidence (reachable by role, real data, actions persist, success / failu
 | Provider credentials in server secrets, not DB fields | Verified for AI review (`HF_TOKEN` env only, status says Set / Not set), LLM, Apify, YouTube, SMTP / Resend (all `config-schema.ts` env values) |
 | Secret status shows presence only | Verified for AI review (unit + int tests assert the token never appears in any answer) |
 | Marketplace policy stored centrally, typed, validated | Verified in schema: `escrow.policy_settings` one row, range checks; commission **unset** so it cannot silently become final policy |
-| Founder-confirmation values marked | commission, tax basis, clearance window flagged NEEDS OWNER DECISION in `docs/architecture/escrow-phase-2b.md` |
-| Setting changes logged with before / after | **not applicable yet**: no route changes escrow policy or AI settings (AI settings are deployment env); a policy route must write `staff.audit_log` with before / after when built |
+| Founder-confirmation values marked | commission, tax basis, clearance window flagged NEEDS OWNER DECISION in `docs/architecture/creator-escrow-marketplace.md` |
+| Setting changes logged with before / after | Verified for escrow policy (28 Dec): `PUT /admin/v1/escrow/policy` (`escrow.policy.manage`, CEO with two-factor) writes `escrow.policy.updated` with the reason and the whole policy before and after, and a changed number clears the founder's confirmation (`escrow-http.int.test.ts`); founder confirmation writes `escrow.policy.founder_confirmed`. AI settings have no route: they are deployment env, changed only by a deploy |
 | Feature flags with safe defaults | `AI_REVIEW_ENABLED=false`, `YOUTUBE_API_CALLS=off`, email modes `off` by default (Verified in `config-schema.ts`) |
 
 ## 4. Role-to-capability matrix (§21.4)

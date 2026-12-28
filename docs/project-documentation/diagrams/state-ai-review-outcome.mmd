@@ -1,0 +1,18 @@
+%% State machine: one AI review request and its outcome. IMPLEMENTED on the local branch, OFF by default; checked 28 Dec
+%% 2026. Sources: packages/integrations/src/ai-review/types.ts (ManualReason), huggingface.ts, apps/api/src/modules/
+%% ai-review/index.ts. Each run is a new audit row (ai_review.requested with the case version); nothing is stored as case
+%% history and no outcome changes the case. Provider health: configured_not_checked -> last_call_ok | last_call_failed.
+stateDiagram-v2
+  [*] --> requested : reviewer presses Run AI review
+  requested --> manual : protected_case / disabled / not_configured / task_disabled
+  requested --> redacted : minimised input
+  redacted --> manual : input_too_large / circuit_open / budget_exhausted
+  redacted --> calling : request sent
+  calling --> calling : one retry after 429, 5xx or timeout
+  calling --> manual : timeout / rate_limited / unauthorized / provider_error
+  calling --> answered : 200 with a body
+  answered --> manual : invalid_output / low_confidence
+  answered --> advisory : strict schema passed
+  advisory --> audited
+  manual --> audited
+  audited --> [*] : the reviewer decides with the usual actions

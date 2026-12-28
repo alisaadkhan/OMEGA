@@ -1,0 +1,32 @@
+%% Sequence: adding a second account and the Anchor-and-Link check (scope: anchor verification and linked-account
+%% verification are one flow here). IMPLEMENTED on the local branch (not live); checked 28 Dec 2026 at migration 0162. Sources: apps/api/src/modules/creator-portal/
+%% claims.ts (startFromUrl), methods.ts scan, verification.ts scanAnchor, safe-fetch.ts. A link never verifies by
+%% itself (security review, 26 Dec): every link result goes to staff. Page reads need CREATOR_BIO_FETCH=on (off).
+sequenceDiagram
+  actor C as Creator with a verified anchor
+  participant API as API
+  participant DB as Postgres
+  participant SF as Safe fetcher
+  participant Web as Link-in-bio page (allow-listed host)
+  C->>API: POST /v1/creator/claims {url} (2nd to 4th account)
+  API->>DB: normalise URL, find the catalogue profile (or record a creator-submitted one, hidden from brands)
+  API->>DB: claim linked_pending, the anchor's state is unchanged
+  C->>API: POST /v1/creator/claims/:id/anchor-check
+  API->>DB: verified anchor of this creator account, the claimed account's bio
+  alt claimed account's bio links back to the anchor
+    API->>DB: attempt tier3a_anchor_link pending_review, evidence URL, claim pending_review (anchor_link_match)
+  else anchor's bio or held links point here (one way)
+    API->>DB: pending_review (anchor_link_one_way)
+  else a link-in-bio page must be read
+    opt CREATOR_BIO_FETCH on
+      API->>SF: fetch(url)
+      SF->>SF: https only, allow-listed host, every DNS answer public, pin the address
+      SF->>Web: GET (5 s, 512 KB, at most 3 checked redirects)
+      Web-->>SF: text
+      SF-->>API: links on the page
+    end
+    API->>DB: pending_review (anchor_link_check, or shared_link_hub when it lists many creators)
+  else no link
+    API->>DB: attempt failed
+  end
+  API-->>C: result in words, staff confirm in Creator Claims

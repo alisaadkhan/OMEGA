@@ -28,7 +28,7 @@ has no separate "Reviewer" role. Source of truth: `apps/api/src/modules/staff/pe
 | **Subscriptions** | Subscription totals and bank-transfer receipts. Approving or rejecting a transfer and changing prices: Super Admin. |
 | **Tickets** | Everything Support does, plus assigning tickets to anyone. |
 | **YouTube Creators** | Channels waiting for a refresh and who asked; **Refresh now** (official API only, a daily cap per staff member, audited). |
-| **Creator Checks**, **Reported Profiles** | As Support (country, organisation, possible minor, reports; two-factor), plus removing a creator from the catalogue. |
+| **Creator Checks**, **Reported Profiles** | As Support (country, organisation, possible minor, reports; two-factor; the Facebook filter, Claimed chip, Facebook pages in Add Other Socials and **Run AI review** since 28 Dec), plus removing a creator from the catalogue. |
 | **Staff Team** | Read the staff directory; reset a Support member's password (the CEO resets Admins). Adding staff, changing a role and suspending: Super Admin, in one step, audited. |
 | **Activity Log** | Search the tamper-evident audit log of every staff action. |
 | **Outreach** | Every creator approached and by whom; the message content: Super Admin. |
@@ -109,3 +109,6 @@ These run as scripts against the local catalogue and, after approval, staging:
 The **Live money** banner stays OFF: no page or role can switch it on. While it is off every money step refuses, so
 no real deposit, refund or payout can happen. Whether money decisions should be split between people is a founder
 decision.
+
+An order created from a creator's **custom offer** (28 Dec) is an ordinary order: it appears on these pages like any
+other, and the offer itself (terms, who accepted, when) is on the order's timeline.

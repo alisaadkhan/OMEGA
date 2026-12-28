@@ -1,0 +1,33 @@
+%% Sequence: sign-in and the brand / creator switch. IMPLEMENTED on the local branch (not live); checked 28 Dec 2026 at migration 0162.
+%% Sources: frontend/src/app/components/creator/views.ts (saveRole, readRole: the choice is kept in the browser only),
+%% CreatorPortal.tsx, apps/api/src/modules/creator-portal/index.ts (/v1/creator/studio, /v1/creator/account). One
+%% sign-in can be both: the server decides access from the workspace and from creator.accounts, never from the switch.
+sequenceDiagram
+  actor P as Person (browser)
+  participant FE as Frontend SPA
+  participant SA as Supabase Auth
+  participant API as API (Fastify)
+  participant DB as Postgres (RLS)
+  P->>FE: /login, chooses Brand or Creator
+  FE->>FE: saveRole(choice) in localStorage
+  FE->>SA: sign in (password with the human check, or Google)
+  SA-->>FE: session JWT
+  alt Brand
+    FE->>API: GET /v1/me (Bearer JWT)
+    API->>DB: workspace and role for this user (app.user_id)
+    API-->>FE: user, workspace, role
+    FE-->>P: /dashboard
+  else Creator
+    FE->>API: GET /v1/creator/studio
+    API->>DB: creator.accounts for this user
+    alt no creator account yet
+      API-->>FE: no account
+      FE-->>P: Creator Agreement
+      P->>FE: accept
+      FE->>API: POST /v1/creator/account {agreementVersion}
+    end
+    API-->>FE: claims, drafts, portal state
+    FE-->>P: /creator (claim or studio)
+  end
+  P->>FE: switch role in the menu
+  FE->>FE: saveRole(other), same session, no new sign-in

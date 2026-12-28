@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Document ID | MUSHIN-DOC-99 |
-| Version | 0.2 (after Stages 2–5) |
-| Created / last updated | 2026-12-25 / 2026-12-26 |
+| Version | 0.3 (scope gaps, 28 Dec) |
+| Created / last updated | 2026-12-25 / 2026-12-28 |
 | Status | Draft for owner review |
 | Owner role | Engineering |
 | Audience | Owner |
@@ -38,11 +38,25 @@ so nothing was changed: **NEEDS APPROVAL** (founder).
 | Account deletion and export for creator and escrow data (PRIV-001) | Found 26 Dec; local branch only | Decision on what escrow must keep, then a fix and a test per table |
 | Meilisearch integration files, HTTP-level load on the new routes, long soak, web vitals, worker kill / SIGTERM | NOT RUN (engine stopped by owner rule; no Preview) | Owner approves a Preview and, if wanted, starting Meilisearch for one run |
 | Escrow with real money | Live money OFF by design | Licence, tax and commission decisions, then a founder-confirmed policy |
+| AI review model quality (scope §20.3, §20.8): which model, its accuracy, calibration, injection resistance, latency and cost | BLOCKED: no Hugging Face token, model or budget approved; no internet on 28 Dec for model research. The evaluation set (26 synthetic cases) and scorer exist and are tested offline | Owner approves a token, a model and a call budget; then `scripts/eval/ai-review/run.ts --confirm --max-calls N` |
+| Second labeller for the AI evaluation set | NOT RUN: the 26 labels are the author's only | A second person labels the set; disagreements are discussed before any threshold is set |
+| Browser E2E for the 28 Dec changes (custom offers, review replies, Facebook filter, Run AI review, the member's funded-order note) | NOT RUN: no internet for most of 28 Dec (the E2E sign-up needs the human check); the connection was back by the evening (`challenges.cloudflare.com` answered 200), so the suites can run now, but the owner's 28 Dec close-out list did not include them | Run the customer and staff E2E suites on `:54331` |
+| PDFs of the 28 Dec edition | NOT RUN: the owner asked on 28 Dec not to regenerate PDFs yet; `pdf/` holds edition 0.2 (26 Dec) | Owner says when to regenerate |
+
+## 2a. Comparison with the owner's three briefs (28 Dec)
+
+Read-only comparison of the branch against the three PDFs in the repository root (sha-256 prefix in brackets).
+
+| Brief | Result | Fixed on 28 Dec | Still open |
+|---|---|---|---|
+| `MUSHIN_Creator_Marketplace_Complete_Execution_Mega_Prompt.pdf` [fd3180409a10] | 9 gaps found | custom offers and review replies (0162), Facebook in search and Creator Checks, Run AI review, evaluation set, policy audit test, architecture documents renamed and rewritten, 17 diagram sources | model research and measurement BLOCKED; PDFs not regenerated (owner hold). Spot-check of its §12 and §24 acceptance lists on 28 Dec, still PARTIAL: browser E2E of the 28 Dec screens (NOT RUN); Facebook is staff-added only, Find New refuses it (no approved Facebook source); load is service-level only (HTTP load, spike and soak NOT RUN); AI review history is the Activity Log, no separate queue; no Reviewer staff role (NEEDS APPROVAL); account deletion and export miss creator and escrow data (PRIV-001, open); narrative use-case specifications (document 13 Partial) |
+| `MUSHIN_Documentation_Master_Prompt (1).pdf` [76426a6dfd89] | Package structure matches (documents 01–43 each Created, Generated, Linked, Partial or Omitted; 14 PDFs) | use-case diagram: UC15 drawn from any brand member, but money steps need the owner or an admin (`requireBrandManager`), corrected; 28 Dec actions added. Traceability: use-case column added; FR-15, FR-16, FR-18, FR-23 and FR-31 had no row; rows added with the 28 Dec run results. Index row 13 lists the activity diagrams. Document header and revision history added to the three architecture notes | rendered SVG/PNG diagrams (NEEDS APPROVAL: renderer); PDFs of this edition (NOT RUN, owner hold); OpenAPI file (NEEDS APPROVAL: generator); documents 11, 13, 22, 30 and 38 stay Partial (no narrative use-case specification, standalone accessibility audit or incident severity scheme) |
+| `MUSHIN_Unified_Engineering_Master_Prompt (1).pdf` [50235cb52fd1] | Framework for task prompts; its post-implementation checks (§23), status words (§35) and definition of done (§36) apply | §23 checks run on 28 Dec (results in `docs/project/SEQUENTIAL_RUN_LOG.md`); diff scan of the added code: no secrets, no debug code, no focused or skipped tests; boundary check caught a `deals.ts` ↔ `custom-offers.ts` cycle, fixed; 0162 rollout and rollback note in `docs/architecture/creator-escrow-marketplace.md` | dependency audit re-run 28 Dec (`npm audit --omit=dev`): root 1 moderate (`semver` ReDoS via `fastify`, not reachable from a request, inferred; upgrade NEEDS APPROVAL), frontend 0 (`docs/audit/03-security-audit-report.md` §5.3); load and soak on the new routes NOT RUN; no CI/CD workflow diagram (evaluated: `.github/workflows/ci.yml` is short and linked from 33) |
 
 ## 3. Owner questions
 
 1. Confirm C-1 to C-7.
-2. Approve (or not): push, Vercel Preview, live migrations 0155–0161, worker host and spend, error tracking, AI
+2. Approve (or not): push, Vercel Preview, live migrations 0155–0162, worker host and spend, error tracking, AI
    review token and budget, escrow legal review, robots/sitemap, vite/tar upgrades, a diagram renderer.
 3. Approve success targets (NFR-PERF, NFR-AVAIL).
 4. Stage 2–4 decisions (`docs/project/SEQUENTIAL_RUN_LOG.md`): commission, tax, timers, live money, deposit account,
@@ -58,3 +72,4 @@ so nothing was changed: **NEEDS APPROVAL** (founder).
 |---|---|---|
 | 0.1 | 2026-12-25 | First baseline, written from the repository at branch `feat/overnight-2026-12-24` (overnight CP-8) |
 | 0.2 | 2026-12-26 | C-1 to C-8 re-checked at 0161; new evidence gaps (PRIV-001, NOT RUN items); Stage 2–4 decisions |
+| 0.3 | 2026-12-28 | Scope gaps closed in code (custom offers, review replies, Facebook, Run AI review, evaluation set); new NOT RUN / BLOCKED rows for model quality, second labeller, E2E and PDFs |

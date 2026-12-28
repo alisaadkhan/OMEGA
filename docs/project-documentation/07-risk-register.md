@@ -16,7 +16,7 @@ Likelihood and impact are qualitative (L/M/H) and are this document's judgement 
 | ID | Risk | L | I | Severity | Mitigation | Owner role | Status |
 |---|---|---|---|---|---|---|---|
 | RISK-01 | No background worker in production: discovery, refresh and audience jobs wait; only the daily cron runs | H | M | High | Host the worker (`docs/readiness/worker-hosting.md`); REL-001 | Owner | Open, NEEDS APPROVAL (host and spend) |
-| RISK-02 | Live code older than the live schema; local work (CP-1 to CP-7, Stages 2–5, migrations 0155–0161) not deployed | H | M | High | Review, push and deploy through the owner's release gate; OPS-001 | Owner | Open, NEEDS APPROVAL |
+| RISK-02 | Live code older than the live schema; local work (CP-1 to CP-7, Stages 2–5, migrations 0155–0162) not deployed | H | M | High | Review, push and deploy through the owner's release gate; OPS-001 | Owner | Open, NEEDS APPROVAL |
 | RISK-03 | Personal-data and platform-terms exposure from catalogue collection | M | H | High | Legal review; removal requests and suppressions (built); evidence-only location rule | Owner + counsel | Open |
 | RISK-04 | Escrow money moves before licence, tax or commission decisions | L (blocked) | H | High | Escrow is built locally but live money is OFF: `live_money_enabled = false`, settable only by the database owner after the founder confirms every number; every money step refuses while it is off | Owner + counsel | Controlled: BLOCKED by design |
 | RISK-05 | Provider dependency: Apify, Serper, LLM or YouTube quota loss stops catalogue growth | M | M | Medium | Provider pause switch (`packages/integrations/src/pause.ts`), budgets, official YouTube API only | Owner | Open |

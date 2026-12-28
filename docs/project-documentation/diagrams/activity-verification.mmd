@@ -1,0 +1,34 @@
+%% Activity: proving a claim (Tier 2, 3A-3D). IMPLEMENTED on the local branch (not live); checked 28 Dec 2026 at 0162.
+%% Sources: apps/api/src/modules/creator-portal/methods.ts, verification.ts, safe-fetch.ts, claims.ts verify. Outside
+%% calls are off and fail closed: YouTube sign-in needs YOUTUBE_OAUTH_CLIENT_ID/_SECRET and YOUTUBE_API_CALLS on; page
+%% reads need CREATOR_BIO_FETCH=on. Instagram, TikTok and Facebook sign-in are PLANNED (platform app review).
+flowchart TD
+  s([Claim is unverified or linked_pending]) --> rl{Under the verify limit, 20 an hour?}
+  rl -- no --> later([Refused: try again later])
+  rl -- yes --> m{Method}
+  m -- "2: YouTube sign-in" --> yt1{Configured and on?}
+  yt1 -- no --> na([Unavailable: choose another method])
+  yt1 -- yes --> yt2[Google sign-in, youtube.readonly, signed state, 10 minutes, token used once] --> yt3{Signed-in channel is the listed channel?}
+  yt3 -- yes --> receipt
+  yt3 -- no --> failed([Failed, logged])
+  m -- "3A: link back" --> a1{A verified anchor on this creator account?}
+  a1 -- no --> first([Verify one account first])
+  a1 -- yes --> a2[Read this account's bio, then the anchor's bio and links MUSHIN holds, a link page only through the safe fetcher]
+  a2 --> a3{Result}
+  a3 -- "links back, one way, a hub, or unreadable" --> staff([pending_review: staff confirm with the evidence])
+  a3 -- "no link" --> failed
+  m -- "3B: DM code" --> b1[Issue MUSHIN-XXXXXX, only its hash, 48 hours, once] --> b2[Creator sends it by DM to MUSHIN] --> staff
+  m -- "3C: bio code" --> c1[Issue a code for the bio] --> c2{CREATOR_BIO_FETCH on?}
+  c2 -- no --> staff
+  c2 -- yes --> c3{In the profile's own description, no redirect to another account?}
+  c3 -- found --> receipt
+  c3 -- "elsewhere on the page" --> staff
+  c3 -- "not found" --> failed
+  m -- "3D: screenshot" --> d1{PNG, JPEG or WebP whose bytes match, within the size cap?}
+  d1 -- no --> failed
+  d1 -- yes --> d2[Kept in the private creator-proofs bucket] --> staff
+  receipt[Proof receipt written: append-only] --> v{Protected minor or look-alike?}
+  v -- yes --> staff
+  v -- no --> own{Another verified owner?}
+  own -- yes --> disputed([disputed_claim])
+  own -- no --> ok([verified_anchor])

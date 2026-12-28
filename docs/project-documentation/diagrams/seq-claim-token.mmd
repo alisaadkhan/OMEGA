@@ -1,0 +1,29 @@
+%% Sequence: the claim link from an outreach email. IMPLEMENTED on the local branch (not live); checked 28 Dec 2026 at migration 0162.
+%% Sources: apps/api/src/modules/creator-portal/claims.ts (previewLink, startFromToken, MAX_TOKEN_ATTEMPTS = 3),
+%% claim-state.ts tier1Decision, migrations 0156 and 0158 (creator.consume_claim_token, claim_tokens, security_events).
+%% Adding the link to outreach emails is PLANNED (CREATOR_CLAIM_LINKS=off); the security notice is logged, never sent.
+sequenceDiagram
+  actor C as Creator (browser)
+  participant API as API
+  participant DB as Postgres
+  C->>API: POST /v1/creator/claim-links/preview {token}
+  API->>DB: claim_tokens where token_hash = sha256(token), unused, not revoked, not expired
+  API-->>C: masked profile, email match yes/no, already claimed yes/no (nothing used up)
+  C->>API: POST /v1/creator/claims {token, relationship}
+  API->>DB: insert or find the claim (unverified)
+  alt confirmed sign-in email = outreach address, owner
+    API->>DB: creator.consume_claim_token(hash, account) (once, even if two requests race)
+    API->>DB: lock the social account row, verify with a tier1_email proof receipt
+    alt protected minor
+      API->>DB: pending_review
+    else another verified owner
+      API->>DB: disputed_claim
+    else
+      API->>DB: verified_anchor
+    end
+    API-->>C: verified (or waiting for staff)
+  else mismatch, unconfirmed email or manager
+    API->>DB: attempt_count + 1, revoked at the 3rd (too_many_attempts)
+    API->>DB: verification_attempts (append-only), security_events claim_email_mismatch (logged only)
+    API-->>C: email_mismatch: choose another proof
+  end

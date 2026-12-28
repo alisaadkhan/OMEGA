@@ -25,7 +25,7 @@ or staff accounts. Source of truth: `apps/api/src/modules/staff/permissions.ts` 
 | **Tickets** (landing page) | Read and answer customer tickets (below). |
 | **Overview** | Platform health at a glance: open tickets, pending removals, running and stuck discovery jobs, eligibility coverage (counts only; sending a test alert is Admin). |
 | **Users** | Look up a customer account: plan, credits, people and activity, read only (owner, 30 Nov). Credits, plans and suspensions are Admin and the CEO. |
-| **Creator Checks** | Decide a creator's country, organisation, age and the other checks (owner, 30 Nov). Changes need a sign-in with two-factor and are audited; removing a creator from the catalogue is Admin. |
+| **Creator Checks** | Decide a creator's country, organisation, age and the other checks (owner, 30 Nov). Changes need a sign-in with two-factor and are audited; removing a creator from the catalogue is Admin. Since 28 Dec: filter by Facebook; a **Claimed** chip marks creators with a verified owner; **Add Other Socials** can record a Facebook page (staff-added, never collected by MUSHIN); **Run AI review** gives an advisory second opinion, labelled AI-assisted, when the owner has switched AI review on (otherwise it says why the case stays manual). The AI answer never changes the record: you decide, with the usual actions. |
 | **Reported Profiles** | Customer reports on creator profiles, with reason, note and source: resolve, exclude or dismiss (two-factor, audited). |
 | **Creator Claims**, **Demographics**, **Contact Sharing** | The creator portal queues (*local branch*), below. |
 | **Trials** | Founder-assisted trial call-back requests: record a call back, approve or reject the trial (owner, 30 Nov; audited). The feedback tab is the CEO's. |

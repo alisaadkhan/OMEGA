@@ -1,0 +1,29 @@
+%% Sequence: one advisory AI review through Hugging Face Inference Providers. IMPLEMENTED on the local branch and OFF
+%% (AI_REVIEW_ENABLED=false, no HF_TOKEN, no model): no call has ever been made. Checked 28 Dec 2026. Sources:
+%% apps/api/src/modules/ai-review/index.ts, packages/integrations/src/ai-review/huggingface.ts, redact.ts, types.ts.
+sequenceDiagram
+  actor R as Reviewer
+  participant UI as Creator Checks inspector
+  participant API as API ai-review route
+  participant DB as Postgres
+  participant P as HuggingFaceAiReviewProvider
+  participant HF as router.huggingface.co
+  R->>UI: Run AI review
+  UI->>API: POST /admin/v1/ai-review/creators/:id (ai_review.request)
+  API->>DB: creator and up to 4 profiles (read only)
+  alt possible minor, hidden or reserved
+    API-->>API: manual protected_case (nothing sent)
+  else
+    API->>P: review(task creator_checks, case id, case version, fields)
+    P->>P: task on? redact, size within 12,000? circuit closed? under the daily cap?
+    P->>HF: chat completion, JSON answer, temperature 0, evidence in escaped tags (Bearer HF_TOKEN, server side only)
+    alt 429, 5xx or timeout
+      P->>HF: one retry with backoff
+    end
+    HF-->>P: answer
+    P->>P: strict schema, size cap, confidence at or above the minimum
+    P-->>API: advisory result, or manual with a reason
+  end
+  API->>DB: staff.audit_log ai_review.requested (task, case version, outcome, recommendation, model)
+  API-->>UI: {outcome, advisoryOnly: true}
+  UI-->>R: labelled AI-assisted, not verified, the reviewer decides
