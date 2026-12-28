@@ -23,6 +23,8 @@ name.
 | Everything (lint, typecheck, boundaries, unit, integration) | `TEST_DATABASE_URL=postgres://postgres@localhost:54330/<name containing test> TEST_DATABASE_SSL_CA_FILE= npm run verify` |
 | Customer browser suite | `PG_BIN=<pg bin> npm run e2e:customer -- <runs>` |
 | Staff browser suite | `PG_BIN=<pg bin> npm run e2e:staff -- <runs>` |
+| Either suite on another cluster (26 Dec runs used the disposable `:54331`; never run both at once) | `E2E_PG_PORT=54331 PG_BIN=<pg bin> npm run -s e2e:customer` (or `e2e:staff`) |
+| Escrow volume (disposable database only) | `ESCROW_LOAD_ORDERS=1000 ESCROW_LOAD_CONCURRENCY=50 TEST_DATABASE_URL=…/mushin_test_perf npx vitest run --project int apps/api/src/modules/escrow/escrow-load.int.test.ts` |
 | E2E template only | `PG_BIN=<pg bin> npm run e2e:template` (synthetic, fictional creators) |
 | Frontend build + bundle scan | `npm --prefix frontend run build && node --import tsx scripts/check-bundle-secrets.ts frontend/dist` |
 | Security headers in Chrome | `node scripts/e2e-customer/csp-check.mjs` (after the build) |
@@ -35,6 +37,11 @@ The test-database guard refuses any `TEST_DATABASE_URL` whose name lacks `test` 
 
 - Drill: `PG_BIN=<pg bin> bash scripts/ops/restore-drill.sh`: backup, an erasure after the backup, restore, re-apply,
   checks. Last result: all PASS, restore + re-apply 2 s.
+- 26 Dec drill on the 1,000-order escrow load database (local, disposable): `pg_dump -Fc` 2 s / 2.03 MB,
+  `pg_restore --exit-on-error` 9 s; orders, ledger entries and postings, ledger sum 0, payouts, 23 triggers, 15 forced
+  RLS tables, 18 policies, 161 migrations and the `mushin_worker` grants identical; the append-only ledger still refuses
+  changes in the copy. An outage drill (`pg_ctl stop -m fast` mid-write) rolled the write back; the same pool answered
+  again 0.9 s after restart (`docs/audit/06-*` §5).
 - Real procedure after restoring any backup, before taking traffic:
   1. `npm run ops:erasure-journal -- <file>` is run **daily** and kept outside the database (hashes only).
   2. Restore the backup (host tooling; hosted backups/PITR are the owner's decision D-12, not configured here).
@@ -57,15 +64,21 @@ Other credentials (SEC-01): rotate at each provider (owner), then `node --import
 
 ## 5. Provider pause and incidents
 
-- Pause/resume a provider family: staff console › Operations › Provider controls (Admin, security key, reason
-  required, audited). While paused, the worker refuses its calls and affected jobs refund.
+- Pause/resume a provider family: staff console › Operations › Provider controls (Admin, reason required, audited).
+  While paused, the worker refuses its calls and affected jobs refund.
 - Job retry/cancel: staff console › Jobs (Admin, audited).
 - Alerts: `ALERT_WEBHOOK_URL` (required in production). Test from the console (Send test alert). Drill:
   `PG_BIN=<pg bin> bash scripts/ops/alert-drill.sh` (stopped worker → critical within 5 minutes; last 289 s).
 - Staff audit integrity: `npm run ops:verify-audit -- [--digest <seq>:<hash>]` daily; store the printed digest outside
   the database.
 - Revoke every staff session: `node --import tsx scripts/revoke-staff-sessions.ts` (or `select staff.revoke_all_sessions('<reason>')`).
-- New staff key after a loss: revoke the old keys, then `npm run issue-enrolment-code -- --email … --operator … --reason …`.
+- Lost authenticator app: there is no in-app recovery (security keys and enrolment codes were removed on 9 Dec, and a
+  console password reset, `POST /admin/v1/staff/:id/password-reset`, keeps two-factor on). Recovery is out of band, by
+  someone with database credentials: `npm run set-staff-password -- --email <staff email> --password "<12+ characters>"
+  --operator "<your name>" --two-factor off` (`scripts/set-staff-password.ts`). It sets a new password, turns the
+  authenticator code off, signs the person out everywhere, clears any sign-in pause and writes the staff audit log.
+  Check the person's identity first, hand the password over out of band, and have them turn two-factor on again in
+  Settings straight away. The script loads `.env`; point it at the right database.
 
 ## 6. Diagnosis
 
@@ -73,7 +86,7 @@ Other credentials (SEC-01): rotate at each provider (owner), then `node --import
 |---|---|---|
 | API exits at start with a config error | the message names the variable; production needs `TRUSTED_PROXIES`, `ALERT_WEBHOOK_URL`, `SUPABASE_SERVICE_ROLE_KEY`, Paddle keys, `DATABASE_SSL_CA_FILE`, an LLM cap; `JWT_ISSUER`/`JWKS_URI` must be on the `SUPABASE_URL` project | read the first lines of the log |
 | `/health/ready` degraded | database or Meilisearch unreachable | `pg_isready`; `npm run meili:health` |
-| Staff admin actions refused with "security key" | step-up older than 5 minutes, key revoked, or sessions revoked | confirm with the key again |
+| Staff action refused 403 `two_factor_required` | the action is in `TWO_FACTOR_ACTIONS` (Creator Checks and rates, inbox replies, creator claims and audience proofs, leakage decisions, every escrow change) and this session signed in without the code | turn two-factor on in Settings, sign out and sign in again with the code |
 | Customer request 403 `workspace_access_denied` | the tab's selected workspace is not a membership (removed, deleted) | the app clears the selection and says so |
 | Search results missing after a restore | search documents not rebuilt | restart the worker (start-up reconcile) or `npm run search:reindex` |
 | Worker alert "never reported"/stale heartbeat | worker stopped or its queue is stuck | worker log; `platform.process_heartbeats` |
@@ -93,15 +106,15 @@ Other credentials (SEC-01): rotate at each provider (owner), then `node --import
 
 | Setting | Meaning |
 |---|---|
-| `TRIAL_ACTIVATION` (API) | `approval` (default; owner decision 2026-10-19): sign-up starts no trial, and a Super Admin approves each one in the staff console (Trial requests). `automatic` gives the trial at first sign-in (E2E harnesses only) |
+| `TRIAL_ACTIVATION` (API) | `approval` (default; owner decision 2026-10-19): sign-up starts no trial, and a staff member approves each one in the staff console (Trial requests; every staff role may approve, owner 30 Nov). `automatic` gives the trial at first sign-in (E2E harnesses only) |
 | `VITE_TRIAL_PHONE` (web build) | The business number for "Call us for a free 14-day trial", international format (`+92…`). Unset or invalid: the page shows only the callback form |
-| `platform.billing_settings.trial_days / trial_credits` | 14 / 2,500 (migration 0050). Changing them is a new migration |
+| `platform.billing_settings.trial_days / trial_credits` | 14 / 1,000 (migrations 0123 and 0131; 0050 first set 2,500). Changing them is a new migration |
 
 Approving a trial:
 1. Staff console → Trial requests.
 2. Call the person back and press "Mark as called".
 3. The person signs up with their email.
-4. A Super Admin, with a security-key step-up, enters that email and approves.
+4. A staff member (any role) enters that email and approves. The approval is audited.
 
 Approval is refused for these cases:
 - the person already had a trial;
@@ -132,3 +145,23 @@ Enrichment policy (2026-10-26), independent of `SEARCH_PROFILE`: `ENRICHMENT_ATT
 
 Rating packets for v2: `TEST_DATABASE_URL=<disposable copy> SEARCH_PROFILE=v2 node --import tsx scripts/search-eval/run-brain1.ts <queries.csv> eval-v2/packets/<name>`.
 The output folder is git-excluded and must never be `eval-data/`.
+
+## 10. Creator portal and escrow (*local branch*, 26 Dec; not live)
+
+- **Live money is OFF.** `escrow.policy_settings.live_money_enabled` is `false`; no route or staff role can change it,
+  only the database owner after the founder has confirmed every policy number (Marketplace Policy shows
+  `REQUIRES_FOUNDER_CONFIRMATION`). While it is off every money step refuses.
+- **Timers:** the worker runs `system.escrow_timers` every 5 minutes (auto-release 72 h after delivery, day-14 refund
+  of unclaimed orders, reminders). Each run moves at most 500 orders of each kind, oldest first. Without a worker
+  host (REL-001) they do not run live. Staff can preview (changes nothing) or run them from **Escrow & Deposits**
+  (Admin, two-factor).
+- **Deposits:** match each receipt against the bank or wallet statement before verifying (CEO, two-factor). A
+  transfer reference is accepted once.
+- **Payouts and refunds:** send the transfer by hand from the bank, then confirm it in **Payouts & Holds** with the
+  bank's reference (CEO, two-factor). A payout goes only to a verified payout method whose 72 h cooldown has passed.
+- **Ledger check:** **Escrow & Deposits → ledger check** (`GET /admin/v1/escrow/ledger/reconcile`) must show every
+  order zero-sum; anything else is an incident: stop money steps and investigate before the next payout.
+- **Claims and contact sharing:** **Creator Claims**, **Demographics** and **Contact Sharing** queues; decisions need a
+  sign-in with two-factor. Proof screenshots are in the private `creator-proofs` bucket.
+- **Going live** needs the owner's approval for each step: push, live migrations 0155–0161 (additive, with mirrors),
+  deploy, a worker host, and the founder's escrow decisions (`docs/project/SEQUENTIAL_RUN_LOG.md`).

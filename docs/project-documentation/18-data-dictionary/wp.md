@@ -1,8 +1,9 @@
 # Data dictionary: `wp` schema
 
-Generated 2026-12-25 from the disposable test database (migrations up to `0157_escrow_foundation.sql`), commit `6b6b217`, by
+Generated 2026-12-26 from the disposable test database (migrations up to `0161_escrow_reference_chars.sql`), commit `5d98d80`, by
 `scripts/docs/generate-reference-docs.mjs`. Types, nullability, defaults, keys, RLS and triggers are read from the
 database catalogue (Verified). "Sensitive?" is a name-based flag for review, not a classification (Proposed).
+Long defaults, comments and checks are cut and end with "…"; the migration files hold the full text.
 
 ## `wp.account_opens`
 
@@ -21,7 +22,7 @@ RLS: on (forced), 1 policies · indexes: 2
 | `created_at` | timestamp with time zone | no | `now()` |  |  |
 
 - Check: `CHECK ((credits >= 0))`
-- Check: `CHECK ((platform = ANY (ARRAY['instagram'::text, 'tiktok'::text, 'youtube'::text])))`
+- Check: `CHECK ((platform = ANY (ARRAY['instagram'::text, 'tiktok'::text, 'youtube'::text, 'facebook'::text])))`
 - Foreign key: `FOREIGN KEY (created_by) REFERENCES wp.users(id)`
 - Foreign key: `FOREIGN KEY (workspace_id) REFERENCES wp.workspaces(id) ON DELETE CASCADE`
 - Primary key: `PRIMARY KEY (id)`
@@ -364,7 +365,7 @@ RLS: on (forced), 1 policies · indexes: 3
 
 - Check: `CHECK (((declared_country IS NULL) OR (declared_country ~ '^[A-Z]{2}$'::text)))`
 - Check: `CHECK (((declared_niche IS NULL) OR (length(declared_niche) <= 60)))`
-- Check: `CHECK (((platform IS NULL) OR (platform = ANY (ARRAY['instagram'::text, 'tiktok'::text, 'youtube'::text]))))`
+- Check: `CHECK (((platform IS NULL) OR (platform = ANY (ARRAY['instagram'::text, 'tiktok'::text, 'youtube'::text, 'facebook'::text]))))`
 - Check: `CHECK (((problem IS NULL) OR (length(problem) <= 200)))`
 - Check: `CHECK ((length(input_url) <= 300))`
 - Check: `CHECK ((row_no >= 1))`
@@ -425,7 +426,7 @@ RLS: on (forced), 1 policies · indexes: 5 · triggers: creator_profile_reviews_
 | `updated_at` | timestamp with time zone | no | `now()` |  |  |
 
 - Check: `CHECK (((note IS NULL) OR (char_length(note) <= 500)))`
-- Check: `CHECK (((platform IS NULL) OR (platform = ANY (ARRAY['instagram'::text, 'tiktok'::text, 'youtube'::text]))))`
+- Check: `CHECK (((platform IS NULL) OR (platform = ANY (ARRAY['instagram'::text, 'tiktok'::text, 'youtube'::text, 'facebook'::text]))))`
 - Check: `CHECK (((reason IS NULL) OR (reason = ANY (ARRAY['not_individual_creator'::text, 'wrong_location'::text, 'wrong_niche'::text, 'broken_profile'::text, 'other'::text]))))`
 - Check: `CHECK (((resolution IS NULL) OR (char_length(resolution) <= 500)))`
 - Check: `CHECK (((status = 'pending'::text) = (resolved_at IS NULL)))`
@@ -452,7 +453,7 @@ RLS: on (forced), 1 policies · indexes: 5
 | `platform` | text | no |  |  |  |
 | `viewed_at` | timestamp with time zone | no | `now()` |  |  |
 
-- Check: `CHECK ((platform = ANY (ARRAY['youtube'::text, 'instagram'::text, 'tiktok'::text])))`
+- Check: `CHECK ((platform = ANY (ARRAY['instagram'::text, 'tiktok'::text, 'youtube'::text, 'facebook'::text])))`
 - Foreign key: `FOREIGN KEY (creator_id) REFERENCES gcp.creators(id) ON DELETE CASCADE`
 - Foreign key: `FOREIGN KEY (user_id) REFERENCES wp.users(id)`
 - Foreign key: `FOREIGN KEY (workspace_id) REFERENCES wp.workspaces(id) ON DELETE CASCADE`
@@ -725,7 +726,7 @@ RLS: on (forced), 1 policies · indexes: 6 · triggers: discovery_jobs_updated_a
 | `found_count` | integer | no | `0` |  |  |
 | `new_count` | integer | no | `0` |  |  |
 | `known_count` | integer | no | `0` |  |  |
-| `progress` | jsonb | no | `'{"afterDedupe": 0, "serpResultsSeen": 0, "snippetGatePass":` |  |  |
+| `progress` | jsonb | no | `'{"afterDedupe": 0, "serpResultsSeen": 0, "snippetGatePass"…` |  |  |
 | `cancel_requested_at` | timestamp with time zone | yes |  |  |  |
 
 - Check: `CHECK ((((kind = 'live'::text) AND (search IS NOT NULL) AND (max_new IS NOT NULL) AND (search_hash IS NOT NULL) AND (prices IS NOT NULL)) OR ((kind <> 'live'::text) AND (platform IS NOT NULL) AND (handle IS NOT NULL) AND (canonical_url IS NOT NULL))))`

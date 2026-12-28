@@ -18,6 +18,8 @@ const psql = process.env.PSQL ?? "psql";
 const head = execFileSync("git", ["-C", repo, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
 const today = new Date().toISOString().slice(0, 10);
 const md = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+// Long text is cut to n characters and ends with "…", so a cut note never reads as a finished sentence.
+const cut = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
 function query(sql) {
   const text = execFileSync(psql, [dbUrl, "-X", "-At", "-F", "\t", "-c", sql], { encoding: "utf8", maxBuffer: 64 << 20 });
@@ -48,16 +50,17 @@ for (const [schema, list] of Map.groupBy(tables, (r) => r[0])) {
   const lines = [`# Data dictionary: \`${schema}\` schema`, "",
     `Generated ${today} from the disposable test database (migrations up to \`${migration}\`), commit \`${head}\`, by`,
     "`scripts/docs/generate-reference-docs.mjs`. Types, nullability, defaults, keys, RLS and triggers are read from the",
-    "database catalogue (Verified). \"Sensitive?\" is a name-based flag for review, not a classification (Proposed).", ""];
+    "database catalogue (Verified). \"Sensitive?\" is a name-based flag for review, not a classification (Proposed).",
+    "Long defaults, comments and checks are cut and end with \"…\"; the migration files hold the full text.", ""];
   for (const [, table, rls, force, comment, policies, indexes, triggers] of list) {
     lines.push(`## \`${schema}.${table}\``, "");
     if (comment) lines.push(md(comment), "");
     lines.push(`RLS: ${rls === "t" ? `on${force === "t" ? " (forced)" : ""}, ${policies} policies` : "off"} · indexes: ${indexes}${triggers ? ` · triggers: ${md(triggers)}` : ""}`, "");
     lines.push("| Column | Type | Null | Default | Sensitive? | Comment |", "|---|---|---|---|---|---|");
     for (const [, , name, type, nullable, def, ccomment] of colsBy.get(key(schema, table)) ?? [])
-      lines.push(`| \`${name}\` | ${md(type)} | ${nullable === "YES" ? "yes" : "no"} | ${def ? `\`${md(def).slice(0, 60)}\`` : ""} | ${sensitive.test(name) ? "review" : ""} | ${md(ccomment).slice(0, 160)} |`);
+      lines.push(`| \`${name}\` | ${md(type)} | ${nullable === "YES" ? "yes" : "no"} | ${def ? `\`${cut(md(def), 60)}\`` : ""} | ${sensitive.test(name) ? "review" : ""} | ${cut(md(ccomment), 160)} |`);
     const k = consBy.get(key(schema, table)) ?? [];
-    if (k.length) lines.push("", ...k.map(([, , type, def]) => `- ${{ p: "Primary key", f: "Foreign key", u: "Unique", c: "Check" }[type]}: \`${md(def).slice(0, 800)}\``));
+    if (k.length) lines.push("", ...k.map(([, , type, def]) => `- ${{ p: "Primary key", f: "Foreign key", u: "Unique", c: "Check" }[type]}: \`${cut(md(def), 800)}\``));
     lines.push("");
   }
   writeFileSync(join(out, "18-data-dictionary", `${schema}.md`), lines.join("\n"));
@@ -72,7 +75,7 @@ const routes = [];
 for (const f of files) {
   const src = readFileSync(f, "utf8");
   for (const m of src.matchAll(routeRe)) {
-    const opts = m[3].startsWith("async") ? "" : m[3].split(/,\s*async|\s*async\s*\(/)[0].trim().slice(0, 90);
+    const opts = m[3].startsWith("async") ? "" : cut(m[3].split(/,\s*async|\s*async\s*\(/)[0].trim(), 90);
     const line = src.slice(0, m.index).split("\n").length;
     routes.push({ method: m[1].toUpperCase(), path: m[2], opts, at: `${relative(repo, f).replace(/\\/g, "/")}:${line}` });
   }
@@ -110,14 +113,15 @@ for (const line of schemaSrc) {
     const secret = secretName.test(name) || /postgresUrl|encryptionKey/.test(rest);
     const def = rest.match(/\.default\(([^)]*)\)/)?.[1];
     const need = /\.optional\(\)|\.default\(/.test(rest) ? (def !== undefined ? "default" : "optional") : "required (or validated below)";
-    envRows.push(`| \`${name}\` | ${current} | ${need} | ${def !== undefined && !secret ? `\`${md(def).slice(0, 50)}\`` : secret ? "(secret: never documented)" : ""} | ${md(comment.join(" ")).slice(0, 200)} |`);
+    envRows.push(`| \`${name}\` | ${current} | ${need} | ${def !== undefined && !secret ? `\`${cut(md(def), 50)}\`` : secret ? "(secret: never documented)" : ""} | ${cut(md(comment.join(" ")), 200)} |`);
   }
   if (!c) comment = [];
 }
 writeFileSync(join(out, "32-environment-variables.md"), [`# Environment variables (names only)`, "",
   `Generated ${today} from \`packages/core/src/config-schema.ts\`, commit \`${head}\`. Values are never read or printed.`,
   "Cross-field rules (production refusals, paired settings) live in the schema's `superRefine` blocks and are not",
-  "summarised here; read them before changing production settings. Secret-looking names are flagged by name only.", "",
+  "summarised here; read them before changing production settings. Secret-looking names are flagged by name only.",
+  "Notes longer than 200 characters are cut and end with \"…\"; the schema file holds the full comment.", "",
   "| Variable | Used by | Required? | Default | Notes from the source |", "|---|---|---|---|---|", ...envRows, ""].join("\n"));
 
 console.log(JSON.stringify({ migration, schemas: schemaRows.length, tables: tables.length, columns: cols.length, routes: routes.length, env: envRows.length, schemaRows }));

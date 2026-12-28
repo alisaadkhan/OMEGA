@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Document ID | MUSHIN-DOC-15 |
-| Version | 0.1 (first baseline) |
-| Created / last updated | 2026-12-25 / 2026-12-25 |
+| Version | 0.2 (after Stages 2–5) |
+| Created / last updated | 2026-12-25 / 2026-12-26 |
 | Status | Draft for owner review |
 | Owner role | Engineering |
 | Audience | Engineers, reviewers |
@@ -13,16 +13,17 @@
 
 | Container | Technology | Responsibility | Evidence |
 |---|---|---|---|
-| Frontend | Vite, React, React Query (113 `.tsx` files) | Customer app, landing pages, staff console at `/_omega_` | `frontend/` |
-| API | Fastify on Node, 26 modules, 249 routes | All business rules, credit charging, staff console API | `apps/api/src`, `19-api-route-inventory.md` |
-| Worker | pg-boss queues (19 source files) | Discovery, refresh, audience, billing, erasure, notifications | `apps/worker/src`; **not hosted live** |
+| Frontend | Vite, React, React Query (126 non-test `.tsx` files, 26 Dec) | Customer app, landing pages, creator portal at `/creator/*` (local), staff console at `/_omega_`; escrow screens are lazy route chunks | `frontend/` |
+| API | Fastify on Node, 26 modules, 309 routes (142 customer, 160 staff, 7 health / webhooks / test-only) | All business rules, credit charging, creator portal, escrow, staff console API | `apps/api/src`, `19-api-route-inventory.md` |
+| Worker | pg-boss queues (19 source files); imports API modules in process | Discovery, refresh, audience, billing, erasure, notifications, escrow timers every 5 min (local) | `apps/worker/src`; **not hosted live** |
 | Daily cron | Vercel Cron, 22:00 UTC | Billing webhooks, YouTube 30-day expiry, due work when no worker runs | `vercel.json`, `modules/cron` |
-| Database | Supabase PostgreSQL, 157 migrations (live at 0154) | Schemas `wp` (tenant data, RLS on all 54 tables), `gcp` (catalogue), `platform`, `staff`, `creator`, `escrow`, `pgboss` | `17-database-design.md` |
-| Auth | Supabase Auth (customers); own staff sessions with TOTP | Identity | `auth/customer-guard.ts`, `modules/staff` |
-| Storage | Supabase Storage | Files (for example creator avatars) | `packages/integrations/src/storage` |
+| Database | Supabase PostgreSQL, 161 migrations (live at 0154; 0155–0161 local) | Schemas `wp` (tenant data, RLS on and forced on all 54 tables), `gcp` (catalogue), `platform`, `staff`, `creator` (12 tables) and `escrow` (15 tables), both with RLS forced on every table; `pgboss`. Deposit receipt images are kept in `escrow.deposit_submissions` | `17-database-design.md` |
+| Auth | Supabase Auth (customers and creators; one sign-in can hold both roles); own staff sessions with TOTP | Identity | `auth/customer-guard.ts`, `modules/staff` |
+| Storage | Supabase Storage | Files (creator avatars; private bucket `creator-proofs` for claim and audience proof screenshots, local) | `packages/integrations/src/storage` |
 
 Diagrams: `diagrams/c4-context.mmd`, `diagrams/c4-container.mmd`, `diagrams/deployment.mmd`,
-`diagrams/modules.mmd`, `diagrams/dataflow.mmd`, `diagrams/seq-catalogue-search.mmd`.
+`diagrams/modules.mmd`, `diagrams/dataflow.mmd`, `diagrams/seq-catalogue-search.mmd`, `diagrams/state-creator-claim.mmd`,
+`diagrams/state-escrow-order.mmd`, `diagrams/erd-creator-escrow.mmd` (all checked against the code at 0161 on 26 Dec).
 
 ## 2. Key mechanisms
 
@@ -35,7 +36,15 @@ Diagrams: `diagrams/c4-context.mmd`, `diagrams/c4-container.mmd`, `diagrams/depl
   self-hosted; the indexer keeps the newest snapshot (0155, local).
 - **Rate limiting:** per account for signed-in requests, per IP otherwise, stored in PostgreSQL
   (`rate-limit/postgres.int.test.ts`).
-- **Idempotency:** `Idempotency-Key` on mutating routes that declare `guards.idempotent`.
+- **Idempotency:** `Idempotency-Key` on mutating routes that declare `guards.idempotent` (every escrow write).
+- **Escrow ledger (local):** every order step locks the order row; money moves only as balanced double-entry postings
+  through `escrow.post`, which refuses unbalanced, single-entry and fractional postings; postings and entries are
+  append-only; state moves are checked twice (`ORDER_TRANSITIONS` in code and `escrow.order_transition_allowed` in the
+  database, 289 pairs equal). Live money is OFF.
+- **Creator claims (local):** the same double check for claims (`CLAIM_TRANSITIONS` and
+  `creator.claim_transition_allowed`, 64 pairs equal); proof tokens hashed; link checks SSRF-safe.
+- **Contact masking:** one server-side masker (`creator-portal/contact-leakage.ts`) for bios, briefs, messages and
+  reviews before a brand or creator reads them.
 - **Providers:** adapters in `packages/integrations` behind a pause switch and budgets; fixtures in tests; no live
   provider call in the test suites.
 
@@ -43,15 +52,16 @@ Diagrams: `diagrams/c4-context.mmd`, `diagrams/c4-container.mmd`, `diagrams/depl
 
 | Attribute | As built | Gap |
 |---|---|---|
-| Performance | Local p95 under 50 ms to 50 users | Saturates near 66-70 req/s per process (PERF-001) |
-| Reliability | Transactions around every charge; idempotent retries | No worker host (REL-001); no error tracking (OBS-001) |
-| Security | RLS, per-account limits, sealed contacts, staff 2FA | Live PostgREST grants not verified (SEC-005) |
+| Performance | Local p95 under 50 ms to 50 users; escrow 7.99 orders/s at 50 at once | Saturates near 66-70 req/s per process (PERF-001); no index on `escrow.orders.status` yet (PERF-006, fine at 1,000 orders) |
+| Reliability | Transactions around every charge and order step; idempotent retries; outage and restore drills passed (26 Dec) | No worker host (REL-001); no error tracking (OBS-001) |
+| Security | RLS forced, per-account limits, sealed contacts and payout methods, staff 2FA on money steps, contact masking | Live PostgREST grants not verified (SEC-005) |
 | Maintainability | Boundaries enforced, files under 500 lines, CI verify | Deploys by CLI from a laptop (MAINT-001) |
 
 ## 4. Target / proposed architecture (not built)
 
-Hosted worker (recommendation in `docs/readiness/worker-hosting.md`), creator portal screens on the 0156
-foundation, escrow flows on the 0157 foundation after legal clearance, error tracking. Earlier target decisions:
+Hosted worker (recommendation in `docs/readiness/worker-hosting.md`), creator portal and escrow live (push, live
+migrations 0155–0161, deploy), live escrow money after legal clearance, a payment-provider deposit adapter (the
+`PaymentRailAdapter` interface exists; future adapters fail closed), error tracking. Earlier target decisions:
 `docs/readiness/adr-0001-target-architecture.md`.
 
 ## Revision history
@@ -59,3 +69,4 @@ foundation, escrow flows on the 0157 foundation after legal clearance, error tra
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-12-25 | First baseline, written from the repository at branch `feat/overnight-2026-12-24` (overnight CP-8) |
+| 0.2 | 2026-12-26 | Creator portal and escrow (local); counts at 0161; ledger and claim mechanisms; Stage 4 results |

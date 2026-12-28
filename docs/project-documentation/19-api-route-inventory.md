@@ -1,12 +1,12 @@
 # API route inventory
 
-Generated 2026-12-25 from a static scan of `apps/api/src` (route registrations; test files excluded), commit `6b6b217`.
+Generated 2026-12-26 from a static scan of `apps/api/src` (route registrations; test files excluded), commit `5d98d80`.
 "Route options" is the second argument as written in the source: `guards.customer` (signed-in customer),
 `guards.idempotent` (needs an Idempotency-Key), staff permission helpers, or a variable defined in the same file.
 An empty cell means no route-level guard; such routes are public or authenticate in the handler (webhook signatures).
 Read the source line before relying on a row. Request and response schemas are in `packages/contracts` (Verified).
 
-## Staff console (`/admin/v1`) — 135 routes
+## Staff console (`/admin/v1`) — 160 routes
 
 | Method | Path | Route options | Source |
 |---|---|---|---|
@@ -47,27 +47,52 @@ Read the source line before relying on a row. Request and response schemas are i
 | POST | `/admin/v1/catalogue/creators/:id/organisation-override` | `{ preHandler: r("catalogue.review.decide") }` | `apps/api/src/modules/staffops/index.ts:400` |
 | PUT | `/admin/v1/catalogue/creators/:id/rate` | `{ preHandler: r("catalogue.review.decide") }` | `apps/api/src/modules/staffops/index.ts:385` |
 | GET | `/admin/v1/catalogue/creators/:id/rate-emails` | `{ preHandler: r("ops.inbox.content.read") }` | `apps/api/src/modules/staffops/index.ts:319` |
-| GET | `/admin/v1/catalogue/creators/:id/rate-history` | `{ preHandler: r("catalogue.review.read") }` | `apps/api/src/modules/staffops/index.ts:314` |
-| GET | `/admin/v1/catalogue/creators/:id/rates` | `{ preHandler: r("catalogue.review.read") }` | `apps/api/src/modules/staffops/index.ts:300` |
-| PUT | `/admin/v1/catalogue/creators/:id/rates` | `{ preHandler: r("catalogue.review.decide") }` | `apps/api/src/modules/staffops/index.ts:305` |
+| GET | `/admin/v1/catalogue/creators/:id/rate-history` | `{ preHandler: r("catalogue.rates.read") }` | `apps/api/src/modules/staffops/index.ts:314` |
+| GET | `/admin/v1/catalogue/creators/:id/rates` | `{ preHandler: r("catalogue.rates.read") }` | `apps/api/src/modules/staffops/index.ts:300` |
+| PUT | `/admin/v1/catalogue/creators/:id/rates` | `{ preHandler: r("catalogue.rates.manage") }` | `apps/api/src/modules/staffops/index.ts:305` |
 | POST | `/admin/v1/catalogue/creators/:id/remove` | `{ preHandler: o.r("creators.removal.review") }` | `apps/api/src/modules/staffops/creator-editor-routes.ts:58` |
 | POST | `/admin/v1/catalogue/creators/:id/restore` | `{ preHandler: o.r("catalogue.review.decide") }` | `apps/api/src/modules/staffops/creator-editor-routes.ts:53` |
 | POST | `/admin/v1/catalogue/creators/:id/social-links` | `{ preHandler: o.r("catalogue.review.decide") }` | `apps/api/src/modules/staffops/creator-editor-routes.ts:35` |
 | POST | `/admin/v1/catalogue/creators/:id/trash` | `{ preHandler: o.r("catalogue.review.decide") }` | `apps/api/src/modules/staffops/creator-editor-routes.ts:48` |
 | GET | `/admin/v1/catalogue/flags` | `{ preHandler: r("catalogue.review.read") }` | `apps/api/src/modules/staffops/index.ts:412` |
 | POST | `/admin/v1/catalogue/flags/:id/decision` | `{ preHandler: r("catalogue.review.decide") }` | `apps/api/src/modules/staffops/index.ts:415` |
-| GET | `/admin/v1/catalogue/rate-questions` | `{ preHandler: r("catalogue.review.read") }` | `apps/api/src/modules/staffops/index.ts:273` |
-| POST | `/admin/v1/catalogue/rate-questions/preview-selected` | `{ preHandler: r("catalogue.review.read") }` | `apps/api/src/modules/staffops/index.ts:280` |
-| POST | `/admin/v1/catalogue/rate-questions/retry-failed` | `{ preHandler: r("catalogue.review.decide") }` | `apps/api/src/modules/staffops/index.ts:292` |
-| POST | `/admin/v1/catalogue/rate-questions/send-selected` | `{ preHandler: r("catalogue.review.decide") }` | `apps/api/src/modules/staffops/index.ts:285` |
-| GET | `/admin/v1/catalogue/rate-targets` | `{ preHandler: r("catalogue.review.read") }` | `apps/api/src/modules/staffops/index.ts:296` |
-| POST | `/admin/v1/catalogue/rates/preview` | `{ preHandler: r("catalogue.review.read") }` | `apps/api/src/modules/staffops/index.ts:326` |
-| POST | `/admin/v1/catalogue/rates/send` | `{ preHandler: r("catalogue.review.decide") }` | `apps/api/src/modules/staffops/index.ts:333` |
+| GET | `/admin/v1/catalogue/rate-questions` | `{ preHandler: r("catalogue.rates.read") }` | `apps/api/src/modules/staffops/index.ts:273` |
+| POST | `/admin/v1/catalogue/rate-questions/preview-selected` | `{ preHandler: r("catalogue.rates.read") }` | `apps/api/src/modules/staffops/index.ts:280` |
+| POST | `/admin/v1/catalogue/rate-questions/retry-failed` | `{ preHandler: r("catalogue.rates.manage") }` | `apps/api/src/modules/staffops/index.ts:292` |
+| POST | `/admin/v1/catalogue/rate-questions/send-selected` | `{ preHandler: r("catalogue.rates.manage") }` | `apps/api/src/modules/staffops/index.ts:285` |
+| GET | `/admin/v1/catalogue/rate-targets` | `{ preHandler: r("catalogue.rates.read") }` | `apps/api/src/modules/staffops/index.ts:296` |
+| POST | `/admin/v1/catalogue/rates/preview` | `{ preHandler: r("catalogue.rates.read") }` | `apps/api/src/modules/staffops/index.ts:326` |
+| POST | `/admin/v1/catalogue/rates/send` | `{ preHandler: r("catalogue.rates.manage") }` | `apps/api/src/modules/staffops/index.ts:333` |
 | GET | `/admin/v1/catalogue/review` | `{ preHandler: r("catalogue.review.read") }` | `apps/api/src/modules/staffops/index.ts:257` |
+| GET | `/admin/v1/conduct/leakage` | `{ preHandler: r("conduct.leakage.read") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:211` |
+| POST | `/admin/v1/conduct/leakage/:id/decision` | `{ preHandler: r("conduct.leakage.decide") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:222` |
+| GET | `/admin/v1/creator-claims` | `{ preHandler: r("creator_claims.read") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:48` |
+| POST | `/admin/v1/creator-claims/:id/decision` | `{ preHandler: r("creator_claims.decide") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:102` |
+| GET | `/admin/v1/creator-claims/attempts/:id/image` | `{ preHandler: r("creator_claims.proof.read") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:92` |
+| GET | `/admin/v1/creator-demographics` | `{ preHandler: r("creator_demographics.read") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:180` |
+| POST | `/admin/v1/creator-demographics/:id/decision` | `{ preHandler: r("creator_demographics.decide") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:198` |
+| GET | `/admin/v1/creator-demographics/:id/proof` | `{ preHandler: r("creator_demographics.read") }` | `apps/api/src/modules/creator-portal/staff-routes.ts:188` |
 | GET | `/admin/v1/email-log` | `{ preHandler: o.r("ops.emails.read") }` | `apps/api/src/modules/staffops/email-preview.ts:46` |
 | GET | `/admin/v1/emails` | `{ preHandler: o.r("ops.emails.read") }` | `apps/api/src/modules/staffops/email-preview.ts:39` |
 | GET | `/admin/v1/emails/:id` | `{ preHandler: o.r("ops.emails.read") }` | `apps/api/src/modules/staffops/email-preview.ts:60` |
 | POST | `/admin/v1/emails/:id/test` | `{ preHandler: o.r("ops.emails.test") }` | `apps/api/src/modules/staffops/email-preview.ts:65` |
+| GET | `/admin/v1/escrow/deposits` | `{ preHandler: r("escrow.read") }` | `apps/api/src/modules/escrow/staff-routes.ts:61` |
+| POST | `/admin/v1/escrow/deposits/:id/decision` | `{ preHandler: r("escrow.deposits.decide") }` | `apps/api/src/modules/escrow/staff-routes.ts:69` |
+| GET | `/admin/v1/escrow/deposits/:id/receipt` | `{ preHandler: r("escrow.read") }` | `apps/api/src/modules/escrow/staff-routes.ts:65` |
+| GET | `/admin/v1/escrow/disputes` | `{ preHandler: r("escrow.read") }` | `apps/api/src/modules/escrow/staff-routes.ts:122` |
+| POST | `/admin/v1/escrow/disputes/:id/resolve` | `{ preHandler: r("escrow.disputes.decide") }` | `apps/api/src/modules/escrow/staff-routes.ts:126` |
+| GET | `/admin/v1/escrow/ledger/reconcile` | `{ preHandler: r("escrow.read") }` | `apps/api/src/modules/escrow/staff-routes.ts:151` |
+| POST | `/admin/v1/escrow/payout-methods/:id/verify` | `{ preHandler: r("escrow.payouts.decide") }` | `apps/api/src/modules/escrow/staff-routes.ts:84` |
+| GET | `/admin/v1/escrow/payouts` | `{ preHandler: r("escrow.read") }` | `apps/api/src/modules/escrow/staff-routes.ts:80` |
+| POST | `/admin/v1/escrow/payouts/:id/confirm` | `{ preHandler: r("escrow.payouts.decide"), bodyLimit: 3_700_000 }` | `apps/api/src/modules/escrow/staff-routes.ts:92` |
+| GET | `/admin/v1/escrow/policy` | `{ preHandler: r("escrow.read") }` | `apps/api/src/modules/escrow/staff-routes.ts:41` |
+| PUT | `/admin/v1/escrow/policy` | `{ preHandler: r("escrow.policy.manage") }` | `apps/api/src/modules/escrow/staff-routes.ts:42` |
+| POST | `/admin/v1/escrow/policy/confirm` | `{ preHandler: r("escrow.policy.manage") }` | `apps/api/src/modules/escrow/staff-routes.ts:51` |
+| GET | `/admin/v1/escrow/refunds` | `{ preHandler: r("escrow.read") }` | `apps/api/src/modules/escrow/staff-routes.ts:110` |
+| POST | `/admin/v1/escrow/refunds/:id/confirm` | `{ preHandler: r("escrow.payouts.decide") }` | `apps/api/src/modules/escrow/staff-routes.ts:111` |
+| GET | `/admin/v1/escrow/reviews` | `{ preHandler: r("escrow.read") }` | `apps/api/src/modules/escrow/staff-routes.ts:137` |
+| POST | `/admin/v1/escrow/reviews/:id/decision` | `{ preHandler: r("escrow.reviews.decide") }` | `apps/api/src/modules/escrow/staff-routes.ts:141` |
+| POST | `/admin/v1/escrow/timers/run` | `{ preHandler: r("escrow.timers.run") }` | `apps/api/src/modules/escrow/staff-routes.ts:152` |
 | GET | `/admin/v1/feedback` | `{ preHandler: r("feedback.read") }` | `apps/api/src/modules/insights/index.ts:67` |
 | PATCH | `/admin/v1/feedback/:id` | `{ preHandler: r("feedback.review") }` | `apps/api/src/modules/insights/index.ts:72` |
 | GET | `/admin/v1/inbox` | `{ preHandler: r("ops.inbox.read") }` | `apps/api/src/modules/staffops/index.ts:341` |
@@ -158,7 +183,7 @@ Read the source line before relying on a row. Request and response schemas are i
 | POST | `/webhooks/paddle` |  | `apps/api/src/modules/billing/routes.ts:73` |
 | POST | `/webhooks/resend` |  | `apps/api/src/modules/outreach/index.ts:51` |
 
-## Customer API (`/v1`) — 107 routes
+## Customer API (`/v1`) — 142 routes
 
 | Method | Path | Route options | Source |
 |---|---|---|---|
@@ -195,11 +220,36 @@ Read the source line before relying on a row. Request and response schemas are i
 | GET | `/v1/campaigns/:id/creators/:creatorId/outreach` | `auth` | `apps/api/src/modules/campaigns/routes.ts:63` |
 | POST | `/v1/campaigns/:id/creators/:creatorId/outreach` | `auth` | `apps/api/src/modules/campaigns/routes.ts:67` |
 | GET | `/v1/campaigns/:id/emails` | `read` | `apps/api/src/modules/outreach/index.ts:25` |
+| PATCH | `/v1/creator/account` | `write` | `apps/api/src/modules/creator-portal/index.ts:81` |
+| POST | `/v1/creator/account` | `write` | `apps/api/src/modules/creator-portal/index.ts:76` |
+| POST | `/v1/creator/account/deletion-request` | `write` | `apps/api/src/modules/creator-portal/index.ts:87` |
+| POST | `/v1/creator/claim-links/preview` | `read` | `apps/api/src/modules/creator-portal/index.ts:92` |
+| POST | `/v1/creator/claims` | `write` | `apps/api/src/modules/creator-portal/index.ts:96` |
+| GET | `/v1/creator/claims/:id` | `read` | `apps/api/src/modules/creator-portal/index.ts:102` |
+| POST | `/v1/creator/claims/:id/anchor-check` | `write` | `apps/api/src/modules/creator-portal/index.ts:103` |
+| POST | `/v1/creator/claims/:id/bio-check` | `write` | `apps/api/src/modules/creator-portal/index.ts:108` |
+| POST | `/v1/creator/claims/:id/codes` | `write` | `apps/api/src/modules/creator-portal/index.ts:104` |
+| POST | `/v1/creator/claims/:id/oauth/start` | `write` | `apps/api/src/modules/creator-portal/index.ts:113` |
+| POST | `/v1/creator/claims/:id/screenshot` | `{ preHandler: write.preHandler, bodyLimit: 3_000_000 }` | `apps/api/src/modules/creator-portal/index.ts:109` |
+| GET | `/v1/creator/deals` | `read` | `apps/api/src/modules/escrow/routes.ts:101` |
+| GET | `/v1/creator/deals/:id` | `read` | `apps/api/src/modules/escrow/routes.ts:109` |
+| POST | `/v1/creator/deals/:id/${path}` | `write` | `apps/api/src/modules/escrow/routes.ts:111` |
+| PUT | `/v1/creator/demographics/:id` | `write` | `apps/api/src/modules/creator-portal/index.ts:128` |
+| POST | `/v1/creator/demographics/:id/proof` | `{ preHandler: write.preHandler, bodyLimit: 3_000_000 }` | `apps/api/src/modules/creator-portal/index.ts:138` |
+| GET | `/v1/creator/messages` | `read` | `apps/api/src/modules/creator-portal/index.ts:155` |
+| POST | `/v1/creator/messages/:id` | `write` | `apps/api/src/modules/creator-portal/index.ts:156` |
+| POST | `/v1/creator/oauth/complete` | `write` | `apps/api/src/modules/creator-portal/index.ts:114` |
+| GET | `/v1/creator/portal` | `read` | `apps/api/src/modules/creator-portal/index.ts:119` |
+| PUT | `/v1/creator/portfolio` | `write` | `apps/api/src/modules/creator-portal/index.ts:150` |
+| PUT | `/v1/creator/profile` | `write` | `apps/api/src/modules/creator-portal/index.ts:120` |
+| PUT | `/v1/creator/rates` | `write` | `apps/api/src/modules/creator-portal/index.ts:124` |
+| GET | `/v1/creator/studio` | `read` | `apps/api/src/modules/creator-portal/index.ts:75` |
 | GET | `/v1/creators/:id` | `read` | `apps/api/src/modules/creators/routes.ts:77` |
 | POST | `/v1/creators/:id/accounts/:platform/open` | `{ preHandler: [guards.customer, guards.idempotent] }` | `apps/api/src/modules/discovery/uploads.ts:200` |
 | GET | `/v1/creators/:id/audience` | `read` | `apps/api/src/modules/audience/routes.ts:17` |
 | POST | `/v1/creators/:id/audience/estimate` | `write` | `apps/api/src/modules/audience/routes.ts:23` |
 | POST | `/v1/creators/:id/contact-feedback` | `{ preHandler: guards.customer }` | `apps/api/src/modules/discovery/uploads.ts:209` |
+| GET | `/v1/creators/:id/marketplace` | `read` | `apps/api/src/modules/creator-portal/index.ts:162` |
 | POST | `/v1/creators/:id/reassess` | `read` | `apps/api/src/modules/creators/routes.ts:89` |
 | DELETE | `/v1/creators/:id/reveal` | `read` | `apps/api/src/modules/creators/routes.ts:97` |
 | POST | `/v1/creators/:id/reveal` | `write` | `apps/api/src/modules/creators/routes.ts:82` |
@@ -209,6 +259,13 @@ Read the source line before relying on a row. Request and response schemas are i
 | GET | `/v1/creators/uploads` | `{ preHandler: guards.customer }` | `apps/api/src/modules/discovery/uploads.ts:208` |
 | POST | `/v1/creators/uploads` | `{ preHandler: [guards.customer, guards.idempotent], bodyLimit: 96 * 1024 }` | `apps/api/src/modules/discovery/uploads.ts:193` |
 | POST | `/v1/creators/uploads/preview` | `{ preHandler: guards.customer, bodyLimit: 96 * 1024 }` | `apps/api/src/modules/discovery/uploads.ts:190` |
+| GET | `/v1/deals` | `read` | `apps/api/src/modules/escrow/routes.ts:43` |
+| POST | `/v1/deals` | `write` | `apps/api/src/modules/escrow/routes.ts:50` |
+| GET | `/v1/deals/:id` | `read` | `apps/api/src/modules/escrow/routes.ts:56` |
+| POST | `/v1/deals/:id/${path}` | `write` | `apps/api/src/modules/escrow/routes.ts:59` |
+| POST | `/v1/deals/:id/deposit` | `{ preHandler: write.preHandler, bodyLimit: 3_700_000 }` | `apps/api/src/modules/escrow/routes.ts:69` |
+| GET | `/v1/deals/creators/:id/reviews` | `read` | `apps/api/src/modules/escrow/routes.ts:55` |
+| GET | `/v1/deals/policy` | `read` | `apps/api/src/modules/escrow/routes.ts:42` |
 | POST | `/v1/discovery/estimates` | `{ preHandler: [guards.customer, guards.idempotent] }` | `apps/api/src/modules/discovery/routes.ts:16` |
 | GET | `/v1/discovery/jobs` | `read` | `apps/api/src/modules/discovery/routes.ts:50` |
 | POST | `/v1/discovery/jobs` | `{ preHandler: [guards.customer, guards.idempotent] }` | `apps/api/src/modules/discovery/routes.ts:24` |
@@ -217,7 +274,7 @@ Read the source line before relying on a row. Request and response schemas are i
 | GET | `/v1/discovery/jobs/:id/results` | `read` | `apps/api/src/modules/discovery/routes.ts:44` |
 | POST | `/v1/feedback` | `{ preHandler: guards.customer, bodyLimit: 8_192 }` | `apps/api/src/modules/insights/index.ts:63` |
 | GET | `/v1/imports` | `read` | `apps/api/src/modules/imports/index.ts:19` |
-| POST | `/v1/imports` | `{ preHandler: [guards.customer, guards.idempotent], bodyLimit: Math.round(IMPORT_MAX_BYTES` | `apps/api/src/modules/imports/index.ts:22` |
+| POST | `/v1/imports` | `{ preHandler: [guards.customer, guards.idempotent], bodyLimit: Math.round(IMPORT_MAX_BYTE…` | `apps/api/src/modules/imports/index.ts:22` |
 | GET | `/v1/imports/:id` | `read` | `apps/api/src/modules/imports/index.ts:20` |
 | GET | `/v1/internal/cron/daily` |  | `apps/api/src/modules/cron/index.ts:61` |
 | GET | `/v1/lists` | `auth` | `apps/api/src/modules/lists/routes.ts:26` |
@@ -243,6 +300,9 @@ Read the source line before relying on a row. Request and response schemas are i
 | POST | `/v1/notifications/read` | `{ preHandler: guards.customer }` | `apps/api/src/modules/notifications/index.ts:81` |
 | GET | `/v1/outreach/inbox` | `{ preHandler: guards.customer }` | `apps/api/src/modules/campaigns/inbox.ts:19` |
 | GET | `/v1/outreach/usage` | `read` | `apps/api/src/modules/outreach/index.ts:24` |
+| GET | `/v1/payouts` | `read` | `apps/api/src/modules/escrow/routes.ts:122` |
+| POST | `/v1/payouts/methods` | `write` | `apps/api/src/modules/escrow/routes.ts:123` |
+| POST | `/v1/payouts/methods/revoke` | `write` | `apps/api/src/modules/escrow/routes.ts:124` |
 | GET | `/v1/public/checkout-config` |  | `apps/api/src/modules/billing/index.ts:36` |
 | GET | `/v1/public/creators/showcase` |  | `apps/api/src/modules/featured/index.ts:78` |
 | POST | `/v1/public/email-unsubscribe` |  | `apps/api/src/modules/outreach/index.ts:44` |

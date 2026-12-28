@@ -1,5 +1,10 @@
 # Customer (brand and agency) guide
 
+> **Updated 26 Dec 2026 (Stage 6).** Corrected against the code on branch `feat/overnight-2026-12-24`: clean addresses
+> on www.mushiniq.com (no `#/`, owner 8 Dec), contact reveal retired (owner 6 Dec: you reach a creator through Approach,
+> which never shows the address). Sections marked *local branch* describe creator orders through escrow and the creator
+> portal, which are built and tested locally but **not live** (not pushed, not deployed).
+
 Who this is for: people at brands and agencies who use MUSHIN to find Pakistani creators. Customer accounts are
 separate from staff accounts: they sign in at the customer login, never at the Staff Portal.
 
@@ -11,15 +16,15 @@ hide what a role cannot do.
 | Role | Can do |
 |---|---|
 | **Owner** | Everything below, plus: invite admins, remove admins, transfer ownership, delete the team. Exactly one per team. |
-| **Admin** | Everything a member can, plus: rename the team, invite and remove members, manage billing and credits, export the whole team, remove revealed contacts, grant or end staff support access. |
-| **Member** | Search, Find New Creators, open profiles, reveal contacts (credits), shortlists and campaigns, review or flag creators, support tickets; export only the shortlists and campaigns they created. |
+| **Admin** | Everything a member can, plus: rename the team, invite and remove members, manage billing and credits, export the whole team, grant or end staff support access. |
+| **Member** | Search, Find New Creators, open profiles, Approach creators by email (credits), shortlists and campaigns, review or flag creators, support tickets; export only the shortlists and campaigns they created. |
 
 ## 1. Create an account and confirm your email
 
-1. Open **mushin.io → Create an account** (`#/signup`): name, work email, password, and accept the Terms.
+1. Open **www.mushiniq.com → Create an account** (`/signup`): name, work email, password, and accept the Terms.
 2. You see **"Check your email"** with your address. Open the link in the email. If it did not arrive, use
    **Resend** (available again after 45 seconds).
-3. The link opens `#/confirmed`, signs you in and takes you straight to the dashboard with a welcome message. Opened in
+3. The link opens `/confirmed`, signs you in and takes you straight to the dashboard with a welcome message. Opened in
    another browser, it confirms the address and asks you to sign in.
 
 Until the email is confirmed you cannot reach the dashboard, search, shortlists or campaigns: the app keeps you on the
@@ -28,10 +33,10 @@ sign-in service's own record, not your browser). An expired or used link says so
 
 ## 2. Sign in
 
-- **Customer login:** `#/login` (email and password; **Forgot password?** sends a reset link).
-- The customer login links to the **Staff Portal** (`#/staff/login`) for MUSHIN staff. A staff account does not sign
+- **Customer login:** `/login` (email and password; **Forgot password?** sends a reset link).
+- MUSHIN staff sign in only at `/_omega_`, never at the customer login. A staff account does not sign
   in here, and a customer account does not sign in there.
-- An invitation link (`#/invite/…`) joins the invited email to the team after sign-in or sign-up.
+- An invitation link (`/invite/…`) joins the invited email to the team after sign-in or sign-up.
 
 ## 3. Find creators
 
@@ -64,8 +69,8 @@ recent posts; "—" when it cannot be measured, never 0), contact state and fres
 profile with a tab per platform, the evidence behind country and niche, and **Update info** (a paid refresh).
 
 **Contacts:** the card says whether an email or mobile is listed ("Email & mobile available", "Email available ·
-Verified/Unverified", "Mobile available", "Collab route in bio", "Not publicly listed") and where it was found. Revealing
-the value costs credits; owners and admins can remove revealed contacts.
+Verified/Unverified", "Mobile available", "Collab route in bio", "Not publicly listed") and where it was found. The value itself is never
+shown (paid reveal retired 6 Dec); use **Approach** to email the creator from MUSHIN, priced before you confirm.
 
 ## 5. Review or flag a creator
 
@@ -92,3 +97,27 @@ updates your first one while it is open. Your name is not shown to the review te
   reply. Staff answer in the same thread; you see *New reply* until you open it.
 - **Settings:** profile, team members and invitations, staff support access (owner/admin), data export and account
   deletion.
+
+## 8. Paid work with a creator through escrow (*local branch*, 26 Dec)
+
+1. On a creator's profile (or from Approach, or a campaign's creator terms) choose **Send funded offer**: the work, the
+   price and the deadline. Creators with a **Claimed** badge have proved the profile is theirs.
+2. When the creator accepts, pay the amount by bank or wallet transfer to MUSHIN's account, with the order's reference,
+   and send a photo of the receipt (jpeg, png or webp, at most 2.5 MB). MUSHIN staff match it against the statement; the order
+   then shows "Funds secured with MUSHIN — safe to produce."
+3. The creator delivers in the order's **Workroom** (Work, Messages, Changes, Money). **Approve** it, ask for a revision,
+   or open a dispute. If you do nothing, the work is approved automatically 72 hours after delivery (you are warned
+   24 hours before).
+4. After the order is finished you can leave a review; reviews cannot be edited.
+
+Contact details written in briefs, messages or reviews are hidden automatically. Money is held by MUSHIN until approval;
+**live money is OFF** on the local branch, so no real transfer is made. Commission, tax and timers are not final.
+
+## 9. If you are a creator (*local branch*, 26 Dec)
+
+Choose **Creator** on `/signup` or `/login` (the same sign-in can also be a brand). Accept the Creator Agreement, then
+claim your profile: by the email MUSHIN has on file, a one-time code in a DM or your bio, a screenshot, or (YouTube)
+signing in with Google when MUSHIN has set that up. Until your claim is verified your edits stay drafts; follower and
+engagement numbers are measured by MUSHIN and cannot be edited. Your pages: Profile, Rates, Audience, Past work,
+Messages, Orders and Payouts. A new payout account becomes usable 72 hours after you add it.
+

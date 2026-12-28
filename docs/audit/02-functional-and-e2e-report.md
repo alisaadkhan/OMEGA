@@ -7,7 +7,7 @@
 | API + packages unit | `npx vitest run --project unit` | **883 passed, 2 failed** of 885 (both "Test timed out in 5000ms" under full parallel load; both pass alone, 5/5) — TEST-001 |
 | API integration (real PostgreSQL 17, UTF-8, all 154 migrations, local Meilisearch) | `TEST_DATABASE_URL=…/mushin_test_claude_audit npx vitest run --project int` | see report 09 for the final count |
 | Frontend unit | `cd frontend && npx vitest run` | **25 files, 108 tests passed** |
-| Browser E2E (`scripts/e2e/run-suite.sh customer|staff`) | not run | **Blocked/Not Tested** — see §3 |
+| Browser E2E (`scripts/e2e/run-suite.sh customer\|staff`) | not run | **Blocked/Not Tested** — see §3 |
 
 ## 2. Feature coverage by integration tests (evidence from the run log)
 

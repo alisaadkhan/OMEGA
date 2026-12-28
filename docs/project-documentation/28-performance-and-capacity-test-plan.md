@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Document ID | MUSHIN-DOC-28 |
-| Version | 0.1 (first baseline) |
-| Created / last updated | 2026-12-25 / 2026-12-25 |
+| Version | 0.2 (after Stages 2–5) |
+| Created / last updated | 2026-12-25 / 2026-12-26 |
 | Status | Draft for owner review |
 | Owner role | Engineering |
 | Audience | Engineers, owner |
@@ -38,15 +38,37 @@ Peak database connections 11. The mix charged real credits: 422 spends, 49,895 c
 | Search | 20 simultaneous new searches, 1,000 credits | 8 paid, 12 refused, 948 spent, 52 left, 0 negative lots | PASS |
 | Approach | 20 simultaneous Approaches to one creator | 1 thread created (201), the rest 409 CONFLICT, 100 credits charged once | PASS |
 
+## Escrow money path (26 Dec, Stage 4, Verified)
+
+Harness `apps/api/src/modules/escrow/escrow-load.int.test.ts` on the disposable `mushin_test_perf` (same laptop): the
+services behind the routes with the real database, guards, triggers and ledger, from offer to payout. The HTTP layer
+is not in this measurement. Full table, races and query plans: `docs/audit/05-*` §8.
+
+| Orders | At a time | Wall | Orders/s | Deposit + verify p50 / p95 | Payout confirm p50 / p95 |
+|---|---|---|---|---|---|
+| 40 | 10 | 7.6 s | 5.24 | 494 / 746 ms | 36 / 66 ms |
+| 200 | 25 | 28.7 s | 6.96 | 1,222 / 1,630 ms | 311 / 672 ms |
+| 200 | 50 (spike) | 27.8 s | 7.20 | 2,307 / 2,617 ms | 253 / 481 ms |
+| 1,000 | 50 (volume) | 125.1 s | 7.99 | 2,311 / 2,743 ms | 1,870 / 3,752 ms |
+
+Every run: every order paid once, 3 postings per order, ledger sum 0, no deadlock. Races (two staff on one receipt or
+payout, double approval, withdraw against accept, 10 disputes split twice at once, one transfer reference from two
+brands): exactly one wins each time. At 1,000 orders no query is slow (timers 0.25 ms, payout queue 21.5 ms); timers
+and the payout queue scan `escrow.orders` (PERF-006, add partial indexes at tens of thousands of orders). Projection
+(labelled, not measured): about 25,000 complete orders an hour on one database; the manual bank-transfer checks, not
+the software, set the real limit.
+
 ## Bottleneck and next tests
 
 Throughput flattens near 65-70 requests per second: the single process is saturated (PERF-001). Next: the same
 stages against a Vercel Preview with a copy of staging data (needs approval), a 30-minute soak, and a spike from
-0 to 250 users. Frontend bundle (25 Dec): main chunk 798.58 kB, gzip 238.01 kB with `NODE_ENV=production`, identical to 24 Dec; a plain local
-build makes a development bundle of 1,130.67 kB, gzip 308.98 kB (PERF-005 in `docs/audit/11-*`).
+0 to 250 users. Frontend bundle (26 Dec, `990426d`): main chunk 763.15 kB, gzip 228.27 kB with `NODE_ENV=production`
+(25 Dec: 798.58 / 238.01 kB; Stage 3 made the escrow screens lazy chunks and marked `@mushin/contracts` side-effect
+free). A plain local build makes a development bundle (PERF-005 in `docs/audit/11-*`).
 
 ## Revision history
 
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-12-25 | First baseline, written from the repository at branch `feat/overnight-2026-12-24` (overnight CP-8) |
+| 0.2 | 2026-12-26 | Escrow money-path load, races and plans (Stage 4); bundle 763.15 kB |

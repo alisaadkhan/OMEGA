@@ -1,8 +1,9 @@
 # Data dictionary: `platform` schema
 
-Generated 2026-12-25 from the disposable test database (migrations up to `0157_escrow_foundation.sql`), commit `6b6b217`, by
+Generated 2026-12-26 from the disposable test database (migrations up to `0161_escrow_reference_chars.sql`), commit `5d98d80`, by
 `scripts/docs/generate-reference-docs.mjs`. Types, nullability, defaults, keys, RLS and triggers are read from the
 database catalogue (Verified). "Sensitive?" is a name-based flag for review, not a classification (Proposed).
+Long defaults, comments and checks are cut and end with "…"; the migration files hold the full text.
 
 ## `platform.alert_deliveries`
 
@@ -74,7 +75,7 @@ RLS: off · indexes: 1 · triggers: billing_settings_updated_at
 - Check: `CHECK (((meter_amber_pct >= 0) AND (meter_amber_pct <= 100)))`
 - Check: `CHECK (((meter_red_pct >= 0) AND (meter_red_pct <= 100)))`
 - Check: `CHECK (((testing_monthly_credits >= 0) AND (testing_monthly_credits <= 100000)))`
-- Check: `CHECK (((trial_entitlements IS NULL) OR ((trial_entitlements ?& ARRAY['audienceViewsPerMonth'::text, 'outreachEmailsPerMonth'::text, 'campaignLimit'::text, 'listLimit'::text, 'listMemberLimit'::text, 'liveRunLimit'::text, 'uploadLimit'::text, 'seatLimit'::text, 'exportRowsPerMonth'::text, 'export'::text]) AND ((trial_entitlements - ARRAY['audienceViewsPerMonth'::text, 'outreachEmailsPerMonth'::text, 'campaignLimit'::text, 'listLimit'::text, 'listMemberLimit'::text, 'liveRunLimit'::text, 'uploadLimit'::text, 'seatLimit'::text, 'exportRowsPerMonth'::text, 'export'::text]) = '{}'::jsonb) AND (jsonb_typeof((trial_entitlements -> 'export'::text)) = 'boolean'::text) AND (jsonb_typeof((trial_entitlements -> 'audienceViewsPerMonth'::text)) = ANY (ARRAY['number'::text, 'null'::text])) AND (jsonb_ty`
+- Check: `CHECK (((trial_entitlements IS NULL) OR ((trial_entitlements ?& ARRAY['audienceViewsPerMonth'::text, 'outreachEmailsPerMonth'::text, 'campaignLimit'::text, 'listLimit'::text, 'listMemberLimit'::text, 'liveRunLimit'::text, 'uploadLimit'::text, 'seatLimit'::text, 'exportRowsPerMonth'::text, 'export'::text]) AND ((trial_entitlements - ARRAY['audienceViewsPerMonth'::text, 'outreachEmailsPerMonth'::text, 'campaignLimit'::text, 'listLimit'::text, 'listMemberLimit'::text, 'liveRunLimit'::text, 'uploadLimit'::text, 'seatLimit'::text, 'exportRowsPerMonth'::text, 'export'::text]) = '{}'::jsonb) AND (jsonb_typeof((trial_entitlements -> 'export'::text)) = 'boolean'::text) AND (jsonb_typeof((trial_entitlements -> 'audienceViewsPerMonth'::text)) = ANY (ARRAY['number'::text, 'null'::text])) AND (jsonb_t…`
 - Check: `CHECK ((reservation_ttl_minutes > 0))`
 - Check: `CHECK ((search_min_credits >= 1))`
 - Check: `CHECK ((trial_credits > 0))`
@@ -83,6 +84,29 @@ RLS: off · indexes: 1 · triggers: billing_settings_updated_at
 - Check: `CHECK (id)`
 - Foreign key: `FOREIGN KEY (trial_plan_id) REFERENCES platform.plans(id)`
 - Primary key: `PRIMARY KEY (id)`
+
+## `platform.conduct_warnings`
+
+RLS: on (forced), 1 policies · indexes: 3 · triggers: conduct_warnings_append_only
+
+| Column | Type | Null | Default | Sensitive? | Comment |
+|---|---|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |  |  |
+| `user_id` | uuid | no |  |  |  |
+| `leakage_event_id` | uuid | no |  |  |  |
+| `warning_number` | smallint | no |  |  |  |
+| `issued_by_staff_id` | uuid | no |  |  |  |
+| `reason` | text | no |  |  |  |
+| `created_at` | timestamp with time zone | no | `now()` |  |  |
+
+- Check: `CHECK (((char_length(btrim(reason)) >= 3) AND (char_length(btrim(reason)) <= 500)))`
+- Check: `CHECK (((warning_number >= 1) AND (warning_number <= 50)))`
+- Foreign key: `FOREIGN KEY (issued_by_staff_id) REFERENCES staff.staff_users(id)`
+- Foreign key: `FOREIGN KEY (leakage_event_id) REFERENCES platform.leakage_events(id)`
+- Foreign key: `FOREIGN KEY (user_id) REFERENCES wp.users(id)`
+- Primary key: `PRIMARY KEY (id)`
+- Unique: `UNIQUE (leakage_event_id)`
+- Unique: `UNIQUE (user_id, warning_number)`
 
 ## `platform.creator_rate_history`
 
@@ -266,6 +290,39 @@ RLS: on (forced), 0 policies · indexes: 4
 - Primary key: `PRIMARY KEY (id)`
 - Unique: `UNIQUE (message_id)`
 
+## `platform.leakage_events`
+
+RLS: on (forced), 1 policies · indexes: 3 · triggers: leakage_events_guard
+
+| Column | Type | Null | Default | Sensitive? | Comment |
+|---|---|---|---|---|---|
+| `id` | uuid | no | `gen_random_uuid()` |  |  |
+| `actor` | text | no |  |  |  |
+| `user_id` | uuid | no |  |  |  |
+| `workspace_id` | uuid | yes |  |  |  |
+| `context` | text | no |  |  |  |
+| `context_id` | uuid | yes |  |  |  |
+| `kinds` | _text | no |  |  |  |
+| `masked_excerpt` | text | no |  |  |  |
+| `status` | text | no | `'pending_review'::text` |  |  |
+| `reviewed_by_staff_id` | uuid | yes |  |  |  |
+| `reviewed_at` | timestamp with time zone | yes |  |  |  |
+| `review_reason` | text | yes |  |  |  |
+| `created_at` | timestamp with time zone | no | `now()` |  |  |
+
+- Check: `CHECK (((cardinality(kinds) >= 1) AND (cardinality(kinds) <= 5)))`
+- Check: `CHECK (((reviewed_by_staff_id IS NULL) = (reviewed_at IS NULL)))`
+- Check: `CHECK (((status = 'pending_review'::text) = (reviewed_by_staff_id IS NULL)))`
+- Check: `CHECK ((actor = ANY (ARRAY['brand'::text, 'creator'::text])))`
+- Check: `CHECK ((char_length(masked_excerpt) <= 600))`
+- Check: `CHECK ((char_length(review_reason) <= 500))`
+- Check: `CHECK ((context = ANY (ARRAY['approach_message'::text, 'creator_reply'::text, 'creator_bio'::text, 'portfolio'::text, 'order_message'::text, 'order_review'::text])))`
+- Check: `CHECK ((status = ANY (ARRAY['pending_review'::text, 'warning_issued'::text, 'dismissed'::text])))`
+- Foreign key: `FOREIGN KEY (reviewed_by_staff_id) REFERENCES staff.staff_users(id)`
+- Foreign key: `FOREIGN KEY (user_id) REFERENCES wp.users(id)`
+- Foreign key: `FOREIGN KEY (workspace_id) REFERENCES wp.workspaces(id) ON DELETE CASCADE`
+- Primary key: `PRIMARY KEY (id)`
+
 ## `platform.niches`
 
 RLS: off · indexes: 2
@@ -323,7 +380,7 @@ RLS: off · indexes: 1 · triggers: plans_updated_at
 | `created_at` | timestamp with time zone | no | `now()` |  |  |
 | `updated_at` | timestamp with time zone | no | `now()` |  |  |
 
-- Check: `CHECK (((entitlements ?& ARRAY['audienceViewsPerMonth'::text, 'outreachEmailsPerMonth'::text, 'campaignLimit'::text, 'listLimit'::text, 'listMemberLimit'::text, 'liveRunLimit'::text, 'uploadLimit'::text, 'seatLimit'::text, 'exportRowsPerMonth'::text, 'export'::text]) AND ((entitlements - ARRAY['audienceViewsPerMonth'::text, 'outreachEmailsPerMonth'::text, 'campaignLimit'::text, 'listLimit'::text, 'listMemberLimit'::text, 'liveRunLimit'::text, 'uploadLimit'::text, 'seatLimit'::text, 'exportRowsPerMonth'::text, 'export'::text]) = '{}'::jsonb) AND (jsonb_typeof((entitlements -> 'export'::text)) = 'boolean'::text) AND (jsonb_typeof((entitlements -> 'audienceViewsPerMonth'::text)) = ANY (ARRAY['number'::text, 'null'::text])) AND (jsonb_typeof((entitlements -> 'outreachEmailsPerMonth'::text)) = `
+- Check: `CHECK (((entitlements ?& ARRAY['audienceViewsPerMonth'::text, 'outreachEmailsPerMonth'::text, 'campaignLimit'::text, 'listLimit'::text, 'listMemberLimit'::text, 'liveRunLimit'::text, 'uploadLimit'::text, 'seatLimit'::text, 'exportRowsPerMonth'::text, 'export'::text]) AND ((entitlements - ARRAY['audienceViewsPerMonth'::text, 'outreachEmailsPerMonth'::text, 'campaignLimit'::text, 'listLimit'::text, 'listMemberLimit'::text, 'liveRunLimit'::text, 'uploadLimit'::text, 'seatLimit'::text, 'exportRowsPerMonth'::text, 'export'::text]) = '{}'::jsonb) AND (jsonb_typeof((entitlements -> 'export'::text)) = 'boolean'::text) AND (jsonb_typeof((entitlements -> 'audienceViewsPerMonth'::text)) = ANY (ARRAY['number'::text, 'null'::text])) AND (jsonb_typeof((entitlements -> 'outreachEmailsPerMonth'::text)) =…`
 - Check: `CHECK ((charge_monthly_minor >= 0))`
 - Check: `CHECK ((charge_yearly_minor >= 0))`
 - Check: `CHECK ((display_monthly_minor >= 0))`

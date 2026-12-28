@@ -1,5 +1,6 @@
 /* global process, console, URL -- Node script */
-// Renders the documentation PDFs in docs/project-documentation/pdf/ from the Markdown sources (overnight CP-8, 25 Dec).
+// Renders the documentation PDFs in docs/project-documentation/pdf/ from the Markdown sources (overnight CP-8, 25 Dec;
+// edition 0.2 in Stage 6, 26 Dec).
 // Uses the locally installed Chrome through the playwright-core already installed for the customer E2E suite; it
 // installs nothing and makes no network request. Mermaid / PlantUML sources are printed as source text: no diagram
 // renderer is installed (visual diagram rendering is BLOCKED until the owner approves one).
@@ -10,18 +11,27 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
+// The edition printed on every title page and page header; change it with the documents' own version (Stage 6, 26 Dec).
+const EDITION = { version: "0.2", date: "2026-12-26", long: "26 December 2026" };
 const docs = join(repo, "docs/project-documentation");
 const out = join(docs, "pdf");
 const { chromium } = createRequire(join(repo, "scripts/e2e-customer/package.json"))("playwright-core");
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const inline = (s) =>
-  esc(s)
-    .replace(/`([^`]+)`/g, (_, c) => `<code>${c}</code>`)
+// Code spans are set aside first, so "*" or "**" inside code (paths like `escrow/*.int.test.ts`) is never read as
+// emphasis; single-asterisk *italic* was printed with its asterisks until 26 Dec (Stage 6 page check).
+const inline = (s) => {
+  const codes = [];
+  return esc(s)
+    .replace(/`([^`]+)`/g, (_, c) => `\uE000${codes.push(c) - 1}\uE000`)
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^\w*\\])\*(?=\S)([^*]*?\S)\*(?![\w*])/g, "$1<em>$2</em>")
     .replace(/~~([^~]+)~~/g, "<del>$1</del>")
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "[image: $1]")
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "<span class=\"link\">$1</span>");
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "<span class=\"link\">$1</span>")
+    // Break points after / . _ - so a file name wraps between its parts ("lifecycle." | "test"), never mid-part.
+    .replace(/\uE000(\d+)\uE000/g, (_, n) => `<code>${codes[n].replace(/([/._-])/g, "$1<wbr>")}</code>`);
+};
 const cells = (row) => row.trim().replace(/^\|/, "").replace(/\|$/, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
 
 /** Minimal Markdown: headings, paragraphs, lists, tables, fenced code, block quotes. Enough for these documents. */
@@ -75,13 +85,18 @@ const css = `
   body { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.5pt; color: #111; line-height: 1.4; }
   h1 { font-size: 20pt; margin: 0 0 6pt; } h2 { font-size: 15pt; margin: 18pt 0 6pt; border-bottom: 1px solid #ccc; }
   h3 { font-size: 12pt; margin: 12pt 0 4pt; } h4, h5, h6 { font-size: 10.5pt; margin: 10pt 0 4pt; }
+  /* A heading never ends a page, and its first paragraph stays with what follows (the dictionary's "RLS: …" line and
+     its table); 36 headings were left alone at a page bottom in the 25 Dec files. */
+  h1, h2, h3, h4, h5, h6 { break-after: avoid; break-inside: avoid; }
+  h2 + p, h3 + p, h4 + p { break-after: avoid; }
   table { border-collapse: collapse; width: 100%; margin: 6pt 0; table-layout: auto; }
   thead { display: table-header-group; } tr { page-break-inside: avoid; }
-  /* break-word, not anywhere: a column is never squeezed below one whole word ("C-1" and "Technical" were split, 25 Dec);
-     long paths still wrap because code keeps overflow-wrap: anywhere. */
+  /* break-word, not anywhere: a column is never squeezed below one whole word ("C-1" and "Technical" were split, 25 Dec).
+     Code wraps at its <wbr> points after / . _ - (break-word too: "breakit.mj|s" and "lifecycle.t|est" were split until
+     26 Dec); a part longer than its column still breaks rather than overflow. */
   th, td { border: 1px solid #bbb; padding: 3pt 4pt; vertical-align: top; text-align: left; overflow-wrap: break-word; }
   th { background: #eef1f6; }
-  code { font-family: Consolas, "Courier New", monospace; font-size: 8.5pt; background: #f3f3f3; padding: 0 2pt; overflow-wrap: anywhere; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 8.5pt; background: #f3f3f3; padding: 0 2pt; overflow-wrap: break-word; }
   pre { font-family: Consolas, "Courier New", monospace; font-size: 8pt; background: #f6f6f6; border: 1px solid #ddd; padding: 6pt; white-space: pre-wrap; overflow-wrap: anywhere; }
   .doc { page-break-before: always; } .title { page-break-after: always; padding-top: 60mm; }
   .title h1 { font-size: 28pt; } .meta { color: #444; } .toc li { margin: 2pt 0; } .note { color: #8a4b00; }
@@ -90,8 +105,9 @@ const css = `
 const read = (p) => readFileSync(join(repo, p), "utf8");
 const diagramFiles = readdirSync(join(docs, "diagrams")).filter((f) => /\.(mmd|puml)$/.test(f)).sort();
 const diagramSection = () =>
-  `<h2>Diagram sources</h2><p class="note">Rendering BLOCKED: no Mermaid or PlantUML renderer is installed, and installing one
-  needs the owner's approval. The editable sources below are authoritative; render them with any Mermaid / PlantUML tool.</p>` +
+  `<h2>Diagram sources</h2><p class="note">Not rendered (NEEDS APPROVAL): no Mermaid or PlantUML renderer is installed, and
+  installing or running one needs the owner's approval. The editable sources below are authoritative and were checked against
+  the code and a database at migration 0161 on 26 Dec; render them with any Mermaid / PlantUML tool.</p>` +
   diagramFiles.map((f) => `<h3>${esc(f)}</h3><pre>${esc(read(`docs/project-documentation/diagrams/${f}`))}</pre>`).join("");
 
 const pd = (f) => `docs/project-documentation/${f}`;
@@ -128,7 +144,7 @@ for (const pack of packs) {
   });
   const toc = `<h2>Contents</h2><ol class="toc">${sections.map((s) => `<li>${inline(s.title)} <span class="meta">(${esc(s.p)})</span></li>`).join("")}${pack.diagrams ? "<li>Diagram sources</li>" : ""}</ol>`;
   const page = `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body>
-    <div class="title"><h1>${esc(pack.title)}</h1><p class="meta">MUSHIN · documentation baseline 0.1 · 25 December 2026 · Status: draft for owner review</p>
+    <div class="title"><h1>${esc(pack.title)}</h1><p class="meta">MUSHIN · documentation ${EDITION.version} · ${EDITION.long} · Status: draft for owner review</p>
     <p class="meta">Rendered from the Markdown sources in the repository (branch feat/overnight-2026-12-24). The Markdown files are authoritative.</p>${toc}</div>
     ${sections.map((s) => s.html).join("\n")}${pack.diagrams ? `<section class="doc">${diagramSection()}</section>` : ""}</body></html>`;
   const tab = await browser.newPage();
@@ -136,7 +152,7 @@ for (const pack of packs) {
   await tab.pdf({
     path: join(out, pack.file), format: "A4", printBackground: true, displayHeaderFooter: true,
     margin: { top: "18mm", bottom: "18mm", left: "14mm", right: "14mm" },
-    headerTemplate: `<div style="font-size:7pt;color:#666;width:100%;padding:0 14mm;">MUSHIN · ${esc(pack.title)} · v0.1 · 2026-12-25</div>`,
+    headerTemplate: `<div style="font-size:7pt;color:#666;width:100%;padding:0 14mm;">MUSHIN · ${esc(pack.title)} · v${EDITION.version} · ${EDITION.date}</div>`,
     footerTemplate: `<div style="font-size:7pt;color:#666;width:100%;padding:0 14mm;text-align:right;">Page <span class="pageNumber"></span> of <span class="totalPages"></span></div>`,
   });
   await tab.close();

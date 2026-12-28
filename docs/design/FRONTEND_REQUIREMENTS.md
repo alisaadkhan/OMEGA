@@ -5,6 +5,17 @@ what is still missing. Reconciled on 2026-10-21 against the code (branch
 `feat/internal-completion-and-search-acceptance`) and the canonical pack
 (`MUSHIN_RECONCILED_DOCUMENTATION_CANDIDATE/frontend/`: page inventory, page-by-page spec, staff spec).
 
+> **Update 26 Dec 2026 (Stage 6).** This register is from 21 Oct and is not rewritten here. Since then: clean addresses
+> (no `#/`, 8 Dec), the staff console moved to `/_omega_`, contact reveal was retired (6 Dec), and on the local branch
+> `feat/overnight-2026-12-24` (not live) three items of §2.6 were built: creator profile claiming and the creator
+> portal (`/creator/*`), the brand-to-creator marketplace with escrow orders (`/dashboard` Orders, the Workroom), and
+> reviews after a finished order. Their requirements, tests and results are in
+> `docs/project-documentation/10-software-requirements-specification.md` (FR-33 to FR-45) and
+> `docs/completion/E2E_COVERAGE_MATRIX.md` (rows 22–29). Design tokens stayed the same (`#0A0F24`, `#06B6D4`, `#0E7490`
+> for text on light, Plus Jakarta Sans, 375–1440 px). The staff console was redesigned in late November (menu:
+> `frontend/src/app/components/staff/nav.ts`); rows ADM-01, 05, 07, 09, 10, 11 and 13 are corrected where a page or
+> rule changed, and the other ADM rows keep their October wording.
+
 **Companion:** `FIGMA_UI_SPEC.md` holds the visual design detail: tokens, components, real copy and every message.
 This document is the requirement and status register; where the two overlap, this one decides *whether* a page should
 exist, and the Figma spec decides *how* it looks.
@@ -111,19 +122,19 @@ the code.
 
 | ID | Page | Roles | Status | Must do | Still missing |
 |---|---|---|---|---|---|
-| ADM-01 | Staff sign-in, TOTP, security keys, enrolment | all | BUILT | Password, 6-digit code, invalid or expired code, locked, enrolment code, security-key step-up | **IP allow-list** screen and errors (SHOULD BUILD, P2; spec page 19) |
+| ADM-01 | Staff sign-in and TOTP | all | BUILT | Password, 6-digit code when the account has two-factor on, invalid or expired code, locked. Security keys, enrolment codes and key step-up were removed on 9 Dec (owner) | **IP allow-list** screen and errors (SHOULD BUILD, P2; spec page 19) |
 | ADM-02 | Operations overview | all | BUILT | Backlog, failures, provider status, alerts; "not instrumented" where data is absent | — |
 | ADM-03 | Jobs (inspector with step trail) | all (actions: Admin+) | BUILT | Filters, detail and trail, re-dispatch, stop | — |
 | ADM-04 | Workspaces lookup | all | BUILT | Redacted for Support | — |
-| ADM-05 | Workspace access (consent-based) | all | BUILT | Request with a purpose; the owner approves; time-boxed, read-only, audited | — |
+| ADM-05 | Workspace access (consent-based) | all | API only (checked 26 Dec) | Request with a purpose; the owner approves; time-boxed, read-only, audited. The customer grants it in Settings; the redesigned console has no page to ask | — |
 | ADM-06 | Support queue | all | BUILT | Take or assign, reply, internal notes, status | — |
-| ADM-07 | Trial requests and feedback | all (decide: Super Admin) | BUILT | Approve with step-up, reject with a note, mark called; feedback list and CSV (Super Admin) | — |
+| ADM-07 | Trial requests and feedback | all (decide: every staff role, owner 30 Nov) | BUILT | Approve, reject with a note, mark called; feedback list and CSV (Super Admin) | — |
 | ADM-08 | Providers | Admin+ | BUILT | Pause or resume providers (the kill switch), budgets, spend, test alert | Editing spend and concurrency caps from the UI (SHOULD BUILD, P3; configuration today) |
-| ADM-09 | Removal requests | Admin+ | BUILT | Approve (erase) or reject with confirmation | — |
-| ADM-10 | Approvals (four-eyes) | Admin+ | BUILT | Credit grants, staff changes, Super Admin co-sign, "cannot decide your own request" | — |
-| ADM-11 | Staff directory and management | Admin+ (changes: Super Admin) | BUILT, GAPS | Add staff (always Support), role change and suspend through approval; an approved suspension or role change ends all of that person's sessions at once; `scripts/revoke-staff-sessions.ts` ends everyone's | Revoking one person's sessions *without* suspending them needs a new approval action, a staff-contract extension (P3, with ADM-15); an **MFA compliance** view (SHOULD BUILD, P3) |
+| ADM-09 | Removal requests | Admin+ | API and script only (checked 26 Dec) | Approve (erase) or reject with confirmation. No console page: the owner uses `scripts/removal-review.ts` | — |
+| ADM-10 | Approvals (four-eyes) | Admin+ | Page removed 29 Nov | Credit grants, staff changes, Super Admin co-sign, "cannot decide your own request". Staff changes are now one step for the CEO; an Admin's credit grant still becomes a request that no page lists | — |
+| ADM-11 | Staff directory and management | Admin+ (changes: Super Admin) | BUILT, GAPS | Add staff (always Support), role change and suspend through an approval record that the CEO's own request approves in the same step (Staff Team, 29 Nov); an approved suspension or role change ends all of that person's sessions at once; `scripts/revoke-staff-sessions.ts` ends everyone's | Revoking one person's sessions *without* suspending them needs a new approval action, a staff-contract extension (P3, with ADM-15); an **MFA compliance** view (SHOULD BUILD, P3) |
 | ADM-12 | Audit log | Admin+ | BUILT, GAPS | Filters, up to 500 rows, append-only | Paging past 500 rows with a tie-safe cursor (SHOULD BUILD, P3) |
-| ADM-13 | Security keys | all | BUILT | Register and remove, step-up confirmation | — |
+| ADM-13 | Security keys | all | Removed 9 Dec | Hardware keys and passkeys were removed by the owner; the page is gone. Old audit entries still show as "Added a passkey" | — |
 | ADM-14 | Reconciliation: credit-ledger discrepancies, billing webhooks, provider health and latency, backups | Admin+ | SHOULD BUILD | Read-only queues; "Not instrumented" where no telemetry exists, never a default green badge | The whole page group (spec page 23; P2, after hosting) |
 | ADM-15 | Global governance: feature flags, global caps, incidents | Super Admin | SHOULD BUILD | Disabled until the staff contract and tests exist; MFA and audit for every change | The whole page group (spec page 22; P3) |
 
@@ -142,7 +153,7 @@ Still missing:
 ### 2.6 Deferred: never shown as active features
 
 Creator profile claiming and creator dashboards · brand-to-creator marketplace · deals and protected payments ·
-reputation and ratings · AI audience demographics as a product · inbox sync, reply tracking, automated sequences ·
+reputation and ratings (the first four built on the local branch, 26 Dec; see the update at the top) · AI audience demographics as a product · inbox sync, reply tracking, automated sequences ·
 campaign tasks and reminders. If any appears in the UI at all, it is a "Planned" label with no active button.
 
 ## 3. Prioritised frontend backlog (SHOULD BUILD)

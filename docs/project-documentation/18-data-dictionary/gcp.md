@@ -1,8 +1,9 @@
 # Data dictionary: `gcp` schema
 
-Generated 2026-12-25 from the disposable test database (migrations up to `0157_escrow_foundation.sql`), commit `6b6b217`, by
+Generated 2026-12-26 from the disposable test database (migrations up to `0161_escrow_reference_chars.sql`), commit `5d98d80`, by
 `scripts/docs/generate-reference-docs.mjs`. Types, nullability, defaults, keys, RLS and triggers are read from the
 database catalogue (Verified). "Sensitive?" is a name-based flag for review, not a classification (Proposed).
+Long defaults, comments and checks are cut and end with "…"; the migration files hold the full text.
 
 ## `gcp.audience_estimates`
 
@@ -147,7 +148,7 @@ RLS: off · indexes: 2
 | `last_seen_at` | timestamp with time zone | no | `now()` |  |  |
 
 - Check: `CHECK ((length(url) <= 300))`
-- Check: `CHECK ((platform = ANY (ARRAY['instagram'::text, 'tiktok'::text, 'youtube'::text, 'website'::text])))`
+- Check: `CHECK ((platform = ANY (ARRAY['instagram'::text, 'tiktok'::text, 'youtube'::text, 'facebook'::text, 'website'::text])))`
 - Check: `CHECK ((source = ANY (ARRAY['bio'::text, 'profile_link'::text, 'video_description'::text, 'post_caption'::text, 'youtube_channel_description'::text, 'manual'::text, 'manual_staff_link'::text])))`
 - Foreign key: `FOREIGN KEY (creator_id) REFERENCES gcp.creators(id) ON DELETE CASCADE`
 - Primary key: `PRIMARY KEY (id)`
@@ -155,7 +156,7 @@ RLS: off · indexes: 2
 
 ## `gcp.creator_profiles`
 
-RLS: off · indexes: 3 · triggers: creator_profiles_updated_at, creator_profiles_youtube_last_post
+RLS: off · indexes: 4 · triggers: creator_profiles_updated_at, creator_profiles_youtube_last_post
 
 | Column | Type | Null | Default | Sensitive? | Comment |
 |---|---|---|---|---|---|
@@ -206,12 +207,17 @@ RLS: off · indexes: 3 · triggers: creator_profiles_updated_at, creator_profile
 | `posts_per_week` | double precision | yes |  |  |  |
 | `posting_measured_at` | timestamp with time zone | yes |  |  |  |
 | `engagement_per_view` | double precision | yes |  |  |  |
+| `added_via` | text | no | `'catalogue'::text` |  |  |
+| `canonical_platform_id` | text | yes |  |  |  |
+| `pending_creator_verification` | boolean | no | `false` |  |  |
 
 - Check: `CHECK ((((country_status = ANY (ARRAY['pakistan'::text, 'foreign'::text])) AND (country IS NOT NULL) AND (country_source IS NOT NULL)) OR ((country_status = ANY (ARRAY['unknown'::text, 'conflicting'::text])) AND (country IS NULL) AND (country_source IS NULL))))`
+- Check: `CHECK (((NOT pending_creator_verification) OR (added_via = 'creator'::text)))`
 - Check: `CHECK (((avatar_key IS NULL) OR (char_length(avatar_key) <= 300)))`
 - Check: `CHECK (((avatar_url IS NULL) OR (char_length(avatar_url) <= 2000)))`
 - Check: `CHECK (((bio IS NULL) OR (length(bio) <= 2000)))`
 - Check: `CHECK (((caption_country_evidence IS NULL) OR (char_length(caption_country_evidence) <= 300)))`
+- Check: `CHECK (((char_length(canonical_platform_id) >= 1) AND (char_length(canonical_platform_id) <= 100)))`
 - Check: `CHECK (((country IS NULL) OR (country ~ '^[A-Z]{2}$'::text)))`
 - Check: `CHECK (((country_confidence IS NULL) OR (country_confidence = ANY (ARRAY['high'::text, 'medium'::text, 'low'::text]))))`
 - Check: `CHECK (((country_reason IS NULL) OR (length(country_reason) <= 300)))`
@@ -228,6 +234,7 @@ RLS: off · indexes: 3 · triggers: creator_profiles_updated_at, creator_profile
 - Check: `CHECK (((performance_views_sample IS NULL) OR ((performance_views_sample >= 0) AND (performance_views_sample <= 50))))`
 - Check: `CHECK (((post_locations IS NULL) OR (cardinality(post_locations) <= 30)))`
 - Check: `CHECK (((posts_per_week IS NULL) OR (posts_per_week >= (0)::double precision)))`
+- Check: `CHECK ((added_via = ANY (ARRAY['catalogue'::text, 'creator'::text, 'staff'::text, 'brand_url'::text])))`
 - Check: `CHECK ((availability = ANY (ARRAY['available'::text, 'temporarily_unavailable'::text, 'missing_unconfirmed'::text, 'not_found'::text, 'private'::text])))`
 - Check: `CHECK ((avg_comments >= 0))`
 - Check: `CHECK ((avg_likes >= 0))`
@@ -236,7 +243,7 @@ RLS: off · indexes: 3 · triggers: creator_profiles_updated_at, creator_profile
 - Check: `CHECK ((followers >= 0))`
 - Check: `CHECK ((following >= 0))`
 - Check: `CHECK ((length(canonical_url) <= 500))`
-- Check: `CHECK ((platform = ANY (ARRAY['instagram'::text, 'tiktok'::text, 'youtube'::text])))`
+- Check: `CHECK ((platform = ANY (ARRAY['instagram'::text, 'tiktok'::text, 'youtube'::text, 'facebook'::text])))`
 - Check: `CHECK ((posts >= 0))`
 - Foreign key: `FOREIGN KEY (creator_id) REFERENCES gcp.creators(id) ON DELETE CASCADE`
 - Primary key: `PRIMARY KEY (id)`
@@ -293,7 +300,7 @@ RLS: off · indexes: 1
 | `created_at` | timestamp with time zone | no | `now()` |  |  |
 | `banned_creator_id` | uuid | yes |  |  |  |
 
-- Check: `CHECK ((platform = ANY (ARRAY['instagram'::text, 'tiktok'::text, 'youtube'::text])))`
+- Check: `CHECK ((platform = ANY (ARRAY['instagram'::text, 'tiktok'::text, 'youtube'::text, 'facebook'::text])))`
 - Check: `CHECK ((url_hash ~ '^[0-9a-f]{64}$'::text))`
 - Foreign key: `FOREIGN KEY (banned_creator_id) REFERENCES gcp.creators(id) ON DELETE SET NULL`
 - Foreign key: `FOREIGN KEY (removal_request_id) REFERENCES gcp.removal_requests(id)`
@@ -404,7 +411,7 @@ RLS: off · indexes: 4 · triggers: creators_updated_at, staff_notify_creator_re
 - Check: `CHECK ((niche_confidence = ANY (ARRAY['high'::text, 'medium'::text, 'low'::text])))`
 - Check: `CHECK ((niche_status = ANY (ARRAY['classified'::text, 'variety'::text, 'unknown'::text])))`
 - Check: `CHECK ((platform_country ~ '^[A-Z]{2}$'::text))`
-- Check: `CHECK ((primary_platform = ANY (ARRAY['instagram'::text, 'tiktok'::text, 'youtube'::text])))`
+- Check: `CHECK ((primary_platform = ANY (ARRAY['instagram'::text, 'tiktok'::text, 'youtube'::text, 'facebook'::text])))`
 - Check: `CHECK ((stated_country ~ '^[A-Z]{2}$'::text))`
 - Check: `CHECK ((status = ANY (ARRAY['active'::text, 'merged'::text, 'removal_requested'::text, 'erased'::text, 'hidden'::text, 'trashed'::text])))`
 - Foreign key: `FOREIGN KEY (hidden_by_staff_id) REFERENCES staff.staff_users(id)`

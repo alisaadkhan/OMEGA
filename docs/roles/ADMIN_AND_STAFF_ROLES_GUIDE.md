@@ -1,38 +1,51 @@
 # Admin and Super Admin guide
 
+> **Updated 26 Dec 2026 (Stage 6).** Corrected against the code on branch `feat/overnight-2026-12-24`: clean addresses
+> (no `#/`, owner 8 Dec), the staff console at `/_omega_` (owner 22 Nov), contact reveal retired (owner 6 Dec), hardware
+> keys and passkeys removed (owner 9 Dec; staff use a password, plus an authenticator code when two-factor is on). Sections marked *local branch* describe
+> the creator portal and escrow, which are built and tested locally but **not live** (not pushed, not deployed).
+
 Who this is for: MUSHIN staff with the **Admin** (operations) or **Super Admin** (platform owner) role. Both can do
-everything Support can (see SUPPORT_ROLE_GUIDE.md). MUSHIN has no separate "Reviewer" role: creator review and catalogue
-decisions are Admin work.
+everything Support can (see SUPPORT_ROLE_GUIDE.md), including the creator checks Support has done since 30 Nov. MUSHIN
+has no separate "Reviewer" role. Source of truth: `apps/api/src/modules/staff/permissions.ts` and the console menu in
+`frontend/src/app/components/staff/nav.ts`.
 
-## Sign in and the security key
+## Sign in and two-factor
 
-- Sign in at `#/staff/login` with password and authenticator code. Admins land on the **Overview**.
-- Every Admin and Super Admin action needs a **hardware security key** (WebAuthn) confirmed in the current session;
-  TOTP alone is never enough. Register the key in **Security** with the one-time enrolment code issued with the
-  account, then use **Confirm with security key** when an admin section asks. Without it, admin sections show no data
-  and the API answers `403 hardware_key_required`.
+- Sign in at `/_omega_` with your password, and the authenticator code when two-factor is on (it is on for accounts
+  made before 9 Dec; **Settings** turns it on or off). Admins land on the **Overview**.
+- Hardware security keys and passkeys were removed on 9 Dec (owner). Viewing needs only the role. Creator Checks
+  changes, rate catalogue changes, Creator Inbox replies and, on the local branch, claim, demographics, contact-sharing
+  and every Marketplace decision need a sign-in with two-factor (`TWO_FACTOR_ACTIONS` in
+  `apps/api/src/modules/staff/permissions.ts`); without it the API answers `403 two_factor_required`.
 
 ## Admin sections
 
-| Section | Admin work |
+| Section | Admin work (Super Admin where marked) |
 |---|---|
-| **Overview, Jobs** | Retry or cancel a discovery job (with a reason); read provider health. |
-| **Providers** | Status and spend against each cap; pause or resume a provider (audited). |
-| **Catalogue review** | Decide a creator's **country** (with evidence), clear a wrongly flagged **organisation** (a person, back in search), clear a wrong **possible-minor** flag (with a reason). |
-| **Creator flags** | Customer reports from search and Live Discovery (below). |
-| **Removal requests** | Review creators' data-removal requests: remove and add to the do-not-re-add list, or reject with a reason. |
-| **Approvals** | Request or approve high-impact actions that need a second person (credit grants, role changes); you never approve your own request. |
-| **Reviews, Usage** | Product feedback and usage analytics. |
-| **Staff, Audit log** | Read the staff directory; search the tamper-evident audit log of every staff action. |
-| **Support queue** | Everything Support does, plus assigning tickets to anyone. |
+| **Overview** | Platform health; retry or cancel a discovery job (with a reason); provider status and spend against each cap, pause or resume a provider (audited); send a test alert. |
+| **Users** | What Support sees, plus suspend or restore an account (with a reason). Adding credits: a Super Admin's grant applies at once; an Admin's becomes a request for a second person, and since 29 Nov no console page lists those requests. Assigning a plan: Super Admin. |
+| **Subscriptions** | Subscription totals and bank-transfer receipts. Approving or rejecting a transfer and changing prices: Super Admin. |
+| **Tickets** | Everything Support does, plus assigning tickets to anyone. |
+| **YouTube Creators** | Channels waiting for a refresh and who asked; **Refresh now** (official API only, a daily cap per staff member, audited). |
+| **Creator Checks**, **Reported Profiles** | As Support (country, organisation, possible minor, reports; two-factor), plus removing a creator from the catalogue. |
+| **Staff Team** | Read the staff directory; reset a Support member's password (the CEO resets Admins). Adding staff, changing a role and suspending: Super Admin, in one step, audited. |
+| **Activity Log** | Search the tamper-evident audit log of every staff action. |
+| **Outreach** | Every creator approached and by whom; the message content: Super Admin. |
+| **Rate Questions** | The creator rate catalogue and rate questions (changes need two-factor). |
+| **Creator Inbox** | The creator mailbox list; opening a message and replying: Super Admin, with two-factor. |
+| **Emails** | Preview every email and send a test to yourself. |
 
-## Creator flags (customer reports)
+Data-removal requests from the public form have no console page: the owner reviews them with `npm run removal-review`
+(`scripts/removal-review.ts`), and a named creator is hidden from every customer surface as soon as the request arrives.
+
+## Reported Profiles (customer reports)
 
 Each open flag shows the creator, the reason, the customer's note, where it was reported (database search or Live
 Discovery), how many open flags and confirmations the creator has, and never who reported it. Write a short note (what
 was done or why), then:
 
-- **Resolve:** the problem is fixed (for example the country was set in Catalogue review).
+- **Resolve:** the problem is fixed (for example the country was set in Creator Checks).
 - **Exclude as…** a celebrity, brand, shop, media outlet, fan page or company: the creator gets a staff account type,
   leaves search after re-indexing, and neither the rules nor the AI review ever change it back.
 - **Dismiss:** the report was wrong.
@@ -43,8 +56,9 @@ Every decision is recorded in the audit log (`catalogue.flag_resolve`, `catalogu
 ## Super Admin only
 
 - **Staff management:** create staff accounts (one-time password and authenticator secret shown once for a hand-over),
-  change roles and suspend accounts, through approvals where a second person is required.
-- **Trials:** approve, reject and look up founder-assisted trials; read trial feedback.
+  change roles and suspend accounts, in one step on Staff Team (audited; no second person since 29 Nov).
+- **Trial feedback:** read what trial users said. Approving, rejecting and looking up trials is open to every staff
+  role (owner, 30 Nov).
 - **Support performance:** response and resolution times per staff member.
 
 ## Catalogue operations (run by the operations owner, not from the console)
@@ -73,3 +87,25 @@ These run as scripts against the local catalogue and, after approval, staging:
   raw provider answers expire on their own schedule.
 - **Exports for the owner:** `scripts/catalog/export-catalogue.ts` (qualified and disqualified accounts; contact details
   and YouTube data: never committed).
+
+## Creator portal queues (*local branch*, 26 Dec)
+
+- **Creator Claims** (all staff): claims waiting for review, with the proof (screenshot, code, link) and the
+  look-alike handle and protected-minor checks. Approve or refuse; each decision is audited.
+- **Demographics** (all staff): audiences reported by creators, with the proof screenshot; approve or refuse.
+- **Contact Sharing** (read: all staff; warn or dismiss: Admin and Super Admin): phone numbers, emails, handles and
+  messaging links the masker hid in creator and order text. A warning counts toward the 2026-12-14 two-warning rule.
+
+## Marketplace (*local branch*, 26 Dec; live money OFF)
+
+| Page | Admin | Super Admin |
+|---|---|---|
+| Escrow & Deposits: waiting receipts, refunds, ledger check, timers preview / run | read, run timers | verify or refuse a deposit (match it against the bank statement first), confirm refunds |
+| Payouts & Holds | read | verify payout methods, confirm payouts after sending the transfer by hand |
+| Disputes | read | settle: full release, full refund, or a split (preview first) |
+| Reviews | hide / show | hide / show |
+| Marketplace Policy | read | change numbers; each shows `REQUIRES_FOUNDER_CONFIRMATION` until the founder confirms |
+
+The **Live money** banner stays OFF: no page or role can switch it on. While it is off every money step refuses, so
+no real deposit, refund or payout can happen. Whether money decisions should be split between people is a founder
+decision.

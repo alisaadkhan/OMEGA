@@ -3,13 +3,14 @@
 | Field | Value |
 |---|---|
 | Document ID | MUSHIN-DOC-00 |
-| Version | 0.1 (first baseline) |
-| Created / last updated | 2026-12-25 / 2026-12-25 |
+| Version | 0.2 (after Stages 2–5) |
+| Created / last updated | 2026-12-25 / 2026-12-26 |
 | Status | Draft for owner review |
 | Owner role | Engineering |
 | Audience | Everyone |
 
-This package is the 25 Dec 2026 documentation baseline. It **links** to existing canonical documents instead of
+This package is the 25 Dec 2026 documentation baseline, updated on 26 Dec (Stage 6) for the creator portal and
+escrow built on the local branch (Stages 2–3), the Stage 4 verification results and the Stage 5 diagrams. It **links** to existing canonical documents instead of
 copying them (`docs/README.md` names the canonical source per subject). Status: **Created** (new here),
 **Generated** (by `scripts/docs/generate-reference-docs.mjs`), **Linked** (existing document is the source),
 **Partial**, **Omitted** (with reason). Nothing planned is described as built.
@@ -26,15 +27,15 @@ copying them (`docs/README.md` names the canonical source per subject). Status: 
 | 08 | Glossary and domain model | Created | `08-glossary-and-domain-model.md` |
 | 09 | Product requirements | Linked | `docs/design/FRONTEND_REQUIREMENTS.md`, `02-product-vision-and-scope.md` |
 | 10 | Software requirements specification | Created (as built) | `10-software-requirements-specification.md` |
-| 11 | Use cases | Partial | `diagrams/use-cases.puml`, `docs/roles/` guides |
+| 11 | Use cases | Partial | `diagrams/use-cases.puml` (19 use cases incl. creator portal and escrow), `docs/roles/` guides |
 | 12 | User stories and acceptance criteria | Linked | `docs/readiness/acceptance-matrix.md`, `docs/completion/E2E_COVERAGE_MATRIX.md` |
-| 13 | Business processes and workflows | Partial | `diagrams/seq-catalogue-search.mmd`, state diagrams, `docs/completion/SYSTEM_AUDIT_AND_MECHANICS_REPORT.md` |
+| 13 | Business processes and workflows | Partial | `diagrams/seq-catalogue-search.mmd`, `diagrams/state-creator-claim.mmd`, `diagrams/state-escrow-order.mmd` (generated from the code), `docs/completion/SYSTEM_AUDIT_AND_MECHANICS_REPORT.md` |
 | 14 | Requirements traceability matrix | Created + Linked | `14-requirements-traceability-matrix.md`, `docs/completion/REQUIREMENTS_TRACEABILITY.md` |
 | 15 | System architecture | Created | `15-system-architecture.md` |
 | 16 | Architecture decision records | Linked | `docs/readiness/adr-0001-target-architecture.md`, `docs/completion/DECISION_LOG.md` |
 | 17 | Database design | Created | `17-database-design.md` |
-| 18 | Data dictionary | Generated | `18-data-dictionary/` (7 schemas, 127 tables, 1,369 columns) |
-| 19 | API specification | Generated (inventory; no OpenAPI file) | `19-api-route-inventory.md` (249 routes) |
+| 18 | Data dictionary | Generated | `18-data-dictionary/` (7 schemas, 145 tables, 1,565 columns at 0161) |
+| 19 | API specification | Generated (inventory; no OpenAPI file) | `19-api-route-inventory.md` (309 routes) |
 | 20 | Integration specification | Linked | `docs/completion/TECHNOLOGY_INVENTORY.md`, `diagrams/c4-context.mmd` |
 | 21 | UI/UX and navigation | Linked | `docs/design/FIGMA_UI_SPEC.md`, `docs/design/FRONTEND_REQUIREMENTS.md` |
 | 22 | Data flow and classification | Partial | `diagrams/dataflow.mmd`, `25-privacy-and-data-protection.md` |
@@ -47,7 +48,7 @@ copying them (`docs/README.md` names the canonical source per subject). Status: 
 | 29 | Reliability and resilience | Linked | `docs/audit/06-reliability-and-resilience-report.md` |
 | 30 | Accessibility | Partial | axe checks in the customer E2E (`scripts/e2e-customer/journey.mjs`); no standalone audit |
 | 31 | Development and contribution | Linked | `README.md`, `docs/readiness/local-setup.md` |
-| 32 | Environment and configuration | Generated | `32-environment-variables.md` (161 names, no values) |
+| 32 | Environment and configuration | Generated | `32-environment-variables.md` (165 names, no values) |
 | 33 | CI/CD and release | Linked | `.github/workflows/ci.yml`, `docs/completion/RELEASE_READINESS.md` |
 | 34 | Deployment and rollback | Linked | `docs/completion/RUNBOOK.md` |
 | 35 | Operations and troubleshooting | Linked | `docs/completion/RUNBOOK.md`, `docs/readiness/worker-operator-runbook.md` |
@@ -63,7 +64,8 @@ copying them (`docs/README.md` names the canonical source per subject). Status: 
 | — | Traceability and gap report | Created | `99-traceability-and-gap-report.md` |
 
 Phase 2A/2B designs: `docs/architecture/creator-portal-phase-2a.md`, `docs/architecture/escrow-phase-2b.md`,
-`docs/architecture/ai-review.md`. Diagrams (editable sources): `diagrams/` (12 Mermaid, 1 PlantUML).
+`docs/architecture/ai-review.md`. Diagrams (editable sources): `diagrams/` (12 Mermaid, 1 PlantUML), checked against the
+code at 0161 on 26 Dec; not rendered (no renderer approved). Run log of Stages 2–6: `docs/project/SEQUENTIAL_RUN_LOG.md`.
 PDFs: `pdf/` (see `pdf/README.md` for what was rendered and the visual QA result).
 
 ## Revision history
@@ -71,3 +73,4 @@ PDFs: `pdf/` (see `pdf/README.md` for what was rendered and the visual QA result
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-12-25 | First baseline, written from the repository at branch `feat/overnight-2026-12-24` (overnight CP-8) |
+| 0.2 | 2026-12-26 | Stage 6: every document updated after Stages 2–5; generated references at 0161 |

@@ -47,6 +47,7 @@ the unreleased Stage 2 code, was found and fixed on 26 Dec on the local branch).
 | AI-001 | AI review audit had no case version — **Fixed 26 Dec (`189825b`)** | Low | P2 | Confirmed Functional Defect | Tested & Fixed |
 | SEC-010 | Audience proof image stored before the profile check (orphan file) | Low | P3 | Potential Risk | Tested |
 | PERF-006 | No index on `escrow.orders.status` (timers, payout queue scan the table) | Low | P3 | Architectural Recommendation | Tested (EXPLAIN) |
+| PRIV-001 | Account deletion and the privacy export do not reach the creator-portal and escrow schemas (local branch) | Medium | P1 | Potential Risk (privacy) | Tested (code + database read, 26 Dec) |
 
 ---
 
@@ -286,4 +287,17 @@ the unreleased Stage 2 code, was found and fixed on 26 Dec on the local branch).
 ### PERF-006 — Status index on escrow orders (Proposed, P3)
 - Timers and the payout queue scan `escrow.orders` (0.25 ms / 21.5 ms at 1,000 orders). **Remediation** when orders
   reach the tens of thousands: partial indexes for the waiting statuses (additive migration).
+
+### PRIV-001 — Account deletion leaves creator-portal and escrow data (Open, P1; found in Stage 6, 26 Dec)
+- **Location:** `platform.delete_account` (migration 0035, called by `identity/privacy.ts` `deleteAccount`); the privacy
+  export in the same module. Read on a fresh database at 0161: the function anonymises `wp.users` in place and erases
+  workspaces; nothing in it, or in `apps/api/src/modules/identity/`, refers to the `creator` or `escrow` schemas.
+- **Case:** a person with the creator role deletes their account; `creator.accounts` (linked by `user_id`), claims,
+  profile drafts, the public profile, demographics, the sealed payout method and the proof files in `creator-proofs`
+  stay. Their export does not list them either.
+- **Scope:** local branch only; these schemas are not live, so no real person is affected yet.
+- **Remediation:** extend account deletion and export to the creator schema (erase or anonymise; delete proof files),
+  and decide with counsel which escrow records (orders, ledger, invoices) must be kept, and for how long; then a test
+  like the existing `privacy.int.test.ts` workspace-table check for every `creator` / `escrow` table. Effort: Med.
+  Needs a founder decision on retention before the creator portal goes live.
 
