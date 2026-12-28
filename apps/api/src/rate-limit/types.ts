@@ -1,4 +1,5 @@
 import { AppError } from "@mushin/core";
+import type { SystemTx } from "@mushin/db";
 
 export type Bucket = { limit: number; windowSeconds: number };
 export type RateLimitBuckets = { ip: Bucket; user: Bucket; auth: Bucket; ai: Bucket; lookup: Bucket; jobs: Bucket; workspaceJobs: Bucket; callback: Bucket; claim: Bucket; verify: Bucket };
@@ -7,6 +8,12 @@ export type LimitResult = { allowed: boolean; retryAfterSeconds: number };
 
 export interface RateLimiter {
   limit(bucket: BucketName, key: string): Promise<LimitResult>;
+  /**
+   * Counts the hit on a transaction the caller already holds. A check made inside an open transaction must use this:
+   * `limit` takes a second pooled connection, so as many simultaneous callers as the pool has connections each hold one
+   * and wait for another, and the API stops answering (load test, 29 Dec). Limiters that need no connection omit it.
+   */
+  limitIn?(tx: SystemTx, bucket: BucketName, key: string): Promise<LimitResult>;
 }
 
 export function bucketsFromConfig(c: { windowMs: number; maxRequests: number }): RateLimitBuckets {

@@ -10,6 +10,10 @@
  * Each virtual user loops: pick a workflow by weight, run its requests, wait the think time. Per stage it prints
  * requests, throughput, p50/p95/p99 per endpoint, errors and the highest number of database connections seen. Then two
  * race tests: 20 simultaneous new searches from an account funded for 5, and 20 simultaneous approaches to one creator.
+ * 29 Dec: the mix also opens the Creator Portal and escrow pages, and two portal races run: 20 simultaneous "create my
+ * creator account" requests from one person, and 20 simultaneous claim starts for one listed profile. Any server error
+ * at any stage, a safety stop or a failed race makes the run exit 1. (Escrow money steps under concurrency are measured
+ * by apps/api/src/modules/escrow/escrow-load.int.test.ts: they need a verified creator and the founder's policy.)
  * Clean-up: drop the disposable database afterwards (it holds nothing else).
  * 25 Dec (TEST-002): the search race uses "beauty" (a niche the seeded load catalogue files creators under exactly; "food"
  * is read as the taxonomy niche Food, which the seed files as Food & Drink, so it found nobody and was free). The
@@ -153,6 +157,12 @@ const FLOWS: [number, (u: User) => Promise<void>][] = [
   }],
   [10, async (u) => { await call(u, "POST /v1/search (new, charged)", "POST", "/v1/search", { text: pick(TEXTS), filters: { followersMin: 10_000 + Math.floor(Math.random() * 9_000) }, confirmedCost: price }); }],
   [10, async (u) => { await call(u, "GET /v1/lists", "GET", "/v1/lists"); await call(u, "GET /v1/notifications", "GET", "/v1/notifications"); }],
+  // Creator Portal and escrow pages (29 Dec): the creator studio, the brand's deals and its custom offers.
+  [10, async (u) => {
+    await call(u, "GET /v1/creator/studio", "GET", "/v1/creator/studio");
+    await call(u, "GET /v1/deals", "GET", "/v1/deals");
+    await call(u, "GET /v1/deals/offers", "GET", "/v1/deals/offers");
+  }],
 ];
 const totalWeight = FLOWS.reduce((s, [w]) => s + w, 0);
 function flow() {
@@ -215,6 +225,40 @@ async function raceSearch() {
   console.log(JSON.stringify({ race: "20 simultaneous new searches, credits for 5", funded: 5 * price, succeeded: ok, refused, other, creditsSpent: b?.spent, balanceLeft: b?.lots, negativeLots: b?.neg, pass }));
 }
 
+/** One person sends "create my creator account" 20 times at once: one account, every answer a success. */
+async function raceCreatorAccount() {
+  const u = users[1]!;
+  const studio = await call(u, "race", "GET", "/v1/creator/studio");
+  const agreementVersion = (studio.json as { agreementVersion?: string } | null)?.agreementVersion;
+  const res = await Promise.all(Array.from({ length: 20 }, () => call(u, "race", "POST", "/v1/creator/account", { agreementVersion })));
+  const [a] = await db<{ n: number }[]>`select count(*)::int n from creator.accounts where user_id = ${u.sub}`;
+  const statuses = [...new Set(res.map((r) => r.status))];
+  const pass = a?.n === 1 && statuses.length === 1 && statuses[0] === 201;
+  if (!pass) failures.push("creator account race");
+  console.log(JSON.stringify({ race: "20 simultaneous creator account creations, one person", accounts: a?.n, statuses, firstError: res.find((r) => r.status !== 201)?.json, pass }));
+}
+
+/**
+ * One person starts a claim on the same listed profile 20 times at once: one claim, still waiting for proof (a start
+ * never verifies), and the claim limit (10 an hour per person and per IP) holds, so the rest are refused with 429.
+ */
+async function raceClaim() {
+  const u = users[2]!;
+  const studio = await call(u, "race", "GET", "/v1/creator/studio");
+  await call(u, "race", "POST", "/v1/creator/account", { agreementVersion: (studio.json as { agreementVersion?: string } | null)?.agreementVersion });
+  const [p] = await db<{ id: string; url: string }[]>`select id, canonical_url url from gcp.creator_profiles where platform = 'instagram' and canonical_url is not null order by handle limit 1`;
+  if (!p) throw new Error("the load catalogue has no Instagram profile to claim");
+  const res = await Promise.all(Array.from({ length: 20 }, () => call(u, "race", "POST", "/v1/creator/claims", { url: p.url, relationship: "owner" })));
+  const [c] = await db<{ n: number; verified: number }[]>`select count(*)::int n, count(*) filter (where k.state in ('verified_anchor', 'auto_verified_via_anchor'))::int verified
+    from creator.claims k join creator.accounts a on a.id = k.account_id where a.user_id = ${u.sub} and k.profile_id = ${p.id}`;
+  const started = res.filter((r) => r.status === 201).length;
+  const limited = res.filter((r) => r.status === 429).length;
+  const ids = new Set(res.flatMap((r) => { const id = (r.json as { claim?: { id?: string } } | null)?.claim?.id; return r.status === 201 && id ? [id] : []; }));
+  const pass = c?.n === 1 && c.verified === 0 && started >= 1 && started <= 10 && ids.size === 1 && started + limited === 20;
+  if (!pass) failures.push("claim race");
+  console.log(JSON.stringify({ race: "20 simultaneous claim starts, one person, one profile", claims: c?.n, verified: c?.verified, started, limited, distinctClaimIds: ids.size, other: res.filter((r) => r.status !== 201 && r.status !== 429).map((r) => r.status), pass }));
+}
+
 async function raceApproach() {
   const u = users[0]!;
   const c = await call(u, "race", "GET", "/v1/campaigns");
@@ -260,14 +304,18 @@ try {
   console.log(JSON.stringify({ setup: { users: users.length, creators: creatorIds.length, searchPrice: price, seconds: Math.round((performance.now() - t) / 1000) } }));
   for (const v of STAGES) {
     const s = await stage(v);
-    // Safety stop: past 10% server errors or a p95 over 15 s, higher stages are not run.
+    if (s.err5xxPct > 0) failures.push(`stage ${v}: ${s.err5xxPct}% server errors`);
+    // Safety stop: past 10% server errors or a p95 over 15 s, higher stages are not run (and the run fails).
     if (s.err5xxPct > 10 || s.p95 > 15_000) {
+      failures.push(`stage ${v} exceeded the safety limit`);
       console.log(JSON.stringify({ stopped: `stage ${v} exceeded the safety limit` }));
       break;
     }
   }
   await raceSearch();
   await raceApproach();
+  await raceCreatorAccount();
+  await raceClaim();
   console.log(JSON.stringify({ raceChecks: failures.length === 0 ? "PASS" : "FAIL", failed: failures }));
   if (failures.length > 0) process.exitCode = 1;
 } finally {

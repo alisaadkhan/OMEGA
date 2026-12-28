@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
-import type { Db } from "@mushin/db";
+import type { Db, SystemTx } from "@mushin/db";
 import type { BucketName, LimitResult, RateLimitBuckets, RateLimiter } from "./types";
 
 /**
@@ -16,11 +16,13 @@ export class PostgresRateLimiter implements RateLimiter {
   ) {}
 
   async limit(bucket: BucketName, key: string): Promise<LimitResult> {
+    return this.db.withSystem((tx) => this.limitIn(tx, bucket, key));
+  }
+
+  async limitIn(tx: SystemTx, bucket: BucketName, key: string): Promise<LimitResult> {
     const b = this.buckets[bucket];
     const keyHash = createHash("sha256").update(key).digest("hex");
-    const rows = await this.db.withSystem((tx) =>
-      tx.execute<{ retry: number }>(sql`select platform.rate_limit_hit(${bucket}, ${keyHash}, ${b.limit}, ${b.windowSeconds}) as retry`),
-    );
+    const rows = await tx.execute<{ retry: number }>(sql`select platform.rate_limit_hit(${bucket}, ${keyHash}, ${b.limit}, ${b.windowSeconds}) as retry`);
     const retry = Number(rows[0]?.retry ?? 0);
     return retry === 0 ? { allowed: true, retryAfterSeconds: 0 } : { allowed: false, retryAfterSeconds: retry };
   }

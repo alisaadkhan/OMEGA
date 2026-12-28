@@ -36,9 +36,10 @@ async function lookalikeOf(tx: SystemTx, p: { id: string; platform: string; hand
 }
 
 export function createClaimCore(d: ClaimDeps) {
-  async function limit(keys: string[]): Promise<void> {
+  /** Inside an open transaction pass `tx`: the hit is counted on it, never on a second pooled connection (29 Dec). */
+  async function limit(keys: string[], tx?: SystemTx): Promise<void> {
     for (const key of keys) {
-      const r = await d.limiter.limit("claim", key);
+      const r = tx && d.limiter.limitIn ? await d.limiter.limitIn(tx, "claim", key) : await d.limiter.limit("claim", key);
       if (!r.allowed) throw rateLimitError(r.retryAfterSeconds);
     }
   }
@@ -202,7 +203,7 @@ export function createClaimService(d: ClaimDeps, core: ClaimCore = createClaimCo
       const email = await core.confirmedEmail(tx, id.userId);
       const decision = tier1Decision({ loginEmail: email ?? id.email, loginEmailVerified: email !== null, outreachEmailHash: t.email_hash });
       // The owner arriving from their own outreach email is never held back by other people's claims on the profile.
-      if (!(decision.kind === "instant_tier1" && relationship === "owner")) await core.limit([`profile:${t.profile_id}`]);
+      if (!(decision.kind === "instant_tier1" && relationship === "owner")) await core.limit([`profile:${t.profile_id}`], tx);
       const claimId = await repo.insertClaim(tx, { accountId: a.id, profileId: t.profile_id, relationship, linked: false });
       // This person may already hold a claim on the profile (insertClaim returns it). A frozen, rejected or disputed one is
       // staff's to decide: a claim link never moves it, and the link stays unused (security review, 26 Dec).
@@ -275,7 +276,7 @@ export function createClaimService(d: ClaimDeps, core: ClaimCore = createClaimCo
       // Each account counts once per profile, so one person repeating a claim cannot use up the owner's budget (security review).
       const existing = await repo.existingClaim(tx, a.id, profile.id);
       if (existing) return { claimId: existing, outcome: "unverified" as const, reindex: [] as string[] };
-      await core.limit([`profile:${profile.id}`]);
+      await core.limit([`profile:${profile.id}`], tx);
       const claimId = await repo.insertClaim(tx, { accountId: a.id, profileId: profile.id, relationship, linked: anchor !== null && relationship === "owner" });
       const c = await mustClaim(tx, a.id, claimId);
       if (profile.protected_minor) {

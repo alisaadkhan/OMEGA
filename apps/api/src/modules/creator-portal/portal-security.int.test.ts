@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { AppError } from "@mushin/core";
 import { createTestDatabase, createTestWorkspace, ownerQuery, resetTables } from "@mushin/db/testing";
 import type { ObjectStorage } from "@mushin/integrations";
 import { MemoryRateLimiter } from "../../rate-limit/memory";
+import { PostgresRateLimiter } from "../../rate-limit/postgres";
 import { buildTestApp } from "../../test-support/app";
 import { addCreator, TEST_KEY } from "../creators/test-fixtures";
 import { createStaffModule, createStaffTokens } from "../staff/index";
@@ -26,9 +28,9 @@ const storage: ObjectStorage = {
   ensureBucket: async () => {}, put: async () => {}, get: async () => null, remove: async () => {}, publicUrl: () => "", signedUploadUrl: async () => "", signedDownloadUrl: async () => "",
 };
 
-async function app() {
+async function app(o: { postgresLimiter?: boolean } = {}) {
   const reindexed: string[] = [];
-  const deps: ClaimDeps = { db, limiter: new MemoryRateLimiter(buckets), storage, encryptionKey: TEST_KEY, appUrl: "https://app.test", bioFetch: false, oauth: { youtube: youtubeOAuth(null) }, reindex: async (ids) => { reindexed.push(...ids); } };
+  const deps: ClaimDeps = { db, limiter: o.postgresLimiter ? new PostgresRateLimiter(db, buckets) : new MemoryRateLimiter(buckets), storage, encryptionKey: TEST_KEY, appUrl: "https://app.test", bioFetch: false, oauth: { youtube: youtubeOAuth(null) }, reindex: async (ids) => { reindexed.push(...ids); } };
   const core = createClaimCore(deps);
   const claims = createClaimService(deps, core);
   const tokens = createStaffTokens("s".repeat(48));
@@ -243,5 +245,38 @@ describe("fourth security review (26 Dec)", () => {
     expect(r.outcome).toBe("unverified");
     expect(await state(r.claimId)).toEqual({ state: "pending_review", state_reason: "lookalike_handle" });
     expect(await proofs(r.claimId)).toBe(0);
+  });
+});
+
+describe("simultaneous claim starts with the shared PostgreSQL limiter (load test, 29 Dec)", () => {
+  // The per-profile claim budget was counted on a second pooled connection while the claim's transaction held one: with
+  // as many simultaneous starts as the pool has connections (4 here, 10 in the API) none could finish, and every other
+  // request waited too. Eight at once, on both start paths, must all answer.
+  const settle = async <T>(work: Promise<T>[]) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const hung = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("claim starts did not finish (pool deadlock)")), 15_000); });
+    try { return await Promise.race([Promise.allSettled(work), hung]); } finally { clearTimeout(timer); }
+  };
+
+  it("eight starts from one link by one person finish as one claim", { timeout: 30_000 }, async () => {
+    const s = await app({ postgresLimiter: true });
+    const c = await listed("owner@pool.pk");
+    const p = await person("someone@pool.pk");
+    const out = await settle(Array.from({ length: 8 }, () => s.claims.startFromUrl(p, c.url, "owner", "7.7.7.7")));
+    expect(out.map((r) => r.status)).toEqual(Array(8).fill("fulfilled"));
+    expect(new Set(out.map((r) => (r.status === "fulfilled" ? r.value : null)).map((v) => (v && "claimId" in v ? v.claimId : null))).size).toBe(1);
+    expect(await ownerQuery(`select count(*)::int n from creator.claims where profile_id = '${c.profileId}'`)).toEqual([{ n: 1 }]);
+  });
+
+  it("eight starts from one claim link by a different email all answer (none hangs)", { timeout: 30_000 }, async () => {
+    const s = await app({ postgresLimiter: true });
+    const c = await listed("owner@pool.pk");
+    const url = await db.withSystem((tx) => s.claims.issueClaimLink(tx, c.creatorId, sha256Hex("owner@pool.pk")));
+    const token = new URL(url ?? "https://x/?t=").searchParams.get("t") ?? "";
+    const p = await person("forwarded@pool.pk");
+    const out = await settle(Array.from({ length: 8 }, () => s.claims.startFromToken(p, token, "owner", "8.8.8.8")));
+    // Each answers: a claim or a refusal the person can read; nothing is left waiting.
+    for (const r of out) if (r.status === "rejected") expect(r.reason).toBeInstanceOf(AppError);
+    expect(out.some((r) => r.status === "fulfilled")).toBe(true);
   });
 });
