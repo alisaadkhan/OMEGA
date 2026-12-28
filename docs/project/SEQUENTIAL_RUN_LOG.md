@@ -707,3 +707,47 @@ Local only; no migration (next `0162`); `:54330` and the port-5432 `postmaster.p
 | Negative control (new 2FA test with the gate entries removed) | 1 (expected) | `POST …/bank-transfers/…/decision without two-factor: expected 404 to be 403`; file restored |
 | Staff E2E run 1 / run 2 | **1 / 1** | `staff-20261228-143200-1`, `staff-20261228-143547-1`: no result. API log: `503 The security check is not reachable right now` (Turnstile siteverify timeout). `curl` to challenges.cloudflare.com, google.com and 1.1.1.1: exit 28/35. **BLOCKED: no internet** |
 | Customer E2E | NOT RUN | needs the same Turnstile call; **BLOCKED: no internet** |
+
+## 28 Dec scope gaps and close-out (owner requests after the audit fixes) — PASS for code and tests; browser E2E NOT RUN
+
+Local only, branch `feat/overnight-2026-12-24`, not pushed. New migration `0162` (next `0163`), on disposable databases
+on `:54331` only; `:54330` and the port-5432 `postmaster.pid` untouched. Live money stays off; Paddle SaaS billing and
+`wp.credit_ledger` untouched; `AI_REVIEW_ENABLED=false`; no paid call, email or Hugging Face upload. PDFs not
+regenerated (owner hold); no diagram renderer or OpenAPI generator installed.
+
+| Commit | Content |
+|---|---|
+| `575a629` | Facebook search filter and Find New refusal; Creator Checks Facebook pages; Run AI review; offline evaluation set (`scripts/eval/ai-review/`) |
+| `52619c9` | Custom offers and review replies (0162 + byte-identical mirror); `Mask` type moved to `orders.ts` (fixes the `deals.ts` ↔ `custom-offers.ts` cycle); a plain brand member is refused when sending an escrow offer (service and HTTP tests), and the Orders and Approach screens show a member a note instead of the form |
+| `863341f` | SRS FR-46 to FR-49; traceability use-case column and FR-15/16/18/23/31 rows; 17 new diagram sources; reference docs regenerated at 0162; architecture notes renamed with headers; 0162 header comment says three columns; dependency audit in report 03 §5.3 |
+
+| Check | Exit | Raw line |
+|---|---|---|
+| Root typecheck | 0 | `typecheck-exit=0` |
+| Lint | 0 | `lint-exit=0` (and `eslint` on `jobs.ts` and the two escrow test files after the last edit: `eslint-exit=0`) |
+| Boundaries | 0 | `✔ no dependency violations found (762 modules, 3343 dependencies cruised)` (the first run on 28 Dec found the cycle: exit 1) |
+| Unit | 0 | `Test Files  140 passed (140)` / `Tests  1032 passed (1032)` |
+| Frontend typecheck | 0 | `frontend-tsc-exit=0` |
+| Frontend unit | 0 | `Test Files  31 passed (31)` / `Tests  136 passed (136)` |
+| `NODE_ENV=production` build | 0 | `dist/assets/index-BJfrc9WO.js 763.16 kB │ gzip: 228.27 kB`, `✓ built in 12.31s` |
+| Integration, full (fresh `mushin_test_s8_0162`, the 4 Meilisearch files excluded) | 0 | `Test Files  105 passed \| 6 skipped (111)` / `Tests  981 passed \| 14 skipped (995)`, `Duration  3092.69s`, `int-exit=0` |
+| Integration, after the member tests and the 0162 comment fix (fresh `mushin_test_s9_0162`: env, escrow ×4, approach files and rates, uploads, idempotency) | 0 | `Test Files  9 passed (9)` / `Tests  75 passed (75)`; includes `ENV-01` (every migration applies to a new database, a second run applies nothing) and `ENV-02` (checksums match) |
+| Unit, cron and idempotency (FR-31, FR-23) | 0 | `Test Files  2 passed (2)` / `Tests  11 passed (11)` |
+| Migration mirrors 0158–0162 | 0 | `cmp`: all byte-identical (0162 sha256 `734cf79314a0` both after the comment fix) |
+| `npm audit --omit=dev` root | 1 | `{"critical":0,"high":0,"moderate":1,"low":0,"total":1}`, 148 runtime packages: `semver 7.0.0–7.8.5` (GHSA-rfgr-cjwv-66j6) via `fastify@5.12.7`; upgrade NEEDS APPROVAL |
+| `npm audit --omit=dev` frontend | 0 | `{"critical":0,"high":0,"moderate":0,"low":0,"total":0}`, 59 runtime packages |
+
+The full run started before the member tests, the screen note and the 0162 comment fix; the targeted run on a new
+database covers those. The test databases `mushin_test_s7` and `mushin_test_s8_0162` hold 0162's old checksum and
+would refuse the edited file: use a new database.
+
+Skipped in the full run (6 files, from their skip conditions): `acceptance-corpus.int` (corpus deleted 12 Nov), and
+5 live-provider files (`live-eval`, `live-replay`, `live-runner`, `llm.live`, `scrapers.live`; no provider calls).
+
+- **NOT RUN:** the 4 Meilisearch files (engine stopped, owner rule); browser E2E for the 28 Dec screens (the internet
+  was back by the evening and the suites can run now, but the close-out list did not include them); HTTP-level load,
+  spike and soak on the Creator Portal and escrow routes (only the 26 Dec service-level volume test exists: 1,000
+  orders × 50 concurrent); PDFs of this edition.
+- **BLOCKED:** AI model research and measurement (no Hugging Face token, model or budget approved).
+- **NEEDS APPROVAL:** `semver` upgrade (lockfile), `vite` / `tar`, diagram renderer, OpenAPI generator, C-1–C-8.
+- **Open:** PRIV-001 (account deletion and export miss creator and escrow data).
