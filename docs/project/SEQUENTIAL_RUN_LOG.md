@@ -751,3 +751,15 @@ Skipped in the full run (6 files, from their skip conditions): `acceptance-corpu
 - **BLOCKED:** AI model research and measurement (no Hugging Face token, model or budget approved).
 - **NEEDS APPROVAL:** `semver` upgrade (lockfile), `vite` / `tar`, diagram renderer, OpenAPI generator, C-1–C-8.
 - **Open:** PRIV-001 (account deletion and export miss creator and escrow data).
+
+### Security follow-up: `4867fca` (review of `575a629`)
+
+| # | Finding | Fix | Test |
+|---|---|---|---|
+| 1 | Medium: Add Other Socials wrote the link before any do-not-re-add check; a staff-added Facebook page is never queued for collection, so a page removed on request or banned could be added back | `suppressedUrls` checked inside the transaction before any write, every platform; 409 CONFLICT | `creator-editor.int.test.ts`: suppressed Facebook and TikTok links refused, no profile, link or outbox row. Negative control with the check off: `expected [ 200, undefined ] to deeply equal [ 409, 'CONFLICT' ]` (exit 1) |
+
+Checks: `creator-editor.int.test.ts` on fresh `mushin_test_s10_supp` `Tests  11 passed (11)` (exit 0); root typecheck 0;
+eslint 0; boundaries `✔ no dependency violations found (762 modules, 3343 dependencies cruised)`; staffops unit 2/2.
+**Open (founder decision):** the creator portal's `addCreatorProfile` (Stage 2) adds a creator's own unlisted account as
+a hidden entry without this check; whether a creator's own claim may override their earlier removal request is a policy
+question, so it was not changed.
