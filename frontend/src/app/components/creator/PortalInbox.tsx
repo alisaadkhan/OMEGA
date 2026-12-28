@@ -3,6 +3,7 @@ import { ShieldAlert } from "lucide-react";
 import type { CreatorStudio } from "@mushin/contracts";
 import { useCreatorReply, useCreatorThreads, useRequestDeletion, useUpdateCreatorAccount } from "../../api/creator";
 import { Toggle } from "../../ui/kit";
+import { CreatorOffers } from "../orders/CustomOffers";
 import { BTN_PRIMARY, BTN_QUIET, Dialog, INPUT, Note, Section, errorText } from "./parts";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
@@ -28,6 +29,7 @@ function Thread({ id, onBack }: { id: string; onBack: () => void }) {
           </li>
         ))}
       </ol>
+      <CreatorOffers approachId={id} />
       <form onSubmit={(e) => { e.preventDefault(); if (body.trim()) reply.mutate(body.trim(), { onSuccess: () => setBody("") }); }} className="space-y-2">
         <label className="block">
           <span className="mb-1 block text-[13px] font-semibold text-slate-800">Reply</span>

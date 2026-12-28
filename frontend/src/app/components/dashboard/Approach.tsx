@@ -12,6 +12,8 @@ import { ErrorState, LoadingBlock } from "./states";
 import { PlatformIcon } from "./PlatformIcon";
 import { AttachmentPicker, MessageFiles, useAttachments } from "./ApproachAttachments";
 import { FundedOrderAction } from "./CreatorMarketplace";
+import { BrandCustomOffers } from "../orders/CustomOffers";
+import { canManageDeals } from "../orders/deal-copy";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-PK", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
@@ -202,6 +204,8 @@ function Thread({ id }: { id: string }) {
   const reply = useReplyApproach(id);
   const [text, setText] = useState("");
   const att = useAttachments();
+  const me = useQuery({ queryKey: ["me"], queryFn: () => apiRequest("/v1/me", meResponseSchema) });
+  const role = me.data?.workspace.role;
   if (t.isPending) return <LoadingBlock lines={6} />;
   if (t.isError) return <ErrorState body={t.error instanceof Error ? t.error.message : undefined} onRetry={() => void t.refetch()} />;
   const th = t.data;
@@ -220,6 +224,7 @@ function Thread({ id }: { id: string }) {
           </li>
         ))}
       </ol>
+      <div className="border-t border-slate-100 px-4 py-3 empty:hidden"><BrandCustomOffers approachId={id} canManage={canManageDeals(role)} /></div>
       {th.status === "open" ? (
         <form className="space-y-2 border-t border-slate-100 p-3" onSubmit={(e) => { e.preventDefault(); reply.mutate({ message: text.trim(), attachmentIds: att.ids }, { onSuccess: () => { setText(""); att.reset(); }, onError: (err) => toast.error("Couldn't send", err instanceof Error ? err.message : undefined) }); }}>
           <div className="flex items-end gap-2">

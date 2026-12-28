@@ -7,11 +7,12 @@ import { splitGross } from "./money";
 import { normalizeReference } from "./postings";
 import {
   addEvent, CHANGEABLE, creatorsOf, DISPUTABLE, isClaimed, loadOrder, REVIEWABLE, requireBrandManager, setStatus, viewerOf,
-  type BrandCtx, type OrderRow, type Snapshot, type Viewer,
+  type BrandCtx, type Mask, type OrderRow, type Snapshot, type Viewer,
 } from "./orders";
 import { maskOrderLinks } from "../creator-portal/index";
 import { readPolicy, requireLiveMoney } from "./policy";
 import { completeOrder, resolveClaimHold } from "./settle";
+import { createCustomOffers } from "./custom-offers";
 
 /**
  * Brand and creator steps on an order (Stage 3, spec D.3). Each step locks the order row first, so two people (or a
@@ -19,7 +20,6 @@ import { completeOrder, resolveClaimHold } from "./settle";
  * side reads (messages, deliveries, change requests, disputes, reviews) has contact details hidden and the attempt
  * logged for staff (2026-12-14 Terms, the same review queue as Stage 2).
  */
-export type Mask = (tx: SystemTx, o: { actor: "brand" | "creator"; userId: string; workspaceId: string | null; text: string; context: "order_message" | "order_review"; contextId: string | null }) => Promise<string>;
 export type DealDeps = {
   db: Db;
   mask: Mask;
@@ -60,27 +60,29 @@ export function createDeals(d: DealDeps) {
   async function createOffer(b: BrandCtx, input: z.output<typeof createOfferSchema>): Promise<string> {
     requireBrandManager(b);
     if (!(await d.visibleToBrand(b, input.creatorId))) throw new AppError("NOT_FOUND", "Creator not found");
-    return d.db.withSystem(async (tx) => {
-      const p = await requireLiveMoney(tx);
-      if (p.creator_commission_bps === null) throw conflict("Funded orders open once the commission is set.", "commission_unset");
-      const [c] = await tx.execute<{ protected_minor: boolean }>(sql`select (is_minor and minor_override_by_staff_id is null) protected_minor from gcp.creators where id = ${input.creatorId}`);
-      if (!c) throw new AppError("NOT_FOUND", "Creator not found");
-      if (c.protected_minor) throw new AppError("FORBIDDEN", "This creator's profile is protected: orders are closed.", { reason: "protected_minor" });
-      if ((await creatorsOf(tx, b.userId)).creatorIds.includes(input.creatorId)) throw new AppError("FORBIDDEN", "You cannot order from a creator profile you manage.", { reason: "self_dealing" });
-      const gross = input.milestones.reduce((s, m) => s + BigInt(m.amountMinor), 0n);
-      const split = splitGross(gross, p.creator_commission_bps, p.tax_withholding_bps);
-      // Every text the creator reads goes through the masker, not only the brief (security review of 9449390).
-      const say = (text: string) => masked(tx, { role: "brand", brand: b }, null, text);
-      const milestones: Snapshot["milestones"] = [];
-      for (const m of input.milestones) milestones.push({ title: await say(m.title), amountMinor: m.amountMinor, dueDate: m.dueDate });
-      const snapshot: Snapshot = {
-        version: 1, title: await say(input.title), brief: await say(input.brief), usageRights: await say(input.usageRights),
-        milestones,
-        policy: { commissionBps: p.creator_commission_bps, taxBps: p.tax_withholding_bps, autoReleaseHours: p.auto_release_hours, clearanceWindowHours: p.clearance_window_hours, refundPolicy: p.refund_policy },
-        termsAcceptedAt: now().toISOString(),
-      };
-      return insertOrder(tx, b.workspaceId, input.creatorId, split, snapshot, input.revisionsAllowed, null, b.userId);
-    });
+    return d.db.withSystem((tx) => createOfferIn(tx, b, input));
+  }
+  /** The offer itself, inside the caller's transaction (also used when a brand accepts a creator's custom offer). */
+  async function createOfferIn(tx: SystemTx, b: BrandCtx, input: z.output<typeof createOfferSchema>): Promise<string> {
+    const p = await requireLiveMoney(tx);
+    if (p.creator_commission_bps === null) throw conflict("Funded orders open once the commission is set.", "commission_unset");
+    const [c] = await tx.execute<{ protected_minor: boolean }>(sql`select (is_minor and minor_override_by_staff_id is null) protected_minor from gcp.creators where id = ${input.creatorId}`);
+    if (!c) throw new AppError("NOT_FOUND", "Creator not found");
+    if (c.protected_minor) throw new AppError("FORBIDDEN", "This creator's profile is protected: orders are closed.", { reason: "protected_minor" });
+    if ((await creatorsOf(tx, b.userId)).creatorIds.includes(input.creatorId)) throw new AppError("FORBIDDEN", "You cannot order from a creator profile you manage.", { reason: "self_dealing" });
+    const gross = input.milestones.reduce((s, m) => s + BigInt(m.amountMinor), 0n);
+    const split = splitGross(gross, p.creator_commission_bps, p.tax_withholding_bps);
+    // Every text the creator reads goes through the masker, not only the brief (security review of 9449390).
+    const say = (text: string) => masked(tx, { role: "brand", brand: b }, null, text);
+    const milestones: Snapshot["milestones"] = [];
+    for (const m of input.milestones) milestones.push({ title: await say(m.title), amountMinor: m.amountMinor, dueDate: m.dueDate });
+    const snapshot: Snapshot = {
+      version: 1, title: await say(input.title), brief: await say(input.brief), usageRights: await say(input.usageRights),
+      milestones,
+      policy: { commissionBps: p.creator_commission_bps, taxBps: p.tax_withholding_bps, autoReleaseHours: p.auto_release_hours, clearanceWindowHours: p.clearance_window_hours, refundPolicy: p.refund_policy },
+      termsAcceptedAt: now().toISOString(),
+    };
+    return insertOrder(tx, b.workspaceId, input.creatorId, split, snapshot, input.revisionsAllowed, null, b.userId);
   }
 
   async function insertOrder(tx: SystemTx, workspaceId: string, creatorId: string, split: ReturnType<typeof splitGross>, s: Snapshot, revisions: number, parentId: string | null, userId: string, actor: "brand" | "creator" = "brand"): Promise<string> {
@@ -298,17 +300,30 @@ export function createDeals(d: DealDeps) {
     await addEvent(tx, { orderId: o.id, actor: a.actor, actorId: a.actorId, kind: "reviewed", detail: { rating } });
   });
 
+  /** The creator's one public reply to the brand's review (scope C.4.6, 0162): never edited; masked like any order text. */
+  const replyToReview = (who: Who, id: string, text: string) => step(who, id, async (tx, o, v) => {
+    creatorOnly(v);
+    const [r] = await tx.execute<{ id: string; reply: string | null }>(sql`
+      select id, reply from escrow.order_reviews where order_id = ${o.id} and reviewer_role = 'brand' and status = 'visible' for update`);
+    if (!r) throw conflict("There is no brand review to reply to.", "no_review");
+    if (r.reply !== null) throw conflict("You already replied to this review.", "already");
+    const a = actorOf(v);
+    await tx.execute(sql`update escrow.order_reviews set reply = ${await masked(tx, v, o, text, "order_review")}, replied_at = ${now().toISOString()}, replied_by_user_id = ${a.actorId} where id = ${r.id}`);
+    await addEvent(tx, { orderId: o.id, actor: a.actor, actorId: a.actorId, kind: "review_replied", detail: null });
+  });
+
   /** Brands' visible reviews of a creator's completed orders, for the creator's profile (no brand name, no order details). */
   async function creatorReviews(b: BrandCtx, creatorId: string): Promise<CreatorDealReviews> {
     if (!(await d.visibleToBrand(b, creatorId))) throw new AppError("NOT_FOUND", "Creator not found");
     return d.db.withSystem(async (tx) => {
       const mine = sql`escrow.order_reviews r join escrow.orders o on o.id = r.order_id where o.creator_id = ${creatorId} and r.reviewer_role = 'brand' and r.status = 'visible'`;
       const [agg] = await tx.execute<{ n: number; avg: string | null }>(sql`select count(*)::int n, round(avg(r.rating), 1)::text avg from ${mine}`);
-      const rows = await tx.execute<{ rating: number; comment: string; created_at: string }>(sql`select r.rating, r.comment, r.created_at from ${mine} order by r.created_at desc limit 20`);
-      return { count: agg?.n ?? 0, average: agg?.avg ? Number(agg.avg) : null, reviews: rows.map((r) => ({ rating: r.rating, comment: r.comment, at: new Date(r.created_at).toISOString() })) };
+      const rows = await tx.execute<{ rating: number; comment: string; reply: string | null; created_at: string }>(sql`select r.rating, r.comment, r.reply, r.created_at from ${mine} order by r.created_at desc limit 20`);
+      return { count: agg?.n ?? 0, average: agg?.avg ? Number(agg.avg) : null, reviews: rows.map((r) => ({ rating: r.rating, comment: r.comment, reply: r.reply, at: new Date(r.created_at).toISOString() })) };
     });
   }
 
-  return { creatorReviews, createOffer, fundNow, submitDeposit, cancel, requestRefund, approve, requestRevision, accept, decline, start, deliver, message, dispute, changeRequest, answerChange, review };
+  const offers = createCustomOffers({ db: d.db, mask: d.mask, now, visibleToBrand: d.visibleToBrand, createOfferIn });
+  return { ...offers, replyToReview, creatorReviews, createOffer, fundNow, submitDeposit, cancel, requestRefund, approve, requestRevision, accept, decline, start, deliver, message, dispute, changeRequest, answerChange, review };
 }
 export type Deals = ReturnType<typeof createDeals>;

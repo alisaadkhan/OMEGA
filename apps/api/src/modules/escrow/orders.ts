@@ -55,6 +55,8 @@ export const balance = async (tx: SystemTx, orderId: string, account: string): P
 
 // ── Who is acting ───────────────────────────────────────────────────────────────────────────────────────────────────
 export type BrandCtx = { userId: string; workspaceId: string; role: WorkspaceRole };
+/** Masks contact details in brand or creator text and logs the attempt for staff (deals.ts, custom-offers.ts). */
+export type Mask = (tx: SystemTx, o: { actor: "brand" | "creator"; userId: string; workspaceId: string | null; text: string; context: "order_message" | "order_review"; contextId: string | null }) => Promise<string>;
 export type Viewer = { role: "brand"; brand: BrandCtx } | { role: "creator"; userId: string; accountId: string };
 
 /** Money and contract steps are for workspace owners and admins; any member reads the order and writes messages. */

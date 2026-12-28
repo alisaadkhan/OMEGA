@@ -11,7 +11,7 @@ import { Changes, DisputePanel, Field, Milestones, Money, Stars, StatusChip, Ste
  * The Order Workroom (Stage 3, spec D.3): one page for both sides of an escrow order. The server sends the steps this
  * person may take now (actions); the page only shows them. Money moves only after MUSHIN staff verify a transfer.
  */
-const FORMS: Partial<Record<DealAction, StepForm>> = { deliver: "deliver", request_revision: "request_revision", dispute: "dispute", change_request: "change_request", review: "review", decline: "decline" };
+const FORMS: Partial<Record<DealAction, StepForm>> = { deliver: "deliver", request_revision: "request_revision", dispute: "dispute", change_request: "change_request", review: "review", decline: "decline", reply_review: "reply_review" };
 const DIRECT: Partial<Record<DealAction, string>> = { fund_now: "fund-now", cancel: "cancel", request_refund: "refund-request", approve: "approve", accept: "accept", start: "start" };
 const TABS = [["work", "Work"], ["messages", "Messages"], ["changes", "Changes"], ["money", "Money"]] as const;
 type Tab = (typeof TABS)[number][0];
@@ -144,7 +144,7 @@ export function Workroom({ side, id, onBack }: { side: Side; id: string; onBack:
             {room.reviews.length > 0 && (
               <div>
                 <h3 className="mb-1.5 text-[13px] font-bold text-slate-900">Reviews</h3>
-                <ul className="space-y-2">{room.reviews.map((r) => <li key={r.by} className="rounded-xl bg-slate-50 p-3 text-[13px]"><div className="flex items-center gap-2"><Stars value={r.rating} /><span className="text-[12px] text-slate-600">by the {r.by}</span></div>{r.comment && <p className="mt-1 text-slate-800">{r.comment}</p>}</li>)}</ul>
+                <ul className="space-y-2">{room.reviews.map((r) => <li key={r.by} className="rounded-xl bg-slate-50 p-3 text-[13px]"><div className="flex items-center gap-2"><Stars value={r.rating} /><span className="text-[12px] text-slate-600">by the {r.by}</span></div>{r.comment && <p className="mt-1 text-slate-800">{r.comment}</p>}{r.reply && <p className="mt-2 border-l-2 border-slate-300 pl-2 text-[12.5px] text-slate-700"><span className="font-semibold">Creator's reply:</span> {r.reply}</p>}</li>)}</ul>
               </div>
             )}
           </div>

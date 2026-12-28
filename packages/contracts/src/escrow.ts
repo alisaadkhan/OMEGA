@@ -96,15 +96,53 @@ export const changeAnswerSchema = z.object({ answer: z.enum(["accept", "decline"
 export const creatorDealReviewsSchema = z.object({
   count: z.number().int(),
   average: z.number().nullable(),
-  reviews: z.array(z.object({ rating: z.number().int(), comment: z.string(), at: iso })),
+  reviews: z.array(z.object({ rating: z.number().int(), comment: z.string(), reply: z.string().nullable().default(null), at: iso })),
 });
 export type CreatorDealReviews = z.infer<typeof creatorDealReviewsSchema>;
 export const reviewSubmitSchema = z.object({ rating: z.number().int().min(1).max(5), comment: z.string().trim().max(2000).default("") });
+/** The creator's one public reply to the brand's review (0162): never edited. */
+export const reviewReplySchema = z.object({ reply: z.string().trim().min(1).max(1000) });
+
+/**
+ * A creator's custom offer to a brand, sent from an Approach conversation (scope C.4.7, 0162). It is a proposal: no money
+ * moves. When the brand accepts it, an ordinary order is created (same limits as createOfferSchema) and the creator then
+ * accepts that order as usual.
+ */
+export const customOfferCreateSchema = z.object({
+  approachId: z.uuid(),
+  title: z.string().trim().min(3).max(160),
+  brief: z.string().trim().min(10).max(4000),
+  amountMinor: z.number().int().min(100).max(100_000_000_000),
+  dueDays: z.number().int().min(1).max(365),
+  revisionsAllowed: z.number().int().min(0).max(10).default(1),
+});
+export const customOfferSchema = z.object({
+  id: z.uuid(),
+  approachId: z.uuid(),
+  creatorId: z.uuid(),
+  creatorName: z.string(),
+  brand: z.string(),
+  title: z.string(),
+  brief: z.string(),
+  amountMinor: minor,
+  currency: z.literal("PKR"),
+  dueDays: z.number().int(),
+  revisionsAllowed: z.number().int(),
+  status: z.enum(["sent", "withdrawn", "declined", "accepted"]),
+  orderId: z.uuid().nullable(),
+  createdAt: iso,
+  decidedAt: iso.nullable(),
+});
+export type CustomOffer = z.infer<typeof customOfferSchema>;
+export const customOfferListSchema = z.object({ liveMoney: z.boolean(), offers: z.array(customOfferSchema) });
+/** The brand read the breakdown (commission, tax, what the creator receives) and the escrow terms before accepting. */
+export const customOfferAcceptSchema = z.object({ acceptTerms: z.literal(true) });
+export const customOfferAcceptedSchema = z.object({ orderId: z.uuid() });
 export const declineSchema = z.object({ reason: z.string().trim().min(3).max(500) });
 
 export const dealActionSchema = z.enum([
   "fund_now", "submit_deposit", "cancel", "request_refund", "approve", "request_revision", "accept", "decline", "start", "deliver",
-  "dispute", "message", "change_request", "answer_change", "review",
+  "dispute", "message", "change_request", "answer_change", "review", "reply_review",
 ]);
 export type DealAction = z.infer<typeof dealActionSchema>;
 
@@ -152,7 +190,7 @@ export const workroomSchema = z.object({
   /** The brand's deposit receipts and their review (brand only; empty for the creator). */
   deposits: z.array(z.object({ id: z.uuid(), transferReference: z.string(), amountMinor: minor, status: z.enum(["submitted", "verified", "rejected"]), reviewNote: z.string().nullable(), createdAt: iso, reviewedAt: iso.nullable() })),
   invoices: z.array(z.object({ id: z.uuid(), number: z.string(), kind: z.enum(["deposit_receipt", "commission_invoice", "creator_statement"]), lines: z.array(invoiceLineSchema), totalMinor: minor, issuedAt: iso })),
-  reviews: z.array(z.object({ by: z.enum(["brand", "creator"]), rating: z.number().int(), comment: z.string(), at: iso })),
+  reviews: z.array(z.object({ by: z.enum(["brand", "creator"]), rating: z.number().int(), comment: z.string(), reply: z.string().nullable().default(null), at: iso })),
   money: z.object({ heldMinor: minor, releasedMinor: minor, refundedMinor: minor, paidMinor: minor }),
 });
 export type Workroom = z.infer<typeof workroomSchema>;

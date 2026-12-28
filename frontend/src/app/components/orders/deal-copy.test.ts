@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breakdown, MASKED, percent, rupees, rupeesToMinor, timeLeft } from "./deal-copy";
+import { breakdown, canManageDeals, MASKED, percent, rupees, rupeesToMinor, timeLeft } from "./deal-copy";
 
 // The server's splitGross (apps/api/src/modules/escrow/money.ts), in BigInt: commission from the gross, tax from the
 // rest, both rounded down. What checkout shows must be what the ledger will post.
@@ -50,5 +50,14 @@ describe("checkout money matches the ledger (Stage 3)", () => {
   it("recognises the server's masking marks", () => {
     expect(MASKED.test("WhatsApp me at [messaging link hidden]")).toBe(true);
     expect(MASKED.test("call me tomorrow")).toBe(false);
+  });
+});
+
+describe("who may send funded orders and accept custom offers (28 Dec)", () => {
+  it("only the workspace owner or an admin, as the server's requireBrandManager", () => {
+    expect(canManageDeals("owner")).toBe(true);
+    expect(canManageDeals("admin")).toBe(true);
+    // A plain member, a role not loaded yet and an unknown value never see the money controls.
+    for (const r of ["member", undefined, null, "", "Owner", "super_admin"]) expect(canManageDeals(r)).toBe(false);
   });
 });

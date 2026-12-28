@@ -3,8 +3,9 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { AppError } from "@mushin/core";
 import {
-  addPayoutMethodSchema, changeAnswerSchema, creatorDealReviewsSchema, changeRequestSchema, createOfferSchema, declineSchema, deliverSchema, depositSubmitSchema, disputeOpenSchema,
-  escrowPolicySchema, orderListSchema, orderMessageSchema, payoutsSummarySchema, reviewSubmitSchema, revisionRequestSchema, workroomSchema,
+  addPayoutMethodSchema, changeAnswerSchema, creatorDealReviewsSchema, changeRequestSchema, createOfferSchema, customOfferAcceptedSchema, customOfferAcceptSchema,
+  customOfferCreateSchema, customOfferListSchema, declineSchema, deliverSchema, depositSubmitSchema, disputeOpenSchema,
+  escrowPolicySchema, orderListSchema, orderMessageSchema, payoutsSummarySchema, reviewReplySchema, reviewSubmitSchema, revisionRequestSchema, workroomSchema,
 } from "@mushin/contracts";
 import type { Db } from "@mushin/db";
 import { tenantOf } from "../../auth/customer-guard";
@@ -117,6 +118,21 @@ export function registerDealRoutes(app: FastifyInstance, guards: Guards, d: { db
   creatorStep("decline", (w, o, b) => d.deals.decline(w, o, parseInput(declineSchema, b).reason));
   creatorStep("start", (w, o) => d.deals.start(w, o));
   creatorStep("deliver", (w, o, b) => d.deals.deliver(w, o, parseInput(deliverSchema, b)));
+  creatorStep("review-reply", (w, o, b) => d.deals.replyToReview(w, o, parseInput(reviewReplySchema, b).reply));
+
+  // ── Custom offers (scope C.4.7, 0162): creator proposes, brand declines or accepts (accept creates the order) ──────
+  const approachQuery = z.object({ approachId: z.uuid().optional() });
+  app.get("/v1/creator/offers", read, async (req, reply) => sendOk(reply, customOfferListSchema, await d.deals.creatorOffers(customer(req).userId)));
+  app.post("/v1/creator/offers", write, async (req, reply) =>
+    sendOk(reply, customOfferListSchema, await d.deals.sendCustomOffer(customer(req).userId, parseInput(customOfferCreateSchema, req.body)), 201));
+  app.post("/v1/creator/offers/:id/withdraw", write, async (req, reply) => sendOk(reply, customOfferListSchema, await d.deals.withdrawCustomOffer(customer(req).userId, id(req))));
+  app.get("/v1/deals/offers", read, async (req, reply) =>
+    sendOk(reply, customOfferListSchema, await d.deals.brandOffers(brandCtx(req), parseInput(approachQuery, req.query).approachId ?? null)));
+  app.post("/v1/deals/offers/:id/decline", write, async (req, reply) => sendOk(reply, customOfferListSchema, await d.deals.declineCustomOffer(brandCtx(req), id(req))));
+  app.post("/v1/deals/offers/:id/accept", write, async (req, reply) => {
+    parseInput(customOfferAcceptSchema, req.body);
+    return sendOk(reply, customOfferAcceptedSchema, await d.deals.acceptCustomOffer(brandCtx(req), id(req)));
+  });
 
   // ── Payouts ─────────────────────────────────────────────────────────────────────────────────────────────────────
   app.get("/v1/payouts", read, async (req, reply) => sendOk(reply, payoutsSummarySchema, await d.payouts.summary(customer(req))));

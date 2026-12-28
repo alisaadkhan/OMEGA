@@ -46,7 +46,7 @@ const EVENT_TEXT: Record<string, string> = {
   deposit_verified: "MUSHIN confirmed the deposit", deposit_rejected: "MUSHIN could not match the deposit receipt", started: "Work started",
   delivered_part: "Delivery added", revision_requested: "Revision requested", completed: "Completed", refund_requested: "Refund requested before work started",
   dispute_opened: "Dispute opened", dispute_resolved: "MUSHIN resolved the dispute", change_requested: "Change requested", change_accepted: "Change accepted",
-  change_declined: "Change declined", change_withdrawn: "Change withdrawn", reviewed: "Review left", refund_sent: "Refund sent", payout_sent: "Payout sent",
+  change_declined: "Change declined", change_withdrawn: "Change withdrawn", reviewed: "Review left", review_replied: "Creator replied to the review", custom_offer_accepted: "Created from the creator's custom offer", refund_sent: "Refund sent", payout_sent: "Payout sent",
   payout_hold_released: "The creator is verified: payment moved to clearing", payout_queued: "Payment cleared: payout queued", expired_unclaimed: "Expired: the creator did not claim the order in time",
   claim_reminder: "Reminder sent to the creator to claim the order", auto_released: "Approved automatically after the review window",
 };
@@ -73,8 +73,8 @@ export async function workroom(tx: SystemTx, o: OrderRow, v: Viewer): Promise<Wo
   const invoices = await tx.execute<{ id: string; number: string; kind: "deposit_receipt" | "commission_invoice" | "creator_statement"; lines: Workroom["invoices"][number]["lines"]; total_minor: string; issued_at: string }>(sql`
     select id, number, kind, lines, total_minor::text total_minor, issued_at from escrow.order_invoices where order_id = ${o.id}
       and kind in ${role === "brand" ? ["deposit_receipt", "commission_invoice"] : ["creator_statement"]} order by issued_at`);
-  const reviews = await tx.execute<{ reviewer_role: "brand" | "creator"; rating: number; comment: string; created_at: string }>(sql`
-    select reviewer_role, rating, comment, created_at from escrow.order_reviews where order_id = ${o.id} and status = 'visible' order by created_at`);
+  const reviews = await tx.execute<{ reviewer_role: "brand" | "creator"; rating: number; comment: string; reply: string | null; created_at: string }>(sql`
+    select reviewer_role, rating, comment, reply, created_at from escrow.order_reviews where order_id = ${o.id} and status = 'visible' order by created_at`);
   const [anyReview] = await tx.execute<{ n: number }>(sql`select count(*)::int n from escrow.order_reviews where order_id = ${o.id} and reviewer_role = ${role}`);
   const held = (await balance(tx, o.id, "escrow_hold")) + (await balance(tx, o.id, "escrow_awaiting_claim"));
   const released = (await balance(tx, o.id, "creator_payable")) + (await balance(tx, o.id, "payable_awaiting_claim")) + (await balance(tx, o.id, "payout_disbursed"));
@@ -103,6 +103,8 @@ export async function workroom(tx: SystemTx, o: OrderRow, v: Viewer): Promise<Wo
   add(manager && !!pendingChange, "answer_change");
   add(o.status !== "cancelled", "message");
   add(REVIEWABLE.includes(o.status) && (anyReview?.n ?? 0) === 0, "review");
+  // The creator answers the brand's review once (0162).
+  add(role === "creator" && reviews.some((r) => r.reviewer_role === "brand" && r.reply === null), "reply_review");
 
   return {
     order: {
@@ -130,7 +132,7 @@ export async function workroom(tx: SystemTx, o: OrderRow, v: Viewer): Promise<Wo
     } : null,
     deposits: deposits.map((x) => ({ id: x.id, transferReference: x.transfer_reference, amountMinor: Number(x.amount_minor), status: x.status, reviewNote: x.review_note, createdAt: isoNow(x.created_at), reviewedAt: iso(x.reviewed_at) })),
     invoices: invoices.map((x) => ({ id: x.id, number: x.number, kind: x.kind, lines: x.lines, totalMinor: Number(x.total_minor), issuedAt: isoNow(x.issued_at) })),
-    reviews: reviews.map((r) => ({ by: r.reviewer_role, rating: r.rating, comment: r.comment, at: isoNow(r.created_at) })),
+    reviews: reviews.map((r) => ({ by: r.reviewer_role, rating: r.rating, comment: r.comment, reply: r.reply, at: isoNow(r.created_at) })),
     money: { heldMinor: Number(held), releasedMinor: Number(released), refundedMinor: Number(await balance(tx, o.id, "brand_refund")), paidMinor: Number(await balance(tx, o.id, "payout_disbursed")) },
   };
 }

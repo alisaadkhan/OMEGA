@@ -233,7 +233,7 @@ export function Stars({ value, onChange }: { value: number; onChange?: (v: numbe
 }
 
 /** One form dialog for every step that needs words (deliver, revision, dispute, change, review, decline). */
-export type StepForm = "deliver" | "request_revision" | "dispute" | "change_request" | "review" | "decline";
+export type StepForm = "deliver" | "request_revision" | "dispute" | "change_request" | "review" | "decline" | "reply_review";
 export function StepDialog({ form, room, busy, error, onClose, onSubmit }: { form: StepForm; room: Workroom; busy: boolean; error: string | null; onClose: () => void; onSubmit: (path: string, body: unknown) => void }) {
   const [text, setText] = useState("");
   const [links, setLinks] = useState("");
@@ -246,16 +246,17 @@ export function StepDialog({ form, room, busy, error, onClose, onSubmit }: { for
   const linkList = links.split(/\s+/).map((l) => l.trim()).filter(Boolean);
   const badLinks = linkList.filter((l) => !/^https:\/\/\S+$/.test(l));
   const extraMinor = rupeesToMinor(extra);
-  const title = { deliver: "Deliver work", request_revision: "Ask for a revision", dispute: "Open a dispute", change_request: "Propose a change", review: "Leave a review", decline: "Decline the offer" }[form];
+  const title = { deliver: "Deliver work", request_revision: "Ask for a revision", dispute: "Open a dispute", change_request: "Propose a change", review: "Leave a review", decline: "Decline the offer", reply_review: "Reply to the review" }[form];
   const submit = () => {
     if (form === "deliver") return onSubmit("deliver", { milestoneId: milestoneId || null, note: text, links: linkList });
     if (form === "request_revision") return onSubmit("revision", { note: text });
     if (form === "dispute") return onSubmit("dispute", { reason, details: text });
     if (form === "change_request") return onSubmit("changes", { kind, description: text, newDueDate: kind === "deadline" ? due || null : null, extraAmountMinor: kind === "price" ? extraMinor ?? 0 : 0 });
     if (form === "review") return onSubmit("review", { rating, comment: text });
+    if (form === "reply_review") return onSubmit("review-reply", { reply: text });
     return onSubmit("decline", { reason: text });
   };
-  const min = form === "dispute" ? 10 : form === "review" ? 0 : form === "deliver" ? 1 : 3;
+  const min = form === "dispute" ? 10 : form === "review" ? 0 : form === "deliver" || form === "reply_review" ? 1 : 3;
   const invalid = text.trim().length < min || badLinks.length > 0 || (form === "change_request" && ((kind === "price" && (!extraMinor || extraMinor < 100)) || (kind === "deadline" && !due)));
   return (
     <Dialog label={title} onClose={onClose}>
@@ -283,8 +284,8 @@ export function StepDialog({ form, room, busy, error, onClose, onSubmit }: { for
           <Field label="Extra amount (Rs)" hint="paid as its own deposit before the extra work starts">{(id) => <input id={id} inputMode="decimal" value={extra} onChange={(e) => setExtra(e.target.value)} className={INPUT} placeholder="40,000" />}</Field>
         )}
         {form === "review" && <Field label="Rating">{() => <Stars value={rating} onChange={setRating} />}</Field>}
-        <Field label={{ deliver: "What you delivered", request_revision: "What should change", dispute: "Details", change_request: "Describe the change", review: "Your review (optional)", decline: "Why you are declining" }[form]}>{(id) => (
-          <textarea id={id} rows={4} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} className={`${INPUT} resize-y`} />
+        <Field label={{ deliver: "What you delivered", request_revision: "What should change", dispute: "Details", change_request: "Describe the change", review: "Your review (optional)", decline: "Why you are declining", reply_review: "Your public reply (once; it cannot be edited)" }[form]}>{(id) => (
+          <textarea id={id} rows={4} maxLength={form === "reply_review" ? 1000 : 4000} value={text} onChange={(e) => setText(e.target.value)} className={`${INPUT} resize-y`} />
         )}</Field>
         {form === "deliver" && (
           <Field label="Links" hint="optional, https:// only, one per line">{(id) => <textarea id={id} rows={2} value={links} onChange={(e) => setLinks(e.target.value)} className={`${INPUT} resize-y font-mono text-[12.5px]`} placeholder="https://drive.google.com/…" />}</Field>

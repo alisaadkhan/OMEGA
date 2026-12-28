@@ -26,6 +26,13 @@ export function breakdown(grossMinor: number, commissionBps: number, taxBps: num
   return { grossMinor, commissionMinor, taxMinor, netMinor: grossMinor - commissionMinor - taxMinor };
 }
 
+/**
+ * Who in a brand workspace may send an escrow offer, accept a creator's custom offer or move money: the owner or an
+ * admin. The server enforces the same rule (requireBrandManager, apps/api/src/modules/escrow/orders.ts); this only
+ * spares a member from filling in a form the server will refuse.
+ */
+export const canManageDeals = (role: string | null | undefined): boolean => role === "owner" || role === "admin";
+
 export const percent = (bps: number) => `${(bps / 100).toLocaleString("en-PK", { maximumFractionDigits: 2 })}%`;
 
 type Tone = "ok" | "wait" | "bad" | "plain" | "info";
@@ -73,6 +80,7 @@ export const ACTION_COPY: Record<DealAction, { label: string; confirm?: string }
   change_request: { label: "Propose a change" },
   answer_change: { label: "Answer change" },
   review: { label: "Leave a review" },
+  reply_review: { label: "Reply to the review" },
 };
 
 export const DISPUTE_REASONS = [

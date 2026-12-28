@@ -16,7 +16,7 @@ const db = createTestDatabase();
 beforeEach(resetTables);
 afterAll(() => db.close());
 
-type Person = { userId: string; workspaceId: string; email: string; signedInAt: number };
+type Person = { userId: string; workspaceId: string; email: string; signedInAt: number; role?: "owner" | "admin" | "member" };
 
 async function setup() {
   const h = escrowHarness(db);
@@ -29,7 +29,7 @@ async function setup() {
         const p = people.get(String(req.headers["x-test-user"] ?? ""));
         if (!p) throw new AppError("UNAUTHENTICATED", "Authentication required");
         req.customer = { userId: p.userId, email: p.email, fullName: null, aal: "aal1", signedInAt: p.signedInAt } as never;
-        req.tenant = { userId: p.userId, workspaceId: p.workspaceId, requestId: "req-escrow", role: "owner" };
+        req.tenant = { userId: p.userId, workspaceId: p.workspaceId, requestId: "req-escrow", role: p.role ?? "owner" };
       },
       idempotent: platform.requireIdempotencyKey,
     },
@@ -60,6 +60,11 @@ describe("escrow routes", () => {
     const c = await h.verifiedCreator();
     const brand = as("brand", { userId: br.b.userId, workspaceId: br.b.workspaceId, email: "brand@b.pk" });
     const body = h.offer(c.creatorId);
+    // A plain member of the same workspace is refused before anything is written (owner or admin only).
+    const member = as("member", { userId: br.b.userId, workspaceId: br.b.workspaceId, email: "member@b.pk", role: "member" });
+    const refused = await app.inject({ method: "POST", url: "/v1/deals", headers: member(`offer-${randomUUID()}`), payload: body });
+    expect([refused.statusCode, refused.json().error?.details?.reason]).toEqual([403, "role"]);
+    expect(await ownerQuery(`select count(*)::int n from escrow.orders`)).toEqual([{ n: 0 }]);
     expect((await app.inject({ method: "POST", url: "/v1/deals", headers: brand(), payload: body })).statusCode).toBe(400);
     const key = `offer-${randomUUID()}`;
     const first = await app.inject({ method: "POST", url: "/v1/deals", headers: brand(key), payload: body });
@@ -88,6 +93,7 @@ describe("escrow routes", () => {
       deposit: { transferReference: "IBFT-424242", imageBase64: PNG.toString("base64") }, messages: { body: "Let me in" },
       dispute: { reason: "other", details: "Opening someone else's order" }, changes: { kind: "scope", description: "More" },
       review: { rating: 1, comment: "x" }, accept: {}, decline: { reason: "Not mine" }, start: {}, deliver: { note: "Here", links: [] },
+      "review-reply": { reply: "Not my review" },
     };
     const registered = [...readFileSync(new URL("./routes.ts", import.meta.url), "utf8").matchAll(/(?:brandStep|creatorStep|step)\("([a-z-]+)"|\/:id\/(deposit)`?"/g)].map((m) => m[1] ?? m[2]);
     expect(new Set(registered)).toEqual(new Set(Object.keys(body)));
@@ -112,11 +118,47 @@ describe("escrow routes", () => {
         }
       }
     }
-    // 2 strangers x 2 prefixes x (1 read + 15 actions). Brand-only actions under /v1/creator/deals do not exist (404 too).
-    expect(answers).toHaveLength(64);
+    // 2 strangers x 2 prefixes x (1 read + 16 actions). Brand-only actions under /v1/creator/deals do not exist (404 too).
+    expect(answers).toHaveLength(68);
     expect(answers.filter((a) => a.status !== 403 && a.status !== 404)).toEqual([]);
     expect(await state()).toEqual(before);
     expect((await app.inject({ method: "GET", url: `/v1/deals/${id}`, headers: as("brand-a", { userId: brA.b.userId, workspaceId: brA.b.workspaceId, email: "a@brand-a.pk" })() })).statusCode).toBe(200);
+  });
+
+  // Scope C.4.7 (0162): custom offer routes need a sign-in; the other team and the other creator see and change nothing.
+  it("custom offers over HTTP: no sign-in 401; Brand B and Creator B get nothing; the brand accepts once (idempotent)", async () => {
+    const { h, app, as } = await setup();
+    await h.liveMoney(await h.staffer());
+    const [brA, brB] = [await h.brand(), await h.brand()];
+    const [cA, cB] = [await h.verifiedCreator(), await h.verifiedCreator()];
+    const token = randomUUID().replace(/-/g, "").slice(0, 24);
+    const [ap] = await ownerQuery<{ id: string }>(`insert into wp.approaches (workspace_id, creator_id, requested_by, reply_token, subject)
+      values ('${brA.b.workspaceId}', '${cA.creatorId}', '${brA.b.userId}', '${token}', 'Launch') returning id`);
+    const creatorA = as("creator-a", { userId: cA.userId, workspaceId: cA.workspaceId, email: cA.email });
+    const creatorB = as("creator-b", { userId: cB.userId, workspaceId: cB.workspaceId, email: cB.email });
+    const brandA = as("brand-a", { userId: brA.b.userId, workspaceId: brA.b.workspaceId, email: "a@brand-a.pk" });
+    const brandB = as("brand-b", { userId: brB.b.userId, workspaceId: brB.b.workspaceId, email: "b@brand-b.pk" });
+    const offer = { approachId: ap?.id, title: "Two reels", brief: "Two reels and a story for the launch.", amountMinor: 2_000_000, dueDays: 7 };
+    const sent = await app.inject({ method: "POST", url: "/v1/creator/offers", headers: creatorA(`co-${randomUUID()}`), payload: offer });
+    expect(sent.statusCode).toBe(201);
+    const id = sent.json().offers[0].id as string;
+    for (const [method, url] of [["GET", "/v1/creator/offers"], ["POST", "/v1/creator/offers"], ["POST", `/v1/creator/offers/${id}/withdraw`],
+      ["GET", "/v1/deals/offers"], ["POST", `/v1/deals/offers/${id}/decline`], ["POST", `/v1/deals/offers/${id}/accept`]] as const) {
+      expect((await app.inject({ method, url, headers: { "idempotency-key": randomUUID() }, ...(method === "POST" ? { payload: {} } : {}) })).statusCode, url).toBe(401);
+    }
+    expect((await app.inject({ method: "POST", url: "/v1/creator/offers", headers: creatorB(`co-${randomUUID()}`), payload: offer })).statusCode).toBe(404);
+    expect((await app.inject({ method: "POST", url: `/v1/creator/offers/${id}/withdraw`, headers: creatorB(`w-${randomUUID()}`), payload: {} })).statusCode).toBe(404);
+    expect((await app.inject({ method: "GET", url: "/v1/creator/offers", headers: creatorB() })).json().offers).toEqual([]);
+    expect((await app.inject({ method: "GET", url: "/v1/deals/offers", headers: brandB() })).json().offers).toEqual([]);
+    for (const path of ["decline", "accept"]) {
+      expect((await app.inject({ method: "POST", url: `/v1/deals/offers/${id}/${path}`, headers: brandB(`b-${randomUUID()}`), payload: { acceptTerms: true } })).statusCode).toBe(404);
+    }
+    expect((await app.inject({ method: "POST", url: `/v1/deals/offers/${id}/accept`, headers: brandA(`a-${randomUUID()}`), payload: {} })).statusCode).toBe(400); // terms not ticked
+    const key = `accept-${randomUUID()}`;
+    const first = await app.inject({ method: "POST", url: `/v1/deals/offers/${id}/accept`, headers: brandA(key), payload: { acceptTerms: true } });
+    const again = await app.inject({ method: "POST", url: `/v1/deals/offers/${id}/accept`, headers: brandA(key), payload: { acceptTerms: true } });
+    expect([first.statusCode, again.statusCode, again.json().orderId]).toEqual([200, 200, first.json().orderId]);
+    expect(await ownerQuery(`select count(*)::int n from escrow.orders`)).toEqual([{ n: 1 }]);
   });
 
   it("a deposit receipt must be an image; the brand's list shows only its own orders", async () => {
@@ -226,5 +268,20 @@ describe("escrow routes", () => {
     expect(recon.json()).toMatchObject({ unbalanced: [], negativeHolds: [] });
     const timers = await app.inject({ method: "POST", url: "/admin/v1/escrow/timers/run", headers: admin.headers, payload: {} });
     expect(timers.json()).toMatchObject({ dryRun: true });
+  });
+
+  it("a policy change is the CEO's, is audited with the numbers before and after, and needs the founder's confirmation again (§21.3)", async () => {
+    const { h, app, staffAs } = await setup();
+    const ceo = await staffAs("super_admin");
+    await h.liveMoney(ceo.id);
+    await ownerQuery(`update escrow.policy_settings set live_money_enabled = false`);
+    const r = await app.inject({ method: "PUT", url: "/admin/v1/escrow/policy", headers: ceo.headers, payload: { commissionBps: 1100, reason: "New rate agreed" } });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ liveMoney: false, commissionBps: 1100, founderConfirmedAt: null });
+    expect(await ownerQuery(`
+      select staff_id = '${ceo.id}' by_ceo, metadata->>'reason' reason, metadata->'before'->>'commissionBps' before, metadata->'after'->>'commissionBps' after,
+        metadata->'before'->>'founderConfirmedAt' is not null was_confirmed, metadata->'after'->>'founderConfirmedAt' is null now_unconfirmed
+      from staff.audit_log where action = 'escrow.policy.updated'`))
+      .toEqual([{ by_ceo: true, reason: "New rate agreed", before: "1000", after: "1100", was_confirmed: true, now_unconfirmed: true }]);
   });
 });

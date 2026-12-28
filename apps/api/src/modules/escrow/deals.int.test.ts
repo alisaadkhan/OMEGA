@@ -114,7 +114,10 @@ describe("a funded order from offer to payout (spec D.3)", () => {
     const other = await h.brand();
     const c = await h.verifiedCreator();
     const stranger = await h.verifiedCreator();
-    const id = await h.deals.createOffer(br.b, h.offer(c.creatorId));
+    // A plain member of the brand's workspace cannot send an offer (owner or admin only), and no order is written.
+    expect(await reasonOf(h.deals.createOffer({ ...br.b, role: "member" }, h.offer(c.creatorId)))).toBe("role");
+    expect(await ownerQuery(`select count(*)::int n from escrow.orders where brand_workspace_id = '${br.b.workspaceId}'`)).toEqual([{ n: 0 }]);
+    const id = await h.deals.createOffer({ ...br.b, role: "admin" }, h.offer(c.creatorId));
     expect(await reasonOf(h.deals.message(other.who, id, "hello"))).toBe("NOT_FOUND");
     expect(await reasonOf(h.deals.accept(stranger.who, id))).toBe("NOT_FOUND");
     expect(await reasonOf(h.deals.cancel({ brand: { ...br.b, role: "member" }, userId: br.b.userId }, id))).toBe("role");

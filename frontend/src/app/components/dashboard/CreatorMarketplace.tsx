@@ -63,7 +63,7 @@ function DealReviews({ creatorId }: { creatorId: string }) {
       <h4 className="mb-1.5 flex items-center gap-2 text-[12px] font-bold uppercase tracking-wide text-slate-500">Reviews from MUSHIN orders <span className="normal-case tracking-normal text-slate-700">{r.average?.toFixed(1)} / 5 · {r.count}</span></h4>
       <ul className="space-y-2">
         {r.reviews.slice(0, 5).map((x, i) => (
-          <li key={i} className="text-[13px]"><Stars value={x.rating} />{x.comment && <span className="mt-0.5 block whitespace-pre-wrap text-slate-700">{x.comment}</span>}</li>
+          <li key={i} className="text-[13px]"><Stars value={x.rating} />{x.comment && <span className="mt-0.5 block whitespace-pre-wrap text-slate-700">{x.comment}</span>}{x.reply && <span className="mt-1 block border-l-2 border-slate-300 pl-2 text-[12.5px] text-slate-600"><span className="font-semibold">Creator's reply:</span> {x.reply}</span>}</li>
         ))}
       </ul>
     </div>

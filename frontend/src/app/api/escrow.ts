@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import {
-  creatorDealReviewsSchema, escrowPolicySchema, orderListSchema, payoutsSummarySchema, workroomSchema,
-  type CreateOffer,
+  creatorDealReviewsSchema, customOfferAcceptedSchema, customOfferListSchema, escrowPolicySchema, orderListSchema, payoutsSummarySchema, workroomSchema,
+  type CreateOffer, type customOfferCreateSchema,
 } from "@mushin/contracts";
 import { apiRequest } from "./client";
 
@@ -48,6 +48,33 @@ export function useCreateOffer() {
       void qc.invalidateQueries({ queryKey: ["deals", "brand", "list"] });
     },
   });
+}
+
+/** Creator custom offers (scope C.4.7): the creator proposes in a conversation; the brand declines or accepts. */
+export function useCreatorOffers(enabled = true) {
+  return useQuery({ queryKey: ["custom-offers", "creator"], queryFn: () => apiRequest("/v1/creator/offers", customOfferListSchema), enabled });
+}
+export function useCreatorOfferActions() {
+  const qc = useQueryClient();
+  const done = (v: z.output<typeof customOfferListSchema>) => qc.setQueryData(["custom-offers", "creator"], v);
+  return {
+    send: useMutation({ mutationFn: (v: z.input<typeof customOfferCreateSchema>) => apiRequest("/v1/creator/offers", customOfferListSchema, write(v)), onSuccess: done }),
+    withdraw: useMutation({ mutationFn: (id: string) => apiRequest(`/v1/creator/offers/${id}/withdraw`, customOfferListSchema, write()), onSuccess: done }),
+  };
+}
+export function useBrandOffers(approachId: string) {
+  return useQuery({ queryKey: ["custom-offers", "brand", approachId], queryFn: () => apiRequest(`/v1/deals/offers?approachId=${approachId}`, customOfferListSchema) });
+}
+export function useBrandOfferActions(approachId: string) {
+  const qc = useQueryClient();
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ["custom-offers", "brand", approachId] });
+    void qc.invalidateQueries({ queryKey: ["deals", "brand", "list"] });
+  };
+  return {
+    decline: useMutation({ mutationFn: (id: string) => apiRequest(`/v1/deals/offers/${id}/decline`, customOfferListSchema, write()), onSuccess: refresh }),
+    accept: useMutation({ mutationFn: (id: string) => apiRequest(`/v1/deals/offers/${id}/accept`, customOfferAcceptedSchema, write({ acceptTerms: true })), onSuccess: refresh }),
+  };
 }
 
 export function usePayouts(enabled = true) {

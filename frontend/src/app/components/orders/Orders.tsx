@@ -3,7 +3,8 @@ import { Plus, Trash2 } from "lucide-react";
 import type { OrderSummary } from "@mushin/contracts";
 import { useCreateOffer, useDealPolicy, useDeals, type Side } from "../../api/escrow";
 import { BTN_CYAN, BTN_PRIMARY, BTN_QUIET, Dialog, INPUT, Note, errorText } from "../creator/parts";
-import { breakdown, percent, rupees, rupeesToMinor } from "./deal-copy";
+import { useAuth } from "../../auth/AuthContext";
+import { breakdown, canManageDeals, percent, rupees, rupeesToMinor } from "./deal-copy";
 import { Workroom } from "./Workroom";
 import { ContactRule, Field, StatusChip } from "./WorkroomParts";
 
@@ -117,6 +118,8 @@ export function Checkout({ creatorId, creatorName, claimed, onClose, onCreated }
 /** The button on a creator's profile that opens the checkout. */
 export function FundedOrderButton({ creatorId, creatorName, claimed, onCreated }: { creatorId: string; creatorName: string; claimed: boolean; onCreated?: (orderId: string) => void }) {
   const [open, setOpen] = useState(false);
+  const { user } = useAuth();
+  if (!canManageDeals(user?.role)) return <p className="text-[12.5px] text-slate-600">The workspace owner or an admin can start a funded order with this creator.</p>;
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={BTN_CYAN}>Start a funded order</button>
