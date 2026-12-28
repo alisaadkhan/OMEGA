@@ -36,6 +36,14 @@ async function lookalikeOf(tx: SystemTx, p: { id: string; platform: string; hand
 }
 
 export function createClaimCore(d: ClaimDeps) {
+  /**
+   * One claim start at a time per account and profile (security review, 29 Dec): without it, simultaneous starts by one
+   * person all saw "no claim yet" and each counted against the profile's budget, so one person could use it up.
+   */
+  async function lockAccountProfile(tx: SystemTx, accountId: string, profileId: string): Promise<void> {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`claim:${accountId}:${profileId}`}, 0))`);
+  }
+
   /** Inside an open transaction pass `tx`: the hit is counted on it, never on a second pooled connection (29 Dec). */
   async function limit(keys: string[], tx?: SystemTx): Promise<void> {
     for (const key of keys) {
@@ -133,7 +141,7 @@ export function createClaimCore(d: ClaimDeps) {
     return { outcome: "verified" as const, reindex };
   }
 
-  return { limit, confirmedEmail, requireAccount, view, ctxFor, verify };
+  return { limit, lockAccountProfile, confirmedEmail, requireAccount, view, ctxFor, verify };
 }
 export type ClaimCore = ReturnType<typeof createClaimCore>;
 
@@ -202,8 +210,11 @@ export function createClaimService(d: ClaimDeps, core: ClaimCore = createClaimCo
       if (!t) throw new AppError("NOT_FOUND", "This claim link has expired or was already used. Ask MUSHIN for a new one, or claim with another method.");
       const email = await core.confirmedEmail(tx, id.userId);
       const decision = tier1Decision({ loginEmail: email ?? id.email, loginEmailVerified: email !== null, outreachEmailHash: t.email_hash });
-      // The owner arriving from their own outreach email is never held back by other people's claims on the profile.
-      if (!(decision.kind === "instant_tier1" && relationship === "owner")) await core.limit([`profile:${t.profile_id}`], tx);
+      // The owner arriving from their own outreach email is never held back by other people's claims on the profile, and
+      // an account that already holds a claim on it counts once (security review, 29 Dec).
+      await core.lockAccountProfile(tx, a.id, t.profile_id);
+      const held = await repo.existingClaim(tx, a.id, t.profile_id);
+      if (!held && !(decision.kind === "instant_tier1" && relationship === "owner")) await core.limit([`profile:${t.profile_id}`], tx);
       const claimId = await repo.insertClaim(tx, { accountId: a.id, profileId: t.profile_id, relationship, linked: false });
       // This person may already hold a claim on the profile (insertClaim returns it). A frozen, rejected or disputed one is
       // staff's to decide: a claim link never moves it, and the link stays unused (security review, 26 Dec).
@@ -273,7 +284,9 @@ export function createClaimService(d: ClaimDeps, core: ClaimCore = createClaimCo
         await repo.recordRelistConsent(tx, { accountId: a.id, profileId: profile.id, urlHash: listed.urlHash });
         await repo.securityEvent(tx, { kind: "relist_consented", profileId: profile.id, detail: { consentVersion: repo.RELIST_CONSENT_VERSION } });
       }
-      // Each account counts once per profile, so one person repeating a claim cannot use up the owner's budget (security review).
+      // Each account counts once per profile, so one person repeating a claim cannot use up the owner's budget (security
+      // review), also when the repeats arrive at the same moment (29 Dec: serialised per account and profile first).
+      await core.lockAccountProfile(tx, a.id, profile.id);
       const existing = await repo.existingClaim(tx, a.id, profile.id);
       if (existing) return { claimId: existing, outcome: "unverified" as const, reindex: [] as string[] };
       await core.limit([`profile:${profile.id}`], tx);

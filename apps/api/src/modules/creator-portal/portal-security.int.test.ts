@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
+import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { AppError } from "@mushin/core";
-import { createTestDatabase, createTestWorkspace, ownerQuery, resetTables } from "@mushin/db/testing";
+import { createTestDatabase, createTestWorkspace, ownerQuery, resetTables, testDatabaseUrl } from "@mushin/db/testing";
 import type { ObjectStorage } from "@mushin/integrations";
 import { MemoryRateLimiter } from "../../rate-limit/memory";
 import { PostgresRateLimiter } from "../../rate-limit/postgres";
+import type { RateLimiter } from "../../rate-limit/types";
 import { buildTestApp } from "../../test-support/app";
 import { addCreator, TEST_KEY } from "../creators/test-fixtures";
 import { createStaffModule, createStaffTokens } from "../staff/index";
@@ -28,9 +30,9 @@ const storage: ObjectStorage = {
   ensureBucket: async () => {}, put: async () => {}, get: async () => null, remove: async () => {}, publicUrl: () => "", signedUploadUrl: async () => "", signedDownloadUrl: async () => "",
 };
 
-async function app(o: { postgresLimiter?: boolean } = {}) {
+async function app(o: { postgresLimiter?: boolean; limiter?: RateLimiter } = {}) {
   const reindexed: string[] = [];
-  const deps: ClaimDeps = { db, limiter: o.postgresLimiter ? new PostgresRateLimiter(db, buckets) : new MemoryRateLimiter(buckets), storage, encryptionKey: TEST_KEY, appUrl: "https://app.test", bioFetch: false, oauth: { youtube: youtubeOAuth(null) }, reindex: async (ids) => { reindexed.push(...ids); } };
+  const deps: ClaimDeps = { db, limiter: o.limiter ?? (o.postgresLimiter ? new PostgresRateLimiter(db, buckets) : new MemoryRateLimiter(buckets)), storage, encryptionKey: TEST_KEY, appUrl: "https://app.test", bioFetch: false, oauth: { youtube: youtubeOAuth(null) }, reindex: async (ids) => { reindexed.push(...ids); } };
   const core = createClaimCore(deps);
   const claims = createClaimService(deps, core);
   const tokens = createStaffTokens("s".repeat(48));
@@ -252,6 +254,8 @@ describe("simultaneous claim starts with the shared PostgreSQL limiter (load tes
   // The per-profile claim budget was counted on a second pooled connection while the claim's transaction held one: with
   // as many simultaneous starts as the pool has connections (4 here, 10 in the API) none could finish, and every other
   // request waited too. Eight at once, on both start paths, must all answer.
+  const profileHits = async (profileId: string) => (await ownerQuery<{ n: number }>(`select coalesce(sum(hits), 0)::int n from platform.rate_limit_counters
+    where bucket = 'claim' and key_hash = '${sha256Hex(`profile:${profileId}`)}'`))[0]?.n;
   const settle = async <T>(work: Promise<T>[]) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const hung = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("claim starts did not finish (pool deadlock)")), 15_000); });
@@ -266,6 +270,34 @@ describe("simultaneous claim starts with the shared PostgreSQL limiter (load tes
     expect(out.map((r) => r.status)).toEqual(Array(8).fill("fulfilled"));
     expect(new Set(out.map((r) => (r.status === "fulfilled" ? r.value : null)).map((v) => (v && "claimId" in v ? v.claimId : null))).size).toBe(1);
     expect(await ownerQuery(`select count(*)::int n from creator.claims where profile_id = '${c.profileId}'`)).toEqual([{ n: 1 }]);
+    // One person counts once against the profile's claim budget, however many starts arrive together (security review).
+    expect(await profileHits(c.profileId)).toBe(1);
+  });
+
+  it("one person's starts arriving together count once against the profile's claim budget (security review, 29 Dec)", { timeout: 30_000 }, async () => {
+    // The per-person and per-IP checks run in memory here, so the starts are not spaced out by them; the counter table is
+    // held until all eight are inside their transactions, so every one has passed "no claim yet" unless they are serialised.
+    const mem = new MemoryRateLimiter(buckets);
+    const pg = new PostgresRateLimiter(db, buckets);
+    const split: RateLimiter = { limit: (b, k) => mem.limit(b, k), limitIn: (tx, b, k) => pg.limitIn(tx, b, k) };
+    const s = await app({ limiter: split });
+    const c = await listed("owner@pool.pk");
+    const p = await person("eager@pool.pk");
+    const owner = postgres(testDatabaseUrl(), { max: 1, onnotice: () => {} });
+    let release = () => {};
+    let taken = () => {};
+    const held = new Promise<void>((r) => { release = r; });
+    const lockTaken = new Promise<void>((r) => { taken = r; });
+    const locked = owner.begin(async (t) => { await t`lock table platform.rate_limit_counters in exclusive mode`; taken(); await held; });
+    await lockTaken;
+    const starts = Array.from({ length: 8 }, () => s.claims.startFromUrl(p, c.url, "owner", "9.9.9.9"));
+    await new Promise((r) => setTimeout(r, 1500));
+    release();
+    await locked;
+    await owner.end();
+    const out = await settle(starts);
+    expect(out.map((r) => r.status)).toEqual(Array(8).fill("fulfilled"));
+    expect(await profileHits(c.profileId)).toBe(1);
   });
 
   it("eight starts from one claim link by a different email all answer (none hangs)", { timeout: 30_000 }, async () => {
@@ -278,5 +310,6 @@ describe("simultaneous claim starts with the shared PostgreSQL limiter (load tes
     // Each answers: a claim or a refusal the person can read; nothing is left waiting.
     for (const r of out) if (r.status === "rejected") expect(r.reason).toBeInstanceOf(AppError);
     expect(out.some((r) => r.status === "fulfilled")).toBe(true);
+    expect(await profileHits(c.profileId)).toBe(1);
   });
 });
