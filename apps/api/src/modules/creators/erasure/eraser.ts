@@ -3,7 +3,7 @@ import { inArray, sql } from "drizzle-orm";
 import { rawPayloads, writeOutbox, type Db } from "@mushin/db";
 import { AVATAR_BUCKET, RAW_PAYLOAD_BUCKET, type ObjectStorage } from "@mushin/integrations";
 import { findIdByCanonicalUrl } from "../repository";
-import { normalizeProfileUrl, type CreatorPlatform } from "../rules";
+import { normalizeCatalogProfileUrl, type CatalogPlatform } from "../rules";
 import { suppress, urlHash } from "../suppressions";
 import * as repo from "./repository";
 
@@ -19,8 +19,8 @@ export function createEraser(deps: { db: Db; storage: ObjectStorage | null; logg
     const r = await deps.db.withSystem((tx) => repo.getRequest(tx, removalRequestId));
     if (!r || r.status !== "processed") return;
     const requested = r.urls
-      .map((u) => normalizeProfileUrl(u))
-      .filter((n): n is { platform: CreatorPlatform; canonicalUrl: string } => n !== null);
+      .map((u) => normalizeCatalogProfileUrl(u))
+      .filter((n): n is NonNullable<typeof n> => n !== null);
     // Links are resolved again now: a creator added after the request was made is erased too (stale binding).
     const creatorIds = new Set<string>(r.creatorId ? [r.creatorId] : []);
     for (const n of requested) {
@@ -31,8 +31,8 @@ export function createEraser(deps: { db: Db; storage: ObjectStorage | null; logg
   }
 
   /** The erasure itself, for resolved creators and requested links; `request` is null when re-applying a journal. */
-  async function eraseCreators(creatorIds: Set<string>, requested: { platform: CreatorPlatform; canonicalUrl: string }[], r: { id: string; urls: string[] } | null, opts: { suppress: boolean } = { suppress: true }): Promise<void> {
-    const own: { canonicalUrl: string; platform: CreatorPlatform }[] = [];
+  async function eraseCreators(creatorIds: Set<string>, requested: { platform: CatalogPlatform; canonicalUrl: string }[], r: { id: string; urls: string[] } | null, opts: { suppress: boolean } = { suppress: true }): Promise<void> {
+    const own: { canonicalUrl: string; platform: CatalogPlatform }[] = [];
     const avatars: string[] = [];
     for (const id of creatorIds) {
       own.push(...(await deps.db.withSystem((tx) => repo.profileUrls(tx, id))));
@@ -78,7 +78,7 @@ export function createEraser(deps: { db: Db; storage: ObjectStorage | null; logg
    * (hashes of suppressed profile links, exported outside the database) is applied again: missing suppressions are
    * restored and every creator found again under a journalled link is erased once more, files included.
    */
-  async function reapplyJournal(journal: { urlHash: string; platform: CreatorPlatform }[]): Promise<{ suppressionsRestored: number; creatorsErased: number }> {
+  async function reapplyJournal(journal: { urlHash: string; platform: CatalogPlatform }[]): Promise<{ suppressionsRestored: number; creatorsErased: number }> {
     const valid = journal.filter((j) => /^[0-9a-f]{64}$/.test(j.urlHash));
     if (valid.length === 0) return { suppressionsRestored: 0, creatorsErased: 0 };
     const hashes = valid.map((j) => j.urlHash);

@@ -6,6 +6,8 @@ export const gcp = pgSchema("gcp");
 const platform = pgSchema("platform");
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 const platformEnum = ["instagram", "tiktok", "youtube"] as const;
+/** The do-not-re-add list also takes Facebook pages (0158 widened its check; staff add Facebook pages, never collected). */
+const suppressionPlatformEnum = [...platformEnum, "facebook"] as const;
 type Confidence = "low" | "medium" | "high";
 
 export type EvidenceRow = { signal: string; detail: string; weight: number };
@@ -346,7 +348,7 @@ export const removalRequests = gcp.table("removal_requests", {
 
 export const creatorSuppressions = gcp.table("creator_suppressions", {
   urlHash: text("url_hash").primaryKey(),
-  platform: text("platform", { enum: platformEnum }).notNull(),
+  platform: text("platform", { enum: suppressionPlatformEnum }).notNull(),
   removalRequestId: uuid("removal_request_id"),
   /** Set when a staff ban put the link here (0096); restoring that creator removes only these rows. */
   bannedCreatorId: uuid("banned_creator_id"),

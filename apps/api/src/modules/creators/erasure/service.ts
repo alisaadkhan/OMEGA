@@ -4,7 +4,7 @@ import { writeOutbox, type Db, type SystemTx } from "@mushin/db";
 import type { StaffPrincipal } from "../../staff/index";
 import { cleanText } from "../enrichment/standardize";
 import { findIdByCanonicalUrl } from "../repository";
-import { maskContact, normalizeProfileUrl } from "../rules";
+import { maskContact, normalizeCatalogProfileUrl } from "../rules";
 import type { EmailProvider } from "@mushin/integrations";
 import { removalDoneEmail } from "../../../email/templates/removal-done";
 import * as repo from "./repository";
@@ -24,8 +24,10 @@ export function createRemovalService(deps: { db: Db; encryptionKey: Buffer; audi
   /** Spec §7 steps 1–2. Valid input always gets the same answer, so the form cannot reveal who is in MUSHIN. */
   async function submit(input: RemovalRequest): Promise<void> {
     if (input.website) return; // the bot trap: people never fill it
-    const urls = [...new Set(input.urls.map((u) => normalizeProfileUrl(u)?.canonicalUrl).filter((u): u is string => u !== undefined))];
-    if (urls.length === 0) throw new AppError("VALIDATION_FAILED", "Paste the link to your public Instagram, TikTok or YouTube profile.", { field: "urls" });
+    // Every platform MUSHIN can list, Facebook pages included (staff add them, 0158): a page that cannot be named here
+    // could never be removed or put on the do-not-re-add list.
+    const urls = [...new Set(input.urls.map((u) => normalizeCatalogProfileUrl(u)?.canonicalUrl).filter((u): u is string => u !== undefined))];
+    if (urls.length === 0) throw new AppError("VALIDATION_FAILED", "Paste the link to your public Instagram, TikTok, YouTube or Facebook profile.", { field: "urls" });
     const emailEncrypted = encryptSecret(input.email.trim().toLowerCase(), deps.encryptionKey);
     const reason = input.reason ? cleanText(input.reason, 500) || null : null;
     await deps.db.withSystem(async (tx) => {

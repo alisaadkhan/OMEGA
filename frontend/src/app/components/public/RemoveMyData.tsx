@@ -42,7 +42,7 @@ export function RemoveMyData({ onExit }: { onExit: () => void }) {
           <p className="mt-3 text-sm text-slate-600">We've received your request. Your profile is hidden from MUSHIN customers while our team reviews it, and we'll confirm by email when your data has been removed.</p>
         ) : (
           <form onSubmit={submit} className="mt-4 space-y-4 text-sm">
-            <p className="text-slate-600">MUSHIN shows public information from creators' Instagram, TikTok and YouTube profiles to brands. If you're a creator and want your information removed, tell us which profiles are yours.</p>
+            <p className="text-slate-600">MUSHIN shows public information from creators' Instagram, TikTok and YouTube profiles, and Facebook pages, to brands. If you're a creator and want your information removed, tell us which profiles are yours.</p>
             <div className="space-y-2">
               <label className="text-xs text-slate-700" style={{ fontWeight: 600 }}>Your profile links (up to 3)</label>
               {urls.map((u, i) => (

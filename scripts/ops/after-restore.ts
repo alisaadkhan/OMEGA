@@ -22,7 +22,7 @@ if (!journalPath) {
   console.error("Usage: npm run ops:after-restore -- <erasure-journal.json>");
   process.exit(1);
 }
-const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { format?: string; exportedAt?: string; entries?: { urlHash: string; platform: "instagram" | "tiktok" | "youtube" }[] };
+const journal = JSON.parse(readFileSync(journalPath, "utf8")) as { format?: string; exportedAt?: string; entries?: { urlHash: string; platform: "instagram" | "tiktok" | "youtube" | "facebook" }[] };
 if (journal.format !== "mushin.erasure-journal.v1" || !Array.isArray(journal.entries)) throw new Error("not a MUSHIN erasure journal");
 
 const config = loadWorkerConfig(process.env);

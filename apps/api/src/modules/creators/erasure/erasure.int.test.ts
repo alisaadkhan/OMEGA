@@ -243,3 +243,21 @@ describe("remove revealed contacts (per workspace)", () => {
     expect((await ownerQuery<{ workspace_id: string }>(`select workspace_id from wp.contact_reveals`)).map((r) => r.workspace_id)).toEqual([b.workspaceId]);
   });
 });
+
+describe("Facebook pages (staff-added, 0158)", () => {
+  it("a removal request may name a Facebook page: the creator is hidden at once, then erased, and the page goes on the do-not-re-add list", async () => {
+    const id = await addCreator(db, { profiles: [{ platform: "instagram", handle: "fb_removal_ig" }] });
+    await ownerQuery(`insert into gcp.creator_profiles (creator_id, platform, handle, canonical_url, added_via)
+      values ('${id}', 'facebook', 'fbremoveme', 'https://facebook.com/fbremoveme', 'staff')`);
+    await removals.submit(request(["https://www.facebook.com/FBRemoveMe/"]));
+    expect(await status(id)).toBe("removal_requested");
+    const [r] = await removals.list("received");
+    expect(r?.urls).toEqual(["https://facebook.com/fbremoveme"]);
+    await removals.approve(r?.id ?? "", await staff(), meta);
+    await createEraser({ db, storage: new MemoryStorage(), logger }).erase(r?.id ?? "");
+    expect(await ownerQuery(`select 1 from gcp.creator_profiles where creator_id = '${id}'`)).toHaveLength(0);
+    const blocked = await db.withSystem((tx) => suppressedUrls(tx, ["https://facebook.com/fbremoveme", "https://instagram.com/fb_removal_ig"]));
+    expect([...blocked].sort()).toEqual(["https://facebook.com/fbremoveme", "https://instagram.com/fb_removal_ig"]);
+    expect(await ownerQuery(`select platform from gcp.creator_suppressions where url_hash = '${urlHash("https://facebook.com/fbremoveme")}'`)).toEqual([{ platform: "facebook" }]);
+  });
+});

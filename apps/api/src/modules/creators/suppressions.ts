@@ -1,7 +1,7 @@
 import { inArray } from "drizzle-orm";
 import { sha256Hex } from "@mushin/core";
 import { creatorSuppressions, type SystemTx, type TenantTx } from "@mushin/db";
-import type { CreatorPlatform } from "./rules";
+import type { CatalogPlatform } from "./rules";
 
 type Tx = TenantTx | SystemTx;
 
@@ -16,7 +16,7 @@ export async function suppressedUrls(tx: Tx, canonicalUrls: string[]): Promise<S
   return new Set(rows.map((r) => byHash.get(r.h)).filter((u): u is string => u !== undefined));
 }
 
-export async function suppress(tx: SystemTx, entries: { canonicalUrl: string; platform: CreatorPlatform }[], removalRequestId: string | null): Promise<void> {
+export async function suppress(tx: SystemTx, entries: { canonicalUrl: string; platform: CatalogPlatform }[], removalRequestId: string | null): Promise<void> {
   if (entries.length === 0) return;
   await tx
     .insert(creatorSuppressions)

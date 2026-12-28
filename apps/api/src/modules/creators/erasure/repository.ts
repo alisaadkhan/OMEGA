@@ -69,7 +69,7 @@ export function listRequests(tx: SystemTx, status: RemovalRow["status"]) {
     .limit(200);
 }
 
-export async function profileUrls(tx: SystemTx, creatorId: string): Promise<{ canonicalUrl: string; platform: "instagram" | "tiktok" | "youtube" }[]> {
+export async function profileUrls(tx: SystemTx, creatorId: string): Promise<{ canonicalUrl: string; platform: "instagram" | "tiktok" | "youtube" | "facebook" }[]> {
   return tx.select({ canonicalUrl: creatorProfiles.canonicalUrl, platform: creatorProfiles.platform }).from(creatorProfiles).where(eq(creatorProfiles.creatorId, creatorId));
 }
 
