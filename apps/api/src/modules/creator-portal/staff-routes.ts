@@ -150,6 +150,9 @@ export function registerCreatorStaffRoutes(app: FastifyInstance, d: Deps): void 
         await tx.execute(sql`update creator.accounts set status = 'suspended' where id = ${c.account_id}`);
         // Accounts it added itself leave the creators they were merged into (second security review, 26 Dec).
         reindex.push(...(await repo.unsettleProfilesOf(tx, c.account_id)));
+        // A removal it lifted by re-listing an account goes back on the do-not-re-add list (review, 28 Dec).
+        const [restored] = await tx.execute<{ n: number }>(sql`select creator.relist_restore(${c.account_id}::uuid) n`);
+        if ((restored?.n ?? 0) > 0) await repo.securityEvent(tx, { kind: "relist_restored", claimId: c.id, detail: { entriesRestored: restored?.n ?? 0 } });
         await repo.securityEvent(tx, { kind: "impersonator_marked", profileId: c.profile_id, claimId: c.id });
       }
       const label = { approve: "approved", reject: "rejected", freeze: "frozen", unfreeze: "approved", mark_impersonator: "impersonator" }[body.decision];

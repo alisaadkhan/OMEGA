@@ -1,6 +1,6 @@
 -- Facebook username key and the creator portal's do-not-re-add rules (owner decisions, 28 Dec). Additive (new
--- functions, one unique index, one table, one widened check), with one stated exception in step 4. No row is changed
--- or removed; step 2 only adds do-not-re-add entries.
+-- functions, one unique index, two tables, one widened check), with one stated exception in step 4. No row is removed;
+-- steps 2 and 4 only add do-not-re-add entries or make an existing one stricter (never weaker).
 --
 --  1. SEC-011. Facebook ignores dots and capitals in a username: facebook.com/john.smith55, /johnsmith55 and
 --     /John.Smith.55 are one page. Stored links (shown to people) stay as they are; gcp.profile_match_key gives the
@@ -12,13 +12,17 @@
 --     Facebook, which MUSHIN never does; they stay two keys.
 --  2. Do-not-re-add entries written before this migration for a Facebook link with dots were keyed on the dotted
 --     form. For each Facebook profile that still exists (a banned creator in Trash), the entry is added again under
---     its key, same origin. An erased profile's link is gone (only its hash was kept), so its entry cannot be re-keyed.
+--     its key, same origin; where the key already has an entry, that entry takes the stricter origin (a ban, or an
+--     unknown origin, outranks a removal). An erased profile's link is gone (only its hash was kept), so its entry
+--     cannot be re-keyed.
 --  3. A creator who asked MUSHIN to remove an account can list it again: only its verified owner, only with consent
---     recorded here (creator.relist_consents), and only creator.relist_lift removes the removal entry. A ban, or an
---     entry of unknown origin, is never lifted from the portal; the CEO lifts a ban in the staff console.
+--     recorded here (creator.relist_consents), and only creator.relist_lift removes the removal entry, keeping a record
+--     (creator.relist_lifts) so creator.relist_restore can put it back if staff mark that account an impersonator. A
+--     ban, or an entry of unknown origin, is never lifted from the portal; the CEO lifts a ban in the staff console.
 --  4. A ban is always recorded. The list holds one entry per link, so a ban on a link that already had a removal
 --     entry used to leave it a removal entry, which its owner could now lift. gcp.ban_creator_links records the ban on
---     that entry too. Exception (non-destructive, no data touched): platform.staff_lift_ban (0096) is replaced with the
+--     that entry too, and every creator already banned is recorded again (a ban skipped that way before 0163 is
+--     restored). Exception (non-destructive, no data touched): platform.staff_lift_ban (0096) is replaced with the
 --     same deletes plus one update: lifting a ban on such an entry clears only the ban; the person's removal stays.
 
 -- 1. Comparison key and do-not-re-add hash -------------------------------------------------------------------------
@@ -49,12 +53,17 @@ create unique index creator_profiles_facebook_key on gcp.creator_profiles (gcp.p
   where platform = 'facebook';
 
 -- 2. Re-key Facebook entries of profiles that still exist ------------------------------------------------------------
-insert into gcp.creator_suppressions (url_hash, platform, removal_request_id, banned_creator_id)
-select gcp.suppression_hash(p.canonical_url), 'facebook', s.removal_request_id, s.banned_creator_id
+insert into gcp.creator_suppressions as s (url_hash, platform, removal_request_id, banned_creator_id)
+select gcp.suppression_hash(p.canonical_url), 'facebook', old.removal_request_id, old.banned_creator_id
 from gcp.creator_profiles p
-join gcp.creator_suppressions s on s.url_hash = encode(sha256(convert_to(lower(btrim(p.canonical_url)), 'UTF8')), 'hex')
+join gcp.creator_suppressions old on old.url_hash = encode(sha256(convert_to(lower(btrim(p.canonical_url)), 'UTF8')), 'hex')
 where p.platform = 'facebook'
-on conflict (url_hash) do nothing;
+on conflict (url_hash) do update set
+  banned_creator_id = coalesce(s.banned_creator_id, excluded.banned_creator_id),
+  removal_request_id = case when excluded.removal_request_id is null and excluded.banned_creator_id is null then null
+                            else s.removal_request_id end
+where (s.banned_creator_id is null and excluded.banned_creator_id is not null)
+   or (s.removal_request_id is not null and excluded.removal_request_id is null and excluded.banned_creator_id is null);
 
 -- 3. Listing a removed account again --------------------------------------------------------------------------------
 create table creator.relist_consents (
@@ -73,9 +82,27 @@ revoke all on creator.relist_consents from public, mushin_app, mushin_worker;
 grant select, insert on creator.relist_consents to mushin_worker;
 create policy relist_consents_worker on creator.relist_consents for all to mushin_worker using (true) with check (true);
 
+-- Each removal entry a re-listing lifted, so it can be put back (written only by the two functions below).
+create table creator.relist_lifts (
+  id uuid primary key default gen_random_uuid(),
+  account_id uuid not null references creator.accounts (id),
+  profile_id uuid references gcp.creator_profiles (id) on delete set null,
+  url_hash text not null check (url_hash ~ '^[0-9a-f]{64}$'),
+  platform text not null check (platform in ('instagram', 'tiktok', 'youtube', 'facebook')),
+  removal_request_id uuid not null references gcp.removal_requests (id),
+  lifted_at timestamptz not null default now(),
+  restored_at timestamptz
+);
+create index relist_lifts_account on creator.relist_lifts (account_id) where restored_at is null;
+alter table creator.relist_lifts enable row level security;
+alter table creator.relist_lifts force row level security;
+revoke all on creator.relist_lifts from public, mushin_app, mushin_worker;
+grant select on creator.relist_lifts to mushin_worker;
+create policy relist_lifts_worker on creator.relist_lifts for select to mushin_worker using (true);
+
 alter table creator.security_events drop constraint security_events_kind_check,
   add constraint security_events_kind_check check (kind in ('claim_email_mismatch', 'claim_conflict', 'impersonator_marked',
-    'manager_request', 'suppressed_link_refused', 'relist_consented', 'relist_completed'));
+    'manager_request', 'suppressed_link_refused', 'relist_consented', 'relist_completed', 'relist_restored'));
 
 -- Lifts the removal entry of a profile its verified owner asked to list again, after checking everything again: the
 -- profile waits for verification, the account holds its verified owner claim and consented for this very link, and
@@ -103,13 +130,35 @@ begin
              where s.url_hash = h and not (s.removal_request_id is not null and s.banned_creator_id is null)) then
     return 0;
   end if;
-  delete from gcp.creator_suppressions s
-    where s.url_hash = h and s.removal_request_id is not null and s.banned_creator_id is null;
+  with gone as (
+    delete from gcp.creator_suppressions s
+    where s.url_hash = h and s.removal_request_id is not null and s.banned_creator_id is null
+    returning s.url_hash, s.platform, s.removal_request_id)
+  insert into creator.relist_lifts (account_id, profile_id, url_hash, platform, removal_request_id)
+  select p_account_id, p_profile_id, g.url_hash, g.platform, g.removal_request_id from gone g;
   get diagnostics n = row_count;
   return n;
 end $$;
 revoke all on function creator.relist_lift(uuid, uuid) from public;
 grant execute on function creator.relist_lift(uuid, uuid) to mushin_worker;
+
+-- Puts back the removal entries an account lifted, once staff mark it an impersonator: for every lift whose profile
+-- is gone or waits for verification again (unsettled). Returns the number of lifts put back.
+create function creator.relist_restore(p_account_id uuid) returns integer
+  language sql volatile security definer set search_path = pg_catalog as $$
+  with back as (
+    update creator.relist_lifts l set restored_at = now()
+    where l.account_id = p_account_id and l.restored_at is null
+      and not exists (select 1 from gcp.creator_profiles p where p.id = l.profile_id and not p.pending_creator_verification)
+    returning l.url_hash, l.platform, l.removal_request_id),
+  put as (
+    insert into gcp.creator_suppressions (url_hash, platform, removal_request_id)
+    select b.url_hash, b.platform, b.removal_request_id from back b
+    on conflict (url_hash) do nothing returning 1)
+  select count(*)::integer from back
+$$;
+revoke all on function creator.relist_restore(uuid) from public;
+grant execute on function creator.relist_restore(uuid) to mushin_worker;
 
 -- 4. A ban is always recorded, and lifting it leaves a removal the person asked for --------------------------------
 create function gcp.ban_creator_links(p_creator_id uuid) returns integer
@@ -123,6 +172,11 @@ create function gcp.ban_creator_links(p_creator_id uuid) returns integer
 $$;
 revoke all on function gcp.ban_creator_links(uuid) from public;
 grant execute on function gcp.ban_creator_links(uuid) to mushin_worker;
+-- Every creator already banned, again: a ban that met a removal entry before 0163 was skipped, and is recorded now.
+do $$
+begin
+  perform gcp.ban_creator_links(c.id) from gcp.creators c where c.trash_banned;
+end $$;
 
 create or replace function platform.staff_lift_ban(p_creator_id uuid) returns integer
   language sql volatile security definer set search_path = pg_catalog as $$

@@ -3,10 +3,14 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase, createTestWorkspace, ownerQuery, resetTables } from "@mushin/db/testing";
 import type { ObjectStorage } from "@mushin/integrations";
 import { MemoryRateLimiter } from "../../rate-limit/memory";
+import { buildTestApp } from "../../test-support/app";
 import { urlHash } from "../creators/index";
 import { addCreator, TEST_KEY } from "../creators/test-fixtures";
+import { createStaffModule, createStaffTokens } from "../staff/index";
+import { staffToken } from "../staff/test-fixtures";
 import { sha256Hex } from "./claim-state";
 import { createClaimCore, createClaimService, type ClaimDeps, type Identity } from "./claims";
+import { createCreatorPortalModule } from "./index";
 import * as repo from "./repository";
 import { youtubeOAuth } from "./verification";
 
@@ -26,7 +30,17 @@ function setup() {
   const reindexed: string[] = [];
   const deps: ClaimDeps = { db, limiter: new MemoryRateLimiter(buckets), storage, encryptionKey: TEST_KEY, appUrl: "https://app.test", bioFetch: false, oauth: { youtube: youtubeOAuth(null) }, reindex: async (ids) => { reindexed.push(...ids); } };
   const core = createClaimCore(deps);
-  return { core, claims: createClaimService(deps, core), reindexed };
+  return { deps, core, claims: createClaimService(deps, core), reindexed };
+}
+
+/** A person already verified on a listed Instagram account (their anchor), through the emailed claim link. */
+async function anchored(s: ReturnType<typeof setup>, email: string, handle: string): Promise<Identity> {
+  const creatorId = await addCreator(db, { displayName: handle, primaryHandle: handle, profiles: [{ platform: "instagram", handle, followers: 40_000 }],
+    contacts: [{ kind: "email", value: email, trust: "unverified", source: "bio" }] });
+  const who = await person(email);
+  const link = await db.withSystem((tx) => s.claims.issueClaimLink(tx, creatorId, sha256Hex(email)));
+  expect((await s.claims.startFromToken(who, new URL(link ?? "https://x/?t=").searchParams.get("t") ?? "", "owner", "1.1.1.1")).outcome).toBe("verified");
+  return who;
 }
 
 async function person(email: string): Promise<Identity> {
@@ -59,12 +73,14 @@ describe("creator portal vs the do-not-re-add list", () => {
     for (const url of ["https://facebook.com/john.smith55", "https://www.facebook.com/JohnSmith55", "https://m.facebook.com/John.Smith.55?ref=bookmarks"]) {
       await expect(s.claims.startFromUrl(p, url, "owner", "1.1.1.1")).rejects.toMatchObject(refused);
     }
+    // Ticking "list it again" changes nothing for an account that is not verified: same answer, nothing written.
+    await expect(s.claims.startFromUrl(p, "https://facebook.com/johnsmith55", "owner", "1.1.1.1", true)).rejects.toMatchObject(refused);
     // Consent counts only from the account's owner, never from someone managing it.
     await expect(s.claims.startFromUrl(await person("m@x.pk"), "https://facebook.com/johnsmith55", "authorized_manager", "1.1.1.1", true)).rejects.toMatchObject(refused);
     expect(await facebookCreators()).toEqual([]);
     expect(await ownerQuery(`select 1 from creator.claims`)).toEqual([]);
     expect(await ownerQuery(`select 1 from creator.relist_consents`)).toEqual([]);
-    expect(await events()).toEqual(Array(4).fill("suppressed_link_refused"));
+    expect(await events()).toEqual(Array(5).fill("suppressed_link_refused"));
     // Instagram, TikTok and YouTube links on the list are refused the same way.
     await removed("https://instagram.com/gone.creator", "instagram");
     await expect(s.claims.startFromUrl(p, "https://www.instagram.com/gone.creator/", "owner", "1.1.1.1")).rejects.toMatchObject(refused);
@@ -94,9 +110,9 @@ describe("creator portal vs the do-not-re-add list", () => {
   it("its verified owner can list a removed page again: consent recorded, hidden until verified, then the removal is lifted", async () => {
     const s = setup();
     await removed("https://facebook.com/johnsmith55");
-    const p = await person("p@x.pk");
+    const p = await anchored(s, "p@x.pk", "john.smith.ig");
     const claim = await s.claims.startFromUrl(p, "https://www.facebook.com/John.Smith.55", "owner", "1.1.1.1", true);
-    expect(claim.outcome).toBe("unverified");
+    expect(claim.outcome).toBe("linked_pending"); // waits for its own proof (Anchor-and-Link)
     expect(await facebookCreators()).toEqual([{ status: "hidden" }]);
     expect(await ownerQuery(`select consent_version, url_hash from creator.relist_consents`)).toEqual([{ consent_version: repo.RELIST_CONSENT_VERSION, url_hash: urlHash("https://facebook.com/johnsmith55") }]);
     expect(await ownerQuery(`select 1 from gcp.creator_suppressions`)).toHaveLength(1);
@@ -112,12 +128,41 @@ describe("creator portal vs the do-not-re-add list", () => {
   it("without the owner's consent row, verification leaves a relisted page hidden and on the list", async () => {
     const s = setup();
     await removed("https://facebook.com/janedoe99");
-    const p = await person("p@x.pk");
+    const p = await anchored(s, "p@x.pk", "jane.doe.ig");
     const claim = await s.claims.startFromUrl(p, "https://facebook.com/jane.doe.99", "owner", "1.1.1.1", true);
     // The database checks again at the lift: here the consent names another link, so nothing is lifted.
     await ownerQuery(`update creator.relist_consents set url_hash = '${"0".repeat(64)}'`);
     expect((await staffApprove(s, claim.claimId)).outcome).toBe("verified");
     expect(await facebookCreators()).toEqual([{ status: "hidden" }]);
     expect(await ownerQuery(`select 1 from gcp.creator_suppressions`)).toHaveLength(1);
+  });
+
+  it("marking the re-listing account an impersonator puts the removal back on the list (review, 28 Dec)", async () => {
+    const s = setup();
+    const tokens = createStaffTokens("s".repeat(48));
+    const staff = createStaffModule({ db, tokens, encryptionKey: TEST_KEY });
+    const portal = createCreatorPortalModule({ ...s.deps, requireStaff: staff.requireStaff });
+    const noop = async () => {};
+    const api = await buildTestApp({ guards: { customer: noop, idempotent: noop }, modules: [staff.module, portal.module] });
+    const acct = await staff.createStaffAccount({ email: `admin-${randomUUID().slice(0, 6)}@mushin.pk`, name: "admin", role: "admin" });
+    const admin = { authorization: `Bearer ${await staffToken(tokens, acct.id, "admin")}` };
+
+    await removed("https://facebook.com/johnsmith55");
+    const [removal] = await ownerQuery<{ removal_request_id: string }>(`select removal_request_id from gcp.creator_suppressions`);
+    const p = await anchored(s, "p@x.pk", "john.smith.ig");
+    const claim = await s.claims.startFromUrl(p, "https://facebook.com/john.smith.55", "owner", "1.1.1.1", true);
+    expect((await staffApprove(s, claim.claimId)).outcome).toBe("verified");
+    expect(await ownerQuery(`select 1 from gcp.creator_suppressions`)).toEqual([]);
+
+    const marked = await api.inject({ method: "POST", url: `/admin/v1/creator-claims/${claim.claimId}/decision`, headers: admin, payload: { decision: "mark_impersonator", reason: "Not the person who asked for removal" } });
+    expect(marked.statusCode).toBe(200);
+    expect(await ownerQuery(`select url_hash, removal_request_id, banned_creator_id from gcp.creator_suppressions`)).toEqual([
+      { url_hash: urlHash("https://facebook.com/johnsmith55"), removal_request_id: removal?.removal_request_id, banned_creator_id: null },
+    ]);
+    expect(await ownerQuery(`select restored_at is not null restored from creator.relist_lifts`)).toEqual([{ restored: true }]);
+    expect(await ownerQuery(`select pending_creator_verification pending from gcp.creator_profiles where platform = 'facebook'`)).toEqual([{ pending: true }]);
+    expect(await facebookCreators()).toEqual([{ status: "hidden" }]);
+    expect(await events()).toContain("relist_restored");
+    await api.close();
   });
 });

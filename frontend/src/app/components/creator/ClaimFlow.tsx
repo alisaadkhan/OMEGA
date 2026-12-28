@@ -48,7 +48,7 @@ export function AddAccount({ verified }: { verified: boolean }) {
         </label>
         <RelationshipChoice value={relationship} onChange={setRelationship} />
         {start.error && <Note tone="error">{errorText(start.error)}</Note>}
-        {blocked && relationship === "owner" && (
+        {blocked && verified && relationship === "owner" && (
           <label className="flex items-start gap-2 text-[13px] text-slate-700">
             <input type="checkbox" checked={relist} onChange={(e) => setRelist(e.target.checked)} className="mt-0.5" />
             <span>This is my own account. I asked MUSHIN to remove it, and I now want it listed again. It stays hidden from brands until I verify it.</span>

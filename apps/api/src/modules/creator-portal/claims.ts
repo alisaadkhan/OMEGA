@@ -247,10 +247,11 @@ export function createClaimService(d: ClaimDeps, core: ClaimCore = createClaimCo
       const a = await core.requireAccount(tx, id.userId);
       const anchor = await repo.verifiedAnchor(tx, a.id);
       // The do-not-re-add list (owner, 28 Dec): a ban blocks every account, a verified owner too, until the CEO lifts
-      // it; a removal the person asked for blocks everyone but its owner, who must ask in so many words to be listed
-      // again, and whose account stays hidden until verified. One answer for both, so nobody learns which it was.
+      // it; a removal the person asked for blocks everyone but its owner, who must already be verified on another
+      // account (an unverified account writes nothing) and ask in so many words to be listed again; the account then
+      // stays hidden until it is verified too. One answer for every refusal, relist or not.
       const listed = await repo.suppressionOf(tx, parsed.canonicalUrl);
-      if (listed.ban || (listed.removal && (relationship !== "owner" || !relist))) {
+      if (listed.ban || (listed.removal && (relationship !== "owner" || !relist || !anchor))) {
         await repo.securityEvent(tx, { kind: "suppressed_link_refused", detail: { relationship, relist } });
         return { refused: true as const };
       }
@@ -303,7 +304,7 @@ export function createClaimService(d: ClaimDeps, core: ClaimCore = createClaimCo
       return { claimId, outcome: "unverified" as const, reindex: [] as string[] };
     });
     if ("refused" in result) {
-      throw new AppError("CONFLICT", "This account can't be added online. If it is yours and you asked MUSHIN to remove it, confirm that you want it listed again; otherwise contact MUSHIN support.", { reason: "do_not_re_add" });
+      throw new AppError("CONFLICT", "This account can't be added online. If it is yours and you asked MUSHIN to remove it, verify another of your accounts first, then confirm that you want it listed again; otherwise contact MUSHIN support.", { reason: "do_not_re_add" });
     }
     await after(result.reindex);
     return result;
