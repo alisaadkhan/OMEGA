@@ -270,7 +270,7 @@ async function moveBack(tx: SystemTx, rows: SettledRow[], reason: string): Promi
   }
   const ids = [...touched];
   await tx.execute(sql`update gcp.creators c set status = 'hidden', merged_into_id = null, hidden_at = now(), hidden_reason = ${reason}
-    where c.id in ${ids} and c.status in ('merged', 'active')
+    where c.id in ${ids} and c.status in ('merged', 'active', 'removal_requested')
       and not exists (select 1 from gcp.creator_profiles q where q.creator_id = c.id and not q.pending_creator_verification)`);
   return ids;
 }

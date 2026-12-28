@@ -112,7 +112,9 @@ alter table creator.security_events drop constraint security_events_kind_check,
 -- no ban or unknown-origin entry exists for it. Returns the number of entries removed (0: nothing was lifted).
 -- Whether a re-listing still stands on its owner's consent: that owner holds a verified owner claim on the page, from
 -- an active creator account with no deletion request, whose MUSHIN user is not deleted; the consent names this link;
--- and no removal request naming the link (not rejected) arrived after the consent. The single rule both functions
+-- and no reviewed (processed) removal request naming the link arrived after the consent. A request still under review
+-- does not end the consent (anyone can send one; it already hides the page, and a rejection must bring it back), but it
+-- stops a new lift (creator.relist_lift). The single rule both functions
 -- below use: the lift, and putting it back.
 create function creator.relist_stands(p_profile_id uuid, p_account_id uuid, p_url_hash text) returns boolean
   language sql stable security definer set search_path = pg_catalog as $$
@@ -125,7 +127,7 @@ create function creator.relist_stands(p_profile_id uuid, p_account_id uuid, p_ur
      and exists (select 1 from creator.relist_consents c
                  where c.profile_id = p_profile_id and c.account_id = p_account_id and c.url_hash = p_url_hash
                    and not exists (select 1 from gcp.removal_requests r cross join lateral unnest(r.urls) as x(url)
-                                   where r.created_at > c.consented_at and r.status <> 'rejected'
+                                   where r.created_at > c.consented_at and r.status = 'processed'
                                      and gcp.suppression_hash(x.url) = p_url_hash))
 $$;
 revoke all on function creator.relist_stands(uuid, uuid, text) from public;
@@ -141,6 +143,12 @@ begin
     where p.id = p_profile_id and p.pending_creator_verification and c.status = 'hidden' and not c.trash_banned;
   if h is null then return 0; end if;
   if not creator.relist_stands(p_profile_id, p_account_id, h) then return 0; end if;
+  if exists (select 1 from creator.relist_consents c
+             join gcp.removal_requests r on r.created_at > c.consented_at and r.status = 'received'
+             cross join lateral unnest(r.urls) as x(url)
+             where c.profile_id = p_profile_id and c.account_id = p_account_id and gcp.suppression_hash(x.url) = h) then
+    return 0;
+  end if;
   if exists (select 1 from gcp.creator_suppressions s
              where s.url_hash = h and not (s.removal_request_id is not null and s.banned_creator_id is null)) then
     return 0;

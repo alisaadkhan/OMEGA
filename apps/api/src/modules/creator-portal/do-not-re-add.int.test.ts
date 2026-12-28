@@ -285,6 +285,19 @@ describe("creator portal vs the do-not-re-add list", () => {
     await api.close();
   });
 
+  it("a removal request still under review does not end a standing re-listing; a processed one does (review, 28 Dec)", async () => {
+    const s = setup();
+    const { claimId } = await relisted(s);
+    const request = (status: string) => ownerQuery(`insert into gcp.removal_requests (urls, status) values ('{https://facebook.com/john.smith.55}', '${status}')`);
+    await request("received");
+    await db.withSystem((tx) => repo.undoStaleRelists(tx, claimId));
+    expect([await fbPending(), await entries()]).toEqual([[false], []]);
+    await request("processed");
+    await db.withSystem((tx) => repo.undoStaleRelists(tx, claimId));
+    expect(await fbPending()).toEqual([true]);
+    expect(await entries()).toHaveLength(1);
+  });
+
   it("deleting the owner's MUSHIN account hides the page they re-listed and puts the removal back", async () => {
     const s = setup();
     const { removalId, owner } = await relisted(s);
