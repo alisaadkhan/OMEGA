@@ -9,8 +9,10 @@ All work is on the local branch `feat/overnight-2026-12-24`, one commit per chec
 deployed, and the live database was not changed.
 
 - [ ] **Review the branch, then decide whether to push it.** Each checkpoint is one commit; the run log lists them.
-- [ ] **Live migrations 0155 to 0162** (search document source time, creator portal, escrow, Facebook, escrow fixes,
-  custom offers and review replies). Applied only to disposable test databases. Each needs your OK and a backup first.
+- [ ] **Live migrations 0155 to 0163** (search document source time, creator portal, escrow, Facebook, escrow fixes,
+  custom offers and review replies, the Facebook username key and re-listing). Applied only to disposable test
+  databases. Each needs your OK and a backup first. 0163 stops if two stored Facebook pages are one username; merge
+  them first. After 0163 is live, `scripts/catalog/live-sync.ts` switches to the new do-not-re-add hash (one line).
 - [ ] **Check the live site is not a development build (PERF-005, found 25 Dec).** A plain local build makes React's
   development bundle (about 30% more JavaScript); with `NODE_ENV=production` it is normal. Make sure Vercel's build
   settings and any `.env` used for builds do not set `NODE_ENV` to anything but `production`.
@@ -27,14 +29,14 @@ deployed, and the live database was not changed.
 - [ ] Smaller approvals: robots.txt and sitemap, vite/tar patch upgrades, removing the unused `staff.security.read`
   permission, a renderer for the documentation diagrams, letting the Approach dialog close on Escape (UX-A11Y-01),
   the `semver` upgrade under `fastify` (one moderate advisory, 28 Dec), an OpenAPI generator.
-- [ ] **Removed creators coming back through the creator portal (28 Dec):** when a creator adds one of their own
-  accounts that is on the do-not-re-add list (after a removal request or a ban), the portal still saves it as a hidden
-  entry. Staff can no longer re-add such links (`4867fca`). Decide whether a creator's own claim may override their
-  earlier removal request (allow, refuse, or send to staff).
-- [ ] **Facebook links with dots (28 Dec, SEC-011, local branch only):** `facebook.com/john.smith` and
-  `facebook.com/johnsmith` are one page to Facebook but two links to MUSHIN, so a removal or a ban under one spelling
-  misses the other. Fixing it changes how every Facebook link is matched (and needs a migration for stored links);
-  decide before Facebook goes live. Options in `docs/audit/11-prioritized-bug-and-tech-debt-register.md` SEC-011.
+- [x] **Removed creators coming back through the creator portal (decided 28 Dec, done locally `70abc87`):** a ban
+  blocks everyone, its verified owner too, until you lift it (Creator Checks Restore on a banned creator is now
+  CEO-only and logged as "ban lifted"). A removal the person asked for blocks staff and unverified accounts; its owner
+  can tick "I asked MUSHIN to remove it and want it listed again", which is recorded, and the account stays hidden until
+  it is verified. Nothing hidden is created for a refused link.
+- [x] **Facebook links with dots (SEC-011, decided 28 Dec, fixed locally `70abc87`, migration 0163):** every
+  spelling of one Facebook username is now one page for matching, removals and bans; stored links are unchanged.
+  Known limit: a `profile.php?id=` link and the username of the same page cannot be matched without asking Facebook.
 - [ ] **Know this about the customer browser tests (25 Dec):** they had been stopping half-way, unseen, since about 6 Dec
   (the runner reported success anyway). Both are fixed locally; the full customer suite now passes 232/0. One stall on
   the free-trial page ("Checking your sign-in...") happened once and has no cause yet (TEST-008); it may be a real

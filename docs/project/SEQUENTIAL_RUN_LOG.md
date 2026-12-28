@@ -783,3 +783,37 @@ removal request or a ban under one spelling misses the others. Verified: `john.s
 `John.Smith.55` normalise to three canonical links. The rule comes from Stage 2 (`96be2d5`); changing it changes how
 every Facebook link is matched and needs a migration for stored links, so it was recorded (register 11 SEC-011,
 `docs/OWNER_TODO.md`) and not changed. Facebook is not on live.
+
+### SEC-011 fixed and the creator portal's do-not-re-add rules (owner decisions, 28 Dec): `70abc87`, migration 0163
+
+Local branch only; nothing pushed, no live database or Vercel change.
+
+| # | Decision | Done | Test |
+|---|---|---|---|
+| 1 | SEC-011, option 2: one Facebook comparison key, stored links unchanged | `profileMatchKey` / `facebookMatchKey` and `gcp.profile_match_key`; `urlHash` / `gcp.suppression_hash` hash the key (Instagram, TikTok, YouTube hashes unchanged); every Facebook lookup (catalogue, portal, Add Other Socials, anchor and bio-code checks, bans, reassessment, journal, two local scripts); unique index `creator_profiles_facebook_key`; `profile.php?id=` any length | unit (three spellings, tracking parameters, `profile.php?id=123`, other platforms, numeric-id limit); `profile-match-key.int.test.ts` (API and database agree); editor and erasure int tests |
+| 2 | Bans block everyone; only a logged CEO lift overrides | Portal refuses a banned or unknown-origin link for every account, verified owners too; Restore of a banned creator is CEO-only (`catalogue.creator_ban_lifted`), gated on the ban entries as well as the flag (review of this change); `gcp.ban_creator_links` records a ban on a link already listed for a removal | `do-not-re-add.int.test.ts` (banned-owner claim refused, consent or not); editor int (Admin 403, CEO 200, logged; flag cleared by hand still 403) |
+| 3 | Removals block staff and unverified accounts; the verified owner may re-list with recorded consent | No hidden entry for a refused link; `relist: true` from the owner records `creator.relist_consents` and security events; the account stays hidden; `creator.relist_lift` removes the removal entry only for the verified owner with that consent | `do-not-re-add.int.test.ts` (unverified and manager refused under any spelling; owner re-list visible only after verification; other accounts still refused; no lift without matching consent) |
+
+Found and fixed while testing: `suppressedUrls` reported only the last link of several that share a hash.
+
+Checks (cluster `:54331`, fresh `mushin_test_s12_fbkey`, all 163 migrations applied): mirror `cmp` exit 0
+(sha256 `045c46bd0f06` both files, one blob `2b3bf21`); targeted int (env mirror checks, creator portal, creators,
+staff ops, discovery, database package; 4 Meilisearch files excluded) `Test Files  53 passed | 4 skipped (57)` /
+`Tests  485 passed | 10 skipped (495)`, int-exit=0 (skipped: acceptance corpus, three live-provider discovery files);
+after the review fix, editor, staff console and portal int `Tests  25 passed (25)`; negative controls (portal check
+off: 3 failed; CEO check off: `expected [ 200, undefined ] to deeply equal [ 403, 'FORBIDDEN' ]`; ban-entry check off:
+`expected 200 to be 403`), all restored; unit `Test Files  140 passed (140)` / `Tests  1033 passed (1033)`; root
+typecheck 0; eslint 0; boundaries `✔ no dependency violations found (764 modules, 3358 dependencies cruised)`;
+frontend typecheck 0; frontend `Test Files  31 passed (31)` / `Tests  136 passed (136)`; `NODE_ENV=production`
+build 0 (`index-Y505xb8A.js 763.27 kB │ gzip: 228.31 kB`). Browser (Playwright, local API and Vite on `:54331`
+database `mushin_test_s12_pwremove`, no `.env`): the public removal form with
+`https://m.facebook.com/John.Smith.55/?ref=bookmarks&fbclid=abc` → `POST /api/v1/public/removal-requests` 202, the
+confirmation shown, the creator stored as `facebook.com/john.smith55` now `removal_requested`, request link
+`https://facebook.com/john.smith.55`; no console errors. Reference docs regenerated at `70abc87` (0163).
+
+- **NOT RUN:** a browser or component test of the claim screen's new re-list checkbox (typecheck and build only; the
+  frontend has no test setup for screens that call the API); the full integration suite (targeted set only).
+- **Limits (documented in SEC-011):** a `profile.php?id=` link and the username of the same page stay two keys; a
+  pre-0163 Facebook entry of an already erased dotted username stays on the dotted hash (local test data only);
+  `scripts/catalog/live-sync.ts` keeps the old hash until live has 0163.
+- **NEEDS APPROVAL:** live migrations 0155–0163, push, deploy.

@@ -48,7 +48,7 @@ the unreleased Stage 2 code, was found and fixed on 26 Dec on the local branch).
 | SEC-010 | Audience proof image stored before the profile check (orphan file) | Low | P3 | Potential Risk | Tested |
 | PERF-006 | No index on `escrow.orders.status` (timers, payout queue scan the table) | Low | P3 | Architectural Recommendation | Tested (EXPLAIN) |
 | PRIV-001 | Account deletion and the privacy export do not reach the creator-portal and escrow schemas (local branch) | Medium | P1 | Potential Risk (privacy) | Tested (code + database read, 26 Dec) |
-| SEC-011 | One Facebook username, several stored forms: removal requests and the do-not-re-add list miss other spellings (local branch) | Medium | P1 | Confirmed Vulnerability (privacy) | Tested (normaliser output, 28 Dec) |
+| SEC-011 | One Facebook username, several stored forms: removal requests and the do-not-re-add list miss other spellings (local branch) — **Fixed 28 Dec (`70abc87`, 0163)** | Medium | P1 | Confirmed Vulnerability (privacy) | Tested & Fixed |
 
 ---
 
@@ -302,7 +302,7 @@ the unreleased Stage 2 code, was found and fixed on 26 Dec on the local branch).
   like the existing `privacy.int.test.ts` workspace-table check for every `creator` / `escrow` table. Effort: Med.
   Needs a founder decision on retention before the creator portal goes live.
 
-### SEC-011 — One Facebook username, several stored forms (Open, P1; found by the 28 Dec security review of `555fd94`)
+### SEC-011 — One Facebook username, several stored forms (Fixed 28 Dec, `70abc87`; found by the 28 Dec security review of `555fd94`)
 - **Location:** `normalizeFacebookUrl` (`apps/api/src/modules/creators/rules.ts`, Stage 2 `96be2d5`, 0158). It
   lower-cases the username but keeps its dots, and it cannot relate a `profile.php?id=` link to the named form.
 - **Case (verified 28 Dec):** `facebook.com/john.smith55`, `facebook.com/johnsmith55` and `facebook.com/John.Smith.55`
@@ -310,9 +310,25 @@ the unreleased Stage 2 code, was found and fixed on 26 Dec on the local branch).
   request or a ban stored under one spelling does not match the page stored under another, so the page stays listed,
   and staff can add it again under another spelling (`4867fca`, `555fd94` match exact canonical links only).
 - **Scope:** local branch only; Facebook is not on live (live is at 0154), so no real person is affected yet.
-- **Remediation (needs a decision, not changed on 28 Dec):** either drop dots from the Facebook username in the
-  canonical link (one rule for every path: catalogue, claims, removal, suppression), with a forward migration that
-  rewrites stored Facebook links and handles any two rows that become one; or keep the stored link and add a
-  dot-free match key for lookups and suppression hashes. The `profile.php?id=` ↔ named form cannot be matched without
-  fetching Facebook (MUSHIN collects nothing from Facebook); erasure could at least list the `profile.php?id=` form of a
-  profile that has `canonical_platform_id`. Test: a removal request in one spelling erases and blocks the other.
+- **Fix (owner decision 28 Dec, option 2: a comparison key; stored links unchanged):** one key,
+  `profileMatchKey` / `facebookMatchKey` (`creators/rules.ts`), and the same function in the database,
+  `gcp.profile_match_key` (0163). For a Facebook username link it is the lower-case link without dots; a
+  `profile.php?id=<digits>` link keeps its id (any length now, leading zeros dropped; tracking parameters were already
+  ignored); every other platform's link is its own key, so Instagram, TikTok and YouTube hashes are unchanged.
+  The do-not-re-add hash (`urlHash`, `gcp.suppression_hash`) hashes the key. Used by the catalogue lookup
+  (`findIdByCanonicalUrl`: removal requests, the eraser), the creator portal (`profileByUrl`), Add Other Socials
+  (owned, reserved and stored link), the anchor and bio-code checks (`verification.ts`), bans
+  (`gcp.ban_creator_links`), the reassessment and journal checks, and the two local catalogue scripts.
+  `suppressedUrls` now reports every spelling it was asked about (it kept only the last link per hash).
+  A unique index (`creator_profiles_facebook_key`) allows each Facebook key once; the migration stops with a clear
+  error if two stored Facebook profiles already share one, and re-keys the do-not-re-add entries of Facebook
+  profiles that still exist.
+- **Limits:** a `profile.php?id=` link and a username of the same page stay two keys; matching them needs Facebook,
+  which MUSHIN never asks. A Facebook entry written before 0163 for an already erased profile with dots in its username
+  stays keyed on the dotted form (only its hash was kept); this affects local test data only. `scripts/catalog/live-sync.ts`
+  still hashes the old way, because live is at 0154 (no Facebook profiles, no `gcp.suppression_hash`); the hash is the
+  same for the three platforms live holds. Switch it when live has 0163.
+- **Tests:** `john.smith55`, `johnsmith55` and `John.Smith.55` give one key and hash (unit), are refused as a second
+  profile by the database and by Add Other Socials (`creator-editor.int.test.ts`), are blocked by one removal or ban,
+  and a removal request in one spelling erases the page stored in another (`erasure.int.test.ts`); `profile.php?id=123`
+  matches with tracking parameters; the API and database keys and hashes agree (`profile-match-key.int.test.ts`).

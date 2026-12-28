@@ -1,6 +1,6 @@
 # API route inventory
 
-Generated 2026-12-28 from a static scan of `apps/api/src` (route registrations; test files excluded), commit `d0cd45b`.
+Generated 2026-12-28 from a static scan of `apps/api/src` (route registrations; test files excluded), commit `70abc87`.
 "Route options" is the second argument as written in the source: `guards.customer` (signed-in customer),
 `guards.idempotent` (needs an Idempotency-Key), staff permission helpers, or a variable defined in the same file.
 An empty cell means no route-level guard; such routes are public or authenticate in the handler (webhook signatures).

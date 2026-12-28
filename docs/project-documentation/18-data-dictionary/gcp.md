@@ -1,6 +1,6 @@
 # Data dictionary: `gcp` schema
 
-Generated 2026-12-28 from the disposable test database (migrations up to `0162_custom_offers_and_review_replies.sql`), commit `d0cd45b`, by
+Generated 2026-12-28 from the disposable test database (migrations up to `0163_facebook_match_key_and_relist.sql`), commit `70abc87`, by
 `scripts/docs/generate-reference-docs.mjs`. Types, nullability, defaults, keys, RLS and triggers are read from the
 database catalogue (Verified). "Sensitive?" is a name-based flag for review, not a classification (Proposed).
 Long defaults, comments and checks are cut and end with "…"; the migration files hold the full text.
@@ -156,7 +156,7 @@ RLS: off · indexes: 2
 
 ## `gcp.creator_profiles`
 
-RLS: off · indexes: 4 · triggers: creator_profiles_updated_at, creator_profiles_youtube_last_post
+RLS: off · indexes: 5 · triggers: creator_profiles_updated_at, creator_profiles_youtube_last_post
 
 | Column | Type | Null | Default | Sensitive? | Comment |
 |---|---|---|---|---|---|
