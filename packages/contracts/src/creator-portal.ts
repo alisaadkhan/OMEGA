@@ -97,7 +97,8 @@ export type ClaimLinkPreview = z.output<typeof claimLinkPreviewSchema>;
 
 export const startClaimSchema = z.union([
   z.object({ token: z.string().trim().min(20).max(100), relationship: claimRelationshipSchema.default("owner") }),
-  z.object({ url: z.string().trim().min(5).max(500), relationship: claimRelationshipSchema.default("owner") }),
+  // relist: the owner of an account they once asked MUSHIN to remove asks, in so many words, to list it again (28 Dec).
+  z.object({ url: z.string().trim().min(5).max(500), relationship: claimRelationshipSchema.default("owner"), relist: z.literal(true).optional() }),
 ]);
 export const startClaimResponseSchema = z.object({
   claim: creatorClaimSchema,

@@ -133,7 +133,7 @@ export function registerCreatorStaffRoutes(app: FastifyInstance, d: Deps): void 
         await move("verified_anchor");
         // An account it added that waits for verification joins the catalogue again, as on approval (third security review).
         const [acct] = await tx.execute<{ status: string }>(sql`select status from creator.accounts where id = ${c.account_id}`);
-        if (acct?.status === "active") reindex = await repo.settleVerifiedProfile(tx, c.profile_id, c.relationship === "owner" && anchor && anchor.id !== c.id ? anchor.creator_id : null);
+        if (acct?.status === "active") reindex = await repo.settleVerifiedProfile(tx, c.profile_id, c.relationship === "owner" && anchor && anchor.id !== c.id ? anchor.creator_id : null, c.account_id);
       } else {
         // An impersonator keeps nothing (security review): every other claim of the account is frozen (verified) or
         // rejected (open), and brands stop seeing what it published (marketplaceFor reads active, verified owners only).

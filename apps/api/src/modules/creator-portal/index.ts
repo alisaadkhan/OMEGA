@@ -96,7 +96,7 @@ export function createCreatorPortalModule(o: ClaimDeps & { requireStaff: (a: Sta
       app.post("/v1/creator/claims", write, async (req, reply) => {
         const body = parseInput(startClaimSchema, req.body);
         const id = who(req);
-        const r = "token" in body ? await claims.startFromToken(id, body.token, body.relationship, req.ip) : await claims.startFromUrl(id, body.url, body.relationship, req.ip);
+        const r = "token" in body ? await claims.startFromToken(id, body.token, body.relationship, req.ip) : await claims.startFromUrl(id, body.url, body.relationship, req.ip, body.relist === true);
         return sendOk(reply, startClaimResponseSchema, { claim: await claimView(id, r.claimId), outcome: r.outcome, message: OUTCOME_TEXT[r.outcome] ?? "" }, 201);
       });
       app.get("/v1/creator/claims/:id", read, async (req, reply) => sendOk(reply, creatorClaimSchema, await claimView(who(req), parseInput(idParams, req.params).id)));

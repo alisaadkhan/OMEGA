@@ -131,6 +131,8 @@ export async function syncExisting(tx: Tx, local: { creators: unknown[]; profile
   const trashed = await tx.unsafe(`update gcp.creators d set status = 'trashed', trashed_at = coalesce(s.trashed_at, now()), trash_reason = s.trash_reason,
       trash_banned = coalesce(s.trash_banned, false), updated_at = now()
     from s_creators s where d.id = s.id and s.status = 'trashed' and d.status in ('active', 'hidden') returning d.id`);
+  // Live is at 0154 (no gcp.suppression_hash, no Facebook profiles): the hash is the same for the three platforms it
+  // holds. Switch to gcp.suppression_hash(p.canonical_url) once live has 0163 (SEC-011).
   const bans = await tx.unsafe(`insert into gcp.creator_suppressions (url_hash, platform, banned_creator_id)
     select encode(sha256(convert_to(lower(trim(p.canonical_url)), 'UTF8')), 'hex'), p.platform, d.id
     from gcp.creators d join s_creators s on s.id = d.id join gcp.creator_profiles p on p.creator_id = d.id

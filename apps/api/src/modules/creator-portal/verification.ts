@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { normalizeCatalogProfileUrl } from "../creators/index";
+import { normalizeCatalogProfileUrl, profileMatchKey } from "../creators/index";
 import { imageTypeOf } from "../identity/index";
 import { newVerificationCode } from "./handles";
 import { isLinkHub, isProfileHost, safeFetchText, type SafeFetchResult } from "./safe-fetch";
@@ -96,7 +96,10 @@ export type AnchorScan =
  * a hub listing many different creators' accounts (an agency page) proves nothing and goes to staff.
  */
 export async function scanAnchor(o: { anchorUrl: string; anchorBio: string | null; anchorLinks: string[]; target: string; bioFetch: boolean; fetchText?: (url: string) => Promise<SafeFetchResult> }): Promise<AnchorScan> {
-  const same = (u: string) => normalizeCatalogProfileUrl(u)?.canonicalUrl === o.target;
+  // Compared by key: a bio link to facebook.com/john.smith55 points at facebook.com/johnsmith55 (SEC-011).
+  const keyOf = (u: string) => { const n = normalizeCatalogProfileUrl(u); return n ? profileMatchKey(n.canonicalUrl) : null; };
+  const target = profileMatchKey(o.target);
+  const same = (u: string) => keyOf(u) === target;
   const bioUrls = urlsIn(o.anchorBio);
   if (bioUrls.some(same)) return { result: "passed", evidenceUrl: o.anchorUrl, via: "bio" };
   if (o.anchorLinks.some(same)) return { result: "passed", evidenceUrl: o.anchorUrl, via: "link" };
@@ -107,10 +110,10 @@ export async function scanAnchor(o: { anchorUrl: string; anchorBio: string | nul
   for (const hub of hubs.slice(0, 2)) {
     const page = await read(hub);
     if (!page.ok) continue;
-    const linked = urlsIn(page.text).map((u) => normalizeCatalogProfileUrl(u)?.canonicalUrl).filter((u): u is string => Boolean(u));
+    const linked = urlsIn(page.text).map(keyOf).filter((u): u is string => Boolean(u));
     const distinct = new Set(linked);
     if (distinct.size > 8) return { result: "shared_link_hub", evidenceUrl: hub.startsWith("https://") ? hub : o.anchorUrl, profiles: distinct.size };
-    if (distinct.has(o.target)) return { result: "passed", evidenceUrl: hub.startsWith("https://") ? hub : o.anchorUrl, via: "hub" };
+    if (distinct.has(target)) return { result: "passed", evidenceUrl: hub.startsWith("https://") ? hub : o.anchorUrl, via: "hub" };
   }
   return { result: "failed", detail: "No link to this account was found on the verified account's pages." };
 }
@@ -157,8 +160,9 @@ export async function bioHasCode(url: string, codeHash: Buffer, fetchText: (url:
   const page = await fetchText(url);
   if (!page.ok) return "unreadable";
   const anywhere = hasCode(page.text, codeHash);
-  const target = normalizeCatalogProfileUrl(url)?.canonicalUrl;
-  if (!target || normalizeCatalogProfileUrl(page.finalUrl)?.canonicalUrl !== target) return anywhere ? "needs_review" : "unreadable";
+  const keyOf = (u: string) => { const n = normalizeCatalogProfileUrl(u); return n ? profileMatchKey(n.canonicalUrl) : null; };
+  const target = keyOf(url);
+  if (!target || keyOf(page.finalUrl) !== target) return anywhere ? "needs_review" : "unreadable";
   if (profileDescriptions(page.text).some((d) => hasCode(d, codeHash))) return "found";
   return anywhere ? "needs_review" : "not_found";
 }

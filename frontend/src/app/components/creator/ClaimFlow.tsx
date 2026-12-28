@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, Upload } from "lucide-react";
 import { PROOF_MAX_BYTES, type CreatorClaim, type VerificationMethodView } from "@mushin/contracts";
 import { readImageFile, useClaimActions, useClaimLinkPreview, useCompleteOAuth, useStartClaim } from "../../api/creator";
+import { ApiError } from "../../api/http";
 import { PlatformIcon } from "../dashboard/PlatformIcon";
 import { Avatar } from "../../ui/kit";
 import { BTN_CYAN, BTN_PRIMARY, BTN_QUIET, INPUT, LINK, Note, Section, StateChip, errorText } from "./parts";
@@ -28,11 +29,15 @@ function RelationshipChoice({ value, onChange }: { value: Relationship; onChange
 export function AddAccount({ verified }: { verified: boolean }) {
   const [url, setUrl] = useState("");
   const [relationship, setRelationship] = useState<Relationship>("owner");
+  const [relist, setRelist] = useState(false);
   const start = useStartClaim();
+  // A link on the do-not-re-add list: its owner can ask, in so many words, to be listed again (owner, 28 Dec).
+  const blocked = start.error instanceof ApiError && start.error.reason === "do_not_re_add";
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (url.trim().length < 5) return;
-    start.mutate({ url: url.trim(), relationship }, { onSuccess: () => setUrl("") });
+    const again = blocked && relist && relationship === "owner";
+    start.mutate({ url: url.trim(), relationship, ...(again ? { relist: true as const } : {}) }, { onSuccess: () => { setUrl(""); setRelist(false); } });
   };
   return (
     <Section title={verified ? "Add another account" : "Add your account"} sub="Paste the link to your Instagram, TikTok, YouTube or Facebook profile. Nothing is posted to it.">
@@ -43,6 +48,12 @@ export function AddAccount({ verified }: { verified: boolean }) {
         </label>
         <RelationshipChoice value={relationship} onChange={setRelationship} />
         {start.error && <Note tone="error">{errorText(start.error)}</Note>}
+        {blocked && relationship === "owner" && (
+          <label className="flex items-start gap-2 text-[13px] text-slate-700">
+            <input type="checkbox" checked={relist} onChange={(e) => setRelist(e.target.checked)} className="mt-0.5" />
+            <span>This is my own account. I asked MUSHIN to remove it, and I now want it listed again. It stays hidden from brands until I verify it.</span>
+          </label>
+        )}
         {start.data && <Note tone={start.data.outcome === "verified" || start.data.outcome === "auto_verified" ? "ok" : "info"}>{start.data.message}</Note>}
         <button type="submit" disabled={start.isPending || url.trim().length < 5} className={BTN_PRIMARY}>{start.isPending ? "Adding…" : "Add account"}</button>
       </form>

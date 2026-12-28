@@ -126,7 +126,7 @@ export function createClaimCore(d: ClaimDeps) {
     await repo.logAttempt(tx, { accountId: c.account_id, claimId: c.id, profileId: c.profile_id, method, result: proof.reviewedBy ? "approved" : "passed", sourceUrl: proof.evidenceUrl ?? null, reviewedBy: proof.reviewedBy ?? null });
     // Only the creator's own accounts join their creator; an account managed for a client stays the client's (security review).
     const home = c.relationship === "owner" && anchor && anchor.id !== c.id ? anchor.creator_id : null;
-    const reindex = await repo.settleVerifiedProfile(tx, c.profile_id, home);
+    const reindex = await repo.settleVerifiedProfile(tx, c.profile_id, home, c.account_id);
     const account = await tx.execute<repo.AccountRow>(sql`select * from creator.accounts where id = ${c.account_id}`);
     if (account[0]) await promoteDrafts(tx, await ctxFor(tx, account[0]));
     return { outcome: "verified" as const, reindex };
@@ -239,13 +239,21 @@ export function createClaimService(d: ClaimDeps, core: ClaimCore = createClaimCo
     return result;
   }
 
-  async function startFromUrl(id: Identity, url: string, relationship: "owner" | "authorized_manager", ip: string) {
+  async function startFromUrl(id: Identity, url: string, relationship: "owner" | "authorized_manager", ip: string, relist = false) {
     await core.limit([`user:${id.userId}`, `ip:${ip}`]);
     const parsed = normalizeCatalogProfileUrl(url);
     if (!parsed) throw new AppError("VALIDATION_FAILED", "Paste the link to your Instagram, TikTok, YouTube or Facebook profile.", { field: "url" });
     const result = await d.db.withSystem(async (tx) => {
       const a = await core.requireAccount(tx, id.userId);
       const anchor = await repo.verifiedAnchor(tx, a.id);
+      // The do-not-re-add list (owner, 28 Dec): a ban blocks every account, a verified owner too, until the CEO lifts
+      // it; a removal the person asked for blocks everyone but its owner, who must ask in so many words to be listed
+      // again, and whose account stays hidden until verified. One answer for both, so nobody learns which it was.
+      const listed = await repo.suppressionOf(tx, parsed.canonicalUrl);
+      if (listed.ban || (listed.removal && (relationship !== "owner" || !relist))) {
+        await repo.securityEvent(tx, { kind: "suppressed_link_refused", detail: { relationship, relist } });
+        return { refused: true as const };
+      }
       let profile = await repo.profileByUrl(tx, parsed.platform, parsed.canonicalUrl);
       if (profile && ["erased", "removal_requested", "trashed", "merged"].includes(profile.creator_status)) {
         throw new AppError("CONFLICT", "This account cannot be claimed online. Contact MUSHIN support.", { reason: "not_claimable" });
@@ -258,6 +266,10 @@ export function createClaimService(d: ClaimDeps, core: ClaimCore = createClaimCo
         const profileId = await repo.addCreatorProfile(tx, { platform: parsed.platform, canonicalUrl: parsed.canonicalUrl, handle: handleFromCanonical(parsed.canonicalUrl), platformAccountId: parsed.platformAccountId });
         profile = await repo.profileByUrl(tx, parsed.platform, parsed.canonicalUrl);
         if (!profile || profile.id !== profileId) throw new Error("added profile not found");
+      }
+      if (listed.removal) {
+        await repo.recordRelistConsent(tx, { accountId: a.id, profileId: profile.id, urlHash: listed.urlHash });
+        await repo.securityEvent(tx, { kind: "relist_consented", profileId: profile.id, detail: { consentVersion: repo.RELIST_CONSENT_VERSION } });
       }
       // Each account counts once per profile, so one person repeating a claim cannot use up the owner's budget (security review).
       const existing = await repo.existingClaim(tx, a.id, profile.id);
@@ -290,6 +302,9 @@ export function createClaimService(d: ClaimDeps, core: ClaimCore = createClaimCo
       if (c.state === "linked_pending") return { claimId, outcome: "linked_pending" as const, reindex: [] as string[] };
       return { claimId, outcome: "unverified" as const, reindex: [] as string[] };
     });
+    if ("refused" in result) {
+      throw new AppError("CONFLICT", "This account can't be added online. If it is yours and you asked MUSHIN to remove it, confirm that you want it listed again; otherwise contact MUSHIN support.", { reason: "do_not_re_add" });
+    }
     await after(result.reindex);
     return result;
   }

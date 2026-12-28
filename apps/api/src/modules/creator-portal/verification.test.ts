@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { creatorProfileFieldsSchema, startClaimSchema } from "@mushin/contracts";
-import { normalizeCatalogProfileUrl, normalizeFacebookUrl } from "../creators/index";
+import { sha256Hex } from "@mushin/core";
+import { facebookMatchKey, normalizeCatalogProfileUrl, normalizeFacebookUrl, profileMatchKey, urlHash } from "../creators/index";
 import { findContactLeaks, foldConfusables, maskLeaks } from "./contact-leakage";
 import { followerBand, handleSkeleton, isLookalike, newVerificationCode } from "./handles";
 import { isPublicAddress, safeFetchText, type Resolver, type Transport } from "./safe-fetch";
@@ -91,6 +92,31 @@ describe("look-alike handles, Facebook links and small helpers", () => {
     for (const u of ["https://facebook.com/groups/abc", "https://facebook.com/watch", "https://facebook.com/sharer.php?u=x", "https://notfacebook.com/x", "https://facebook.com/abc"]) expect(normalizeFacebookUrl(u)).toBeNull();
     expect(normalizeCatalogProfileUrl("https://instagram.com/sana.bridal")?.platform).toBe("instagram");
     expect(normalizeCatalogProfileUrl("https://fb.com/sanabridal")?.platform).toBe("facebook");
+  });
+
+  it("SEC-011: every spelling of one Facebook username has one comparison key; other platforms are untouched", async () => {
+    const spellings = ["https://facebook.com/john.smith55", "https://www.facebook.com/johnsmith55/", "https://m.facebook.com/John.Smith.55?ref=bookmarks",
+      "mbasic.facebook.com/JOHN.SMITH.55", "https://web.facebook.com/johnsmith55?fbclid=abc&__tn__=R", "fb.com/john.smith.55/"];
+    expect(new Set(spellings.map((u) => facebookMatchKey(u)))).toEqual(new Set(["https://facebook.com/johnsmith55"]));
+    expect(new Set(spellings.map((u) => urlHash(normalizeFacebookUrl(u)?.canonicalUrl ?? "")))).toEqual(new Set([urlHash("https://facebook.com/johnsmith55")]));
+    // The stored link keeps its dots (people see it); only the comparison drops them.
+    expect(normalizeFacebookUrl("https://facebook.com/John.Smith.55")?.canonicalUrl).toBe("https://facebook.com/john.smith.55");
+    // profile.php?id= keeps its id whatever tracking parameters come with it, however short the id (old accounts).
+    for (const u of ["https://facebook.com/profile.php?id=123", "https://m.facebook.com/profile.php?id=123&fbclid=x&ref=y", "https://www.facebook.com/profile.php?__tn__=R&id=00123"]) {
+      expect(facebookMatchKey(u)).toBe("https://facebook.com/profile.php?id=123");
+    }
+    expect(normalizeFacebookUrl("https://facebook.com/profile.php?id=0")).toBeNull();
+    // The limit: a numeric id and a username of one page stay two keys (MUSHIN never asks Facebook which id a name has).
+    expect(facebookMatchKey("https://facebook.com/profile.php?id=100012345678")).not.toBe(facebookMatchKey("https://facebook.com/johnsmith55"));
+    // Instagram, TikTok and YouTube: the link is its own key and the hash is the one stored before 0163.
+    for (const u of ["https://instagram.com/ali.khan", "https://tiktok.com/@ali.khan", "https://youtube.com/@Ali.Khan"]) {
+      expect(profileMatchKey(u)).toBe(u);
+      expect(urlHash(u)).toBe(sha256Hex(u.toLowerCase()));
+    }
+    expect(urlHash("https://instagram.com/ali.khan")).not.toBe(urlHash("https://instagram.com/alikhan"));
+    // The anchor check compares by key: a bio link with dots points at the page stored without them.
+    const scan = await scanAnchor({ anchorUrl: "https://instagram.com/john", anchorBio: "Also https://www.facebook.com/John.Smith.55", anchorLinks: [], target: "https://facebook.com/johnsmith55", bioFetch: false });
+    expect(scan.result).toBe("passed");
   });
 
   it("shows follower bands, never exact counts, and makes unambiguous codes", () => {

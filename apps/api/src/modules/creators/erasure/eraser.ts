@@ -89,7 +89,7 @@ export function createEraser(deps: { db: Db; storage: ObjectStorage | null; logg
     });
     const found = await deps.db.withSystem((tx) =>
       tx.execute<{ id: string }>(sql`select distinct p.creator_id::text id from gcp.creator_profiles p join gcp.creators c on c.id = p.creator_id
-        where c.status <> 'erased' and encode(sha256(convert_to(lower(trim(p.canonical_url)), 'UTF8')), 'hex') in (${sql.join(hashes.map((h) => sql`${h}`), sql`, `)})`),
+        where c.status <> 'erased' and gcp.suppression_hash(p.canonical_url) in (${sql.join(hashes.map((h) => sql`${h}`), sql`, `)})`),
     );
     if (found.length > 0) await eraseCreators(new Set(found.map((f) => f.id)), [], null);
     return { suppressionsRestored: restored, creatorsErased: found.length };

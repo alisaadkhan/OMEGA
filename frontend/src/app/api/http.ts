@@ -7,6 +7,8 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly requestId: string | null,
+    /** The server's error.details.reason, when it gave one (e.g. "do_not_re_add"). */
+    readonly reason: string | null = null,
   ) {
     super(message);
     this.name = "ApiError";
@@ -32,7 +34,8 @@ export async function readApiResponse<S extends z.ZodType>(res: Response, schema
       const issues = e.details?.["issues"];
       const first = Array.isArray(issues) ? (issues[0] as { message?: unknown } | undefined)?.message : undefined;
       const message = e.code === "VALIDATION_FAILED" && typeof first === "string" && first ? first : e.message;
-      throw new ApiError(e.code, message, res.status, e.requestId);
+      const reason = e.details?.["reason"];
+      throw new ApiError(e.code, message, res.status, e.requestId, typeof reason === "string" ? reason : null);
     }
     throw new ApiError("INTERNAL", `Unexpected server response (${res.status}). Please try again.`, res.status, res.headers.get("x-request-id"));
   }

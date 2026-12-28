@@ -55,7 +55,7 @@ const profiles = await sql<Profile[]>`
 const contacts = await sql<Contact[]>`select creator_id, kind, value_encrypted, masked, source, status from gcp.creator_contacts order by creator_id, kind, first_seen_at`;
 const suppressed = new Set((await sql<{ creator_id: string }[]>`
   select distinct p.creator_id from gcp.creator_profiles p
-  join gcp.creator_suppressions s on s.url_hash = encode(sha256(convert_to(lower(trim(p.canonical_url)), 'UTF8')), 'hex')`).map((r) => r.creator_id));
+  join gcp.creator_suppressions s on s.url_hash = gcp.suppression_hash(p.canonical_url)`).map((r) => r.creator_id)); // 0163: one key per Facebook username
 await sql.end();
 
 const byCreator = <T extends { creator_id: string }>(rows: T[]) => rows.reduce((m, r) => m.set(r.creator_id, [...(m.get(r.creator_id) ?? []), r]), new Map<string, T[]>());

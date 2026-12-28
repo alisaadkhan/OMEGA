@@ -24,7 +24,7 @@ import {
 import type { CreatorDocument } from "@mushin/integrations";
 import type { MatchFields } from "./match-reasons";
 import { creatorEligibility, ELIGIBILITY_VERSION, type CreatorEligibility, type EligibilityProfile, countryLocked } from "./eligibility";
-import { isMinorProtected, maskContact, type FitWeights, type FreshnessThresholds, type LabelThresholds, type SummarySource } from "./rules";
+import { isMinorProtected, maskContact, profileMatchKey, type FitWeights, type FreshnessThresholds, type LabelThresholds, type SummarySource } from "./rules";
 import { CREATOR_BASE_VISIBLE, CREATOR_VISIBLE } from "./visibility";
 
 type Tx = TenantTx | SystemTx;
@@ -130,7 +130,12 @@ export async function matchFieldRows(tx: Tx, ids: string[]): Promise<(MatchField
 }
 
 export async function findIdByCanonicalUrl(tx: Tx, canonicalUrl: string): Promise<string | null> {
-  const rows = await tx.select({ id: creatorProfiles.creatorId }).from(creatorProfiles).where(eq(creatorProfiles.canonicalUrl, canonicalUrl)).limit(1);
+  // A Facebook link matches every spelling of its username (SEC-011; unique index creator_profiles_facebook_key, 0163).
+  const key = profileMatchKey(canonicalUrl);
+  const where = key.startsWith("https://facebook.com/")
+    ? sql`${creatorProfiles.platform} = 'facebook' and gcp.profile_match_key(${creatorProfiles.canonicalUrl}) = ${key}`
+    : eq(creatorProfiles.canonicalUrl, canonicalUrl);
+  const rows = await tx.select({ id: creatorProfiles.creatorId }).from(creatorProfiles).where(where).limit(1);
   return rows[0]?.id ?? null;
 }
 

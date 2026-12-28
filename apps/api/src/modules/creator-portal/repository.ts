@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { SystemTx } from "@mushin/db";
+import { profileMatchKey, urlHash } from "../creators/index";
 import type { ClaimState, VerificationMethod } from "./claim-state";
 
 /**
@@ -88,8 +89,31 @@ export async function profileByUrl(tx: SystemTx, platform: string, canonicalUrl:
     select p.id, p.creator_id, p.platform, p.handle, p.canonical_url, p.followers, p.bio, p.canonical_platform_id, p.added_via, c.status creator_status,
       (c.is_minor and c.minor_override_by_staff_id is null) protected_minor
     from gcp.creator_profiles p join gcp.creators c on c.id = p.creator_id
-    where p.platform = ${platform} and p.canonical_url = ${canonicalUrl}`);
+    where p.platform = ${platform} and (p.canonical_url = ${canonicalUrl}
+      or (p.platform = 'facebook' and gcp.profile_match_key(p.canonical_url) = ${profileMatchKey(canonicalUrl)}))`);
   return p ?? null;
+}
+
+/** Version of the words a creator agrees to when listing a removed account again (ClaimFlow.tsx shows them). */
+export const RELIST_CONSENT_VERSION = "relist-2026-12-28";
+
+/**
+ * The link's do-not-re-add entries (hashed by comparison key, so every Facebook spelling is one entry). A ban, or an
+ * entry of unknown origin (a restored backup keeps only hashes), blocks every account; a removal the person asked for
+ * can be lifted only by its verified owner's explicit consent (owner decision, 28 Dec).
+ */
+export async function suppressionOf(tx: SystemTx, canonicalUrl: string): Promise<{ ban: boolean; removal: boolean; urlHash: string }> {
+  const h = urlHash(canonicalUrl);
+  const rows = await tx.execute<{ removal: boolean }>(sql`
+    select (removal_request_id is not null and banned_creator_id is null) removal from gcp.creator_suppressions where url_hash = ${h}`);
+  return { ban: rows.some((r) => !r.removal), removal: rows.some((r) => r.removal), urlHash: h };
+}
+
+/** The creator asked, in so many words, to list a removed account again (append-only record, creator.relist_consents). */
+export async function recordRelistConsent(tx: SystemTx, c: { accountId: string; profileId: string; urlHash: string }): Promise<void> {
+  await tx.execute(sql`
+    insert into creator.relist_consents (account_id, profile_id, url_hash, consent_version)
+    values (${c.accountId}, ${c.profileId}, ${c.urlHash}, ${RELIST_CONSENT_VERSION}) on conflict (account_id, profile_id) do nothing`);
 }
 
 /**
@@ -190,10 +214,19 @@ export async function addCreatorProfile(tx: SystemTx, p: { platform: string; can
  * placeholder entry is marked merged into it, as identity merges do), otherwise as its own creator, still unmeasured.
  * Returns the creators whose search entry must be rebuilt.
  */
-export async function settleVerifiedProfile(tx: SystemTx, profileId: string, anchorCreatorId: string | null): Promise<string[]> {
-  const [p] = await tx.execute<{ creator_id: string; added_via: string; pending: boolean }>(sql`
-    select creator_id, added_via, pending_creator_verification pending from gcp.creator_profiles where id = ${profileId} for update`);
+export async function settleVerifiedProfile(tx: SystemTx, profileId: string, anchorCreatorId: string | null, accountId: string): Promise<string[]> {
+  const [p] = await tx.execute<{ creator_id: string; added_via: string; pending: boolean; canonical_url: string }>(sql`
+    select creator_id, added_via, pending_creator_verification pending, canonical_url from gcp.creator_profiles where id = ${profileId} for update`);
   if (!p || !p.pending) return p ? [p.creator_id] : [];
+  // On the do-not-re-add list, the account stays hidden: always for a ban; for a removal the person asked for, until
+  // the database lifts it for this verified owner who consented (creator.relist_lift checks both again).
+  const listed = await suppressionOf(tx, p.canonical_url);
+  if (listed.ban) return [];
+  if (listed.removal) {
+    const [r] = await tx.execute<{ n: number }>(sql`select creator.relist_lift(${profileId}::uuid, ${accountId}::uuid) n`);
+    if ((r?.n ?? 0) <= 0) return [];
+    await securityEvent(tx, { kind: "relist_completed", profileId, detail: { entriesLifted: r?.n ?? 0, consentVersion: RELIST_CONSENT_VERSION } });
+  }
   if (anchorCreatorId && anchorCreatorId !== p.creator_id) {
     await tx.execute(sql`update gcp.creator_profiles set creator_id = ${anchorCreatorId}, merged_from_creator_id = ${p.creator_id}, pending_creator_verification = false where id = ${profileId}`);
     await tx.execute(sql`update gcp.creators set status = 'merged', merged_into_id = ${anchorCreatorId} where id = ${p.creator_id} and status = 'hidden'`);

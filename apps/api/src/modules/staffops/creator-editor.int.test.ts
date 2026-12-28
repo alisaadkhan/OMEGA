@@ -152,6 +152,23 @@ describe("staff creator editor (owner, 22 Nov)", () => {
       union all select 1 from gcp.creator_links where url in ('https://facebook.com/removedpage', 'https://tiktok.com/@removed_tt')`)).toHaveLength(0);
     expect(await ownerQuery(`select 1 from platform.outbox where aggregate_id = '${creator}' and event_type = 'creator.manual_social_enrichment_requested'`)).toHaveLength(0);
 
+    // SEC-011 (0163): john.smith55, johnsmith55 and John.Smith.55 are one page: one profile, one link, other creators refused.
+    expect((await add("https://facebook.com/john.smith55")).statusCode).toBe(200);
+    expect((await add("https://m.facebook.com/JohnSmith55/?ref=bookmarks")).statusCode).toBe(200);
+    expect(await ownerQuery(`select canonical_url from gcp.creator_profiles where platform = 'facebook' and gcp.profile_match_key(canonical_url) = 'https://facebook.com/johnsmith55'
+      union all select url from gcp.creator_links where platform = 'facebook' and gcp.profile_match_key(url) = 'https://facebook.com/johnsmith55'`))
+      .toEqual([{ canonical_url: "https://facebook.com/john.smith55" }, { canonical_url: "https://facebook.com/john.smith55" }]);
+    const rival = await addCreator(db, { displayName: "Rival", profiles: [{ platform: "instagram", handle: "rival_ig" }] });
+    const steal = await app.inject({ method: "POST", url: `/admin/v1/catalogue/creators/${rival}/social-links`, headers: admin,
+      payload: { sourceUrl: "https://instagram.com/rival_ig", profileUrl: "https://www.facebook.com/John.Smith.55", reason: "Claims to be the same page." } });
+    expect([steal.statusCode, steal.json().error?.code]).toEqual([409, "CONFLICT"]);
+    // The database refuses a second spelling too, whoever writes it.
+    await expect(ownerQuery(`insert into gcp.creator_profiles (creator_id, platform, handle, canonical_url, added_via)
+      values ('${rival}', 'facebook', 'john.smith.55', 'https://facebook.com/john.smith.55', 'staff')`)).rejects.toThrow(/creator_profiles_facebook_key/);
+    // A removal of one spelling blocks the others (the list is hashed by key).
+    await suppressed("https://facebook.com/janedoe99", "facebook");
+    for (const url of ["https://facebook.com/jane.doe.99", "https://www.facebook.com/Jane.Doe99"]) expect((await add(url)).statusCode).toBe(409);
+
     const list = async (q: string) => (await app.inject({ method: "GET", url: `/admin/v1/catalogue/all?filter=all${q}`, headers: admin })).json() as { items: { id: string; claimed: boolean }[] };
     const other = await addCreator(db, { displayName: "Instagram Only" });
     expect((await list("&platform=facebook")).items.map((c) => c.id)).toEqual([creator]);
@@ -207,6 +224,49 @@ describe("staff creator editor (owner, 22 Nov)", () => {
 
     const audit = await ownerQuery<{ action: string }>(`select action from staff.audit_log`);
     expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(["catalogue.creator_trashed", "catalogue.creator_banned", "catalogue.creator_restored"]));
+  });
+
+  it("a ban blocks every spelling of a page and is lifted only by the CEO, logged as a ban lift (owner, 28 Dec)", async () => {
+    const { app, as } = await setup();
+    const [admin, ceo] = [await as("admin"), await as("super_admin")];
+    const banned = await addCreator(db, { displayName: "Banned Fb", profiles: [{ platform: "instagram", handle: "banned_fb_ig" }] });
+    await ownerQuery(`insert into gcp.creator_profiles (creator_id, platform, handle, canonical_url, added_via) values ('${banned}', 'facebook', 'ban.me.55', 'https://facebook.com/ban.me.55', 'staff')`);
+    const post = (id: string, path: string, headers: Record<string, string>, payload: object = { reason: "Fake engagement, confirmed by staff" }) =>
+      app.inject({ method: "POST", url: `/admin/v1/catalogue/creators/${id}/${path}`, headers, payload });
+    expect((await post(banned, "trash", admin, { reason: "Fake engagement, confirmed by staff", ban: true })).statusCode).toBe(200);
+    const other = await addCreator(db, { displayName: "Other", profiles: [{ platform: "instagram", handle: "other_fb_ig" }] });
+    const addTo = (url: string) => app.inject({ method: "POST", url: `/admin/v1/catalogue/creators/${other}/social-links`, headers: admin,
+      payload: { sourceUrl: "https://instagram.com/other_fb_ig", profileUrl: url, reason: "Bio links to it." } });
+    for (const url of ["https://facebook.com/banme55", "https://www.facebook.com/Ban.Me.55"]) expect((await addTo(url)).statusCode).toBe(409);
+
+    const refused = await post(banned, "restore", admin);
+    expect([refused.statusCode, refused.json().error?.code]).toEqual([403, "FORBIDDEN"]);
+    expect((await ownerQuery<{ status: string }>(`select status from gcp.creators where id = '${banned}'`))[0]?.status).toBe("trashed");
+    expect((await post(banned, "restore", ceo)).statusCode).toBe(200);
+    expect(await ownerQuery(`select count(*)::int n from gcp.creator_suppressions where banned_creator_id = '${banned}'`)).toEqual([{ n: 0 }]);
+    const audit = await ownerQuery<{ action: string; metadata: { linksLifted?: number } }>(`select action, metadata from staff.audit_log where action like 'catalogue.creator_%' order by created_at`);
+    expect(audit.map((a) => a.action)).toEqual(["catalogue.creator_banned", "catalogue.creator_ban_lifted"]);
+    expect(audit[1]?.metadata.linksLifted).toBe(2);
+
+    // The gate reads the ban entries, not only the flag: with the flag cleared by hand, an Admin still cannot lift it.
+    expect((await post(banned, "trash", admin, { reason: "Fake engagement, confirmed by staff", ban: true })).statusCode).toBe(200);
+    await ownerQuery(`update gcp.creators set trash_banned = false where id = '${banned}'`);
+    expect((await post(banned, "restore", admin)).statusCode).toBe(403);
+    expect(await ownerQuery(`select count(*)::int n from gcp.creator_suppressions where banned_creator_id = '${banned}'`)).toEqual([{ n: 2 }]);
+  });
+
+  it("a ban on a link already listed for a removal is recorded too, and lifting it leaves the removal (0163)", async () => {
+    const { app, as } = await setup();
+    const [admin, ceo] = [await as("admin"), await as("super_admin")];
+    const creator = await addCreator(db, { displayName: "Relisted", profiles: [{ platform: "instagram", handle: "relisted_ig" }] });
+    const [req] = await ownerQuery<{ id: string }>(`insert into gcp.removal_requests (urls, status) values ('{https://instagram.com/relisted_ig}', 'processed') returning id`);
+    await ownerQuery(`insert into gcp.creator_suppressions (url_hash, platform, removal_request_id) values (gcp.suppression_hash('https://instagram.com/relisted_ig'), 'instagram', '${req?.id ?? ""}')`);
+    const post = (path: string, headers: Record<string, string>, payload: object) => app.inject({ method: "POST", url: `/admin/v1/catalogue/creators/${creator}/${path}`, headers, payload });
+    expect((await post("trash", admin, { reason: "Fake engagement, confirmed by staff", ban: true })).statusCode).toBe(200);
+    const row = async () => ownerQuery(`select removal_request_id is not null removal, banned_creator_id is not null ban from gcp.creator_suppressions where url_hash = gcp.suppression_hash('https://instagram.com/relisted_ig')`);
+    expect(await row()).toEqual([{ removal: true, ban: true }]);
+    expect((await post("restore", ceo, { reason: "Ban was a mistake" })).statusCode).toBe(200);
+    expect(await row()).toEqual([{ removal: true, ban: false }]);
   });
 
   it("sub-pages: each active creator is on exactly one of Qualifies, Not reachable and Doesn't qualify", async () => {

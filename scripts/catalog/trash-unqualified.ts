@@ -57,14 +57,12 @@ if (values.ids) {
           action === "restore"
             ? await tx.execute<{ id: string }>(sql`update gcp.creators set status = 'active', trashed_at = null, trashed_by_staff_id = null, trash_reason = null, trash_banned = false, updated_at = now()
                 where id = ${id}::uuid and status = 'trashed' returning id::text`)
-            : await tx.execute<{ id: string }>(sql`update gcp.creators set status = 'trashed', trashed_at = coalesce(trashed_at, now()), trash_reason = ${why}, trash_banned = ${action === "ban"}, updated_at = now()
+            : await tx.execute<{ id: string }>(sql`update gcp.creators set status = 'trashed', trashed_at = coalesce(trashed_at, now()), trash_reason = ${why}, trash_banned = (trash_banned or ${action === "ban"}), updated_at = now()
                 where id = ${id}::uuid and status in ('active', 'trashed') returning id::text`);
         if (!r[0]) return;
         if (action === "restore") await tx.execute(sql`select platform.staff_lift_ban(${id}::uuid)`);
         if (action === "ban")
-          await tx.execute(sql`insert into gcp.creator_suppressions (url_hash, platform, banned_creator_id)
-            select encode(sha256(convert_to(lower(trim(p.canonical_url)), 'UTF8')), 'hex'), p.platform, ${id}::uuid from gcp.creator_profiles p where p.creator_id = ${id}::uuid
-            on conflict (url_hash) do nothing`);
+          await tx.execute(sql`select gcp.ban_creator_links(${id}::uuid)`); // 0163: one key per Facebook username
         done.push(id);
       });
   if (done.length) await createCreatorIndexer({ db, index: null, logger }).sync(done);

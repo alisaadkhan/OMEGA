@@ -1,0 +1,123 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { createTestDatabase, createTestWorkspace, ownerQuery, resetTables } from "@mushin/db/testing";
+import type { ObjectStorage } from "@mushin/integrations";
+import { MemoryRateLimiter } from "../../rate-limit/memory";
+import { urlHash } from "../creators/index";
+import { addCreator, TEST_KEY } from "../creators/test-fixtures";
+import { sha256Hex } from "./claim-state";
+import { createClaimCore, createClaimService, type ClaimDeps, type Identity } from "./claims";
+import * as repo from "./repository";
+import { youtubeOAuth } from "./verification";
+
+// The creator portal and the do-not-re-add list (owner decisions, 28 Dec; migration 0163): a ban blocks every account,
+// a removal the person asked for blocks everyone but its verified owner, who must consent to be listed again.
+const db = createTestDatabase();
+beforeEach(resetTables);
+afterAll(() => db.close());
+
+const big = { limit: 100_000, windowSeconds: 60 };
+const buckets = { ip: big, user: big, auth: big, ai: big, lookup: big, jobs: big, workspaceJobs: big, callback: big, claim: big, verify: big };
+const storage: ObjectStorage = {
+  ensureBucket: async () => {}, put: async () => {}, get: async () => null, remove: async () => {}, publicUrl: () => "", signedUploadUrl: async () => "", signedDownloadUrl: async () => "",
+};
+
+function setup() {
+  const reindexed: string[] = [];
+  const deps: ClaimDeps = { db, limiter: new MemoryRateLimiter(buckets), storage, encryptionKey: TEST_KEY, appUrl: "https://app.test", bioFetch: false, oauth: { youtube: youtubeOAuth(null) }, reindex: async (ids) => { reindexed.push(...ids); } };
+  const core = createClaimCore(deps);
+  return { core, claims: createClaimService(deps, core), reindexed };
+}
+
+async function person(email: string): Promise<Identity> {
+  const { userId } = await createTestWorkspace();
+  await ownerQuery(`update wp.users set email = '${email}', email_confirmed_at = now(), email_confirmed_for = '${email}' where id = '${userId}'`);
+  await db.withSystem((tx) => repo.acceptAgreement(tx, userId, "creator-2026-12-26-draft"));
+  return { userId, email };
+}
+
+/** A completed removal request for this link: the do-not-re-add entry the eraser writes (removal origin). */
+async function removed(url: string, platform = "facebook") {
+  const [r] = await ownerQuery<{ id: string }>(`insert into gcp.removal_requests (urls, status) values ('{${url}}', 'processed') returning id`);
+  await ownerQuery(`insert into gcp.creator_suppressions (url_hash, platform, removal_request_id) values ('${urlHash(url)}', '${platform}', '${r?.id ?? ""}')`);
+}
+
+const staffer = async () => (await ownerQuery<{ id: string }>(`insert into staff.staff_users (email, name, password_hash, totp_secret_encrypted, role) values ('r-${randomUUID().slice(0, 6)}@mushin.pk', 'R', 'hash', 'enc', 'admin') returning id`))[0]?.id ?? "";
+const staffApprove = (s: ReturnType<typeof setup>, claimId: string) => db.withSystem(async (tx) => {
+  const c = (await repo.claimById(tx, claimId)) as repo.ClaimRow;
+  return s.core.verify(tx, c, "tier3d_screenshot", { reviewedBy: await staffer(), evidenceUrl: null });
+});
+const facebookCreators = () => ownerQuery<{ status: string }>(`select c.status from gcp.creators c join gcp.creator_profiles p on p.creator_id = c.id where p.platform = 'facebook'`);
+const events = async () => (await ownerQuery<{ kind: string }>(`select kind from creator.security_events order by created_at`)).map((e) => e.kind);
+const refused = { code: "CONFLICT", details: { reason: "do_not_re_add" } };
+
+describe("creator portal vs the do-not-re-add list", () => {
+  it("a removed page: no unverified or managing account can add it back, under any spelling, and nothing hidden is created", async () => {
+    const s = setup();
+    await removed("https://facebook.com/johnsmith55");
+    const p = await person("p@x.pk");
+    for (const url of ["https://facebook.com/john.smith55", "https://www.facebook.com/JohnSmith55", "https://m.facebook.com/John.Smith.55?ref=bookmarks"]) {
+      await expect(s.claims.startFromUrl(p, url, "owner", "1.1.1.1")).rejects.toMatchObject(refused);
+    }
+    // Consent counts only from the account's owner, never from someone managing it.
+    await expect(s.claims.startFromUrl(await person("m@x.pk"), "https://facebook.com/johnsmith55", "authorized_manager", "1.1.1.1", true)).rejects.toMatchObject(refused);
+    expect(await facebookCreators()).toEqual([]);
+    expect(await ownerQuery(`select 1 from creator.claims`)).toEqual([]);
+    expect(await ownerQuery(`select 1 from creator.relist_consents`)).toEqual([]);
+    expect(await events()).toEqual(Array(4).fill("suppressed_link_refused"));
+    // Instagram, TikTok and YouTube links on the list are refused the same way.
+    await removed("https://instagram.com/gone.creator", "instagram");
+    await expect(s.claims.startFromUrl(p, "https://www.instagram.com/gone.creator/", "owner", "1.1.1.1")).rejects.toMatchObject(refused);
+  });
+
+  it("a banned creator's page: refused for everyone, its verified owner too, consent or not", async () => {
+    const s = setup();
+    const creatorId = await addCreator(db, { displayName: "Banned", primaryHandle: "banned.ig", profiles: [{ platform: "instagram", handle: "banned.ig", followers: 40_000 }],
+      contacts: [{ kind: "email", value: "b@x.pk", trust: "unverified", source: "bio" }] });
+    await ownerQuery(`insert into gcp.creator_profiles (creator_id, platform, handle, canonical_url, added_via) values ('${creatorId}', 'facebook', 'banned.page', 'https://facebook.com/banned.page', 'staff')`);
+    // Its owner verified the Instagram account before the ban.
+    const owner = await person("b@x.pk");
+    const url = await db.withSystem((tx) => s.claims.issueClaimLink(tx, creatorId, sha256Hex("b@x.pk")));
+    const verified = await s.claims.startFromToken(owner, new URL(url ?? "https://x/?t=").searchParams.get("t") ?? "", "owner", "1.1.1.1");
+    expect(verified.outcome).toBe("verified");
+    await ownerQuery(`update gcp.creators set status = 'trashed', trashed_at = now(), trash_banned = true where id = '${creatorId}'`);
+    await ownerQuery(`select gcp.ban_creator_links('${creatorId}')`);
+    for (const link of ["https://www.facebook.com/BannedPage", "https://facebook.com/banned.page", "https://instagram.com/banned.ig"]) {
+      for (const relist of [false, true]) await expect(s.claims.startFromUrl(owner, link, "owner", "1.1.1.1", relist)).rejects.toMatchObject(refused);
+    }
+    // An entry whose origin is unknown (a restored backup keeps only hashes) counts as a ban.
+    await ownerQuery(`insert into gcp.creator_suppressions (url_hash, platform) values ('${urlHash("https://tiktok.com/@unknown.origin")}', 'tiktok')`);
+    await expect(s.claims.startFromUrl(owner, "https://tiktok.com/@unknown.origin", "owner", "1.1.1.1", true)).rejects.toMatchObject(refused);
+    expect(await ownerQuery(`select 1 from creator.relist_consents`)).toEqual([]);
+  });
+
+  it("its verified owner can list a removed page again: consent recorded, hidden until verified, then the removal is lifted", async () => {
+    const s = setup();
+    await removed("https://facebook.com/johnsmith55");
+    const p = await person("p@x.pk");
+    const claim = await s.claims.startFromUrl(p, "https://www.facebook.com/John.Smith.55", "owner", "1.1.1.1", true);
+    expect(claim.outcome).toBe("unverified");
+    expect(await facebookCreators()).toEqual([{ status: "hidden" }]);
+    expect(await ownerQuery(`select consent_version, url_hash from creator.relist_consents`)).toEqual([{ consent_version: repo.RELIST_CONSENT_VERSION, url_hash: urlHash("https://facebook.com/johnsmith55") }]);
+    expect(await ownerQuery(`select 1 from gcp.creator_suppressions`)).toHaveLength(1);
+    // Another account cannot ride on that consent: it is refused while the page waits for its owner.
+    await expect(s.claims.startFromUrl(await person("q@x.pk"), "https://facebook.com/johnsmith55", "owner", "2.2.2.2")).rejects.toMatchObject(refused);
+
+    expect((await staffApprove(s, claim.claimId)).outcome).toBe("verified");
+    expect(await facebookCreators()).toEqual([{ status: "active" }]);
+    expect(await ownerQuery(`select 1 from gcp.creator_suppressions`)).toEqual([]);
+    expect(await events()).toEqual(["relist_consented", "suppressed_link_refused", "relist_completed"]);
+  });
+
+  it("without the owner's consent row, verification leaves a relisted page hidden and on the list", async () => {
+    const s = setup();
+    await removed("https://facebook.com/janedoe99");
+    const p = await person("p@x.pk");
+    const claim = await s.claims.startFromUrl(p, "https://facebook.com/jane.doe.99", "owner", "1.1.1.1", true);
+    // The database checks again at the lift: here the consent names another link, so nothing is lifted.
+    await ownerQuery(`update creator.relist_consents set url_hash = '${"0".repeat(64)}'`);
+    expect((await staffApprove(s, claim.claimId)).outcome).toBe("verified");
+    expect(await facebookCreators()).toEqual([{ status: "hidden" }]);
+    expect(await ownerQuery(`select 1 from gcp.creator_suppressions`)).toHaveLength(1);
+  });
+});

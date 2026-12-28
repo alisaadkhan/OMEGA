@@ -108,7 +108,7 @@ export async function reassessCreators(db: Db, creatorIds: string[], readPayload
   // Checked in the writing statement itself: a creator removed or put on the do-not-re-add list while this batch read
   // its payloads gets nothing back (security review: no resurrection after erasure).
   const writable = sql`exists (select 1 from gcp.creators c where c.id = u.creator_id and c.status = 'active')
-    and not exists (select 1 from gcp.creator_profiles pp join gcp.creator_suppressions s on s.url_hash = encode(sha256(convert_to(lower(trim(pp.canonical_url)), 'UTF8')), 'hex') where pp.creator_id = u.creator_id)`;
+    and not exists (select 1 from gcp.creator_profiles pp join gcp.creator_suppressions s on s.url_hash = gcp.suppression_hash(pp.canonical_url) where pp.creator_id = u.creator_id)`;
   await db.withSystem(async (tx) => {
     if (accounts.length) {
       const res = await tx.execute(sql`

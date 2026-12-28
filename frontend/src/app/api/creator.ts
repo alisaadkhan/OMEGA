@@ -54,7 +54,7 @@ export function useClaimLinkPreview(token: string | null) {
 export function useStartClaim() {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: (v: { token: string; relationship: "owner" | "authorized_manager" } | { url: string; relationship: "owner" | "authorized_manager" }) =>
+    mutationFn: (v: { token: string; relationship: "owner" | "authorized_manager" } | { url: string; relationship: "owner" | "authorized_manager"; relist?: true }) =>
       apiRequest("/v1/creator/claims", startClaimResponseSchema, write("POST", v)),
     onSuccess: refresh,
   });

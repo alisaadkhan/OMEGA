@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { AppError, encryptSecret, sha256Hex } from "@mushin/core";
 import { writeOutbox, type Db, type SystemTx } from "@mushin/db";
-import { ACCOUNT_TYPES, maskContact, NICHE_TAXONOMY, handleFromCanonical, normalizeCatalogProfileUrl, normPhone, suppressedUrls } from "../creators";
+import { ACCOUNT_TYPES, maskContact, NICHE_TAXONOMY, handleFromCanonical, normalizeCatalogProfileUrl, normPhone, profileMatchKey, suppressedUrls } from "../creators";
 import { recordStaffAudit, type StaffPrincipal } from "../staff/index";
 
 type Meta = { ip: string | null; requestId: string | null };
@@ -308,14 +308,18 @@ export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; rein
         const [evidence] = await tx.execute<{ present: boolean }>(sql`
           select exists(select 1 from gcp.creator_profiles where creator_id = ${id} and canonical_url = ${source.canonicalUrl}) present`);
         if (!evidence?.present) throw new AppError("VALIDATION_FAILED", "Choose a source profile already attached to this creator.");
-        const [owned] = await tx.execute<{ creator_id: string }>(sql`
-          select creator_id from gcp.creator_profiles where canonical_url = ${target.canonicalUrl}
-          union all select creator_id from gcp.creator_links where url = ${target.canonicalUrl}
+        // Every spelling of one Facebook username is one page (SEC-011): compared by key, never by the stored link.
+        const key = profileMatchKey(target.canonicalUrl);
+        const [owned] = await tx.execute<{ creator_id: string; url: string }>(sql`
+          select creator_id, canonical_url url from gcp.creator_profiles where canonical_url = ${target.canonicalUrl} or (platform = 'facebook' and gcp.profile_match_key(canonical_url) = ${key})
+          union all select creator_id, url from gcp.creator_links where url = ${target.canonicalUrl} or (platform = 'facebook' and gcp.profile_match_key(url) = ${key})
           limit 1`);
         if (owned && owned.creator_id !== id) throw new AppError("CONFLICT", "That profile is already associated with a different creator. Review it manually; identities were not merged.");
+        // The same page under another spelling keeps the link already stored for it: one link row, one profile.
+        const stored = owned?.url ?? target.canonicalUrl;
         await tx.execute(sql`
           insert into gcp.creator_links (creator_id, platform, url, source)
-          values (${id}, ${target.platform}, ${target.canonicalUrl}, 'manual_staff_link')
+          values (${id}, ${target.platform}, ${stored}, 'manual_staff_link')
           on conflict (creator_id, url) do update set last_seen_at = now(), source = 'manual_staff_link'`);
         // Reserve this canonical profile for this creator before enqueueing. The standard enrichment save will update
         // this row, so its normal path cannot accidentally create a second creator for the submitted social account.
@@ -323,9 +327,10 @@ export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; rein
         await tx.execute(sql`
           insert into gcp.creator_profiles (creator_id, platform, handle, canonical_url, added_via, canonical_platform_id)
           values (${id}, ${target.platform}, ${handle}, ${target.canonicalUrl}, ${facebook ? "staff" : "catalogue"}, ${target.platformAccountId ?? null})
-          on conflict (platform, canonical_url) do nothing`);
+          on conflict do nothing`);
         const [reserved] = await tx.execute<{ creator_id: string }>(sql`
-          select creator_id from gcp.creator_profiles where platform = ${target.platform} and canonical_url = ${target.canonicalUrl}`);
+          select creator_id from gcp.creator_profiles where platform = ${target.platform}
+            and (canonical_url = ${target.canonicalUrl} or (platform = 'facebook' and gcp.profile_match_key(canonical_url) = ${key}))`);
         if (!reserved || reserved.creator_id !== id) throw new AppError("CONFLICT", "That profile was linked to another creator while you were saving. Review it manually; identities were not merged.");
         if (!facebook) await writeOutbox(tx, {
           eventType: "creator.manual_social_enrichment_requested",
@@ -366,25 +371,32 @@ export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; rein
         await exists(tx, id);
         await tx.execute(sql`update gcp.creators set status = 'trashed', trashed_at = now(), trashed_by_staff_id = ${staff.staffId}, trash_reason = ${body.reason},
           trash_banned = ${body.ban}, updated_at = now() where id = ${id}`);
-        if (body.ban)
-          await tx.execute(sql`insert into gcp.creator_suppressions (url_hash, platform, banned_creator_id)
-            select encode(sha256(convert_to(lower(trim(p.canonical_url)), 'UTF8')), 'hex'), p.platform, ${id}::uuid from gcp.creator_profiles p where p.creator_id = ${id}
-            on conflict (url_hash) do nothing`);
+        // Recorded on every link, also one already on the list for a removal (0163): only the CEO lifts a ban.
+        if (body.ban) await tx.execute(sql`select gcp.ban_creator_links(${id}::uuid)`);
         await changed(tx, id, meta);
         await recordStaffAudit(tx, { staffId: staff.staffId, action: body.ban ? "catalogue.creator_banned" : "catalogue.creator_trashed", metadata: { creatorId: id, reason: body.reason }, ip: meta.ip, requestId: meta.requestId });
       });
       await deps.reindex([id]);
     },
 
-    /** Restore from Trash within 45 days: the creator is active again and a ban on its links is lifted. */
+    /**
+     * Restore from Trash within 45 days: the creator is active again. A banned creator's links stay on the do-not-re-add
+     * list for everyone (staff, a creator, its verified owner) until the CEO lifts the ban here, with a reason, logged as
+     * catalogue.creator_ban_lifted (owner, 28 Dec); an Admin can restore only a creator that was trashed without a ban.
+     */
     async restore(staff: StaffPrincipal, id: string, why: string, meta: Meta) {
       await deps.db.withSystem(async (tx) => {
-        const [c] = await tx.execute<{ status: string }>(sql`select status from gcp.creators where id = ${id} for update`);
+        const [c] = await tx.execute<{ status: string; trash_banned: boolean }>(sql`select status, trash_banned from gcp.creators where id = ${id} for update`);
         if (!c || c.status !== "trashed") throw new AppError("NOT_FOUND", "This creator is not in Trash.");
-        await tx.execute(sql`select platform.staff_lift_ban(${id}::uuid)`);
+        // A ban is its do-not-re-add entries as well as the flag: either one makes the restore a ban lift (review, 28 Dec).
+        const [entries] = await tx.execute<{ banned: boolean }>(sql`select exists(select 1 from gcp.creator_suppressions where banned_creator_id = ${id}::uuid) banned`);
+        const banned = c.trash_banned || entries?.banned === true;
+        if (banned && staff.role !== "super_admin") throw new AppError("FORBIDDEN", "Only the CEO can lift a ban.", { reason: "ban_lift_ceo_only" });
+        const [lifted] = banned ? await tx.execute<{ n: number }>(sql`select platform.staff_lift_ban(${id}::uuid) n`) : [];
         await tx.execute(sql`update gcp.creators set status = 'active', trashed_at = null, trashed_by_staff_id = null, trash_reason = null, trash_banned = false, updated_at = now() where id = ${id}`);
         await changed(tx, id, meta);
-        await recordStaffAudit(tx, { staffId: staff.staffId, action: "catalogue.creator_restored", metadata: { creatorId: id, reason: why }, ip: meta.ip, requestId: meta.requestId });
+        await recordStaffAudit(tx, { staffId: staff.staffId, action: banned ? "catalogue.creator_ban_lifted" : "catalogue.creator_restored",
+          metadata: { creatorId: id, reason: why, ...(banned ? { linksLifted: lifted?.n ?? 0 } : {}) }, ip: meta.ip, requestId: meta.requestId });
       });
       await deps.reindex([id]);
     },

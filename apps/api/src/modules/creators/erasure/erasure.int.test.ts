@@ -260,4 +260,21 @@ describe("Facebook pages (staff-added, 0158)", () => {
     expect([...blocked].sort()).toEqual(["https://facebook.com/fbremoveme", "https://instagram.com/fb_removal_ig"]);
     expect(await ownerQuery(`select platform from gcp.creator_suppressions where url_hash = '${urlHash("https://facebook.com/fbremoveme")}'`)).toEqual([{ platform: "facebook" }]);
   });
+
+  it("SEC-011: a removal names the page by any spelling of its username, and every spelling is then blocked (0163)", async () => {
+    const id = await addCreator(db, { profiles: [{ platform: "instagram", handle: "js55_ig" }] });
+    await ownerQuery(`insert into gcp.creator_profiles (creator_id, platform, handle, canonical_url, added_via)
+      values ('${id}', 'facebook', 'john.smith55', 'https://facebook.com/john.smith55', 'staff')`);
+    await removals.submit(request(["https://m.facebook.com/John.Smith.55?ref=bookmarks"]));
+    expect(await status(id)).toBe("removal_requested");
+    const [r] = await removals.list("received");
+    await removals.approve(r?.id ?? "", await staff(), meta);
+    await createEraser({ db, storage: new MemoryStorage(), logger }).erase(r?.id ?? "");
+    expect(await ownerQuery(`select 1 from gcp.creator_profiles where creator_id = '${id}'`)).toHaveLength(0);
+    const spellings = ["https://facebook.com/john.smith55", "https://facebook.com/johnsmith55", "https://facebook.com/john.smith.55"];
+    expect([...(await db.withSystem((tx) => suppressedUrls(tx, spellings)))].sort()).toEqual([...spellings].sort());
+    // One entry, hashed by key: the database's hash is the API's.
+    expect(await ownerQuery(`select count(*)::int n from gcp.creator_suppressions where platform = 'facebook'`)).toEqual([{ n: 1 }]);
+    expect(await ownerQuery(`select gcp.suppression_hash('https://facebook.com/John.Smith.55') h`)).toEqual([{ h: urlHash("https://facebook.com/johnsmith55") }]);
+  });
 });

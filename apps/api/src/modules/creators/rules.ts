@@ -355,14 +355,39 @@ export function normalizeFacebookUrl(input: string): { canonicalUrl: string; pla
   if (host !== "facebook.com" && host !== "fb.com") return null;
   const parts = url.pathname.split("/").filter(Boolean).map((x) => x.toLowerCase());
   const numeric = (v: string | null | undefined) => (v && /^\d{5,20}$/.test(v) ? v : null);
+  // profile.php?id= is always a numeric account id, however short (the oldest accounts have one or two digits).
+  const anyId = (v: string | null | undefined) => (v && /^\d{1,20}$/.test(v) && /[1-9]/.test(v) ? v.replace(/^0+/, "") : null);
   const id =
-    (parts[0] === "profile.php" ? numeric(url.searchParams.get("id")) : null) ??
+    (parts[0] === "profile.php" ? anyId(url.searchParams.get("id")) : null) ??
     ((parts[0] === "people" || parts[0] === "pages") && parts.length >= 3 ? numeric(parts[2]) : null) ??
     (parts.length === 1 ? numeric(parts[0]) : null);
   if (id) return { canonicalUrl: `https://facebook.com/profile.php?id=${id}`, platformAccountId: id };
   const first = parts[0];
   if (!first || FACEBOOK_PAGES.has(first) || !/^[a-z0-9.]{5,50}$/.test(first) || /^\.|\.$/.test(first)) return null;
   return { canonicalUrl: `https://facebook.com/${first}`, platformAccountId: null };
+}
+
+const FB_PREFIX = "https://facebook.com/";
+
+/**
+ * The comparison key of a canonical profile link (SEC-011, 28 Dec). Facebook ignores dots and capitals in a username,
+ * so facebook.com/john.smith55, /johnsmith55 and /John.Smith.55 are one page: the key drops the dots. A
+ * profile.php?id=<digits> link keeps its id; every other platform's link is its own key, unchanged. The stored link
+ * (shown to people) is never rewritten. The database computes the same key (gcp.profile_match_key, migration 0163)
+ * for its unique index and the do-not-re-add hash; profile-match-key.int.test.ts holds the two together.
+ * Limit: a numeric id and a username of the same page cannot be matched without asking Facebook, which MUSHIN never does.
+ */
+export function profileMatchKey(canonicalUrl: string): string {
+  const u = canonicalUrl.trim().toLowerCase();
+  if (!u.startsWith(FB_PREFIX)) return canonicalUrl;
+  if (u.startsWith(`${FB_PREFIX}profile.php?id=`)) return u;
+  return FB_PREFIX + u.slice(FB_PREFIX.length).replace(/\./g, "");
+}
+
+/** Any Facebook profile or page link → its comparison key (host, path, tracking parameters normalised), or null. */
+export function facebookMatchKey(input: string): string | null {
+  const fb = normalizeFacebookUrl(input);
+  return fb ? profileMatchKey(fb.canonicalUrl) : null;
 }
 
 /** Any catalogue profile link: the measured platforms first (unchanged rules), then Facebook. */
