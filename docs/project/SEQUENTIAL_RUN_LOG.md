@@ -20,7 +20,7 @@ taken from the locked master plan of 25 Dec (Stage 4 full verification, Stage 5 
 | 3 | CP-5 escrow marketplace, end to end, live money off | PASS | `9449390` |
 | 4 | CP-7 full verification and test campaign | PASS | `c765091`, `189825b`, `990426d`, `4222f76` (log `313c7ff`) |
 | 5 | Diagrams | PASS for the 13 sources; C-1–C-8 and rendering NEEDS APPROVAL | `25c574e` (log `3232914`) |
-| 6 | CP-8 final documents and PDFs | NOT STARTED | — |
+| 6 | CP-8 final documents and PDFs | PASS for documents and PDFs; diagram drawings NEEDS APPROVAL | `ebf3cc6` (log: this entry's commit) |
 
 ## Stage 2 — CP-4 creator portal, end to end — PASS
 
@@ -625,3 +625,58 @@ case). This is not a renderer: layout and the renderers' own parsers were **not*
    commit as the next price change, as `docs/README.md` asks), or say which value is right.
 2. Approve a diagram renderer. A copy of `@mermaid-js/mermaid-cli` 12 (`mermaid` 12.1.0) is already in the local npx
    cache from 12 Oct; it was **not** run. PlantUML would need Java.
+
+## Stage 6 — CP-8 final documents and PDFs — PASS; diagram drawings NEEDS APPROVAL
+
+Commit `ebf3cc6` on `feat/overnight-2026-12-24` (local only, not pushed; 54 files). Docs and the two doc scripts only:
+no product code, no migration (next `0162`). Read-only use of the disposable cluster `:54331`
+(`mushin_test_stage4_full`, at 0161) for the generated reference docs. No `.env` read, no paid call, nothing live.
+
+### Item-by-item closure
+
+| Item | Result | Status |
+|---|---|---|
+| Update the Markdown docs to the Stage 2–5 state | `docs/project-documentation/` 00–28 and 99 (edition 0.2, 26 Dec); `docs/roles/*`; `docs/completion/RUNBOOK.md`, `TEST_REGISTER.md`, `E2E_COVERAGE_MATRIX.md`; `docs/design/FRONTEND_REQUIREMENTS.md` (ADM rows changed by the console redesign); `docs/audit/02`, `11` | PASS |
+| Traceability matrix | `14-requirements-traceability-matrix.md`: BUS → FR → design → code → test → result, Stage 4 results; gaps listed | PASS |
+| Generated references | `node scripts/docs/generate-reference-docs.mjs <:54331/mushin_test_stage4_full>` exit 0: 0161, 7 schemas, 145 tables, 1,565 columns, 309 routes, 165 env vars; cut text now ends with "…" (26 env notes, 1 route, 6 dictionary cells) | PASS |
+| Embedded diagrams | the 13 Stage 5 sources are printed as source text under "Not rendered (NEEDS APPROVAL)" | **NEEDS APPROVAL** (renderer) |
+| Real CP-7 results | Stage 4 numbers in the test register, SRS, traceability, performance and reliability docs | PASS |
+| PDFs, page by page | 14 files, 434 pages, `node scripts/docs/render-pdfs.mjs` exit 0 | PASS (scope below) |
+
+### Checks (exact results)
+
+- `pdf-pages.py` (every page: header `v0.2 · 2026-12-26`, footer, no empty page, no leftover markup/placeholders):
+  `total pages 434 problems 1`: QA p3 "�" is quoted source text (BUG-07's description), not a defect. Exit 0.
+- `layout-check.py`: 25 Dec files `pages 365 heading is the last block 36`, literal `*pairs*` 23; final
+  `pages 434 heading is the last block 0; heading in the last two blocks 12; literal *emphasis* 12` (all 12 inside
+  diagram source code). Exit 0.
+- Renderer cases (job tmp `unit/inline-cases.mjs`): `8/8 passed`, exit 0; the same cases failed on the old renderer
+  (negative control, 3/3 fail earlier the same day).
+- Word-count diff before/after the renderer fixes: 0 words lost in the 9 packs whose sources did not change.
+- `npx eslint scripts/docs/render-pdfs.mjs scripts/docs/generate-reference-docs.mjs`: exit 0. No repo test covers
+  these scripts (grep).
+- By eye: 263 of 434 pages on the render before the last text corrections (all 180 of the complete edition, all of
+  QA, product requirements, use cases, reliability, guides, performance, pages 1–2 of the rest), then the 9 corrected
+  pages on the final render. **Not viewed by eye:** 171 pages (database pack 3–129 and pages 3+ of six smaller packs);
+  same sources as the complete edition, automated checks only.
+
+### Defects found by the page check and fixed
+
+Renderer: `*italic*` printed with asterisks; asterisks inside code read as emphasis; 36 headings stranded at a page
+bottom; file names broken mid-name in narrow cells; generated tables cut text with no mark; a `|` inside code split a
+cell; 15 rows with an extra cell. Content (checked against the code): test register title and CLM-01; trials 14 days /
+1,000 credits and any staff role approves (owner 30 Nov); Support decides Creator Checks and Reported Profiles with
+two-factor, reads Users and Stats; security keys and the Approvals, Removal requests and Workspace access pages gone
+from the console; "fresh second factor" corrected (the code checks the account has two-factor on, `staff/service.ts:56`);
+lost-authenticator recovery is `npm run set-staff-password -- … --two-factor off` (runbook §5).
+
+### Still open (NEEDS APPROVAL / founder)
+
+1. Diagram renderer (`@mermaid-js/mermaid-cli` 12 is in the npx cache, not run).
+2. Who may run the staff two-factor recovery and how identity is checked (gap report question 5).
+3. Unchanged from Stages 2–5: C-1–C-7, push / Preview / live 0155–0161, worker host, PRIV-001 retention, escrow legal
+   and money decisions, Reviewer role, Support reading rates, `staff.security.read`, Google OAuth client, vite/tar,
+   robots/sitemap, AI review budget, Paddle.
+4. Found for the audit (code, not changed here): money and staff actions are not in `TWO_FACTOR_ACTIONS`; an Admin's
+   credit grant becomes an approval request that no page lists; stale "hardware key" comments in `permissions.ts`.
+
