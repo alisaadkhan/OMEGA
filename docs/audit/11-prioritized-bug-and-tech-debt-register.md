@@ -49,6 +49,8 @@ the unreleased Stage 2 code, was found and fixed on 26 Dec on the local branch).
 | PERF-006 | No index on `escrow.orders.status` (timers, payout queue scan the table) | Low | P3 | Architectural Recommendation | Tested (EXPLAIN) |
 | PRIV-001 | Account deletion and the privacy export do not reach the creator-portal and escrow schemas (local branch) | Medium | P1 | Potential Risk (privacy) | Tested (code + database read, 26 Dec) |
 | SEC-011 | One Facebook username, several stored forms: removal requests and the do-not-re-add list miss other spellings (local branch) — **Fixed 28 Dec (`70abc87`, 0163)** | Medium | P1 | Confirmed Vulnerability (privacy) | Tested & Fixed |
+| REL-002 | Simultaneous claim starts froze the API: the claim budget took a second pooled connection inside the claim's transaction (local branch) — **Fixed 29 Dec (`fef53c2`)** | High | P1 | Confirmed Functional Defect (availability) | Tested & Fixed |
+| SEC-012 | One person's simultaneous claim starts each counted against the profile's claim budget; a claim link counted repeats (local branch) — **Fixed 29 Dec (`164c2da`)** | Medium | P2 | Confirmed Vulnerability (abuse of a limit) | Tested & Fixed |
 
 ---
 
@@ -347,3 +349,28 @@ the unreleased Stage 2 code, was found and fixed on 26 Dec on the local branch).
   profile by the database and by Add Other Socials (`creator-editor.int.test.ts`), are blocked by one removal or ban,
   and a removal request in one spelling erases the page stored in another (`erasure.int.test.ts`); `profile.php?id=123`
   matches with tracking parameters; the API and database keys and hashes agree (`profile-match-key.int.test.ts`).
+
+### REL-002 — Simultaneous claim starts froze the API (Fixed 29 Dec, `fef53c2`; found by the 29 Dec load test)
+- **Severity:** High (availability) · **Location:** `apps/api/src/modules/creator-portal/claims.ts` (`startFromUrl`,
+  `startFromToken`), `apps/api/src/rate-limit/postgres.ts`. Local branch only (Stage 2 code, never deployed).
+- **Case (tested 29 Dec):** one signed-in person sent 20 claim starts for one profile at once. 10 were refused by the
+  claim limit (429); the other 10 never answered (the load client recorded 599) and the API log has no response for
+  them. Each start held a pooled connection for its transaction and then asked the PostgreSQL rate limiter, which
+  takes another connection, for the per-profile budget. With as many simultaneous starts as the pool has connections
+  (`DATABASE_POOL_MAX`, 10) none could get one, and every other request waited too.
+- **Fix:** `RateLimiter.limitIn(tx, …)` counts the hit on the transaction the caller holds; `limit` uses it on its own
+  transaction (same SQL). Both in-transaction claim calls pass `tx`. A scan of 127 transaction callbacks found no
+  other connection taken inside a transaction.
+- **Tests:** `portal-security.int.test.ts` "simultaneous claim starts with the shared PostgreSQL limiter": eight starts at
+  once on both paths with a pool of 4 finish (one claim). Negative control with the old calls: both hang
+  (`claim starts did not finish (pool deadlock)`). Load test claim race: `claims 1, started 10, limited 10, pass true`.
+
+### SEC-012 — One person could use up a profile's claim budget (Fixed 29 Dec, `164c2da`; commit security review of `fef53c2`)
+- **Location:** `apps/api/src/modules/creator-portal/claims.ts` (`startFromUrl`, `startFromToken`). Local branch only.
+- **Case (tested 29 Dec):** eight starts by one account on one profile, all inside their transactions before any
+  committed, each passed "no claim yet" and counted: `expected 4 to be 1` on the link path (pool of 4). A claim link
+  counted the profile budget again for an account that already held a claim: `expected 3 to be 1`. The budget is 10 an
+  hour per profile, so one person's parallel repeats could block other people's claims on it for an hour.
+- **Fix:** a transaction advisory lock per account and profile before the existing-claim check, on both paths; the
+  claim-link path counts the budget only for an account without a claim. Test: `portal-security.int.test.ts` holds the
+  counter table until all eight starts are waiting, then expects one hit (and one hit on the claim-link path).

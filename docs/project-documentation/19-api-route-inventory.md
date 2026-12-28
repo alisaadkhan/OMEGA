@@ -1,6 +1,6 @@
 # API route inventory
 
-Generated 2026-12-28 from a static scan of `apps/api/src` (route registrations; test files excluded), commit `ef49c04`.
+Generated 2026-12-28 from a static scan of `apps/api/src` (route registrations; test files excluded), commit `164c2da`.
 "Route options" is the second argument as written in the source: `guards.customer` (signed-in customer),
 `guards.idempotent` (needs an Idempotency-Key), staff permission helpers, or a variable defined in the same file.
 An empty cell means no route-level guard; such routes are public or authenticate in the handler (webhook signatures).
@@ -216,39 +216,39 @@ Read the source line before relying on a row. Request and response schemas are i
 | GET | `/v1/campaigns/:id/creators/:creatorId/outreach` | `auth` | `apps/api/src/modules/campaigns/routes.ts:63` |
 | POST | `/v1/campaigns/:id/creators/:creatorId/outreach` | `auth` | `apps/api/src/modules/campaigns/routes.ts:67` |
 | GET | `/v1/campaigns/:id/emails` | `read` | `apps/api/src/modules/outreach/index.ts:25` |
-| PATCH | `/v1/creator/account` | `write` | `apps/api/src/modules/creator-portal/index.ts:81` |
-| POST | `/v1/creator/account` | `write` | `apps/api/src/modules/creator-portal/index.ts:76` |
-| POST | `/v1/creator/account/deletion-request` | `write` | `apps/api/src/modules/creator-portal/index.ts:87` |
-| POST | `/v1/creator/claim-links/preview` | `read` | `apps/api/src/modules/creator-portal/index.ts:92` |
-| POST | `/v1/creator/claims` | `write` | `apps/api/src/modules/creator-portal/index.ts:96` |
-| GET | `/v1/creator/claims/:id` | `read` | `apps/api/src/modules/creator-portal/index.ts:102` |
-| POST | `/v1/creator/claims/:id/anchor-check` | `write` | `apps/api/src/modules/creator-portal/index.ts:103` |
-| POST | `/v1/creator/claims/:id/bio-check` | `write` | `apps/api/src/modules/creator-portal/index.ts:108` |
-| POST | `/v1/creator/claims/:id/codes` | `write` | `apps/api/src/modules/creator-portal/index.ts:104` |
-| POST | `/v1/creator/claims/:id/oauth/start` | `write` | `apps/api/src/modules/creator-portal/index.ts:113` |
-| POST | `/v1/creator/claims/:id/screenshot` | `{ preHandler: write.preHandler, bodyLimit: 3_000_000 }` | `apps/api/src/modules/creator-portal/index.ts:109` |
+| PATCH | `/v1/creator/account` | `write` | `apps/api/src/modules/creator-portal/index.ts:86` |
+| POST | `/v1/creator/account` | `write` | `apps/api/src/modules/creator-portal/index.ts:81` |
+| POST | `/v1/creator/account/deletion-request` | `write` | `apps/api/src/modules/creator-portal/index.ts:92` |
+| POST | `/v1/creator/claim-links/preview` | `read` | `apps/api/src/modules/creator-portal/index.ts:102` |
+| POST | `/v1/creator/claims` | `write` | `apps/api/src/modules/creator-portal/index.ts:106` |
+| GET | `/v1/creator/claims/:id` | `read` | `apps/api/src/modules/creator-portal/index.ts:112` |
+| POST | `/v1/creator/claims/:id/anchor-check` | `write` | `apps/api/src/modules/creator-portal/index.ts:113` |
+| POST | `/v1/creator/claims/:id/bio-check` | `write` | `apps/api/src/modules/creator-portal/index.ts:118` |
+| POST | `/v1/creator/claims/:id/codes` | `write` | `apps/api/src/modules/creator-portal/index.ts:114` |
+| POST | `/v1/creator/claims/:id/oauth/start` | `write` | `apps/api/src/modules/creator-portal/index.ts:123` |
+| POST | `/v1/creator/claims/:id/screenshot` | `{ preHandler: write.preHandler, bodyLimit: 3_000_000 }` | `apps/api/src/modules/creator-portal/index.ts:119` |
 | GET | `/v1/creator/deals` | `read` | `apps/api/src/modules/escrow/routes.ts:102` |
 | GET | `/v1/creator/deals/:id` | `read` | `apps/api/src/modules/escrow/routes.ts:110` |
 | POST | `/v1/creator/deals/:id/${path}` | `write` | `apps/api/src/modules/escrow/routes.ts:112` |
-| PUT | `/v1/creator/demographics/:id` | `write` | `apps/api/src/modules/creator-portal/index.ts:128` |
-| POST | `/v1/creator/demographics/:id/proof` | `{ preHandler: write.preHandler, bodyLimit: 3_000_000 }` | `apps/api/src/modules/creator-portal/index.ts:138` |
-| GET | `/v1/creator/messages` | `read` | `apps/api/src/modules/creator-portal/index.ts:155` |
-| POST | `/v1/creator/messages/:id` | `write` | `apps/api/src/modules/creator-portal/index.ts:156` |
-| POST | `/v1/creator/oauth/complete` | `write` | `apps/api/src/modules/creator-portal/index.ts:114` |
+| PUT | `/v1/creator/demographics/:id` | `write` | `apps/api/src/modules/creator-portal/index.ts:138` |
+| POST | `/v1/creator/demographics/:id/proof` | `{ preHandler: write.preHandler, bodyLimit: 3_000_000 }` | `apps/api/src/modules/creator-portal/index.ts:148` |
+| GET | `/v1/creator/messages` | `read` | `apps/api/src/modules/creator-portal/index.ts:165` |
+| POST | `/v1/creator/messages/:id` | `write` | `apps/api/src/modules/creator-portal/index.ts:166` |
+| POST | `/v1/creator/oauth/complete` | `write` | `apps/api/src/modules/creator-portal/index.ts:124` |
 | GET | `/v1/creator/offers` | `read` | `apps/api/src/modules/escrow/routes.ts:125` |
 | POST | `/v1/creator/offers` | `write` | `apps/api/src/modules/escrow/routes.ts:126` |
 | POST | `/v1/creator/offers/:id/withdraw` | `write` | `apps/api/src/modules/escrow/routes.ts:128` |
-| GET | `/v1/creator/portal` | `read` | `apps/api/src/modules/creator-portal/index.ts:119` |
-| PUT | `/v1/creator/portfolio` | `write` | `apps/api/src/modules/creator-portal/index.ts:150` |
-| PUT | `/v1/creator/profile` | `write` | `apps/api/src/modules/creator-portal/index.ts:120` |
-| PUT | `/v1/creator/rates` | `write` | `apps/api/src/modules/creator-portal/index.ts:124` |
-| GET | `/v1/creator/studio` | `read` | `apps/api/src/modules/creator-portal/index.ts:75` |
+| GET | `/v1/creator/portal` | `read` | `apps/api/src/modules/creator-portal/index.ts:129` |
+| PUT | `/v1/creator/portfolio` | `write` | `apps/api/src/modules/creator-portal/index.ts:160` |
+| PUT | `/v1/creator/profile` | `write` | `apps/api/src/modules/creator-portal/index.ts:130` |
+| PUT | `/v1/creator/rates` | `write` | `apps/api/src/modules/creator-portal/index.ts:134` |
+| GET | `/v1/creator/studio` | `read` | `apps/api/src/modules/creator-portal/index.ts:80` |
 | GET | `/v1/creators/:id` | `read` | `apps/api/src/modules/creators/routes.ts:77` |
 | POST | `/v1/creators/:id/accounts/:platform/open` | `{ preHandler: [guards.customer, guards.idempotent] }` | `apps/api/src/modules/discovery/uploads.ts:200` |
 | GET | `/v1/creators/:id/audience` | `read` | `apps/api/src/modules/audience/routes.ts:17` |
 | POST | `/v1/creators/:id/audience/estimate` | `write` | `apps/api/src/modules/audience/routes.ts:23` |
 | POST | `/v1/creators/:id/contact-feedback` | `{ preHandler: guards.customer }` | `apps/api/src/modules/discovery/uploads.ts:209` |
-| GET | `/v1/creators/:id/marketplace` | `read` | `apps/api/src/modules/creator-portal/index.ts:162` |
+| GET | `/v1/creators/:id/marketplace` | `read` | `apps/api/src/modules/creator-portal/index.ts:172` |
 | POST | `/v1/creators/:id/reassess` | `read` | `apps/api/src/modules/creators/routes.ts:89` |
 | DELETE | `/v1/creators/:id/reveal` | `read` | `apps/api/src/modules/creators/routes.ts:97` |
 | POST | `/v1/creators/:id/reveal` | `write` | `apps/api/src/modules/creators/routes.ts:82` |

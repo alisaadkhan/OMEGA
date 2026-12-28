@@ -1,6 +1,6 @@
 # Data dictionary: `gcp` schema
 
-Generated 2026-12-28 from the disposable test database (migrations up to `0163_facebook_match_key_and_relist.sql`), commit `ef49c04`, by
+Generated 2026-12-28 from the disposable test database (migrations up to `0163_facebook_match_key_and_relist.sql`), commit `164c2da`, by
 `scripts/docs/generate-reference-docs.mjs`. Types, nullability, defaults, keys, RLS and triggers are read from the
 database catalogue (Verified). "Sensitive?" is a name-based flag for review, not a classification (Proposed).
 Long defaults, comments and checks are cut and end with "…"; the migration files hold the full text.

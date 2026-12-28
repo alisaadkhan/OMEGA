@@ -1,14 +1,20 @@
 # Owner to-do list
 
 Things only you (the owner / CEO) can do or decide. Claude reminds you of these and keeps this file up to date.
-Last updated: 28 Dec 2026.
+Last updated: 29 Dec 2026.
 
 ## Overnight run 24-25 Dec: waiting for you (details: `docs/project/OVERNIGHT_RUN_LOG.md`)
 
-All work is on the local branch `feat/overnight-2026-12-24`, one commit per checkpoint. Nothing was pushed or
-deployed, and the live database was not changed.
+All work is on the branch `feat/overnight-2026-12-24`, one commit per checkpoint. On 29 Dec, after every local check
+passed (`docs/project/SEQUENTIAL_RUN_LOG.md`, "Full re-audit … (29 Dec)"), the branch was pushed to GitHub as a branch
+only: nothing was merged, production was not deployed, and the live database was not changed.
 
-- [ ] **Review the branch, then decide whether to push it.** Each checkpoint is one commit; the run log lists them.
+- [ ] **Review the branch on GitHub.** Each checkpoint is one commit; the run log lists them. GitHub's CI runs on it
+  (it also runs the 4 Meilisearch test files that stay off locally).
+- [ ] **Before opening the branch's Vercel Preview:** Vercel is connected to the GitHub repository, so the push builds
+  a Preview of the branch (`omega-api-git-feat-overnight-2026-12-24-…vercel.app`). Check Vercel → Settings →
+  Environment Variables → Preview: if its database is the live one, the Preview runs the new code against a live
+  database without migrations 0155–0163, so do not open or share it. Production is unchanged.
 - [ ] **Live migrations 0155 to 0163** (search document source time, creator portal, escrow, Facebook, escrow fixes,
   custom offers and review replies, the Facebook username key and re-listing). Applied only to disposable test
   databases. Each needs your OK and a backup first. 0163 stops if two stored Facebook pages are one username; merge
@@ -35,7 +41,12 @@ deployed, and the live database was not changed.
   once verified on another of their accounts, can tick "I asked MUSHIN to remove it and want it listed again", which is
   recorded, and the account stays hidden until it is verified too. Nothing is created for a refused link. If staff
   later freeze, reject or mark that owner's claim an impersonator, the page is hidden and the removal goes back on the
-  list, even if a manager is also verified on it (`5c41b15`, `2bd48d6`, `ef49c04`). Someone who removed every account must contact support to be listed again.
+  list, even if a manager is also verified on it (`5c41b15`, `2bd48d6`, `ef49c04`). The same happens when that owner
+  deletes their MUSHIN account, asks for their creator data to be deleted, or a newer removal request for the page is
+  processed (`27ca135`, `75733cc`). Someone who removed every account must contact support to be listed again.
+- [x] **Two creator-portal bugs found by the 29 Dec load test, fixed locally:** ten claim starts at the same moment
+  stopped the whole API answering (REL-002, `fef53c2`), and one person's simultaneous starts could use up a profile's
+  claim budget for an hour (SEC-012, `164c2da`). Neither was ever deployed.
 - [x] **Facebook links with dots (SEC-011, decided 28 Dec, fixed locally `70abc87`, migration 0163):** every
   spelling of one Facebook username is now one page for matching, removals and bans; stored links are unchanged.
   Known limit: a `profile.php?id=` link and the username of the same page cannot be matched without asking Facebook.

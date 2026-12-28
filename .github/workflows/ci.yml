@@ -40,6 +40,10 @@ jobs:
       MEILISEARCH_TEST_HOST: http://localhost:7700
       MEILISEARCH_TEST_KEY: ci-only-master-key-not-a-secret
       LLM_MONTHLY_BUDGET_USD: "0"
+      # The frontend modules the unit tests import need these when they load (CI failed without them on 24 Dec,
+      # `ac624ba`: static-routes.test.ts); placeholders, as for the build step below. Not secrets.
+      VITE_SUPABASE_URL: https://ci-placeholder.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: ci-placeholder-publishable-key
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -86,6 +90,10 @@ jobs:
       MEILISEARCH_TEST_HOST: http://localhost:7700
       MEILISEARCH_TEST_KEY: ci-only-master-key-not-a-secret
       LLM_MONTHLY_BUDGET_USD: "0"
+      # The frontend modules the unit tests import need these when they load (CI failed without them on 24 Dec,
+      # `ac624ba`: static-routes.test.ts); placeholders, as for the build step below. Not secrets.
+      VITE_SUPABASE_URL: https://ci-placeholder.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: ci-placeholder-publishable-key
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

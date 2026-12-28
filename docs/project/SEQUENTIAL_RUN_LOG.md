@@ -878,3 +878,98 @@ passed, 7 skipped). Root typecheck 0; eslint 0; boundaries `✔ no dependency vi
 dependencies cruised)`; unit `140 passed (140)` / `1033 passed (1033)`. Reference docs regenerated at `ef49c04`.
 
 - **NOT RUN:** frontend checks (no frontend change since `5c41b15`); Playwright; full integration suite.
+
+## Full re-audit, entire system test and conditional branch push (29 Dec)
+
+Branch `feat/overnight-2026-12-24`. Disposable cluster `:54331` only; `:54330` and the port 5432 `postmaster.pid`
+untouched. No live database, Vercel, email, payment, scraping or Hugging Face call.
+
+### Fixes made during the run
+
+| Commit | What | Found by |
+|---|---|---|
+| `27ca135` | Re-list consent also ends on MUSHIN account deletion and on a creator deletion request (owner's verification questions) | owner question, tests added |
+| `75733cc` | Only a processed removal request ends a re-listing; undo hides removal-requested entries | commit security review of `27ca135` |
+| `6ae0057` | Browser step: the public removal form takes a Facebook page link and stores the one canonical link | coverage gap |
+| `fef53c2` | REL-002: claim budget counted on the claim's own transaction (no pool deadlock); stress test covers portal and escrow | load test (claim race) |
+| `164c2da` | SEC-012: one person's simultaneous claim starts count once against the profile budget | commit security review of `fef53c2` |
+| (this commit) | CI: placeholder `VITE_SUPABASE_*` values for the test steps of both jobs; reference docs regenerated | CI failure on `ac624ba` reproduced locally |
+
+### Results (raw lines)
+
+| Check | Commit | Command | Exit | Result |
+|---|---|---|---|---|
+| Root types | `75733cc` | `npm run -s typecheck` | 0 | no output (15 s); again 0 at `164c2da` |
+| Lint | `75733cc` | `npm run -s lint` | 0 | no output (15 s); again 0 at `164c2da` |
+| Boundaries | `fef53c2` | `npm run -s boundaries` | 0 | `✔ no dependency violations found (764 modules, 3367 dependencies cruised)` |
+| Root unit | `164c2da` | `npm run -s test:unit` | 0 | `Test Files  140 passed (140)` · `Tests  1033 passed (1033)` (~14 s) |
+| Frontend types | `75733cc` | `frontend: npx tsc --noEmit -p tsconfig.json` | 0 | no output (14 s); no frontend change since |
+| Frontend unit | `75733cc` | `frontend: npx vitest run` | 0 | `Test Files  31 passed (31)` · `Tests  136 passed (136)` |
+| Production build | `75733cc` | `frontend: NODE_ENV=production npx vite build` | 0 | `dist/assets/index-BtHC_9Gc.js 763.27 kB │ gzip: 228.31 kB` (baseline 238.26 kB: −9.95 kB) |
+| `npm audit --omit=dev` (root) | `75733cc` | | 1 | 1 moderate (`semver`, GHSA-rfgr-cjwv-66j6, via fastify), 0 high, 0 critical; 148 prod deps |
+| `npm audit --omit=dev` (frontend) | `75733cc` | | 0 | 0 vulnerabilities; 59 prod deps |
+| Integration, full | `75733cc` | 113 files in 10 pieces, `--maxWorkers=1 --no-file-parallelism`, clean UTF-8 `mushin_test_full_75733cc` (163 migrations) | 0 (each piece) | 107 files passed, 6 skipped; 1001 tests passed, 14 skipped; 1,709 s in all |
+| Integration, after the fixes | `164c2da` | creator-portal + rate-limit (5 files) | 0 | `Test Files  5 passed (5)` · `Tests  64 passed (64)` |
+| Customer browser suite | `75733cc` + `6ae0057` | `E2E_PG_PORT=54331 npm run -s e2e:customer` | 0 | main 129/0 · break-it 51/0 · after-restart 56/0 (2 new removal checks) · creator 47/0 · escrow 47/0 |
+| Customer browser suite (final) | `164c2da` (main and break-it on `fef53c2`'s API, see below) | same | 0 | `customer-20261229-005657-1`: main 129/0 · break-it 51/0, `navRetries: []` · after-restart 56/0 · creator 47/0 · escrow 47/0 (1,119 s) |
+| Staff browser suite | `75733cc` | `E2E_PG_PORT=54331 npm run -s e2e:staff` | 0 | `{"label":"staff-20261229-000509-1","passed":84,"failed":0}`; role matrix 155 routes, 568 refusals, 184 allowed reads |
+| Staff browser suite (final) | `164c2da` | same | 0 | `{"label":"staff-20261229-011535-1","passed":84,"failed":0}` (495 s); same role matrix |
+| Load + races | `fef53c2` | `scripts/stress-test.ts --users 300 --stages 10,50,100,250 --seconds 30` on `mushin_load_disposable` | 0 | `{"raceChecks":"PASS","failed":[]}` |
+| Load + races (final) | `164c2da` | same | 0 | see the load table; `{"raceChecks":"PASS","failed":[]}` (141 s) |
+| Unit without the frontend values (CI's condition) | `164c2da` | `VITE_SUPABASE_URL= VITE_SUPABASE_PUBLISHABLE_KEY= npx vitest run --project unit` | 1 | `Test Files  1 failed \| 139 passed (140)` (`static-routes.test.ts`); with the CI placeholders: 0, `140 passed (140)` |
+
+- **Not run, and why:** the 4 Meilisearch files (`creators-api`, `creators/search`, `worker-side`,
+  `integrations/search/meilisearch`) need a running Meilisearch (`MEILISEARCH_TEST_HOST`), which stays stopped by
+  owner rule. The 6 skipped files skip by design: `acceptance-corpus` (the private eval corpus, never used by tests),
+  three discovery `.live.int` files, `llm.live` and `scrapers.live` (paid live providers).
+- **Final customer run:** the runner starts the API once for main and break-it (started 00:56, before `164c2da`
+  was committed at 01:04) and again before after-restart (01:11). `fef53c2` and `164c2da` differ only in
+  `claims.ts` and its test; main and break-it never call `/v1/creator/claims` (`grep -c`: 0 and 0; creator.mjs 3).
+- **Screen widths:** desktop 1440 px for every journey; 1280 and 768 px for the main pages; 390 px for every public
+  page; 375 px for the creator portal. The customer dashboard is not walked at 375 px.
+
+### Load (one API process on the laptop, PostgreSQL on the same machine, `DATABASE_POOL_MAX` 10)
+
+| Users | Requests (30 s) | req/s | p50 | p95 | p99 | 5xx | 4xx | Peak DB connections |
+|---|---|---|---|---|---|---|---|---|
+| 10 | 287 | 9 | 9 ms | 63 ms | 89 ms | 0 % | 0 | 11 |
+| 50 | 1,517 | 46 | 10 ms | 58 ms | 98 ms | 0 % | 0 | 11 |
+| 100 | 2,926 | 89 | 12 ms | 66 ms | 111 ms | 0 % | 0 | 11 |
+| 250 | 5,022 | 150 | 386 ms | 1,252 ms | 1,649 ms | 0 % | 0 | 11 |
+
+Final run at `164c2da`. New routes at 250 users: `GET /v1/creator/studio` p50 288 / p95 474 / p99 507 ms;
+`GET /v1/deals` 288 / 469 / 491 ms; `GET /v1/deals/offers` 292 / 480 / 506 ms. Bottleneck as before: the
+10-connection pool (peak 11 with the harness) and one Node process; slowest are both searches (p95 1.6–1.7 s at 250
+users). Races: search (credits for 5) 7 succeeded, 13 refused, 986 of 1,000 credits spent, no negative lot; approach 1
+created, 19 × 409, one thread, charged once; creator account 20 × 201, one account; claim start 10 started, 10 × 429,
+one claim, none verified. Before the REL-002 fix (`75733cc` code, first run): the claim race ended with 10 × 429 and
+10 requests never answered (`other: [599 × 10]`, exit 1). Escrow money
+steps under concurrency are the integration file `escrow-load.int.test.ts` (40 orders at 10 at a time, 13.61
+orders/s; double steps happen once; 10 disputes × 2 staff decisions at once, one decision each).
+
+### Secret and personal-data scan (`git diff ac624ba..HEAD`, added lines; values not printed)
+
+Private keys, AWS, GitHub, Slack, Google, Stripe/Paddle live keys, JWTs: 0. `hf_` token: 1, a fake in
+`packages/integrations/src/ai-review/ai-review.test.ts:5` (`hf_TEST…`). Database URL with password: 2, both the
+placeholder `postgres://user:pass@` describing an earlier scan (`docs/project/OVERNIGHT_RUN_LOG.md:34`, `:272`).
+Phone numbers: 21, all placeholder sequences in tests and docs. Emails: 141 lines, test domains (`*.pk` fixtures,
+`example.com`, `e2e-fixtures.mushiniq.com`, made-up `@gmail.com` inputs for the contact-leak filter). Protected
+addresses: 3 documentation mentions (the owner's address in a "never modify" rule, the business address as a reply-to
+example), no credential. The 14 documentation PDFs (text extracted): 0 hits. Tracked: no `.env*` (only
+`.env.example`), no certificate, key or dump; no forbidden untracked item added (`live-order.test.ts` and
+`design/figma/*` were tracked before `ac624ba` and are unchanged by the branch).
+
+### Push gate and Vercel
+
+- `vercel.json` has no `git` key. GitHub shows two Vercel commit statuses ("Deployment has completed") and a "Vercel
+  Preview Comments" check on `ac624ba` (the head of remote `feat/redesign-2026-11-16`, pushed 24 Dec), with a
+  per-branch Preview address: **the Vercel Git integration is connected, so pushing this branch builds a Vercel
+  Preview** of it. Production is not touched by a branch push (production code is still the 14 Dec CLI deploy; Vercel
+  crons run only on production). The Preview's build bundles code only (frontend `node scripts/build.mjs` = Vite; no
+  migration or database step). Which database the Preview environment variables point at is not visible from here:
+  if they point at the live database, opening the Preview would read and write live data against a schema without
+  0155–0163. Do not open it until that is checked in Vercel → Settings → Environment Variables (Preview).
+- GitHub Actions on `ac624ba`: `verify` and `supabase` failed (lint "Forbidden non-null assertion", fixed on this
+  branch; and `VITE_SUPABASE_URL … must be set` from `static-routes.test.ts`, fixed in this commit). CI runs the 4
+  Meilisearch files (it has a Meilisearch service); their result will show there.
+- The remote is named `github` (no `origin`); the remote has no `main` branch.
