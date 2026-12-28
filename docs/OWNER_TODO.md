@@ -34,8 +34,8 @@ deployed, and the live database was not changed.
   CEO-only and logged as "ban lifted"). A removal the person asked for blocks staff and unverified accounts; its owner,
   once verified on another of their accounts, can tick "I asked MUSHIN to remove it and want it listed again", which is
   recorded, and the account stays hidden until it is verified too. Nothing is created for a refused link. If staff
-  later freeze, reject or mark that account an impersonator, the page is hidden and the removal goes back on the list
-  (`5c41b15`, `2bd48d6`). Someone who removed every account must contact support to be listed again.
+  later freeze, reject or mark that owner's claim an impersonator, the page is hidden and the removal goes back on the
+  list, even if a manager is also verified on it (`5c41b15`, `2bd48d6`, `ef49c04`). Someone who removed every account must contact support to be listed again.
 - [x] **Facebook links with dots (SEC-011, decided 28 Dec, fixed locally `70abc87`, migration 0163):** every
   spelling of one Facebook username is now one page for matching, removals and bans; stored links are unchanged.
   Known limit: a `profile.php?id=` link and the username of the same page cannot be matched without asking Facebook.

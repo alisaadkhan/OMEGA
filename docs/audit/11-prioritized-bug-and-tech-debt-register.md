@@ -334,6 +334,10 @@ the unreleased Stage 2 code, was found and fixed on 26 Dec on the local branch).
   link banned meanwhile is merged into that entry, so a later CEO ban lift keeps the removal; (3) freezing or rejecting
   the claim that lifted a removal hides the page again and puts the removal back; unfreezing lifts it again on the
   consent already recorded.
+- **Third review (of `2bd48d6`, fixed `ef49c04`):** the undo ran only for the lifting account's own claim, and a frozen
+  claim still counted as vouching. Rule now, enforced in `creator.relist_restore()`: a lift stands only while the owner
+  who consented holds a verified owner claim on the page from an active account; whoever else vouches does not count
+  (a manager's claim is not the person's consent). Every freeze, reject and impersonator decision re-checks all lifts.
 - **Limits:** a `profile.php?id=` link and a username of the same page stay two keys; matching them needs Facebook,
   which MUSHIN never asks. A Facebook entry written before 0163 for an already erased profile with dots in its username
   stays keyed on the dotted form (only its hash was kept); this affects local test data only. `scripts/catalog/live-sync.ts`

@@ -861,3 +861,20 @@ any test started: creator-portal `4 passed (4)` / `47 passed (47)`; staffops + p
   integration suite. A claim can reach `rejected` from a verified state only through `suspended` or
   `auto_verified_via_anchor`; nothing assigns the latter today, so the direct reject path is covered by the same
   function but not by its own test.
+
+### Third commit security review (of `2bd48d6`): two findings, fixed in `ef49c04`
+
+| # | Finding | Fix | Test (negative control) |
+|---|---|---|---|
+| 1 | Medium: the undo ran only for the lifting account's own claim; freezing the manager, then the owner, left the page visible | one rule in `creator.relist_restore()` (returns the pages): a lift stands only while the consenting owner holds a verified owner claim from an active account; `undoStaleRelists` after every freeze, reject and impersonator decision hides any page still visible | owner + manager: freeze manager (page stays), freeze owner (hidden, removal back), unfreeze owner (lifted again), mark owner impersonator with the manager verified (hidden, removal back); control (2bd48d6 page-only rule) `expected [ [ false ], [] ] to deeply equal [ [ true ], [ { …(2) } ] ]` |
+| 2 | Medium: a frozen or disputed claim still counted as vouching | other claims no longer count for a re-listed page | same test; control (removal back, page not hidden) `expected [ [ false ], [ { …(2) } ] ] to deeply equal [ [ true ], [ { …(2) } ] ]` |
+
+0163 edited in place (disposable test databases only); mirror `cmp` exit 0, sha256 `e791471f478a` both files. Controls ran
+on `mushin_test_s16_fbkey` and were restored (`SETOF uuid`, strict rule present; `8 passed (8)`). Checks on a clean
+`mushin_test_s17_fbkey` (163 migrations), one worker, in pieces: creator-portal `4 passed (4)` / `47 passed (47)`;
+staffops + packages/db + env `18 passed (18)` / `182 passed (182)`; creators + discovery `10 passed | 1 skipped (11)` /
+`84 passed | 7 skipped (91)`, `11 passed (11)` / `78 passed (78)`, `10 passed (10)` / `98 passed (98)`; all exit 0 (489
+passed, 7 skipped). Root typecheck 0; eslint 0; boundaries `✔ no dependency violations found (764 modules, 3362
+dependencies cruised)`; unit `140 passed (140)` / `1033 passed (1033)`. Reference docs regenerated at `ef49c04`.
+
+- **NOT RUN:** frontend checks (no frontend change since `5c41b15`); Playwright; full integration suite.
