@@ -72,13 +72,17 @@ Other credentials (SEC-01): rotate at each provider (owner), then `node --import
 - Staff audit integrity: `npm run ops:verify-audit -- [--digest <seq>:<hash>]` daily; store the printed digest outside
   the database.
 - Revoke every staff session: `node --import tsx scripts/revoke-staff-sessions.ts` (or `select staff.revoke_all_sessions('<reason>')`).
-- Lost authenticator app: there is no in-app recovery (security keys and enrolment codes were removed on 9 Dec, and a
-  console password reset, `POST /admin/v1/staff/:id/password-reset`, keeps two-factor on). Recovery is out of band, by
-  someone with database credentials: `npm run set-staff-password -- --email <staff email> --password "<12+ characters>"
-  --operator "<your name>" --two-factor off` (`scripts/set-staff-password.ts`). It sets a new password, turns the
-  authenticator code off, signs the person out everywhere, clears any sign-in pause and writes the staff audit log.
-  Check the person's identity first, hand the password over out of band, and have them turn two-factor on again in
-  Settings straight away. The script loads `.env`; point it at the right database.
+- Lost authenticator app (founder rule, 28 Dec): there is no in-app recovery (security keys and enrolment codes were
+  removed on 9 Dec, and a console password reset keeps two-factor on). **Only the founder** runs the recovery, with
+  database credentials, and only after checking the person's identity out of band (a call or meeting with someone
+  they know, never only the email or chat that asked):
+  `npm run set-staff-password -- --email <staff email> --password "<12+ characters>" --operator "<founder name>" --two-factor off`
+  (`scripts/set-staff-password.ts`; it loads `.env`, so point it at the right database). It sets a new password, turns
+  the authenticator code off, signs the person out everywhere, clears any sign-in pause and writes `staff.audit_log`.
+  Hand the password over out of band. The staff member must turn two-factor on again in Settings straight away; until
+  then every money, staff and Creator Checks change refuses them (`two_factor_required`). The founder logs the event
+  (who, when, how identity was checked) in `docs/OWNER_TODO.md` and checks the audit log shows
+  `staff.two_factor.enabled` for that person the same day.
 
 ## 6. Diagnosis
 

@@ -23,8 +23,6 @@ export const STAFF_PERMISSIONS = {
   "support.tickets.reply": ALL,
   "support.tickets.note": ALL,
   "support.tickets.assign_self": ALL,
-  "support.access.request": ALL,
-  "support.access.view": ALL,
   // Founder-assisted trial: everyone sees the callback queue and records a call back (0050).
   "trials.read": ALL,
   "trials.contact": ALL,
@@ -88,7 +86,7 @@ export const STAFF_PERMISSIONS = {
   "staff.audit.read": ADMIN,
   // Subscription totals (owner, 22 Nov: staff Subscriptions page).
   "ops.subscriptions.read": ADMIN,
-  // Bank transfer receipts (owner, 8 Dec): Admins and the CEO see them; only the CEO approves or rejects (hardware key).
+  // Bank transfer receipts (owner, 8 Dec): Admins and the CEO see them; only the CEO approves or rejects, from a two-factor sign-in (TWO_FACTOR_ACTIONS).
   "billing.bank.read": ADMIN,
   // Outreach log (owner, 8 Dec): every customer conversation with a creator and every staff email to one.
   "ops.outreach.read": ADMIN,
@@ -98,14 +96,15 @@ export const STAFF_PERMISSIONS = {
   // Content is opened only after a separate DB-level CEO account flag; reply inherits that same check.
   "ops.inbox.content.read": SUPER,
   "ops.inbox.reply": SUPER,
-  // Suspending or restoring a customer account (owner, 22 Nov), with a reason and the hardware key.
+  // Suspending or restoring a customer account (owner, 22 Nov), with a reason, from a two-factor sign-in.
   "ops.account.suspend": ADMIN,
   "staff.list": ADMIN,
-  // Owner, 6 Dec: resetting a staff password is a change, so it needs the hardware key like other Admin changes (security review).
+  // Owner, 6 Dec: resetting a staff password is a change, so it needs a two-factor sign-in like the other money and staff changes.
   "staff.password.reset": ADMIN,
   "approvals.read": ADMIN,
-  "approvals.request": ADMIN,
-  "approvals.decide": ADMIN,
+  // Every approval action is the CEO's (audit, 28 Dec): credit grants, staff role changes and suspensions.
+  "approvals.request": SUPER,
+  "approvals.decide": SUPER,
   // Product reviews and usage analytics (plan Phase 12, 2026-10-29): Staff Admin and Super Admin.
   "feedback.read": ADMIN,
   "feedback.review": ADMIN,
@@ -113,7 +112,7 @@ export const STAFF_PERMISSIONS = {
   // Staff performance oversight (plan Phase 11).
   "support.performance.read": SUPER,
   "staff.manage": SUPER,
-  // A complimentary plan for an account (owner, 22 Nov: "assign plan" on the Users page), with the hardware key.
+  // A complimentary plan for an account (owner, 22 Nov: "assign plan" on the Users page), from a two-factor sign-in.
   "billing.plan.grant": SUPER,
   "billing.bank.decide": SUPER,
   // Plan credits, shown prices and action credit costs (owner, 22 Nov).
@@ -125,18 +124,16 @@ export const STAFF_PERMISSIONS = {
 export type StaffAction = keyof typeof STAFF_PERMISSIONS;
 
 /**
- * Viewing is not changing (owner, 23 Nov, option b): an Admin or Super Admin opens every admin page with the password
- * (and two-factor when it is on); the role check still applies. Every change still needs the hardware key.
- */
-export const isViewOnly = (a: StaffAction): boolean => a.endsWith(".read") || a === "staff.list";
-
-/**
- * Creator Checks changes (owner, 26 Nov) need a sign-in with two-factor: editing, hiding, trashing and restoring creators,
- * and deciding country, brand, age and customer reports. Admin or CEO only, and every change is audited. Passkeys were
- * removed on 9 Dec (owner): no other action asks for more than the role.
+ * Actions refused (403 two_factor_required) unless the staff account has two-factor on, so its sign-in used an
+ * authenticator code (the access token carries the "otp" factor). Viewing never needs it; the role check still applies.
+ * Creator Checks changes (owner, 26 Nov; every staff role since 30 Nov), rates, inbox replies, the creator portal and
+ * escrow decisions, and (audit, 28 Dec) every money and staff change: bank-transfer decisions, plan grants, prices,
+ * credit grants and staff changes (approvals), adding staff, password resets and account suspensions. Every change is
+ * audited. Hardware keys and passkeys were removed on 9 Dec (owner).
  */
 export const TWO_FACTOR_ACTIONS: ReadonlySet<StaffAction> = new Set<StaffAction>(["catalogue.review.decide", "catalogue.rates.manage", "ops.inbox.reply", "creator_claims.decide", "creator_demographics.decide", "conduct.leakage.decide",
-  "escrow.reviews.decide", "escrow.timers.run", "escrow.deposits.decide", "escrow.payouts.decide", "escrow.disputes.decide", "escrow.policy.manage"]);
+  "escrow.reviews.decide", "escrow.timers.run", "escrow.deposits.decide", "escrow.payouts.decide", "escrow.disputes.decide", "escrow.policy.manage",
+  "billing.bank.decide", "billing.plan.grant", "billing.pricing.manage", "staff.manage", "staff.password.reset", "ops.account.suspend", "approvals.request", "approvals.decide"]);
 
 /**
  * High-impact actions that need a second person (staff spec §2), who may request them, and whether the approver must be
@@ -145,7 +142,8 @@ export const TWO_FACTOR_ACTIONS: ReadonlySet<StaffAction> = new Set<StaffAction>
  * workspace status exists); the database lists them so they can be added without a schema change.
  */
 export const APPROVAL_RULES = {
-  "credits.grant": { request: ADMIN, superAdminCosign: false },
+  // Credit grants are the CEO's alone (audit, 28 Dec): an Admin's request had no page to be approved from since 29 Nov.
+  "credits.grant": { request: SUPER, superAdminCosign: false },
   "staff.role.change": { request: SUPER, superAdminCosign: true },
   "staff.suspend": { request: SUPER, superAdminCosign: true },
 } as const satisfies Record<string, { request: readonly StaffRole[]; superAdminCosign: boolean }>;

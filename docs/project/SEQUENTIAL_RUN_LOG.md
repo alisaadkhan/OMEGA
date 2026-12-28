@@ -680,3 +680,30 @@ lost-authenticator recovery is `npm run set-staff-password -- … --two-factor o
 4. Found for the audit (code, not changed here): money and staff actions are not in `TWO_FACTOR_ACTIONS`; an Admin's
    credit grant becomes an approval request that no page lists; stale "hardware key" comments in `permissions.ts`.
 
+
+## Audit fixes 1–5 (28 Dec, owner request after Stage 6) — PASS for code and tests; browser E2E BLOCKED (no internet)
+
+Local only; no migration (next `0162`); `:54330` and the port-5432 `postmaster.pid` untouched.
+
+| # | Change |
+|---|---|
+| 1 | `TWO_FACTOR_ACTIONS` += `billing.bank.decide`, `billing.plan.grant`, `billing.pricing.manage`, `staff.manage`, `staff.password.reset`, `ops.account.suspend`, `approvals.request`, `approvals.decide`; "hardware key" comments replaced; refusal text generalised (`staff/routes.ts`) |
+| 2 | Credit grants CEO-only: `credits.grant` request rule and `approvals.request` / `approvals.decide` now Super Admin; `AddCredits` has no Admin branch (it was already shown to the CEO only) |
+| 3 | Consented workspace access removed: 8 routes (`/admin/v1/access-requests*`, `/v1/support/access-requests*`), `staffops/access.ts`, the contracts, the two permissions, the customer Settings tab and dashboard banner, their tests and E2E steps. The `wp.support_access_requests` table is kept (no destructive migration) |
+| 4 | `isViewOnly` deleted |
+| 5 | Comments: `TWO_FACTOR_ACTIONS`, `trials/service.ts`, `scripts/removal-review.ts` |
+| 6 | Founder-only two-factor recovery rule in `docs/completion/RUNBOOK.md` §5 (Markdown only; PDFs not regenerated) |
+
+| Check | Exit | Raw line |
+|---|---|---|
+| Root typecheck | 0 | `root-tsc-exit=0` |
+| Lint | 0 | `lint-exit=0` |
+| Boundaries | 0 | `✔ no dependency violations found (757 modules, 3320 dependencies cruised)` |
+| Unit | 0 | `Test Files  139 passed (139)` / `Tests  1024 passed (1024)` |
+| Frontend typecheck | 0 | `frontend-tsc-exit=0` |
+| Frontend unit | 0 | `Test Files  29 passed (29)` / `Tests  130 passed (130)` |
+| `NODE_ENV=production` build | 0 | `index-r8ZbZyU8.js 763.15 kB │ gzip: 228.26 kB` |
+| Integration, affected (staff, staffops, ops, trials, billing, escrow, creator-portal, ai-review, rates; `:54331/mushin_test_stage4_full`) | **1** then 0 | first: `Tests  1 failed \| 283 passed (284)` (an Admin deciding a role change now gets the role 403, not `super_admin_cosign`; assertion updated); rerun of that file: `Tests  21 passed (21)` |
+| Negative control (new 2FA test with the gate entries removed) | 1 (expected) | `POST …/bank-transfers/…/decision without two-factor: expected 404 to be 403`; file restored |
+| Staff E2E run 1 / run 2 | **1 / 1** | `staff-20261228-143200-1`, `staff-20261228-143547-1`: no result. API log: `503 The security check is not reachable right now` (Turnstile siteverify timeout). `curl` to challenges.cloudflare.com, google.com and 1.1.1.1: exit 28/35. **BLOCKED: no internet** |
+| Customer E2E | NOT RUN | needs the same Turnstile call; **BLOCKED: no internet** |

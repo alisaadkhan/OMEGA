@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, ChevronRight, KeyRound, LifeBuoy, ShieldCheck, User, Zap, BadgeCheck, LogOut } from "lucide-react";
+import { Bell, ChevronRight, KeyRound, ShieldCheck, User, Zap, BadgeCheck, LogOut } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { meResponseSchema } from "@mushin/contracts";
 import { apiRequest } from "../../api/client";
@@ -12,7 +12,6 @@ import { useToast } from "../../lib/toast";
 import { friendlyPasswordError, passwordMeetsRules } from "../../auth/password-rules";
 import { PasswordChecklist } from "../auth/PasswordChecklist";
 import { ErrorState, LoadingBlock } from "./states";
-import { SupportAccessSettings } from "./SupportAccessSettings";
 import { PrivacySection } from "./PrivacySettings";
 import { TwoStepSettings } from "./TwoStepSettings";
 import { ProfilePhoto } from "./ProfilePhoto";
@@ -21,12 +20,11 @@ import { ProfilePhoto } from "./ProfilePhoto";
  * Account settings (owner mockup 2026-11-03): section navigation and an account summary on the left, white cards on the
  * right. Every control saves to the server. Job title, timezone, bio and teams are not offered (owner, 17 Nov).
  */
-export type SettingsTab = "profile" | "security" | "notifications" | "access" | "privacy";
+export type SettingsTab = "profile" | "security" | "notifications" | "privacy";
 type Tab = SettingsTab;
 const TABS: { id: Tab; label: string; icon: typeof User }[] = [
   { id: "profile", label: "Personal profile", icon: User },
   { id: "security", label: "Password & sessions", icon: KeyRound },
-  { id: "access", label: "Support access", icon: LifeBuoy },
   { id: "privacy", label: "Privacy & data", icon: ShieldCheck },
   { id: "notifications", label: "Notifications", icon: Bell },
 ];
@@ -111,7 +109,6 @@ export function Settings({ onOpenSupport, onOpenBilling, initialTab = "profile" 
               {tab === "profile" && <ProfileTab />}
               {tab === "security" && <SecurityTab />}
               {tab === "notifications" && <NotificationsTab />}
-              {tab === "access" && <AccessTab />}
               {tab === "privacy" && <PrivacyTab onOpenSupport={onOpenSupport} />}
             </motion.div>
           </AnimatePresence>
@@ -397,9 +394,3 @@ function PrivacyTab({ onOpenSupport }: { onOpenSupport?: (() => void) | undefine
   return <PrivacySection role={me.data.workspace.role} email={me.data.user.email} onOpenSupport={onOpenSupport} />;
 }
 
-function AccessTab() {
-  const me = useMe();
-  if (me.isPending) return <LoadingBlock lines={2} />;
-  if (me.isError) return <ErrorState body={me.error instanceof Error ? me.error.message : undefined} onRetry={() => void me.refetch()} />;
-  return <SupportAccessSettings canManage={me.data.workspace.role === "owner" || me.data.workspace.role === "admin"} />;
-}

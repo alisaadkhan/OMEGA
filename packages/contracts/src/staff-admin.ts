@@ -109,29 +109,3 @@ export const staffAlertsSchema = z.object({
 /** Result of "send a test alert" (audit OPS-03): where it went. */
 export const alertTestResultSchema = z.object({ sent: z.literal(true), channel: z.enum(["webhook", "log"]) });
 
-// ── Consented, read-only support access ──
-export const supportAccessStatusSchema = z.enum(["requested", "granted", "declined", "ended", "expired"]);
-export const supportAccessSchema = z.object({
-  id: z.uuid(),
-  workspaceId: z.uuid(),
-  staffName: z.string(),
-  purpose: z.string(),
-  status: supportAccessStatusSchema,
-  createdAt: iso,
-  decidedAt: iso.nullable(),
-  expiresAt: iso.nullable(),
-  endedAt: iso.nullable(),
-});
-export type SupportAccess = z.output<typeof supportAccessSchema>;
-export const supportAccessListSchema = z.object({ requests: z.array(supportAccessSchema) });
-export const supportAccessCreateSchema = z.object({ workspaceId: z.uuid(), purpose: z.string().trim().min(12, "Say why you need access (at least 12 characters)").max(500) });
-export const supportAccessGrantSchema = z.object({ minutes: z.number().int().min(5).max(60).default(60) });
-/** What staff can see during granted access: read-only; no ledger amounts, contact values or private notes. */
-export const supportAccessViewSchema = z.object({
-  workspace: z.object({ id: z.uuid(), name: z.string(), createdAt: iso, members: z.number().int(), subscriptionStatus: z.string().nullable(), planId: z.string().nullable() }),
-  lists: z.array(z.object({ id: z.uuid(), name: z.string(), creators: z.number().int(), updatedAt: iso })),
-  campaigns: z.array(z.object({ id: z.uuid(), name: z.string(), status: z.string(), creators: z.number().int(), updatedAt: iso })),
-  jobs: z.array(z.object({ id: z.uuid(), kind: z.string(), status: z.string(), outcome: z.string().nullable(), errorCode: z.string().nullable(), createdAt: iso })),
-  tickets: z.array(z.object({ id: z.uuid(), subject: z.string(), status: z.string(), lastMessageAt: iso })),
-  access: supportAccessSchema,
-});

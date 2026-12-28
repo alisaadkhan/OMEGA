@@ -55,7 +55,7 @@ async function setup() {
       identity.module,
       staff.module,
       createSupportModule({ service: createSupportService({ db }) }),
-      createOpsModule({ db, requireStaff: staff.requireStaff }),
+      createOpsModule({ db, billing, requireStaff: staff.requireStaff }),
       createStaffOpsModule({ db, billing, requireStaff: staff.requireStaff, createStaffAccount: staff.createStaffAccount, now, alerts: { notifier: { sendTest: async () => void testAlerts++ }, channel: "webhook" },
         emailPreview: { provider: withEmailLog(testMail, db, logger), from: "MUSHIN <team@mushin.pk>", appUrl: "http://app.test" },
         youtubeRefresher: async () => async (t) => {
@@ -80,33 +80,77 @@ async function setup() {
     const totp = { authorization: `Bearer ${(await call("POST", "/admin/v1/auth/totp", {}, { challengeToken, code: await generate({ secret: acct.totpSecret }) })).json().accessToken}` };
     return { id: acct.id, email, h: totp, totp };
   };
-  return { app, call, customer, signIn, billing };
+  /** A staff account with two-factor off (0094): the password alone starts the session, with no "otp" factor. */
+  const signInPasswordOnly = async (role: StaffRole) => {
+    const email = `${role}-nofa-${randomUUID().slice(0, 6)}@mushin.pk`;
+    const acct = await staff.createStaffAccount({ email, name: `${role} no 2FA`, role, twoFactor: false });
+    const r = (await call("POST", "/admin/v1/auth/login", {}, { email, password: acct.password })).json() as { accessToken?: string };
+    expect(r.accessToken).toBeTruthy();
+    return { id: acct.id, email, h: { authorization: `Bearer ${r.accessToken}` } };
+  };
+  return { app, call, customer, signIn, signInPasswordOnly, billing };
 }
 const reason = "Customer reported a failed run; verified in the job inspector.";
 const audit = async (action: string) => ownerQuery<{ staff_id: string; workspace_id: string | null; metadata: Record<string, unknown> }>(`select staff_id, workspace_id, metadata from staff.audit_log where action = '${action}' order by created_at`);
 
 describe("two-person approvals", () => {
-  it("credit corrections: never self-approved, executed once as a new adjustment grant, audited", async () => {
+  it("credit grants are the CEO's alone: Admins and Support are refused, the grant runs once as an adjustment, audited", async () => {
     const { call, customer, signIn } = await setup();
     const { workspaceId } = await customer("ayesha@brand.pk");
     const available = async () => Number((await ownerQuery<{ n: string }>(`select coalesce(sum(remaining), 0) n from wp.credit_lots where workspace_id = '${workspaceId}'`))[0]?.n ?? 0);
-    const [a1, a2, support] = [await signIn("admin"), await signIn("admin"), await signIn("support")];
+    const [ceo, admin, support] = [await signIn("super_admin"), await signIn("admin"), await signIn("support")];
     const body = { action: "credits.grant", payload: { workspaceId, amount: 150, expiresInDays: 90 }, reason };
-    expect((await call("POST", "/admin/v1/approvals", a1.h, { ...body, reason: "too short" })).statusCode).toBe(400);
-    expect((await call("POST", "/admin/v1/approvals", support.h, body)).statusCode).toBe(403);
-    const req = (await call("POST", "/admin/v1/approvals", a1.h, body)).json() as { id: string; status: string };
+    // Audit, 28 Dec: an Admin's request had no page to be approved from, so Admins cannot request or decide at all.
+    for (const who of [admin, support]) {
+      const r = await call("POST", "/admin/v1/approvals", who.h, body);
+      expect(r.statusCode).toBe(403);
+      expect(r.json().error.details?.reason).not.toBe("two_factor_required");
+    }
+    expect((await call("POST", "/admin/v1/approvals", ceo.h, { ...body, reason: "too short" })).statusCode).toBe(400);
+    const req = (await call("POST", "/admin/v1/approvals", ceo.h, body)).json() as { id: string; status: string };
     expect(req.status).toBe("pending");
-    expect((await call("POST", "/admin/v1/approvals", a1.h, body)).json().id).toBe(req.id); // same request, not a second one
-    expect((await call("POST", `/admin/v1/approvals/${req.id}/decision`, a1.h, { decision: "approve" })).json().error.details).toMatchObject({ reason: "self_approval" });
+    expect((await call("POST", "/admin/v1/approvals", ceo.h, body)).json().id).toBe(req.id); // same request, not a second one
+    expect((await call("POST", `/admin/v1/approvals/${req.id}/decision`, admin.h, { decision: "approve" })).statusCode).toBe(403);
     expect((await call("POST", `/admin/v1/approvals/${req.id}/decision`, support.h, { decision: "approve" })).statusCode).toBe(403);
     const before = await available();
-    const done = (await call("POST", `/admin/v1/approvals/${req.id}/decision`, a2.h, { decision: "approve", note: "Matches the incident." })).json();
-    expect(done).toMatchObject({ status: "executed", decidedBy: { id: a2.id }, result: { amount: 150 } });
+    const done = (await call("POST", `/admin/v1/approvals/${req.id}/decision`, ceo.h, { decision: "approve", note: "Matches the incident." })).json();
+    expect(done).toMatchObject({ status: "executed", decidedBy: { id: ceo.id }, result: { amount: 150 } });
     expect(await available()).toBe(before + 150);
-    expect((await call("POST", `/admin/v1/approvals/${req.id}/decision`, a2.h, { decision: "approve" })).statusCode).toBe(409);
+    expect((await call("POST", `/admin/v1/approvals/${req.id}/decision`, ceo.h, { decision: "approve" })).statusCode).toBe(409);
     const ledger = await ownerQuery<{ kind: string; amount: number; source_ref: string }>(`select kind, amount, source_ref from wp.credit_ledger where source_ref like 'approval:%'`);
     expect(ledger).toEqual([{ kind: "grant", amount: 150, source_ref: `approval:${req.id}` }]);
-    expect((await audit("approvals.executed"))[0]).toMatchObject({ staff_id: a2.id });
+    expect((await audit("approvals.executed"))[0]).toMatchObject({ staff_id: ceo.id });
+  });
+
+  // Audit, 28 Dec: money and staff changes need a sign-in with two-factor, like Creator Checks and escrow decisions.
+  it("money and staff changes are refused without a two-factor sign-in and pass the gate with one", async () => {
+    const { call, customer, signIn, signInPasswordOnly } = await setup();
+    const { workspaceId } = await customer("sara@brand.pk");
+    const [ceoNoFa, ceo, target] = [await signInPasswordOnly("super_admin"), await signIn("super_admin"), await signIn("support")];
+    const zero = "00000000-0000-0000-0000-000000000000";
+    const changes: [ "POST" | "PUT", string, object][] = [
+      ["POST", `/admin/v1/ops/bank-transfers/${zero}/decision`, { decision: "reject", note: "Receipt does not match the statement." }],
+      ["POST", `/admin/v1/ops/workspaces/${workspaceId}/plan`, { planId: "growth", months: 1, reason }],
+      ["PUT", "/admin/v1/ops/pricing/plans/growth", { monthlyCredits: 15000 }],
+      ["PUT", "/admin/v1/ops/pricing/actions/search_existing", { credits: 200 }],
+      ["POST", "/admin/v1/staff", { email: `new-${randomUUID().slice(0, 6)}@mushin.pk`, name: "New Support" }],
+      ["POST", `/admin/v1/staff/${target.id}/password-reset`, { reason }],
+      ["POST", `/admin/v1/ops/workspaces/${workspaceId}/suspend`, { reason }],
+      ["POST", `/admin/v1/ops/workspaces/${workspaceId}/restore`, { reason }],
+      ["POST", "/admin/v1/approvals", { action: "credits.grant", payload: { workspaceId, amount: 10, expiresInDays: 30 }, reason }],
+      ["POST", `/admin/v1/approvals/${zero}/decision`, { decision: "reject", note: "Not needed." }],
+    ];
+    for (const [method, url, body] of changes) {
+      const refused = await call(method, url, ceoNoFa.h, body);
+      expect(refused.statusCode, `${method} ${url} without two-factor`).toBe(403);
+      expect(refused.json().error.details, `${method} ${url} without two-factor`).toMatchObject({ reason: "two_factor_required" });
+      const passed = await call(method, url, ceo.h, body);
+      expect(passed.json().error?.details?.reason ?? null, `${method} ${url} with two-factor`).not.toBe("two_factor_required");
+      expect(passed.statusCode, `${method} ${url} with two-factor`).toBeLessThan(500);
+    }
+    // Nothing changed for the password-only session; reading still works without two-factor.
+    expect((await ownerQuery<{ n: string }>(`select count(*) n from staff.audit_log where staff_id = '${ceoNoFa.id}' and action not like 'staff.login%'`))[0]?.n).toBe("0");
+    expect((await call("GET", "/admin/v1/ops/overview", ceoNoFa.h)).statusCode).toBe(200);
   });
 
   // Owner directive 2026-11-03 (0071): the owner can grant or refund credits in one step; nothing else loses its second person.
@@ -119,15 +163,17 @@ describe("two-person approvals", () => {
     expect(done).toMatchObject({ status: "executed", decidedBy: { id: sa.id }, requestedBy: { id: sa.id }, result: { amount: 50 } });
     expect((await ownerQuery<{ self_approved: boolean }>(`select self_approved from staff.approvals where id = '${grant.id}'`))[0]?.self_approved).toBe(true);
     expect((await audit("approvals.approved")).find((r) => (r.metadata as { approvalId?: string }).approvalId === grant.id)?.metadata).toMatchObject({ selfApproved: true });
-    // An Admin still cannot approve their own grant.
-    const own = (await call("POST", "/admin/v1/approvals", admin.h, { action: "credits.grant", payload: { workspaceId, amount: 50, expiresInDays: 30 }, reason })).json() as { id: string };
-    expect((await call("POST", `/admin/v1/approvals/${own.id}/decision`, admin.h, { decision: "approve" })).json().error.details).toMatchObject({ reason: "self_approval" });
+    // An Admin can no longer request a grant at all (audit, 28 Dec).
+    expect((await call("POST", "/admin/v1/approvals", admin.h, { action: "credits.grant", payload: { workspaceId, amount: 50, expiresInDays: 30 }, reason })).statusCode).toBe(403);
+    // A pending request from an Admin (written before 28 Dec) still cannot be flagged self-approved by the database.
+    const [own] = await ownerQuery<{ id: string }>(`insert into staff.approvals (action_type, target_type, target_id, payload, reason, requires_super_admin, requested_by, idempotency_key, expires_at)
+      values ('credits.grant', 'workspace', '${workspaceId}', '{"workspaceId":"${workspaceId}","amount":50,"expiresInDays":30}', '${reason}', false, '${admin.id}', 'legacy-${randomUUID()}', now() + interval '1 day') returning id`);
     // No Approvals page (owner, 29 Nov; 0108): the CEO suspends a staff member in one step too, flagged and audited.
     const suspend = (await call("POST", "/admin/v1/approvals", sa.h, { action: "staff.suspend", payload: { staffId: admin.id, suspended: true }, reason })).json() as { id: string };
     expect((await call("POST", `/admin/v1/approvals/${suspend.id}/decision`, sa.h, { decision: "approve" })).json()).toMatchObject({ status: "executed" });
     expect((await ownerQuery<{ self_approved: boolean }>(`select self_approved from staff.approvals where id = '${suspend.id}'`))[0]?.self_approved).toBe(true);
     // The database refuses a self-approval flag for anyone but an active Super Admin.
-    await expect(ownerQuery(`update staff.approvals set status = 'approved', decided_by = requested_by, decided_at = now(), self_approved = true where id = '${own.id}'`)).rejects.toThrow(/Super Admin/);
+    await expect(ownerQuery(`update staff.approvals set status = 'approved', decided_by = requested_by, decided_at = now(), self_approved = true where id = '${own?.id ?? ""}'`)).rejects.toThrow(/Super Admin/);
   });
 
   it("staff role changes need a Super Admin request and a different Super Admin's approval; Super Admins are untouchable", async () => {
@@ -140,7 +186,10 @@ describe("two-person approvals", () => {
     expect((await call("POST", "/admin/v1/approvals", s1.h, { ...promote, payload: { staffId: s1.id, role: "admin" } })).json().error.details).toMatchObject({ reason: "self_target" });
     const req = (await call("POST", "/admin/v1/approvals", s1.h, promote)).json() as { id: string; requiresSuperAdmin: boolean };
     expect(req.requiresSuperAdmin).toBe(true);
-    expect((await call("POST", `/admin/v1/approvals/${req.id}/decision`, admin.h, { decision: "approve" })).json().error.details).toMatchObject({ reason: "super_admin_cosign" });
+    // Admins cannot decide approvals at all since 28 Dec (audit): refused by the role check before the co-sign rule.
+    const byAdmin = await call("POST", `/admin/v1/approvals/${req.id}/decision`, admin.h, { decision: "approve" });
+    expect(byAdmin.statusCode).toBe(403);
+    expect(byAdmin.json().error.code).toBe("FORBIDDEN");
     expect((await call("POST", `/admin/v1/approvals/${req.id}/decision`, s2.h, { decision: "approve" })).json()).toMatchObject({ status: "executed" });
     expect((await ownerQuery<{ role: string }>(`select role from staff.staff_users where id = '${support.id}'`))[0]?.role).toBe("admin");
     // The promoted person's old token stops working (role checked per request) and their sessions are revoked.
@@ -465,44 +514,19 @@ describe("email preview (owner, 8 Dec)", () => {
   });
 });
 
-describe("consented, read-only support access", () => {
-  it("is asked with a purpose, granted only by the workspace owner or admin, read-only, audited and time-boxed", async () => {
+// Audit, 28 Dec: consented workspace access was removed (staff had no page to ask, so the customer card stayed empty).
+describe("workspace access requests", () => {
+  it("are gone: every staff and customer route answers 404", async () => {
     const { call, customer, signIn } = await setup();
     const { h: owner, workspaceId } = await customer("access@brand.pk");
-    const { h: stranger } = await customer("other@else.pk");
-    const [support, colleague] = [await signIn("support"), await signIn("support")];
-    expect((await call("POST", "/admin/v1/access-requests", support.h, { workspaceId, purpose: "debug" })).statusCode).toBe(400);
-    const req = (await call("POST", "/admin/v1/access-requests", support.h, { workspaceId, purpose: "Customer asked us to check why their list is empty." })).json() as { id: string };
-    expect((await call("GET", `/admin/v1/access-requests/${req.id}/view`, support.h)).json().error.details).toMatchObject({ reason: "access_requested" });
-    expect((await call("POST", `/v1/support/access-requests/${req.id}/grant`, stranger, {})).statusCode).toBe(404); // another workspace cannot see it
-    const listed = (await call("GET", "/v1/support/access-requests", owner)).json() as { requests: { id: string; staffName: string; purpose: string }[] };
-    expect(listed.requests).toEqual([expect.objectContaining({ id: req.id, purpose: "Customer asked us to check why their list is empty." })]);
-    expect((await call("POST", `/v1/support/access-requests/${req.id}/grant`, owner, { minutes: 30 })).json()).toMatchObject({ status: "granted" });
-
-    const view = (await call("GET", `/admin/v1/access-requests/${req.id}/view`, support.h)).json();
-    expect(view).toMatchObject({ workspace: { id: workspaceId }, lists: [], campaigns: [], access: { status: "granted" } });
-    // Ids are random hex and can spell "fee" by chance: drop them before looking for money or contact fields.
-    expect(JSON.stringify(view).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "")).not.toMatch(/balance|ledger|budget|fee|email/i);
-    expect((await call("GET", `/admin/v1/access-requests/${req.id}/view`, colleague.h)).statusCode).toBe(404); // granted to one person only
-    expect((await audit("support.access.viewed"))[0]).toMatchObject({ staff_id: support.id, workspace_id: workspaceId });
-
-    clock += 31 * 60_000;
-    expect((await call("GET", `/admin/v1/access-requests/${req.id}/view`, support.h)).json().error.details).toMatchObject({ reason: "access_expired" });
-  });
-
-  it("the customer can decline or end access at any time; a granted window never exceeds 60 minutes", async () => {
-    const { call, customer, signIn } = await setup();
-    const { h: owner, workspaceId } = await customer("end@brand.pk");
     const support = await signIn("support");
-    const purpose = "Checking a failed Find New Creators run with the customer.";
-    const a = (await call("POST", "/admin/v1/access-requests", support.h, { workspaceId, purpose })).json() as { id: string };
-    expect((await call("POST", `/v1/support/access-requests/${a.id}/grant`, owner, { minutes: 240 })).statusCode).toBe(400);
-    const granted = (await call("POST", `/v1/support/access-requests/${a.id}/grant`, owner, {})).json() as { decidedAt: string; expiresAt: string };
-    expect(Date.parse(granted.expiresAt) - Date.parse(granted.decidedAt)).toBe(60 * 60_000);
-    expect((await call("POST", `/v1/support/access-requests/${a.id}/end`, owner, {})).json()).toMatchObject({ status: "ended" });
-    expect((await call("GET", `/admin/v1/access-requests/${a.id}/view`, support.h)).json().error.details).toMatchObject({ reason: "access_ended" });
-    const b = (await call("POST", "/admin/v1/access-requests", support.h, { workspaceId, purpose })).json() as { id: string };
-    expect((await call("POST", `/v1/support/access-requests/${b.id}/decline`, owner, {})).json()).toMatchObject({ status: "declined" });
-    expect((await call("POST", `/v1/support/access-requests/${b.id}/grant`, owner, {})).statusCode).toBe(409);
+    const zero = "00000000-0000-0000-0000-000000000000";
+    const gone: [string, string, Record<string, string>][] = [
+      ["GET", "/admin/v1/access-requests", support.h], ["POST", "/admin/v1/access-requests", support.h],
+      ["POST", `/admin/v1/access-requests/${zero}/end`, support.h], ["GET", `/admin/v1/access-requests/${zero}/view`, support.h],
+      ["GET", "/v1/support/access-requests", owner], ["POST", `/v1/support/access-requests/${zero}/grant`, owner],
+      ["POST", `/v1/support/access-requests/${zero}/decline`, owner], ["POST", `/v1/support/access-requests/${zero}/end`, owner],
+    ];
+    for (const [method, url, h] of gone) expect((await call(method as "GET" | "POST", url, h, method === "GET" ? undefined : { workspaceId, purpose: "Customer asked us to check their list." })).statusCode, `${method} ${url}`).toBe(404);
   });
 });

@@ -16,7 +16,7 @@ has no separate "Reviewer" role. Source of truth: `apps/api/src/modules/staff/pe
   made before 9 Dec; **Settings** turns it on or off). Admins land on the **Overview**.
 - Hardware security keys and passkeys were removed on 9 Dec (owner). Viewing needs only the role. Creator Checks
   changes, rate catalogue changes, Creator Inbox replies and, on the local branch, claim, demographics, contact-sharing
-  and every Marketplace decision need a sign-in with two-factor (`TWO_FACTOR_ACTIONS` in
+  and every Marketplace decision need a sign-in with two-factor, and since 28 Dec so do suspensions, password resets, bank-transfer decisions, plan grants, prices, credit grants and staff changes (`TWO_FACTOR_ACTIONS` in
   `apps/api/src/modules/staff/permissions.ts`); without it the API answers `403 two_factor_required`.
 
 ## Admin sections
@@ -24,7 +24,7 @@ has no separate "Reviewer" role. Source of truth: `apps/api/src/modules/staff/pe
 | Section | Admin work (Super Admin where marked) |
 |---|---|
 | **Overview** | Platform health; retry or cancel a discovery job (with a reason); provider status and spend against each cap, pause or resume a provider (audited); send a test alert. |
-| **Users** | What Support sees, plus suspend or restore an account (with a reason). Adding credits: a Super Admin's grant applies at once; an Admin's becomes a request for a second person, and since 29 Nov no console page lists those requests. Assigning a plan: Super Admin. |
+| **Users** | What Support sees, plus suspend or restore an account (with a reason). Adding credits and assigning a plan: Super Admin only (since 28 Dec; Admins have no credit button and the API refuses them). |
 | **Subscriptions** | Subscription totals and bank-transfer receipts. Approving or rejecting a transfer and changing prices: Super Admin. |
 | **Tickets** | Everything Support does, plus assigning tickets to anyone. |
 | **YouTube Creators** | Channels waiting for a refresh and who asked; **Refresh now** (official API only, a daily cap per staff member, audited). |

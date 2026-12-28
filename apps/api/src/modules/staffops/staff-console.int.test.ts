@@ -133,17 +133,6 @@ describe("staff console buttons, end to end (owner, 29 Nov)", () => {
     expect(out.staff.map((x) => x.name).sort()).toEqual(["Ali Admin", "Sana Support"]);
   });
 
-  it("Customer Access: staff end a granted access early, and the view closes at once", async () => {
-    const { call, customer, signIn } = await setup();
-    const c = await customer("owner@brand.pk");
-    const s = await signIn("support");
-    const req = (await call("POST", "/admin/v1/access-requests", s.h, { workspaceId: c.workspaceId, purpose: "Customer asked us to check their empty list." })).json() as { id: string };
-    await call("POST", `/v1/support/access-requests/${req.id}/grant`, c.h, { minutes: 30 });
-    expect((await call("GET", `/admin/v1/access-requests/${req.id}/view`, s.h)).statusCode).toBe(200);
-    expect((await call("POST", `/admin/v1/access-requests/${req.id}/end`, s.h, {})).json()).toMatchObject({ status: "ended" });
-    expect((await call("GET", `/admin/v1/access-requests/${req.id}/view`, s.h)).statusCode).toBeGreaterThanOrEqual(400);
-  });
-
   it("Trials: staff look up an account by email before approving; unknown emails say so", async () => {
     const { call, customer, signIn } = await setup();
     const c = await customer("trial@brand.pk");

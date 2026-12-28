@@ -73,9 +73,9 @@ export function createRequireStaff(
       const principal = await tokens.verifyAccess(token);
       if (!(await isActive(principal.staffId, principal.role))) throw new AppError("UNAUTHENTICATED", "Your staff access has changed. Please sign in again.");
       if (!can(principal.role, action)) throw new AppError("FORBIDDEN", "You do not have permission to do this");
-      // Creator Checks changes need a two-factor sign-in, never a password alone (security review, 26 Nov).
+      // Sensitive changes need a two-factor sign-in, never a password alone (security review, 26 Nov; audit, 28 Dec).
       if (TWO_FACTOR_ACTIONS.has(action) && !principal.factors.includes("otp")) {
-        throw new AppError("FORBIDDEN", "Turn on two-factor sign-in in Settings to change creators.", { reason: "two_factor_required" });
+        throw new AppError("FORBIDDEN", "Turn on two-factor sign-in in Settings, then sign in again, to make this change.", { reason: "two_factor_required" });
       }
       req.staff = principal;
     };

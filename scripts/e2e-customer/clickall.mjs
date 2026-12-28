@@ -28,7 +28,7 @@ const PAGES = [
   { name: "Campaign detail", go: async (p) => { await openSidebar(p, "Campaigns"); await p.getByText("Eid food push").first().click(); await p.waitForTimeout(1200); } },
   { name: "Shortlist detail", go: async (p) => { await openSidebar(p, "Shortlists"); await p.getByText("Food shortlist").first().click(); await p.waitForTimeout(1200); } },
   // The tab is looked up inside the page body: the top bar's bell is also a button named "Notifications".
-  ...["Password & sessions", "Support access", "Privacy & data", "Notifications"].map((tab) => ({ name: `Settings › ${tab}`, go: async (p) => { await openSidebar(p, "Settings"); await p.getByRole("main").getByRole("button", { name: tab, exact: true }).first().click(); await p.waitForTimeout(800); } })),
+  ...["Password & sessions", "Privacy & data", "Notifications"].map((tab) => ({ name: `Settings › ${tab}`, go: async (p) => { await openSidebar(p, "Settings"); await p.getByRole("main").getByRole("button", { name: tab, exact: true }).first().click(); await p.waitForTimeout(800); } })),
   { name: "Notification bell", go: async (p) => { await p.getByRole("button", { name: /^Notifications/ }).first().click(); await p.waitForTimeout(800); } },
 ].filter((page) => !process.env.CLICKALL_PAGES || process.env.CLICKALL_PAGES.split(",").includes(page.name));
 /** Controls that would end the session or leave the app; their link or action is checked without following it. */

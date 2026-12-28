@@ -41,7 +41,7 @@ The missing rows are the Phase 2A / 2B operator screens. They are not presented 
 | Non-sign-in admin routes without a staff guard | **0** (the scan flagged removal-request approve / reject, which use the shared `staffOnly = requireStaff("creators.removal.review")`; checked by hand). Open by design: login, TOTP, refresh, logout, forgot / reset password, which verify their own tokens |
 | Permission names used by routes but missing from the table | **0** |
 | Permissions in the table never checked anywhere | **1**: `staff.security.read` (grants nothing; dead config, left for the owner to remove) |
-| Server-side RBAC | every guarded route runs `requireStaff(action)` → token check, active-staff check, role check, 2FA for Creator Checks changes (`staff/routes.ts:65–82`). The frontend menu only hides links (`nav.ts` comment) |
+| Server-side RBAC | every guarded route runs `requireStaff(action)` → token check, active-staff check, role check, 2FA for every action in `TWO_FACTOR_ACTIONS` (Creator Checks, rates, inbox replies, portal and escrow decisions, and since 28 Dec every money and staff change) (`staff/routes.ts:65–82`). The frontend menu only hides links (`nav.ts` comment) |
 
 Browser evidence (reachable by role, real data, actions persist, success / failure states): see §5.
 
@@ -58,7 +58,7 @@ Browser evidence (reachable by role, real data, actions persist, success / failu
 
 ## 4. Role-to-capability matrix (§21.4)
 
-Generated from `apps/api/src/modules/staff/permissions.ts` (the only source of staff permissions). Roles in code:
+Generated from `apps/api/src/modules/staff/permissions.ts` (rows corrected by hand on 28 Dec for audit findings 1–3: approvals are CEO-only, money and staff changes need 2FA, workspace access removed) (the only source of staff permissions). Roles in code:
 `super_admin` (shown as **CEO**), `admin`, `support`. There is **no separate Reviewer role** in code: reviewing is done
 by Support / Admin per action. Brand (workspace roles) and Creator (0156 `creator.accounts`) roles never grant any staff
 action (`can()` checks staff roles only). "Checked in" lists the server files that enforce each action.
@@ -68,13 +68,13 @@ action (`can()` checks staff roles only). "Checked in" lists the server files th
 | `ai_review.request` | ✔ | ✔ | ✔ |  | ai-review/index.ts |
 | `ai_review.status.read` | ✔ | ✔ | — |  | ai-review/index.ts |
 | `analytics.read` | ✔ | ✔ | ✔ |  | insights/index.ts |
-| `approvals.decide` | ✔ | ✔ | — |  | staffops/index.ts |
+| `approvals.decide` | ✔ | — | — | yes | staffops/index.ts |
 | `approvals.read` | ✔ | ✔ | — |  | staffops/index.ts |
-| `approvals.request` | ✔ | ✔ | — |  | staffops/index.ts |
-| `billing.bank.decide` | ✔ | — | — |  | ops/bank-outreach.ts |
+| `approvals.request` | ✔ | — | — | yes | staffops/index.ts |
+| `billing.bank.decide` | ✔ | — | — | yes | ops/bank-outreach.ts |
 | `billing.bank.read` | ✔ | ✔ | — |  | ops/bank-outreach.ts |
-| `billing.plan.grant` | ✔ | — | — |  | ops/accounts.ts |
-| `billing.pricing.manage` | ✔ | — | — |  | ops/pricing.ts |
+| `billing.plan.grant` | ✔ | — | — | yes | ops/accounts.ts |
+| `billing.pricing.manage` | ✔ | — | — | yes | ops/pricing.ts |
 | `catalogue.review.decide` | ✔ | ✔ | ✔ | yes | staffops/creator-editor-routes.ts, staffops/index.ts |
 | `catalogue.review.read` | ✔ | ✔ | ✔ |  | staffops/creator-editor-routes.ts, staffops/index.ts |
 | `creators.removal.read` | ✔ | ✔ | — |  | creators/routes.ts |
@@ -82,7 +82,7 @@ action (`can()` checks staff roles only). "Checked in" lists the server files th
 | `feedback.read` | ✔ | ✔ | — |  | insights/index.ts |
 | `feedback.review` | ✔ | ✔ | — |  | insights/index.ts |
 | `ops.account.read` | ✔ | ✔ | ✔ |  | ops/accounts.ts |
-| `ops.account.suspend` | ✔ | ✔ | — |  | ops/accounts.ts |
+| `ops.account.suspend` | ✔ | ✔ | — | yes | ops/accounts.ts |
 | `ops.activity.read` | ✔ | ✔ | ✔ |  | ops/index.ts |
 | `ops.alerts.read` | ✔ | ✔ | ✔ |  | staffops/index.ts |
 | `ops.alerts.test` | ✔ | ✔ | — |  | staffops/index.ts |
@@ -105,15 +105,13 @@ action (`can()` checks staff roles only). "Checked in" lists the server files th
 | `ops.youtube.refresh` | ✔ | ✔ | — |  | staffops/youtube.ts |
 | `staff.audit.read` | ✔ | ✔ | — |  | ops/index.ts, staffops/index.ts |
 | `staff.list` | ✔ | ✔ | — |  | staffops/index.ts |
-| `staff.manage` | ✔ | — | — |  | staffops/index.ts |
+| `staff.manage` | ✔ | — | — | yes | staffops/index.ts |
 | `staff.me.read` | ✔ | ✔ | ✔ |  | staff/routes.ts |
 | `staff.notifications.read` | ✔ | ✔ | ✔ |  | staffops/staff-notifications.ts |
-| `staff.password.reset` | ✔ | ✔ | — |  | staff/routes.ts, staff/service.ts |
+| `staff.password.reset` | ✔ | ✔ | — | yes | staff/routes.ts, staff/service.ts |
 | `staff.profile.manage` | ✔ | ✔ | ✔ |  | staffops/staff-avatar.ts |
 | `staff.security.read` | ✔ | ✔ | ✔ |  | **not used** |
 | `staff.two_factor.manage` | ✔ | ✔ | ✔ |  | staff/routes.ts |
-| `support.access.request` | ✔ | ✔ | ✔ |  | staffops/index.ts |
-| `support.access.view` | ✔ | ✔ | ✔ |  | staffops/index.ts |
 | `support.performance.read` | ✔ | — | — |  | insights/index.ts |
 | `support.tickets.assign` | ✔ | ✔ | — |  | staffops/index.ts |
 | `support.tickets.assign_self` | ✔ | ✔ | ✔ |  | staffops/index.ts |

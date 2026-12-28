@@ -48,7 +48,6 @@ Sources: customer limits in `apps/api/src/modules/*/service.ts` (owner/admin che
 | Users: a customer account's plan, credits, people and activity (read); Stats & Usage | ✓ | ✓ | ✓ |
 | Support tickets: read, reply, notes, priority, assign to self | ✓ | ✓ | ✓ |
 | Assign tickets to others | — | ✓ | ✓ |
-| Consented read-only workspace access (API only; the customer grants it in Settings) | ✓ | ✓ | ✓ |
 | Trial requests: read, record a call-back, approve or reject (owner 30 Nov; audited) | ✓ | ✓ | ✓ |
 | Creator Checks and Reported Profiles: read and decide (country, organisation, minor; resolve / exclude / dismiss; owner 30 Nov; two-factor for changes) | ✓ | ✓ | ✓ |
 | Remove a creator from the catalogue | — | ✓ | ✓ |
@@ -57,7 +56,7 @@ Sources: customer limits in `apps/api/src/modules/*/service.ts` (owner/admin che
 | YouTube Creators refresh, Outreach log, Creator Inbox list, Emails preview, Rate Questions (two-factor for rate changes) | — | ✓ | ✓ |
 | Removal requests (API; the owner reviews public requests with `scripts/removal-review.ts`) | — | ✓ | ✓ |
 | Audit log, staff directory | — | ✓ | ✓ |
-| Approvals: request, decide (API; no console page since 29 Nov) | — | ✓ | ✓ |
+| Approvals: request, decide: credit grants and staff changes (CEO only since 28 Dec; two-factor) | — | — | ✓ |
 | Product reviews (API) | — | ✓ | ✓ |
 | Staff management, trial feedback, support performance | — | — | ✓ |
 | Approve or reject a bank transfer, assign a plan, change prices; read Outreach and Inbox content, reply in the Inbox (two-factor) | — | — | ✓ |

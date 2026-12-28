@@ -56,7 +56,8 @@ function AssignPlan({ workspaceId, onDone }: { workspaceId: string; onDone: () =
   );
 }
 
-export function AddCredits({ workspaceId, role, onDone }: { workspaceId: string; role: AdminRole; onDone: () => void }) {
+/** Credit grants are the CEO's alone (audit, 28 Dec): the request is approved in the same step (0071), never queued. */
+function AddCredits({ workspaceId, onDone }: { workspaceId: string; onDone: () => void }) {
   const toast = useToast();
   const [amount, setAmount] = useState(500);
   const [days, setDays] = useState(30);
@@ -68,11 +69,8 @@ export function AddCredits({ workspaceId, role, onDone }: { workspaceId: string;
     try {
       const body = { action: "credits.grant", payload: { workspaceId, amount, expiresInDays: days }, reason: withNote(reason, `Added ${amount} credits`) };
       const req = await adminRequest("/admin/v1/approvals", approvalSchema, { method: "POST", body });
-      // A Super Admin may approve their own credit grant (0071); anyone else waits for a second person.
-      if (role === "super_admin") {
-        await adminRequest(`/admin/v1/approvals/${req.id}/decision`, approvalSchema, { method: "POST", body: { decision: "approve", note: "Added from the Users page" } });
-        toast.success(`${fmtNum(amount)} credits added`);
-      } else toast.success("Credit request sent", "Another staff member approves it under Approvals.");
+      await adminRequest(`/admin/v1/approvals/${req.id}/decision`, approvalSchema, { method: "POST", body: { decision: "approve", note: "Added from the Users page" } });
+      toast.success(`${fmtNum(amount)} credits added`);
       setReason("");
       onDone();
     } catch (err) {
@@ -87,7 +85,7 @@ export function AddCredits({ workspaceId, role, onDone }: { workspaceId: string;
         <label className="text-[11px] font-semibold text-slate-600">Credits<input type="number" min={1} max={100000} value={amount} onChange={(e) => setAmount(Math.max(1, Math.min(100_000, Math.round(Number(e.target.value) || 1))))} className={`mt-1 ${input} tabular-nums`} /></label>
         <label className="text-[11px] font-semibold text-slate-600">Expire after (days)<input type="number" min={1} max={365} value={days} onChange={(e) => setDays(Math.max(1, Math.min(365, Math.round(Number(e.target.value) || 1))))} className={`mt-1 ${input} tabular-nums`} /></label>
       </div>
-      <button type="submit" disabled={busy} className="w-full rounded-xl bg-[#0A0F24] py-2.5 text-[13px] font-semibold text-white hover:bg-black disabled:opacity-60">{busy ? "Working…" : role === "super_admin" ? "Add credits" : "Request credits (needs a second person)"}</button>
+      <button type="submit" disabled={busy} className="w-full rounded-xl bg-[#0A0F24] py-2.5 text-[13px] font-semibold text-white hover:bg-black disabled:opacity-60">{busy ? "Working…" : "Add credits"}</button>
     </form>
   );
 }
@@ -243,7 +241,7 @@ function AccountDetails({ workspace, role }: { workspace: StaffWorkspace; role: 
             )}
           </Section>
           } />
-          {role === "super_admin" && <Section title="Add credits"><AddCredits workspaceId={workspace.id} role={role} onDone={refresh} /></Section>}
+          {role === "super_admin" && <Section title="Add credits"><AddCredits workspaceId={workspace.id} onDone={refresh} /></Section>}
           {role === "super_admin" && <Section title="Assign plan"><AssignPlan workspaceId={workspace.id} onDone={refresh} /></Section>}
           {canChange && <Section title={a.history.suspended ? "Suspended" : "Suspend account"}><SuspendAccount workspaceId={workspace.id} suspended={a.history.suspended} onDone={refresh} /></Section>}
         </>

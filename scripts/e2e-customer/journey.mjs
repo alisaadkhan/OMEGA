@@ -825,9 +825,8 @@ this is not a creator!!`);
   await stranger.waitForTimeout(1500);
   check("team", "there is no invitation page any more", !(await stranger.getByRole("button", { name: /^Join / }).isVisible().catch(() => false)));
   await stranger.context().close();
-  await own.getByRole("button", { name: "Support access" }).click();
-  await own.waitForTimeout(600);
-  check("a11y", "Settings › Support access: no serious or critical WCAG 2.2 A/AA issues", (await axeFindings(own)).length === 0, (await axeFindings(own)).join(" | "));
+  // The Support access tab was removed with consented workspace access (audit, 28 Dec): staff had no page to ask.
+  check("team", "Settings has no Support access tab (workspace access removed, audit 28 Dec)", !(await own.getByRole("button", { name: "Support access" }).isVisible().catch(() => false)));
   await own.getByRole("button", { name: "Privacy & data" }).click();
   const exportButton = own.getByRole("button", { name: "Download export" });
   await exportButton.waitFor({ timeout: 15000 });

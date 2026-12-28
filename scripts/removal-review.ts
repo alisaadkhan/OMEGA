@@ -1,7 +1,7 @@
 /**
- * Owner review of creator removal requests while console approval is blocked (owner decision 2026-10-15: removal
- * requests stay under owner review until hardware-key staff sign-in and approval controls work). A creator named in a
- * request is already hidden from every customer surface when the request arrives; this decides what happens next.
+ * Owner review of creator removal requests (owner decision 2026-10-15). The staff console has no removal page, so the
+ * owner decides here, with database credentials; hardware keys were removed on 9 Dec. A creator named in a request is
+ * already hidden from every customer surface when the request arrives; this decides what happens next.
  *
  *   npm run removal-review -- list [--status received|processed|rejected]
  *   npm run removal-review -- approve --id <request id> --operator "Your Name" --reason "why it is valid" --confirm

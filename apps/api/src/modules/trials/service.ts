@@ -19,8 +19,8 @@ type Row = typeof trialRequests.$inferSelect;
 const DUPLICATE_WINDOW_MS = 24 * 3_600_000;
 
 /**
- * Founder-assisted trial (mandate v4 Phase 3). Visitors ask for a call back; a Super Admin approves a trial for the
- * account the caller signed up with. The trial itself is the billing engine's existing one (subscription row, trial
+ * Founder-assisted trial (mandate v4 Phase 3). Visitors ask for a call back; a staff member (any role, owner 30 Nov)
+ * approves a trial for the account the caller signed up with. The trial itself is the billing engine's existing one (subscription row, trial
  * lots on the one ledger, end-of-trial and reminder jobs). Duplicates are prevented three times over: the person's
  * once-only trial mark (0036), the workspace's single subscription row, and one approved request per workspace (0050).
  */

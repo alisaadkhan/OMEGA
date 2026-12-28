@@ -33,11 +33,6 @@ import {
   staffTicketPrioritySchema,
   staffTicketDetailSchema,
   staffTicketNoteSchema,
-  supportAccessCreateSchema,
-  supportAccessGrantSchema,
-  supportAccessListSchema,
-  supportAccessSchema,
-  supportAccessViewSchema,
   creatorFlagDecisionSchema,
   creatorFlagListSchema,
   creatorFlagQuerySchema,
@@ -62,12 +57,10 @@ import {
 } from "@mushin/contracts";
 import { AppError } from "@mushin/core";
 import type { Db } from "@mushin/db";
-import { tenantOf } from "../../auth/customer-guard";
 import type { AppModule, PreHandler } from "../../http/types";
 import { parseInput, sendOk } from "../../http/validate";
 import type { BillingService } from "../billing/index";
 import { can, recordStaffAudit, type StaffAction, type StaffPrincipal } from "../staff/index";
-import { createSupportAccess } from "./access";
 import { createStaffActions } from "./actions";
 import type { AlertNotifier } from "./alert-notifier";
 import { createApprovals } from "./approvals";
@@ -140,13 +133,12 @@ export function createStaffOpsModule(o: {
   const reindex = (ids: string[]) => (o.creators ? o.creators.reindex(ids) : Promise.resolve());
   const editor = o.creators ? createCreatorEditor({ db: o.db, ...o.creators }) : null;
   const actions = createStaffActions(deps);
-  const access = createSupportAccess(deps);
   const staffOf = (req: FastifyRequest): StaffPrincipal => {
     if (!req.staff) throw new AppError("UNAUTHENTICATED", "Admin authentication required");
     return req.staff;
   };
 
-  function register(app: FastifyInstance, guards: { customer: PreHandler }) {
+  function register(app: FastifyInstance) {
     const r = o.requireStaff;
     // ── Alerts, providers, jobs ──
     app.get("/admin/v1/ops/alerts", { preHandler: r("ops.alerts.read") }, async (_req, reply) => sendOk(reply, staffAlertsSchema, await actions.alerts()));
@@ -437,32 +429,6 @@ export function createStaffOpsModule(o: {
       const body = parseInput(approvalDecisionSchema, req.body);
       return sendOk(reply, approvalSchema, await approvals.decide(staffOf(req), id, body.decision, body.note, meta(req)));
     });
-
-    // ── Consented support access: staff side ──
-    app.get("/admin/v1/access-requests", { preHandler: r("support.access.request") }, async (req, reply) => sendOk(reply, supportAccessListSchema, { requests: await access.mine(staffOf(req)) }));
-    app.post("/admin/v1/access-requests", { preHandler: r("support.access.request") }, async (req, reply) => {
-      const body = parseInput(supportAccessCreateSchema, req.body);
-      return sendOk(reply, supportAccessSchema, await access.request(staffOf(req), body.workspaceId, body.purpose, meta(req)), 201);
-    });
-    app.post("/admin/v1/access-requests/:id/end", { preHandler: r("support.access.request") }, async (req, reply) =>
-      sendOk(reply, supportAccessSchema, await access.staffEnd(staffOf(req), parseInput(idParams, req.params).id, meta(req))),
-    );
-    app.get("/admin/v1/access-requests/:id/view", { preHandler: r("support.access.view") }, async (req, reply) =>
-      sendOk(reply, supportAccessViewSchema, await access.view(staffOf(req), parseInput(idParams, req.params).id, meta(req))),
-    );
-
-    // ── Consented support access: customer side (owner or admin of the workspace) ──
-    app.get("/v1/support/access-requests", { preHandler: guards.customer }, async (req, reply) => sendOk(reply, supportAccessListSchema, { requests: await access.list(tenantOf(req)) }));
-    app.post("/v1/support/access-requests/:id/grant", { preHandler: guards.customer }, async (req, reply) => {
-      const { minutes } = parseInput(supportAccessGrantSchema, req.body ?? {});
-      return sendOk(reply, supportAccessSchema, await access.decide(tenantOf(req), parseInput(idParams, req.params).id, "grant", minutes));
-    });
-    app.post("/v1/support/access-requests/:id/decline", { preHandler: guards.customer }, async (req, reply) =>
-      sendOk(reply, supportAccessSchema, await access.decide(tenantOf(req), parseInput(idParams, req.params).id, "decline")),
-    );
-    app.post("/v1/support/access-requests/:id/end", { preHandler: guards.customer }, async (req, reply) =>
-      sendOk(reply, supportAccessSchema, await access.decide(tenantOf(req), parseInput(idParams, req.params).id, "end")),
-    );
   }
 
   return { name: "staffops", register };

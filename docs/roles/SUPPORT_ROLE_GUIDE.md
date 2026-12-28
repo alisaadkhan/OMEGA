@@ -32,8 +32,7 @@ or staff accounts. Source of truth: `apps/api/src/modules/staff/permissions.ts` 
 | **Stats & Usage** | Usage statistics, read only. |
 | **Settings** | Your own password, two-factor, signed-in devices, photo and notification setting. |
 
-Consented, read-only workspace access is granted by the customer in their Settings; the API has staff routes for it
-(`/admin/v1/access-requests`) but the console has no page for asking.
+Consented workspace access was removed on 28 Dec (audit): staff had no page to ask for it.
 
 ## Working a ticket
 
