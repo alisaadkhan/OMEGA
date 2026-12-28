@@ -25,7 +25,12 @@ deployed, and the live database was not changed.
 - [ ] **Settle the documentation contradictions** in `docs/project-documentation/99-traceability-and-gap-report.md`
   (old rupee prices in `docs/README.md`, annual billing, an unused top-up validity value).
 - [ ] Smaller approvals: robots.txt and sitemap, vite/tar patch upgrades, removing the unused `staff.security.read`
-  permission, a renderer for the documentation diagrams, letting the Approach dialog close on Escape (UX-A11Y-01).
+  permission, a renderer for the documentation diagrams, letting the Approach dialog close on Escape (UX-A11Y-01),
+  the `semver` upgrade under `fastify` (one moderate advisory, 28 Dec), an OpenAPI generator.
+- [ ] **Removed creators coming back through the creator portal (28 Dec):** when a creator adds one of their own
+  accounts that is on the do-not-re-add list (after a removal request or a ban), the portal still saves it as a hidden
+  entry. Staff can no longer re-add such links (`4867fca`). Decide whether a creator's own claim may override their
+  earlier removal request (allow, refuse, or send to staff).
 - [ ] **Know this about the customer browser tests (25 Dec):** they had been stopping half-way, unseen, since about 6 Dec
   (the runner reported success anyway). Both are fixed locally; the full customer suite now passes 232/0. One stall on
   the free-trial page ("Checking your sign-in...") happened once and has no cause yet (TEST-008); it may be a real
