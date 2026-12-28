@@ -17,8 +17,10 @@
 --     cannot be re-keyed.
 --  3. A creator who asked MUSHIN to remove an account can list it again: only its verified owner, only with consent
 --     recorded here (creator.relist_consents), and only creator.relist_lift removes the removal entry, keeping a record
---     (creator.relist_lifts) so creator.relist_restore can put it back if staff mark that account an impersonator. A
---     ban, or an entry of unknown origin, is never lifted from the portal; the CEO lifts a ban in the staff console.
+--     (creator.relist_lifts). A lift stands only while its profile stays settled: creator.relist_restore puts back every
+--     lift whose profile waits for verification again or is gone (staff froze, rejected or marked the claim), merging the
+--     removal into an entry that was banned meanwhile. A ban, or an entry of unknown origin, is never lifted from the
+--     portal; the CEO lifts a ban in the staff console.
 --  4. A ban is always recorded. The list holds one entry per link, so a ban on a link that already had a removal
 --     entry used to leave it a removal entry, which its owner could now lift. gcp.ban_creator_links records the ban on
 --     that entry too, and every creator already banned is recorded again (a ban skipped that way before 0163 is
@@ -142,23 +144,26 @@ end $$;
 revoke all on function creator.relist_lift(uuid, uuid) from public;
 grant execute on function creator.relist_lift(uuid, uuid) to mushin_worker;
 
--- Puts back the removal entries an account lifted, once staff mark it an impersonator: for every lift whose profile
--- is gone or waits for verification again (unsettled). Returns the number of lifts put back.
-create function creator.relist_restore(p_account_id uuid) returns integer
+-- Puts back every lifted removal whose profile is gone or waits for verification again (unsettled), whichever account
+-- lifted it: a lift stands only while its profile is settled. On an entry banned meanwhile, the removal is merged in,
+-- so lifting the ban later leaves it. Returns the number of lifts put back.
+create function creator.relist_restore() returns integer
   language sql volatile security definer set search_path = pg_catalog as $$
   with back as (
     update creator.relist_lifts l set restored_at = now()
-    where l.account_id = p_account_id and l.restored_at is null
+    where l.restored_at is null
       and not exists (select 1 from gcp.creator_profiles p where p.id = l.profile_id and not p.pending_creator_verification)
     returning l.url_hash, l.platform, l.removal_request_id),
   put as (
-    insert into gcp.creator_suppressions (url_hash, platform, removal_request_id)
+    insert into gcp.creator_suppressions as s (url_hash, platform, removal_request_id)
     select b.url_hash, b.platform, b.removal_request_id from back b
-    on conflict (url_hash) do nothing returning 1)
+    on conflict (url_hash) do update set removal_request_id = excluded.removal_request_id
+      where s.removal_request_id is null and s.banned_creator_id is not null
+    returning 1)
   select count(*)::integer from back
 $$;
-revoke all on function creator.relist_restore(uuid) from public;
-grant execute on function creator.relist_restore(uuid) to mushin_worker;
+revoke all on function creator.relist_restore() from public;
+grant execute on function creator.relist_restore() to mushin_worker;
 
 -- 4. A ban is always recorded, and lifting it leaves a removal the person asked for --------------------------------
 create function gcp.ban_creator_links(p_creator_id uuid) returns integer

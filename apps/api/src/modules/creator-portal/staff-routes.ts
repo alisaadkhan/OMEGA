@@ -124,8 +124,10 @@ export function registerCreatorStaffRoutes(app: FastifyInstance, d: Deps): void 
         }
       } else if (body.decision === "reject") {
         await move("rejected");
+        reindex = await repo.undoRelistOf(tx, c);
       } else if (body.decision === "freeze") {
         await move(c.state === "verified_anchor" || c.state === "auto_verified_via_anchor" ? "suspended" : "disputed_claim");
+        reindex = await repo.undoRelistOf(tx, c);
       } else if (body.decision === "unfreeze") {
         if (!c.method) throw new AppError("CONFLICT", "This claim has no proof to restore. Approve it with a proof instead.");
         if (c.relationship === "owner" && (await repo.otherVerifiedOwner(tx, c.profile_id, c.account_id))) throw new AppError("CONFLICT", "Another account is the verified owner. Freeze that claim first.");
@@ -150,9 +152,8 @@ export function registerCreatorStaffRoutes(app: FastifyInstance, d: Deps): void 
         await tx.execute(sql`update creator.accounts set status = 'suspended' where id = ${c.account_id}`);
         // Accounts it added itself leave the creators they were merged into (second security review, 26 Dec).
         reindex.push(...(await repo.unsettleProfilesOf(tx, c.account_id)));
-        // A removal it lifted by re-listing an account goes back on the do-not-re-add list (review, 28 Dec).
-        const [restored] = await tx.execute<{ n: number }>(sql`select creator.relist_restore(${c.account_id}::uuid) n`);
-        if ((restored?.n ?? 0) > 0) await repo.securityEvent(tx, { kind: "relist_restored", claimId: c.id, detail: { entriesRestored: restored?.n ?? 0 } });
+        // A removal lifted by re-listing an account it unsettled goes back on the do-not-re-add list (review, 28 Dec).
+        await repo.restoreLiftedRemovals(tx, c.id);
         await repo.securityEvent(tx, { kind: "impersonator_marked", profileId: c.profile_id, claimId: c.id });
       }
       const label = { approve: "approved", reject: "rejected", freeze: "frozen", unfreeze: "approved", mark_impersonator: "impersonator" }[body.decision];

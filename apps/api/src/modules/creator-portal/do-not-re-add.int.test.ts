@@ -61,6 +61,33 @@ const staffApprove = (s: ReturnType<typeof setup>, claimId: string) => db.withSy
   const c = (await repo.claimById(tx, claimId)) as repo.ClaimRow;
   return s.core.verify(tx, c, "tier3d_screenshot", { reviewedBy: await staffer(), evidenceUrl: null });
 });
+/** The staff console's claim decisions, through the real route. */
+async function staffApi(s: ReturnType<typeof setup>) {
+  const tokens = createStaffTokens("s".repeat(48));
+  const staff = createStaffModule({ db, tokens, encryptionKey: TEST_KEY });
+  const portal = createCreatorPortalModule({ ...s.deps, requireStaff: staff.requireStaff });
+  const noop = async () => {};
+  const api = await buildTestApp({ guards: { customer: noop, idempotent: noop }, modules: [staff.module, portal.module] });
+  const acct = await staff.createStaffAccount({ email: `admin-${randomUUID().slice(0, 6)}@mushin.pk`, name: "admin", role: "admin" });
+  const headers = { authorization: `Bearer ${await staffToken(tokens, acct.id, "admin")}` };
+  const decide = async (claimId: string, decision: string, reason = "Staff review of a re-listed page") =>
+    (await api.inject({ method: "POST", url: `/admin/v1/creator-claims/${claimId}/decision`, headers, payload: { decision, reason } })).statusCode;
+  return { api, decide };
+}
+
+/** A removed Facebook page, re-listed by its verified owner and approved: the removal is lifted. */
+async function relisted(s: ReturnType<typeof setup>) {
+  await removed("https://facebook.com/johnsmith55");
+  const [r] = await ownerQuery<{ removal_request_id: string }>(`select removal_request_id from gcp.creator_suppressions`);
+  const p = await anchored(s, "p@x.pk", "john.smith.ig");
+  const claim = await s.claims.startFromUrl(p, "https://facebook.com/john.smith.55", "owner", "1.1.1.1", true);
+  expect((await staffApprove(s, claim.claimId)).outcome).toBe("verified");
+  expect(await ownerQuery(`select 1 from gcp.creator_suppressions`)).toEqual([]);
+  return { claimId: claim.claimId, removalId: r?.removal_request_id };
+}
+
+const entries = () => ownerQuery<{ removal_request_id: string | null; banned_creator_id: string | null }>(`select removal_request_id, banned_creator_id from gcp.creator_suppressions`);
+const fbPending = async () => (await ownerQuery<{ pending: boolean }>(`select pending_creator_verification pending from gcp.creator_profiles where platform = 'facebook'`)).map((r) => r.pending);
 const facebookCreators = () => ownerQuery<{ status: string }>(`select c.status from gcp.creators c join gcp.creator_profiles p on p.creator_id = c.id where p.platform = 'facebook'`);
 const events = async () => (await ownerQuery<{ kind: string }>(`select kind from creator.security_events order by created_at`)).map((e) => e.kind);
 const refused = { code: "CONFLICT", details: { reason: "do_not_re_add" } };
@@ -139,30 +166,67 @@ describe("creator portal vs the do-not-re-add list", () => {
 
   it("marking the re-listing account an impersonator puts the removal back on the list (review, 28 Dec)", async () => {
     const s = setup();
-    const tokens = createStaffTokens("s".repeat(48));
-    const staff = createStaffModule({ db, tokens, encryptionKey: TEST_KEY });
-    const portal = createCreatorPortalModule({ ...s.deps, requireStaff: staff.requireStaff });
-    const noop = async () => {};
-    const api = await buildTestApp({ guards: { customer: noop, idempotent: noop }, modules: [staff.module, portal.module] });
-    const acct = await staff.createStaffAccount({ email: `admin-${randomUUID().slice(0, 6)}@mushin.pk`, name: "admin", role: "admin" });
-    const admin = { authorization: `Bearer ${await staffToken(tokens, acct.id, "admin")}` };
-
-    await removed("https://facebook.com/johnsmith55");
-    const [removal] = await ownerQuery<{ removal_request_id: string }>(`select removal_request_id from gcp.creator_suppressions`);
-    const p = await anchored(s, "p@x.pk", "john.smith.ig");
-    const claim = await s.claims.startFromUrl(p, "https://facebook.com/john.smith.55", "owner", "1.1.1.1", true);
-    expect((await staffApprove(s, claim.claimId)).outcome).toBe("verified");
-    expect(await ownerQuery(`select 1 from gcp.creator_suppressions`)).toEqual([]);
-
-    const marked = await api.inject({ method: "POST", url: `/admin/v1/creator-claims/${claim.claimId}/decision`, headers: admin, payload: { decision: "mark_impersonator", reason: "Not the person who asked for removal" } });
-    expect(marked.statusCode).toBe(200);
+    const { api, decide } = await staffApi(s);
+    const { claimId, removalId } = await relisted(s);
+    expect(await decide(claimId, "mark_impersonator", "Not the person who asked for removal")).toBe(200);
     expect(await ownerQuery(`select url_hash, removal_request_id, banned_creator_id from gcp.creator_suppressions`)).toEqual([
-      { url_hash: urlHash("https://facebook.com/johnsmith55"), removal_request_id: removal?.removal_request_id, banned_creator_id: null },
+      { url_hash: urlHash("https://facebook.com/johnsmith55"), removal_request_id: removalId, banned_creator_id: null },
     ]);
     expect(await ownerQuery(`select restored_at is not null restored from creator.relist_lifts`)).toEqual([{ restored: true }]);
     expect(await ownerQuery(`select pending_creator_verification pending from gcp.creator_profiles where platform = 'facebook'`)).toEqual([{ pending: true }]);
     expect(await facebookCreators()).toEqual([{ status: "hidden" }]);
     expect(await events()).toContain("relist_restored");
     await api.close();
+  });
+
+  it("freezing the re-listing claim hides the page and puts the removal back; unfreezing lifts it again; rejecting after a freeze keeps it", async () => {
+    const s = setup();
+    const { api, decide } = await staffApi(s);
+    const { claimId, removalId } = await relisted(s);
+    expect(await decide(claimId, "freeze")).toBe(200);
+    expect(await entries()).toEqual([{ removal_request_id: removalId, banned_creator_id: null }]);
+    expect(await fbPending()).toEqual([true]);
+    expect(await facebookCreators()).toEqual([{ status: "hidden" }]);
+
+    expect(await decide(claimId, "unfreeze")).toBe(200); // the consent already recorded stands
+    expect(await entries()).toEqual([]);
+    expect(await fbPending()).toEqual([false]);
+    expect(await ownerQuery(`select restored_at is not null restored from creator.relist_lifts order by lifted_at`)).toEqual([{ restored: true }, { restored: false }]);
+
+    expect(await decide(claimId, "freeze")).toBe(200);
+    expect(await decide(claimId, "reject")).toBe(200);
+    expect(await entries()).toEqual([{ removal_request_id: removalId, banned_creator_id: null }]);
+    expect(await fbPending()).toEqual([true]);
+    await api.close();
+  });
+
+  it("a lift goes back once its page is unsettled, whichever account was marked (review, 28 Dec)", async () => {
+    const s = setup();
+    const { api, decide } = await staffApi(s);
+    const { claimId, removalId } = await relisted(s);
+    // A second verified account (a manager) on the same page, added once the removal was lifted.
+    const m = await anchored(s, "m@x.pk", "john.manager.ig");
+    const managed = await s.claims.startFromUrl(m, "https://facebook.com/johnsmith55", "authorized_manager", "1.1.1.1");
+    expect((await staffApprove(s, managed.claimId)).outcome).toBe("verified");
+
+    expect(await decide(claimId, "mark_impersonator", "Not the person who asked for removal")).toBe(200);
+    expect(await fbPending()).toEqual([false]); // the manager still vouches for it
+    expect(await entries()).toEqual([]);
+    expect(await decide(managed.claimId, "mark_impersonator", "Worked with the impersonator")).toBe(200);
+    expect(await fbPending()).toEqual([true]);
+    expect(await entries()).toEqual([{ removal_request_id: removalId, banned_creator_id: null }]);
+    await api.close();
+  });
+
+  it("a lift put back on a link banned meanwhile is merged in, so lifting the ban keeps the removal (review, 28 Dec)", async () => {
+    const s = setup();
+    const { claimId, removalId } = await relisted(s);
+    const banned = await addCreator(db, { displayName: "Banned", primaryHandle: "banned.one", profiles: [{ platform: "instagram", handle: "banned.one", followers: 20_000 }] });
+    await ownerQuery(`insert into gcp.creator_suppressions (url_hash, platform, banned_creator_id) values ('${urlHash("https://facebook.com/johnsmith55")}', 'facebook', '${banned}')`);
+    await ownerQuery(`update gcp.creator_profiles set pending_creator_verification = true where platform = 'facebook'`);
+    await db.withSystem((tx) => repo.restoreLiftedRemovals(tx, claimId));
+    expect(await entries()).toEqual([{ removal_request_id: removalId, banned_creator_id: banned }]);
+    await ownerQuery(`select platform.staff_lift_ban('${banned}')`);
+    expect(await entries()).toEqual([{ removal_request_id: removalId, banned_creator_id: null }]);
   });
 });

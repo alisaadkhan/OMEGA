@@ -244,10 +244,11 @@ export async function settleVerifiedProfile(tx: SystemTx, profileId: string, anc
  * left with no settled account, so the order of the rows never matters (third security review). Returns the creators
  * whose search entry must be rebuilt (the ones it left and the restored ones).
  */
-export async function unsettleProfilesOf(tx: SystemTx, accountId: string): Promise<string[]> {
+export async function unsettleProfilesOf(tx: SystemTx, accountId: string, onlyProfileId?: string): Promise<string[]> {
   const rows = await tx.execute<{ id: string; creator_id: string; merged_from_creator_id: string | null }>(sql`
     select p.id, p.creator_id, p.merged_from_creator_id from gcp.creator_profiles p
     where p.added_via = 'creator' and not p.pending_creator_verification
+      ${onlyProfileId ? sql`and p.id = ${onlyProfileId}` : sql``}
       and exists (select 1 from creator.claims k join creator.verification_proofs v on v.claim_id = k.id
         where k.profile_id = p.id and k.account_id = ${accountId})
       and not exists (select 1 from creator.claims k join creator.verification_proofs v on v.claim_id = k.id
@@ -265,5 +266,29 @@ export async function unsettleProfilesOf(tx: SystemTx, accountId: string): Promi
   await tx.execute(sql`update gcp.creators c set status = 'hidden', merged_into_id = null, hidden_at = now(), hidden_reason = ${"Added by an account marked as an impersonator"}
     where c.id in ${ids} and c.status in ('merged', 'active')
       and not exists (select 1 from gcp.creator_profiles q where q.creator_id = c.id and not q.pending_creator_verification)`);
+  return ids;
+}
+
+/**
+ * Puts back every removal a re-listing lifted whose account is no longer settled (review, 28 Dec), whichever account
+ * lifted it: creator.relist_restore checks the profile, not the account, and merges into an entry banned meanwhile.
+ */
+export async function restoreLiftedRemovals(tx: SystemTx, claimId: string): Promise<void> {
+  const [r] = await tx.execute<{ n: number }>(sql`select creator.relist_restore() n`);
+  if ((r?.n ?? 0) > 0) await securityEvent(tx, { kind: "relist_restored", claimId, detail: { entriesRestored: r?.n ?? 0 } });
+}
+
+/**
+ * A re-listed account stands only while the claim that lifted its removal does (review, 28 Dec): rejecting or freezing
+ * that claim hides the account again, waiting for verification, and puts the removal back. Unfreezing settles it again
+ * through settleVerifiedProfile, which lifts the removal again on the consent already recorded. Returns the creators
+ * whose search entry must be rebuilt.
+ */
+export async function undoRelistOf(tx: SystemTx, claim: { id: string; account_id: string; profile_id: string }): Promise<string[]> {
+  const [l] = await tx.execute<{ lifted: boolean }>(sql`select exists (select 1 from creator.relist_lifts
+    where profile_id = ${claim.profile_id} and account_id = ${claim.account_id} and restored_at is null) lifted`);
+  if (!l?.lifted) return [];
+  const ids = await unsettleProfilesOf(tx, claim.account_id, claim.profile_id);
+  await restoreLiftedRemovals(tx, claim.id);
   return ids;
 }
