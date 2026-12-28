@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { AppError, encryptSecret, sha256Hex } from "@mushin/core";
 import { writeOutbox, type Db, type SystemTx } from "@mushin/db";
-import { ACCOUNT_TYPES, maskContact, NICHE_TAXONOMY, normalizeProfileUrl, normPhone } from "../creators";
+import { ACCOUNT_TYPES, maskContact, NICHE_TAXONOMY, handleFromCanonical, normalizeCatalogProfileUrl, normPhone } from "../creators";
 import { recordStaffAudit, type StaffPrincipal } from "../staff/index";
 
 type Meta = { ip: string | null; requestId: string | null };
@@ -17,8 +17,8 @@ export const creatorListQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
   /** One creator by id, whatever page it is on (Reported Profiles' "Open in Creator Checks", owner 29 Nov). */
   id: z.uuid().optional(),
-  /** One platform only (owner, 1 Dec: "creators in search, with a filter of all 3 platforms"). */
-  platform: z.enum(["instagram", "tiktok", "youtube"]).optional(),
+  /** One platform only (owner, 1 Dec); Facebook pages too (scope C.5, 28 Dec). */
+  platform: z.enum(["instagram", "tiktok", "youtube", "facebook"]).optional(),
   niche: z.enum(NICHE_TAXONOMY).optional(),
 });
 
@@ -54,6 +54,8 @@ export const staffCreatorSchema = z.object({
   contacts: z.array(z.object({ id: z.uuid(), kind: z.enum(["email", "phone"]), masked: z.string(), status: z.string(), source: z.string() })).default([]),
   /** A customer said the contact they were shown is wrong, and staff have not fixed or confirmed it yet. */
   contactReportedWrong: z.boolean().default(false),
+  /** A verified owner claimed one of this creator's accounts in the creator portal (scope C.5 "Claimed" badge). */
+  claimed: z.boolean().default(false),
 });
 export const staffCreatorListSchema = z.object({
   items: z.array(staffCreatorSchema),
@@ -77,7 +79,7 @@ export const creatorReasonSchema = z.object({ reason });
 export const creatorManualSocialLinkSchema = z.object({
   sourceUrl: z.string().trim().min(8).max(500),
   profileUrl: z.string().trim().min(1).max(500),
-  platform: z.enum(["instagram", "tiktok", "youtube"]).optional(),
+  platform: z.enum(["instagram", "tiktok", "youtube", "facebook"]).optional(),
   reason: z.string().trim().min(12).max(500),
 });
 /** Staff add a contact (owner, 29 Nov: "edit them, add contact info"); "verified" when it was confirmed with the creator. */
@@ -203,7 +205,7 @@ export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; rein
             coalesce((select array_agg(l.url order by l.first_seen_at, l.url) from gcp.creator_links l where l.creator_id = c.id), '{}') as links,
             coalesce((select jsonb_agg(jsonb_build_object('id', k.id, 'kind', k.kind, 'masked', k.masked, 'status', k.status, 'source', k.source) order by k.kind, k.first_seen_at)
               from gcp.creator_contacts k where k.creator_id = c.id), '[]'::jsonb) as contacts,
-            c.id = any(${`{${wrong.join(",")}}`}::uuid[]) as "contactReportedWrong"
+            c.id = any(${`{${wrong.join(",")}}`}::uuid[]) as "contactReportedWrong", creator.creator_is_claimed(c.id) as claimed
           from ${FROM}
           where ${where} and ${onPlatform} and ${onNiche} and ${nameOrHandle(q.q)}
           order by coalesce(r.pending, 0) desc, (select max(p.followers) from gcp.creator_profiles p where p.creator_id = c.id) desc nulls last, c.id
@@ -279,15 +281,22 @@ export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; rein
       await deps.reindex([id]);
     },
 
-    /** Attach a social profile only after staff confirm it is linked from one of this creator's stored profiles. */
+    /**
+     * Attach a social profile only after staff confirm it is linked from one of this creator's stored profiles. A
+     * Facebook page (scope C.3 / C.5) is recorded as staff-added and never queued for collection: MUSHIN does not
+     * collect Facebook data itself, so its audience stays empty until staff or the verified creator supply it.
+     */
     async addManualSocialLink(staff: StaffPrincipal, id: string, body: z.infer<typeof creatorManualSocialLinkSchema>, meta: Meta) {
-      const source = normalizeProfileUrl(body.sourceUrl);
+      const source = normalizeCatalogProfileUrl(body.sourceUrl);
       const rawTarget = body.profileUrl.trim();
-      const target = normalizeProfileUrl(rawTarget) ?? (body.platform && /^@?[a-z0-9._-]{1,100}$/i.test(rawTarget)
-        ? normalizeProfileUrl(`${body.platform}.com/${body.platform === "instagram" ? rawTarget.replace(/^@/, "") : `@${rawTarget.replace(/^@/, "")}`}`)
+      const handleUrl = (p: NonNullable<typeof body.platform>, h: string) =>
+        p === "facebook" ? `facebook.com/${h}` : `${p}.com/${p === "instagram" ? h : `@${h}`}`;
+      const target = normalizeCatalogProfileUrl(rawTarget) ?? (body.platform && /^@?[a-z0-9._-]{1,100}$/i.test(rawTarget)
+        ? normalizeCatalogProfileUrl(handleUrl(body.platform, rawTarget.replace(/^@/, "")))
         : null);
-      if (!source || !target) throw new AppError("VALIDATION_FAILED", "Enter valid Instagram, TikTok, or YouTube profile URLs.");
-      if (body.platform && normalizeProfileUrl(rawTarget) && target.platform !== body.platform) throw new AppError("VALIDATION_FAILED", "The selected platform does not match this profile URL.");
+      if (!source || !target) throw new AppError("VALIDATION_FAILED", "Enter valid Instagram, TikTok, YouTube or Facebook profile URLs.");
+      if (body.platform && normalizeCatalogProfileUrl(rawTarget) && target.platform !== body.platform) throw new AppError("VALIDATION_FAILED", "The selected platform does not match this profile URL.");
+      const facebook = target.platform === "facebook";
       if (source.platform === target.platform) throw new AppError("VALIDATION_FAILED", "The linked account must be on a different platform.");
       await deps.db.withSystem(async (tx) => {
         await exists(tx, id);
@@ -305,15 +314,15 @@ export function createCreatorEditor(deps: { db: Db; encryptionKey?: Buffer; rein
           on conflict (creator_id, url) do update set last_seen_at = now(), source = 'manual_staff_link'`);
         // Reserve this canonical profile for this creator before enqueueing. The standard enrichment save will update
         // this row, so its normal path cannot accidentally create a second creator for the submitted social account.
-        const handle = target.canonicalUrl.split("/").filter(Boolean).at(-1)?.replace(/^@/, "") ?? "";
+        const handle = handleFromCanonical(target.canonicalUrl);
         await tx.execute(sql`
-          insert into gcp.creator_profiles (creator_id, platform, handle, canonical_url)
-          values (${id}, ${target.platform}, ${handle}, ${target.canonicalUrl})
+          insert into gcp.creator_profiles (creator_id, platform, handle, canonical_url, added_via, canonical_platform_id)
+          values (${id}, ${target.platform}, ${handle}, ${target.canonicalUrl}, ${facebook ? "staff" : "catalogue"}, ${target.platformAccountId ?? null})
           on conflict (platform, canonical_url) do nothing`);
         const [reserved] = await tx.execute<{ creator_id: string }>(sql`
           select creator_id from gcp.creator_profiles where platform = ${target.platform} and canonical_url = ${target.canonicalUrl}`);
         if (!reserved || reserved.creator_id !== id) throw new AppError("CONFLICT", "That profile was linked to another creator while you were saving. Review it manually; identities were not merged.");
-        await writeOutbox(tx, {
+        if (!facebook) await writeOutbox(tx, {
           eventType: "creator.manual_social_enrichment_requested",
           aggregateType: "creator",
           aggregateId: id,

@@ -6,6 +6,7 @@ import {
   Search,
   SlidersHorizontal,
   X,
+  Facebook,
   Instagram,
   Youtube,
   Music2,
@@ -549,8 +550,8 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
       {/* Platform tabs + filter chips */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Platform">
-          {(["all", "instagram", "tiktok", "youtube"] as const).map((p) => {
-            const Icon = p === "instagram" ? Instagram : p === "tiktok" ? Music2 : p === "youtube" ? Youtube : null;
+          {(["all", "instagram", "tiktok", "youtube", "facebook"] as const).map((p) => {
+            const Icon = p === "instagram" ? Instagram : p === "tiktok" ? Music2 : p === "youtube" ? Youtube : p === "facebook" ? Facebook : null;
             const on = platform === p;
             return (
               <button
@@ -559,8 +560,8 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
                 aria-pressed={on}
                 className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-cyan-400/40 ${on ? "bg-[#0A0F24] text-white" : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
               >
-                {Icon && <Icon aria-hidden className={`h-3.5 w-3.5 ${on ? "text-[#06B6D4]" : p === "instagram" ? "text-rose-500" : p === "youtube" ? "text-red-600" : "text-slate-900"}`} />}
-                {p === "all" ? "All Platforms" : { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube" }[p]}
+                {Icon && <Icon aria-hidden className={`h-3.5 w-3.5 ${on ? "text-[#06B6D4]" : p === "instagram" ? "text-rose-500" : p === "youtube" ? "text-red-600" : p === "facebook" ? "text-[#1877F2]" : "text-slate-900"}`} />}
+                {p === "all" ? "All Platforms" : { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", facebook: "Facebook" }[p]}
               </button>
             );
           })}

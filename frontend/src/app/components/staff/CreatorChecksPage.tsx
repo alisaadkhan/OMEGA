@@ -50,7 +50,7 @@ export function CreatorChecksPage({ canEdit, canManageRates = false }: { canEdit
   // One creator opened from Reported Profiles (by id, so it is found on whatever page it is, owner 29 Nov).
   const [only, setOnly] = useState<string | null>(start.id);
   // Owner, 1 Dec: narrow any list to one platform.
-  const [platform, setPlatform] = useState<"" | "instagram" | "tiktok" | "youtube">("");
+  const [platform, setPlatform] = useState<"" | "instagram" | "tiktok" | "youtube" | "facebook">("");
   const [niche, setNiche] = useState("");
   useEffect(() => {
     const t = window.setTimeout(() => { setQ(text.trim()); setOffset(0); }, 350);
@@ -139,7 +139,7 @@ export function CreatorChecksPage({ canEdit, canManageRates = false }: { canEdit
         {!only && (
           <div role="group" aria-label="Platform" className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11.5px] font-semibold text-slate-500">Platform</span>
-            {([["", "All platforms"], ["instagram", "Instagram"], ["tiktok", "TikTok"], ["youtube", "YouTube"]] as const).map(([id, label]) => (
+            {([["", "All platforms"], ["instagram", "Instagram"], ["tiktok", "TikTok"], ["youtube", "YouTube"], ["facebook", "Facebook"]] as const).map(([id, label]) => (
               <button key={id || "all"} type="button" aria-pressed={platform === id} onClick={() => { setPlatform(id); setOffset(0); setSelected(null); }}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${platform === id ? "bg-[#00687a] text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"}`}>
                 {id && <PlatformIcon platform={id} className="h-3.5 w-3.5" />}{label}
@@ -207,7 +207,7 @@ export function CreatorChecksPage({ canEdit, canManageRates = false }: { canEdit
                       <span className="flex min-w-0 items-start gap-3">
                         <Avatar src={c.avatarUrl} name={c.displayName} size="h-10 w-10 text-[12px]" className="ring-2 ring-white transition-transform duration-200 group-hover:scale-110 group-hover:ring-cyan-200" />
                         <span className="min-w-0">
-                          <span className="flex items-center gap-1.5"><span className="truncate text-[13.5px] font-bold text-slate-900">{c.displayName}</span>{p?.verified && <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-sky-500" aria-label="Verified" />}</span>
+                          <span className="flex items-center gap-1.5"><span className="truncate text-[13.5px] font-bold text-slate-900">{c.displayName}</span>{p?.verified && <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-sky-500" aria-label="Verified" />}{c.claimed && <span className="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-bold text-emerald-800 ring-1 ring-emerald-200">Claimed</span>}</span>
                           <span className="mt-0.5 block truncate text-[11px] text-slate-600">{p ? `@${p.handle} · ${fmtFollowers(p.followers)} followers` : "No profile"}</span>
                           <span className="mt-1.5 line-clamp-2 block text-[11.5px] leading-snug text-slate-600">{note(c)}</span>
                         </span>

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createLogger, decryptSecret } from "@mushin/core";
-import { createTestDatabase, ownerQuery, resetTables } from "@mushin/db/testing";
+import { createTestDatabase, createTestWorkspace, ownerQuery, resetTables } from "@mushin/db/testing";
 import { MockPayments } from "@mushin/integrations";
 import { createCustomerGuard } from "../../auth/customer-guard";
 import { createCustomerTokenVerifier } from "../../auth/customer-token";
@@ -119,6 +119,40 @@ describe("staff creator editor (owner, 22 Nov)", () => {
     expect((await app.inject({ method: "POST", url: `/admin/v1/catalogue/creators/${creator}/social-links`, headers: admin, payload: { sourceUrl: "https://instagram.com/owner_ig", profileUrl: "https://youtube.com/@other_channel", reason: "Public cross-link reviewed by staff" } })).statusCode).toBe(409);
     expect(await ownerQuery(`select 1 from platform.outbox where aggregate_id = '${creator}' and event_type = 'creator.manual_social_enrichment_requested' and payload->>'canonicalUrl' = 'https://youtube.com/@other_channel'`)).toHaveLength(0);
     expect(await ownerQuery(`select 1 from gcp.creator_profiles where creator_id = '${other}' and canonical_url = 'https://youtube.com/@other_channel'`)).toHaveLength(1);
+  });
+
+  // Scope C.3 / C.5 (28 Dec): Facebook in Creator Checks. MUSHIN never collects Facebook data, so nothing is queued.
+  it("Add Other Socials records a Facebook page as staff-added with no collection job; the list filters by Facebook and shows Claimed", async () => {
+    const { app, as } = await setup();
+    const admin = await as("admin");
+    const creator = await addCreator(db, { displayName: "Facebook Page Owner", profiles: [{ platform: "instagram", handle: "fb_owner_ig" }] });
+    const add = (profileUrl: string, platform?: string) => app.inject({ method: "POST", url: `/admin/v1/catalogue/creators/${creator}/social-links`, headers: admin,
+      payload: { sourceUrl: "https://instagram.com/fb_owner_ig", profileUrl, ...(platform ? { platform } : {}), reason: "The Instagram bio links to this Facebook page." } });
+
+    expect((await add("https://www.facebook.com/profile.php?id=100012345")).statusCode).toBe(200);
+    expect((await add("fbownerpage", "facebook")).statusCode).toBe(200);
+    const rows = await ownerQuery<{ handle: string; canonical_url: string; added_via: string; canonical_platform_id: string | null }>(
+      `select handle, canonical_url, added_via, canonical_platform_id from gcp.creator_profiles where creator_id = '${creator}' and platform = 'facebook' order by canonical_url`);
+    expect(rows).toEqual([
+      { handle: "fbownerpage", canonical_url: "https://facebook.com/fbownerpage", added_via: "staff", canonical_platform_id: null },
+      { handle: "100012345", canonical_url: "https://facebook.com/profile.php?id=100012345", added_via: "staff", canonical_platform_id: "100012345" },
+    ]);
+    expect(await ownerQuery(`select 1 from platform.outbox where aggregate_id = '${creator}' and event_type = 'creator.manual_social_enrichment_requested'`)).toHaveLength(0);
+
+    const list = async (q: string) => (await app.inject({ method: "GET", url: `/admin/v1/catalogue/all?filter=all${q}`, headers: admin })).json() as { items: { id: string; claimed: boolean }[] };
+    const other = await addCreator(db, { displayName: "Instagram Only" });
+    expect((await list("&platform=facebook")).items.map((c) => c.id)).toEqual([creator]);
+    expect((await list("")).items.map((c) => c.id)).toEqual(expect.arrayContaining([creator, other]));
+    expect((await list(`&id=${creator}`)).items[0]?.claimed).toBe(false);
+
+    // Claimed only after a verified owner claim (the same rule as the brand badge).
+    const { userId } = await createTestWorkspace();
+    const [acct] = await ownerQuery<{ id: string }>(`insert into creator.accounts (user_id) values ('${userId}') returning id`);
+    const [claim] = await ownerQuery<{ id: string }>(`insert into creator.claims (account_id, profile_id) select '${acct?.id ?? ""}', id from gcp.creator_profiles where creator_id = '${creator}' and platform = 'instagram' returning id`);
+    expect((await list(`&id=${creator}`)).items[0]?.claimed).toBe(false);
+    await ownerQuery(`insert into creator.verification_proofs (claim_id, method) values ('${claim?.id ?? ""}', 'tier3c_bio_code')`);
+    await ownerQuery(`update creator.claims set state = 'verified_anchor', method = 'tier3c_bio_code' where id = '${claim?.id ?? ""}'`);
+    expect((await list(`&id=${creator}`)).items[0]?.claimed).toBe(true);
   });
 
   it("Trash hides a creator, Restore brings it back, Ban blocks its links, and the daily purge erases only what is older than 45 days", async () => {

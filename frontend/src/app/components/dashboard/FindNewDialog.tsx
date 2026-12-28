@@ -13,6 +13,8 @@ const SIZES: LiveRunSize[] = [5, 10, 15];
  * asked to explain the campaign first, with what is missing named. The same rule (validateLiveBrief) runs on the server.
  */
 export function liveBriefProblem(search: LiveSearch): string | null {
+  // The server refuses it too (contracts/discovery.ts): MUSHIN never collects Facebook pages itself.
+  if (search.filters.platform === "facebook") return "Find New Creators searches Instagram, TikTok and YouTube. Facebook pages are added by the creator or MUSHIN staff: choose another platform or All Platforms.";
   const v = validateLiveBrief(search);
   if (v.ok) return null;
   const short = v.missingRequirements.includes("too_short");

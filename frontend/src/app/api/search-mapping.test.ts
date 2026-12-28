@@ -28,6 +28,11 @@ import {
 const ui: UiFilters = { platform: "instagram", city: "Lahore", niche: "Bridal", followerBand: "10K–100K", minEng: "5%+", minScore: "70+", verifiedOnly: true, contactOnly: true, freshOnly: false, extra: { creatorCountry: "PK" } };
 
 describe("search mapping", () => {
+  // Scope C.5 (28 Dec): Facebook is a filter the server already applies to pages with a recorded audience.
+  it("sends a Facebook platform filter as is", () => {
+    expect(toFilters({ ...ui, platform: "facebook", city: null, niche: null, followerBand: null, minEng: null, minScore: null, extra: {} }).platform).toBe("facebook");
+  });
+
   it("turns the screen's filter state into API filters", () => {
     expect(toFilters(ui)).toEqual({
       platform: "instagram",

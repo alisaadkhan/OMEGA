@@ -4,7 +4,8 @@ import { expandNiche, nicheGroupLabel } from "./niche-groups";
 import type { Creator } from "../components/dashboard/CreatorProfilePanel";
 import type { ContactTrust } from "../components/dashboard/states";
 
-export type UiPlatform = "all" | "instagram" | "tiktok" | "youtube";
+// Facebook (scope C.5): pages added by the creator or staff; a page counts once it has a recorded audience (projection.ts).
+export type UiPlatform = "all" | "instagram" | "tiktok" | "youtube" | "facebook";
 export type UiFilters = {
   platform: UiPlatform;
   city: string | null;

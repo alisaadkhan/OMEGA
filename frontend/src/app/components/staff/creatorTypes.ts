@@ -41,6 +41,8 @@ export const staffCreatorSchema = z.object({
   links: z.array(z.string()).default([]),
   contacts: z.array(z.object({ id: z.string(), kind: z.enum(["email", "phone"]), masked: z.string(), status: z.string(), source: z.string() })).default([]),
   contactReportedWrong: z.boolean().default(false),
+  /** A verified owner claimed one of this creator's accounts (scope C.5 "Claimed" badge). */
+  claimed: z.boolean().default(false),
 });
 export type StaffCreator = z.infer<typeof staffCreatorSchema>;
 /** Days before a trashed creator is erased (API TRASH_KEEP_DAYS). */

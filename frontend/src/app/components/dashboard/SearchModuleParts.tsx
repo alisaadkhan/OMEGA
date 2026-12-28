@@ -17,7 +17,7 @@ import { erLevel, iqLevel } from "../../api/levels";
 import { NICHE_GROUPS, nicheGroupLabel } from "../../api/niche-groups";
 import { PlatformIcon as BrandIcon } from "./PlatformIcon";
 
-export type Platform = "all" | "instagram" | "tiktok" | "youtube";
+export type Platform = "all" | "instagram" | "tiktok" | "youtube" | "facebook";
 export type ViewMode = "grid" | "table";
 export type SortKey = "relevance" | "followers" | "engagement" | "price_low" | "price_high";
 
