@@ -6,8 +6,13 @@ Last updated: 29 Dec 2026.
 ## Overnight run 24-25 Dec: waiting for you (details: `docs/project/OVERNIGHT_RUN_LOG.md`)
 
 All work is on the branch `feat/overnight-2026-12-24`, one commit per checkpoint. On 29 Dec, after every local check
-passed (`docs/project/SEQUENTIAL_RUN_LOG.md`, "Full re-audit … (29 Dec)"), the branch was pushed to GitHub as a branch
-only: nothing was merged, production was not deployed, and the live database was not changed.
+passed (`docs/project/SEQUENTIAL_RUN_LOG.md`, "Full re-audit … (29 Dec)"), the branch was pushed to GitHub (`9a70c86`). **Then, on the owner's
+"then live it" (29 Dec): LIVE.** Backup `backups/live-before-0155-0163-20261229.dump`; migrations 0155–0163 rehearsed
+on a restored copy of that backup, then applied to the live database (163 migrations, all checksums match; users,
+ledger, creators, profiles, suppressions and workspaces unchanged); `9a70c86` deployed to Production with the Vercel
+CLI (`omega-hra2m66zz`, www.mushiniq.com, health OK). Roll back with `vercel rollback` to `omega-jdtpcbw71` (14 Dec)
+if needed; the database change stays (the old code does not use the new tables). Escrow money, AI review and Paddle
+stay off. Next migration: 0164.
 
 - [ ] **Review the branch on GitHub.** Each checkpoint is one commit; the run log lists them. GitHub's CI runs on it
   (it also runs the 4 Meilisearch test files that stay off locally).
