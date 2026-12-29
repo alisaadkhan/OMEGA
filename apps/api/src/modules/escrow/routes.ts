@@ -82,9 +82,10 @@ export function registerDealRoutes(app: FastifyInstance, guards: Guards, d: { db
   });
 
   // ── Either side (same handlers under both prefixes) ─────────────────────────────────────────────────────────────
-  for (const [prefix, who] of [["/v1/deals", brand], ["/v1/creator/deals", creator]] as const) {
+  // Each side keeps its own guard (29 Dec): the creator side must not need a brand workspace.
+  for (const [prefix, who, guard] of [["/v1/deals", brand, write], ["/v1/creator/deals", creator, cwrite]] as const) {
     const step = (path: string, run: (w: Who, orderId: string, body: unknown, req: FastifyRequest) => Promise<unknown>) =>
-      app.post(`${prefix}/:id/${path}`, write, async (req, reply) => {
+      app.post(`${prefix}/:id/${path}`, guard, async (req, reply) => {
         const w = who(req);
         await run(w, id(req), req.body, req);
         return sendOk(reply, workroomSchema, await room(w, id(req)));
@@ -93,7 +94,7 @@ export function registerDealRoutes(app: FastifyInstance, guards: Guards, d: { db
     step("dispute", (w, o, b) => d.deals.dispute(w, o, parseInput(disputeOpenSchema, b)));
     step("changes", (w, o, b) => d.deals.changeRequest(w, o, parseInput(changeRequestSchema, b)));
     step("review", (w, o, b) => { const r = parseInput(reviewSubmitSchema, b); return d.deals.review(w, o, r.rating, r.comment); });
-    app.post(`${prefix}/:id/changes/:changeId/answer`, write, async (req, reply) => {
+    app.post(`${prefix}/:id/changes/:changeId/answer`, guard, async (req, reply) => {
       const w = who(req);
       const p = parseInput(changeParams, req.params);
       await d.deals.answerChange(w, p.id, p.changeId, parseInput(changeAnswerSchema, req.body).answer);

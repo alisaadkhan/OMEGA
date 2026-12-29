@@ -32,8 +32,9 @@ const PUBLIC = new Set([
   "GET /mock-paddle/checkout/:workspaceId/:id",
   "POST /mock-paddle/checkout/:workspaceId/:id/${outcome}",
 ]);
-// cread/cwrite: creator-side routes on the account guard; brandRead: a brand route inside the creator portal (29 Dec).
-const GUARD_NAMES = new Set(["read", "write", "auth", "staffOnly", "cread", "cwrite", "brandRead"]);
+// cread/cwrite: creator-side routes on the account guard; brandRead: a brand route inside the creator portal; guard: the
+// per-side guard of the escrow routes shared by both prefixes (29 Dec).
+const GUARD_NAMES = new Set(["read", "write", "auth", "staffOnly", "cread", "cwrite", "brandRead", "guard"]);
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((f) => {

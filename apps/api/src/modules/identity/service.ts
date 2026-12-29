@@ -77,6 +77,8 @@ export function createIdentityService(db: Db, autoTrial: StartTrial | null, test
     }
     const newlyConfirmed = await confirmEmail(identity, access?.emailConfirmedFor ?? null);
     if (newlyConfirmed && access) await db.withUser(identity.userId, (tx) => repo.recordEmailConfirmed(tx, identity.userId, newlyConfirmed));
+    // The token's address passed the confirmation check above; after an email change it replaces the stored one.
+    if (access && access.email !== identity.email) await db.withUser(identity.userId, (tx) => repo.syncEmail(tx, identity.userId, identity.email));
     return { existing, access, newlyConfirmed };
   }
 

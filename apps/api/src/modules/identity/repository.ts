@@ -23,8 +23,8 @@ export async function lockUser(tx: UserTx | TenantTx, userId: string): Promise<v
 }
 
 /** The person's account status and the address the Auth server confirmed (0089); null before their first workspace. */
-export async function userAccess(tx: UserTx, userId: string): Promise<{ status: string; emailConfirmedFor: string | null; mfaEnabled: boolean; sessionsValidAfter: Date | null } | null> {
-  const [r] = await tx.select({ status: users.status, emailConfirmedFor: users.emailConfirmedFor, mfaEnabled: users.mfaEnabled, sessionsValidAfter: users.sessionsValidAfter }).from(users).where(eq(users.id, userId));
+export async function userAccess(tx: UserTx, userId: string): Promise<{ status: string; email: string; emailConfirmedFor: string | null; mfaEnabled: boolean; sessionsValidAfter: Date | null } | null> {
+  const [r] = await tx.select({ status: users.status, email: users.email, emailConfirmedFor: users.emailConfirmedFor, mfaEnabled: users.mfaEnabled, sessionsValidAfter: users.sessionsValidAfter }).from(users).where(eq(users.id, userId));
   return r ?? null;
 }
 
@@ -34,12 +34,9 @@ export async function recordEmailConfirmed(tx: UserTx | TenantTx, userId: string
 }
 
 /** One active account per email (0164): another identity already using the address is refused, never merged. */
-export async function upsertUser(tx: UserTx | TenantTx, u: { id: string; email: string; displayName: string | null }): Promise<void> {
+async function emailWrite(write: () => Promise<unknown>): Promise<void> {
   try {
-    await tx
-      .insert(users)
-      .values({ id: u.id, email: u.email, displayName: u.displayName })
-      .onConflictDoUpdate({ target: users.id, set: { email: u.email } });
+    await write();
   } catch (err) {
     const e = err as { code?: string; constraint_name?: string; cause?: { code?: string; constraint_name?: string } };
     if ((e.cause?.code ?? e.code) === "23505" && (e.cause?.constraint_name ?? e.constraint_name) === "users_email_key") {
@@ -47,6 +44,21 @@ export async function upsertUser(tx: UserTx | TenantTx, u: { id: string; email: 
     }
     throw err;
   }
+}
+
+export async function upsertUser(tx: UserTx | TenantTx, u: { id: string; email: string; displayName: string | null }): Promise<void> {
+  await emailWrite(() => tx
+    .insert(users)
+    .values({ id: u.id, email: u.email, displayName: u.displayName })
+    .onConflictDoUpdate({ target: users.id, set: { email: u.email } }));
+}
+
+/**
+ * Keeps the stored address equal to the Auth server's (29 Dec): after an email change the old address is released, so
+ * someone else can register it, and the new one is held (0164).
+ */
+export async function syncEmail(tx: UserTx, userId: string, email: string): Promise<void> {
+  await emailWrite(() => tx.update(users).set({ email }).where(eq(users.id, userId)));
 }
 
 /** Marks the person's one free trial as used; false when it already was (they get no second trial). */

@@ -29,7 +29,16 @@ async function setup() {
         const p = people.get(String(req.headers["x-test-user"] ?? ""));
         if (!p) throw new AppError("UNAUTHENTICATED", "Authentication required");
         req.customer = { userId: p.userId, email: p.email, fullName: null, aal: "aal1", signedInAt: p.signedInAt } as never;
+        // No workspace = no brand role (29 Dec): the brand guard refuses, as the real one does for a creator-only person.
+        if (!p.workspaceId) throw new AppError("FORBIDDEN", "This account doesn't use MUSHIN as a brand yet.", { reason: "brand_not_enabled" });
         req.tenant = { userId: p.userId, workspaceId: p.workspaceId, requestId: "req-escrow", role: p.role ?? "owner" };
+      },
+      // The account guard: signed in, no workspace needed (creator-side routes).
+      account: async (req) => {
+        const p = people.get(String(req.headers["x-test-user"] ?? ""));
+        if (!p) throw new AppError("UNAUTHENTICATED", "Authentication required");
+        req.customer = { userId: p.userId, email: p.email, fullName: null, aal: "aal1", signedInAt: p.signedInAt } as never;
+        req.tenant = null as never;
       },
       idempotent: platform.requireIdempotencyKey,
     },
@@ -183,6 +192,33 @@ describe("escrow routes", () => {
     expect([reused.statusCode, reused.json().error.details.reason]).toEqual([409, "reference_used"]);
     expect((await app.inject({ method: "GET", url: "/v1/deals", headers: stranger() })).json().orders).toEqual([]);
     expect((await app.inject({ method: "GET", url: `/v1/deals/${id}`, headers: stranger() })).statusCode).toBe(404);
+  });
+
+  it("a creator with no brand workspace uses every creator-side deal route; the brand prefix still refuses them (29 Dec)", async () => {
+    const { h, app, as } = await setup();
+    const ceo = await h.staffer();
+    await h.liveMoney(ceo);
+    const br = await h.brand();
+    const c = await h.verifiedCreator();
+    const id = await h.deals.createOffer(br.b, h.offer(c.creatorId));
+    await h.deals.accept(c.who, id);
+    await h.fund(br.who, id, ceo);
+    const solo = as("solo-creator", { userId: c.userId, workspaceId: "", email: c.email });
+    const post = (path: string, payload: object) => app.inject({ method: "POST", url: `/v1/creator/deals/${id}/${path}`, headers: solo(`k-${randomUUID()}`), payload });
+    expect((await app.inject({ method: "GET", url: `/v1/creator/deals/${id}`, headers: solo() })).statusCode).toBe(200);
+    const said = await post("messages", { body: "Draft goes up on Friday." });
+    expect(said.statusCode, said.body).toBe(200);
+    const asked = await post("changes", { kind: "deadline", reason: "Need two more days for the shoot.", proposedDeadline: new Date(Date.now() + 9 * 86_400_000).toISOString() });
+    expect([200, 400, 409]).toContain(asked.statusCode);
+    expect(asked.json().error?.details?.reason).not.toBe("brand_not_enabled");
+    const disputed = await post("dispute", { reason: "other", details: "The brand changed the brief after funding." });
+    expect([200, 400, 409]).toContain(disputed.statusCode);
+    expect(disputed.json().error?.details?.reason).not.toBe("brand_not_enabled");
+    const answered = await post(`changes/${randomUUID()}/answer`, { answer: "accept" });
+    expect(answered.json().error?.details?.reason).not.toBe("brand_not_enabled");
+    expect(answered.statusCode).not.toBe(403);
+    const brandSide = await app.inject({ method: "POST", url: `/v1/deals/${id}/messages`, headers: solo(`k-${randomUUID()}`), payload: { body: "x" } });
+    expect([brandSide.statusCode, brandSide.json().error?.details?.reason]).toEqual([403, "brand_not_enabled"]);
   });
 
   it("another creator cannot open the order, read its messages, post in it or see its money (spec section 11)", async () => {

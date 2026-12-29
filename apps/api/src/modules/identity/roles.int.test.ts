@@ -137,6 +137,22 @@ describe("one identity, several roles", () => {
     expect((await ownerQuery<{ n: number }>(`select count(*)::int n from wp.users where lower(email) = 'same@roles.test'`))[0]?.n).toBe(1);
   });
 
+  it("after an email change the stored address follows, the old one is free for someone else, and a taken one is refused", async () => {
+    const p = await signIn("old@roles.test");
+    await p.call("GET", "/v1/me");
+    const moved = await signIn("new@roles.test", p.sub);
+    const r = await moved.call("GET", "/v1/account");
+    expect([r.statusCode, (r.json() as { user: { email: string } }).user?.email]).toEqual([200, "new@roles.test"]);
+    expect((await ownerQuery<{ email: string }>(`select email from wp.users where id = '${p.sub}'`))[0]?.email).toBe("new@roles.test");
+    const newcomer = await signIn("old@roles.test");
+    expect((await newcomer.call("GET", "/v1/account")).statusCode).toBe(200);
+    // Moving onto an address another active account holds is refused, and nothing is overwritten.
+    const clash = await signIn("old@roles.test", p.sub);
+    const refused = await clash.call("GET", "/v1/account");
+    expect([refused.statusCode, refused.json().error?.details?.reason]).toEqual([409, "email_in_use"]);
+    expect((await ownerQuery<{ email: string }>(`select email from wp.users where id = '${p.sub}'`))[0]?.email).toBe("new@roles.test");
+  });
+
   it("roles are read from the database on every call (a refreshed session sees changes; the browser says nothing)", async () => {
     const p = await signIn();
     await becomeCreator(p);
