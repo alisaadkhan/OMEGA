@@ -29,6 +29,9 @@ const RECEIPT_MAX = 2_621_440;
 export function registerDealRoutes(app: FastifyInstance, guards: Guards, d: { db: Db; deals: Deals; payouts: Payouts }): void {
   const read = { preHandler: guards.customer };
   const write = { preHandler: [guards.customer, guards.idempotent] };
+  // The creator side acts as the person, never in a brand workspace (roles, 29 Dec).
+  const cread = { preHandler: guards.account ?? guards.customer };
+  const cwrite = { preHandler: [guards.account ?? guards.customer, guards.idempotent] };
   const customer = (req: FastifyRequest) => {
     if (!req.customer) throw new AppError("UNAUTHENTICATED", "Authentication required");
     return req.customer;
@@ -99,7 +102,7 @@ export function registerDealRoutes(app: FastifyInstance, guards: Guards, d: { db
   }
 
   // ── Creator ─────────────────────────────────────────────────────────────────────────────────────────────────────
-  app.get("/v1/creator/deals", read, async (req, reply) => {
+  app.get("/v1/creator/deals", cread, async (req, reply) => {
     const userId = customer(req).userId;
     return sendOk(reply, orderListSchema, await d.db.withSystem(async (tx) => {
       const c = await creatorsOf(tx, userId);
@@ -107,9 +110,9 @@ export function registerDealRoutes(app: FastifyInstance, guards: Guards, d: { db
       return { liveMoney: (await readPolicy(tx)).live_money_enabled, orders: await summaries(tx, rows, "creator") };
     }));
   });
-  app.get("/v1/creator/deals/:id", read, async (req, reply) => sendOk(reply, workroomSchema, await room(creator(req), id(req))));
+  app.get("/v1/creator/deals/:id", cread, async (req, reply) => sendOk(reply, workroomSchema, await room(creator(req), id(req))));
   const creatorStep = (path: string, run: (w: Who, orderId: string, body: unknown) => Promise<unknown>) =>
-    app.post(`/v1/creator/deals/:id/${path}`, write, async (req, reply) => {
+    app.post(`/v1/creator/deals/:id/${path}`, cwrite, async (req, reply) => {
       const w = creator(req);
       await run(w, id(req), req.body);
       return sendOk(reply, workroomSchema, await room(w, id(req)));
@@ -122,10 +125,10 @@ export function registerDealRoutes(app: FastifyInstance, guards: Guards, d: { db
 
   // ── Custom offers (scope C.4.7, 0162): creator proposes, brand declines or accepts (accept creates the order) ──────
   const approachQuery = z.object({ approachId: z.uuid().optional() });
-  app.get("/v1/creator/offers", read, async (req, reply) => sendOk(reply, customOfferListSchema, await d.deals.creatorOffers(customer(req).userId)));
-  app.post("/v1/creator/offers", write, async (req, reply) =>
+  app.get("/v1/creator/offers", cread, async (req, reply) => sendOk(reply, customOfferListSchema, await d.deals.creatorOffers(customer(req).userId)));
+  app.post("/v1/creator/offers", cwrite, async (req, reply) =>
     sendOk(reply, customOfferListSchema, await d.deals.sendCustomOffer(customer(req).userId, parseInput(customOfferCreateSchema, req.body)), 201));
-  app.post("/v1/creator/offers/:id/withdraw", write, async (req, reply) => sendOk(reply, customOfferListSchema, await d.deals.withdrawCustomOffer(customer(req).userId, id(req))));
+  app.post("/v1/creator/offers/:id/withdraw", cwrite, async (req, reply) => sendOk(reply, customOfferListSchema, await d.deals.withdrawCustomOffer(customer(req).userId, id(req))));
   app.get("/v1/deals/offers", read, async (req, reply) =>
     sendOk(reply, customOfferListSchema, await d.deals.brandOffers(brandCtx(req), parseInput(approachQuery, req.query).approachId ?? null)));
   app.post("/v1/deals/offers/:id/decline", write, async (req, reply) => sendOk(reply, customOfferListSchema, await d.deals.declineCustomOffer(brandCtx(req), id(req))));
@@ -135,7 +138,7 @@ export function registerDealRoutes(app: FastifyInstance, guards: Guards, d: { db
   });
 
   // ── Payouts ─────────────────────────────────────────────────────────────────────────────────────────────────────
-  app.get("/v1/payouts", read, async (req, reply) => sendOk(reply, payoutsSummarySchema, await d.payouts.summary(customer(req))));
-  app.post("/v1/payouts/methods", write, async (req, reply) => sendOk(reply, payoutsSummarySchema, await d.payouts.addMethod(customer(req), parseInput(addPayoutMethodSchema, req.body))));
-  app.post("/v1/payouts/methods/revoke", write, async (req, reply) => sendOk(reply, payoutsSummarySchema, await d.payouts.revokeMethod(customer(req))));
+  app.get("/v1/payouts", cread, async (req, reply) => sendOk(reply, payoutsSummarySchema, await d.payouts.summary(customer(req))));
+  app.post("/v1/payouts/methods", cwrite, async (req, reply) => sendOk(reply, payoutsSummarySchema, await d.payouts.addMethod(customer(req), parseInput(addPayoutMethodSchema, req.body))));
+  app.post("/v1/payouts/methods/revoke", cwrite, async (req, reply) => sendOk(reply, payoutsSummarySchema, await d.payouts.revokeMethod(customer(req))));
 }

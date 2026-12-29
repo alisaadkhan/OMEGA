@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BarChart3, BriefcaseBusiness, FileText, Handshake, Home, LogOut, MessageSquare, Settings as SettingsIcon, Tag, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { BarChart3, BriefcaseBusiness, Handshake, Home, LogOut, MessageSquare, Settings as SettingsIcon, Tag, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import { CREATOR_AGREEMENT_VERSION, type CreatorStudio } from "@mushin/contracts";
 import { useAcceptAgreement, useCreatorPortalData, useCreatorStudio } from "../../api/creator";
 import { useAuth } from "../../auth/AuthContext";
@@ -10,6 +10,7 @@ import { DemographicsEditor, PortfolioEditor, ProfileEditor, RatesEditor } from 
 import { CreatorSettings, Messages } from "./PortalInbox";
 import { Orders } from "../orders/Orders";
 import { Payouts } from "./Payouts";
+import { RoleLinks } from "../dashboard/BrandHome";
 import { BTN_CYAN, BTN_PRIMARY, Note, Section, errorText } from "./parts";
 import { MISSING_COPY } from "./copy";
 import { creatorPath, creatorRoute, pendingClaimToken, saveRole, takeClaimTokenFromAddress, type CreatorRoute, type CreatorView } from "./views";
@@ -125,7 +126,6 @@ export function CreatorPortal({ onBrand, onExit }: { onBrand: () => void; onExit
   else if (view === "settings") body = <CreatorSettings studio={s} />;
   else body = <Editors view={view ?? "home"} studio={s} />;
 
-  const switchToBrand = () => { saveRole("brand"); onBrand(); };
   const unread = s?.unreadMessages ?? 0;
   const items = NAV.map((n) => ({ ...n, active: view === n.id || (n.id === "home" && route.kind !== "portal") }));
   return (
@@ -140,7 +140,7 @@ export function CreatorPortal({ onBrand, onExit }: { onBrand: () => void; onExit
               <div className="text-lg font-extrabold tracking-tight">MUSHIN</div>
               <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#06B6D4]">For creators</div>
             </div>
-            <button type="button" onClick={switchToBrand} className="rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-slate-200 ring-1 ring-white/15 hover:bg-white/10 md:hidden">Brand dashboard</button>
+            <div className="flex gap-2 md:hidden"><RoleLinks current="creator" onBrand={onBrand} className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold text-slate-200 ring-1 ring-white/15 hover:bg-white/10" /></div>
           </div>
           <nav aria-label="Creator portal" className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:overflow-visible md:pb-0">
             {items.map((n) => (
@@ -152,7 +152,8 @@ export function CreatorPortal({ onBrand, onExit }: { onBrand: () => void; onExit
             ))}
           </nav>
           <div className="hidden space-y-2 p-3 md:block">
-            <button type="button" onClick={switchToBrand} className={`${BTN_CYAN} w-full`}><FileText className="h-4 w-4" aria-hidden />Brand dashboard</button>
+            {/* The other sides of this account, as the server reports them (roles, 29 Dec). */}
+            <RoleLinks current="creator" onBrand={onBrand} className={`${BTN_CYAN} w-full`} />
             <button type="button" onClick={() => { void logout(); onExit(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-semibold text-slate-300 hover:bg-white/5 hover:text-white"><LogOut className="h-4 w-4" aria-hidden />Sign out</button>
           </div>
         </aside>

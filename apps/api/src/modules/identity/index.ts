@@ -1,9 +1,10 @@
 import type { Db } from "@mushin/db";
 import type { DeleteIdentity, TwoStepStatus, VerifyEmail } from "../../auth/auth-admin";
-import type { ResolveTenant } from "../../auth/customer-guard";
+import type { ResolveAccount, ResolveTenant } from "../../auth/customer-guard";
 import type { AppModule } from "../../http/types";
 import { createPrivacyService } from "./privacy";
 import { registerIdentityRoutes } from "./routes";
+import { registerAccountRoutes } from "./account-routes";
 import { registerPrivacyRoutes } from "./privacy-routes";
 import { createIdentityService, type StartTestingAllowance, type StartTrial } from "./service";
 
@@ -29,7 +30,7 @@ export function createIdentityModule(o: {
   onIdentityDeleteFailed?: (userId: string) => void;
   onWorkspaceErased?: (workspaceId: string) => Promise<void>;
   onAccountDeleted?: (userId: string) => Promise<void>;
-}): { resolveTenant: ResolveTenant; module: AppModule } {
+}): { resolveTenant: ResolveTenant; resolveAccount: ResolveAccount; module: AppModule } {
   const service = createIdentityService(o.db, o.autoTrial, o.testingAllowance ?? null, o.verifyEmail ?? null);
   const privacy = createPrivacyService({
     db: o.db,
@@ -40,10 +41,12 @@ export function createIdentityModule(o: {
   });
   return {
     resolveTenant: service.resolveTenant,
+    resolveAccount: service.resolveAccount,
     module: {
       name: "identity",
       register: (app, guards) => {
         registerIdentityRoutes(app, guards, service, o.db, o.twoStepStatus ?? null);
+        registerAccountRoutes(app, guards, service, o.db, o.twoStepStatus ?? null, (o.verifyEmail ?? null) !== null);
         registerPrivacyRoutes(app, guards, privacy);
       },
     },

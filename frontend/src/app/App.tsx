@@ -22,6 +22,10 @@ import { navigate, onRouteChange, routePath } from "./lib/route";
 import { Unsubscribe } from "./components/public/Unsubscribe";
 
 import { TwoStepGate } from "./components/auth/TwoStepGate";
+import { BrandHome } from "./components/dashboard/BrandHome";
+import { accountResponseSchema } from "@mushin/contracts";
+import { apiRequest } from "./api/client";
+import { landingSide } from "./api/account";
 import { creatorRoute, pendingClaimToken, readRole, saveRole, takeClaimTokenFromAddress } from "./components/creator/views";
 
 // Loaded on demand (audit UX-04): visitors to the landing page do not download the dashboard or the staff console.
@@ -95,12 +99,16 @@ function Shell() {
 
   const goPrimary = () => setRoute(user ? "dashboard" : "signup");
   // Owner, 7 Dec: every form needs a signed-in account. A visitor sent to sign in from the trial form comes back to it.
-  const afterAuth = () => {
+  const afterAuth = async () => {
     const back = localStorage.getItem(AFTER_AUTH_KEY);
     localStorage.removeItem(AFTER_AUTH_KEY);
     if (back === "free-trial") return setRoute("free-trial");
-    // Signed in as a creator (the sign-in page's switch, or a claim link): the creator portal, back to the claim if one waits.
-    if (readRole() === "creator") {
+    // Roles come from the server (29 Dec): a creator-only account opens the creator portal on any device; an account with
+    // both opens the side last used here. The saved side is only a preference; it never grants anything.
+    const account = await apiRequest("/v1/account", accountResponseSchema).catch(() => undefined);
+    const side = pendingClaimToken() ? "creator" : landingSide(account, readRole());
+    saveRole(side);
+    if (side === "creator") {
       navigate(pendingClaimToken() ? "creator/claim" : "creator");
       return setRoute("creator");
     }
@@ -194,7 +202,7 @@ function Shell() {
         {route === "dashboard" && (
           <motion.div key="dashboard" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}>
             <Suspense fallback={<Loading />}>
-              <TwoStepGate><Dashboard onExit={() => setRoute("landing")} /></TwoStepGate>
+              <TwoStepGate><BrandHome><Dashboard onExit={() => setRoute("landing")} /></BrandHome></TwoStepGate>
             </Suspense>
           </motion.div>
         )}

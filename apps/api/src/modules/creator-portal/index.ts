@@ -74,8 +74,10 @@ export function createCreatorPortalModule(o: ClaimDeps & { requireStaff: (a: Sta
   const module: AppModule = {
     name: "creator-portal",
     register(app, guards) {
-      const read = { preHandler: guards.customer };
-      const write = { preHandler: [guards.customer, guards.idempotent] };
+      // The creator portal acts as the person (roles, 29 Dec): opening it never creates a brand workspace.
+      const read = { preHandler: guards.account ?? guards.customer };
+      const write = { preHandler: [guards.account ?? guards.customer, guards.idempotent] };
+      const brandRead = { preHandler: guards.customer };
 
       app.get("/v1/creator/studio", read, async (req, reply) => sendOk(reply, creatorStudioSchema, await claims.studio(who(req))));
       app.post("/v1/creator/account", write, async (req, reply) => {
@@ -169,7 +171,7 @@ export function createCreatorPortalModule(o: ClaimDeps & { requireStaff: (a: Sta
       });
 
       // Brand side: what a creator published, for a creator this account may see (same rule as the profile page).
-      app.get("/v1/creators/:id/marketplace", read, async (req, reply) => {
+      app.get("/v1/creators/:id/marketplace", brandRead, async (req, reply) => {
         const creatorId = parseInput(idParams, req.params).id;
         const ctx = tenantOf(req);
         const visible = await o.db.withTenant({ userId: ctx.userId, workspaceId: ctx.workspaceId }, async (tx) => (await isVisibleCreator(tx, creatorId)) && !(await lockedForWorkspace(tx, creatorId, new Date())));

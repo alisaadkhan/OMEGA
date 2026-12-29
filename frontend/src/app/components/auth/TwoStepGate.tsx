@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ShieldCheck } from "lucide-react";
 import { supabase } from "../../lib/supabase";
-import { meResponseSchema } from "@mushin/contracts";
-import { apiRequest, TWO_STEP_REQUIRED_EVENT } from "../../api/client";
+import { TWO_STEP_REQUIRED_EVENT } from "../../api/client";
+import { syncTwoStep } from "../../api/account";
 import { navigate } from "../../lib/route";
 
 /**
@@ -50,7 +50,7 @@ export function TwoStepGate({ children }: { children: ReactNode }) {
     setState("ok");
     // The account has an authenticator: make sure the API enforces it too, even if it was set up outside MUSHIN
     // (audit 2026-11-17, finding 3). The API reads the Auth server's own record; a failure here changes nothing.
-    await apiRequest("/v1/me/two-step/sync", meResponseSchema, { method: "POST" }).catch(() => undefined);
+    await syncTwoStep().catch(() => undefined);
     void qc.invalidateQueries();
   }
 

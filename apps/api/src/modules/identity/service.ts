@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import type { Db, TenantTx } from "@mushin/db";
 import { AppError, type TenantContext } from "@mushin/core";
 import type { VerifyEmail } from "../../auth/auth-admin";
@@ -56,7 +57,11 @@ export function createIdentityService(db: Db, autoTrial: StartTrial | null, test
     return record.email;
   }
 
-  async function resolveTenant(identity: CustomerIdentity, requestId: string, requested?: string, opts?: { twoStepExempt?: boolean }): Promise<TenantContext> {
+  /**
+   * The checks every signed-in request passes, whichever role it acts in: deleted, suspended, password reset, two-step
+   * sign-in, confirmed email. Returns the membership asked for (or the oldest), the account row and a new confirmation.
+   */
+  async function checkAccess(identity: CustomerIdentity, requested: string | undefined, opts?: { twoStepExempt?: boolean }) {
     const { existing, access } = await db.withUser(identity.userId, async (tx) => ({ existing: await repo.findMembership(tx, identity.userId, requested), access: await repo.userAccess(tx, identity.userId) }));
     // A deleted account stays deleted: signing in again does not bring it (or a fresh workspace) back.
     if (access?.status === "deleted") throw new AppError("FORBIDDEN", "This account was deleted.", { reason: "account_deleted" });
@@ -72,6 +77,30 @@ export function createIdentityService(db: Db, autoTrial: StartTrial | null, test
     }
     const newlyConfirmed = await confirmEmail(identity, access?.emailConfirmedFor ?? null);
     if (newlyConfirmed && access) await db.withUser(identity.userId, (tx) => repo.recordEmailConfirmed(tx, identity.userId, newlyConfirmed));
+    return { existing, access, newlyConfirmed };
+  }
+
+  /**
+   * Roles (29 Dec): one sign-in identity can hold a brand role (a workspace membership), a creator role (a
+   * creator.accounts row) and nothing else; staff are separate accounts (staff.staff_users). Account-level requests
+   * (the creator portal, /v1/account) pass the same checks but never create a workspace: only the person's own wp.users
+   * row is made, once.
+   */
+  async function resolveAccount(identity: CustomerIdentity, _requestId: string, opts?: { twoStepExempt?: boolean }): Promise<void> {
+    const { access, newlyConfirmed } = await checkAccess(identity, undefined, opts);
+    if (access) return;
+    await db.withUser(identity.userId, async (tx) => {
+      await repo.lockUser(tx, identity.userId);
+      await repo.upsertUser(tx, { id: identity.userId, email: identity.email, displayName: identity.fullName });
+      if (newlyConfirmed) await repo.recordEmailConfirmed(tx, identity.userId, newlyConfirmed);
+    });
+  }
+
+  /** True when this identity already uses the creator portal (it holds a creator account). */
+  const isCreator = (userId: string) => db.withSystem(async (tx) => (await tx.execute(sql`select 1 from creator.accounts where user_id = ${userId}`)).length > 0);
+
+  async function resolveTenant(identity: CustomerIdentity, requestId: string, requested?: string, opts?: { twoStepExempt?: boolean; enableBrand?: boolean }): Promise<TenantContext> {
+    const { existing, access, newlyConfirmed } = await checkAccess(identity, requested, opts);
     if (existing) return { requestId, userId: identity.userId, ...existing };
     // A workspace was asked for and this person is not (or no longer) a member: refuse, never switch silently to
     // another workspace (audit SEC-04). The client drops its stale selection and asks again without one.
@@ -79,6 +108,11 @@ export function createIdentityService(db: Db, autoTrial: StartTrial | null, test
       throw new AppError("FORBIDDEN", "You don't have access to that team (any more). Choose another team.", { reason: "workspace_access_denied", workspaceId: requested });
     }
 
+    // A creator gets a brand workspace (and its trial) only when they ask for one (POST /v1/account/brand), never as a
+    // side effect of opening a brand page; a person without a creator account gets one on first visit, as before.
+    if (!opts?.enableBrand && (await isCreator(identity.userId))) {
+      throw new AppError("FORBIDDEN", "This account doesn't use MUSHIN as a brand yet.", { reason: "brand_not_enabled" });
+    }
     const workspaceId = randomUUID();
     // Checked before the transaction, so no lock is held during the call to the Auth server.
     const verified = testingAllowance ? await emailVerified(identity.userId) : false;
@@ -112,5 +146,8 @@ export function createIdentityService(db: Db, autoTrial: StartTrial | null, test
     return db.withTenant(ctx, (tx) => repo.getMe(tx, ctx));
   }
 
-  return { resolveTenant, getMe };
+  /** Turns on the brand role for this identity: provisions its own workspace (idempotent; one trial per person). */
+  const enableBrand = (identity: CustomerIdentity, requestId: string) => resolveTenant(identity, requestId, undefined, { enableBrand: true });
+
+  return { resolveTenant, resolveAccount, enableBrand, getMe };
 }

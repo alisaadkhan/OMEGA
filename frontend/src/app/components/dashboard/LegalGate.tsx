@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { meResponseSchema } from "@mushin/contracts";
-import { apiRequest } from "../../api/client";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { acceptTerms, useAccount } from "../../api/account";
 import { takeRememberedAcceptance } from "../../api/legal";
-import { useAuth } from "../../auth/AuthContext";
 import { motion } from "motion/react";
 import { Alert } from "../../ui/kit";
 
@@ -12,14 +10,15 @@ import { Alert } from "../../ui/kit";
  * which version and when. A choice made on the sign-up form is recorded automatically; otherwise this asks.
  */
 export function LegalGate() {
-  const { status } = useAuth();
   const qc = useQueryClient();
-  const me = useQuery({ queryKey: ["me"], queryFn: () => apiRequest("/v1/me", meResponseSchema), enabled: status === "signedIn" });
+  // Per person, not per dashboard (29 Dec): the creator portal and the brand dashboard share one acceptance, and reading
+  // it never sets up a brand workspace.
+  const me = useAccount();
   const [agreed, setAgreed] = useState(false);
   const autoTried = useRef(false);
   const accept = useMutation({
-    mutationFn: (version: string) => apiRequest("/v1/me/legal-acceptance", meResponseSchema, { method: "POST", body: { version } }),
-    onSuccess: (data) => qc.setQueryData(["me"], data),
+    mutationFn: acceptTerms,
+    onSuccess: (data) => { qc.setQueryData(["account"], data); void qc.invalidateQueries({ queryKey: ["me"] }); },
   });
   const legal = me.data?.legal;
   const needed = !!legal && legal.acceptedVersion !== legal.currentVersion;

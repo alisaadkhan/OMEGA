@@ -15,7 +15,7 @@ import { createLogger, type TenantContext } from "@mushin/core";
 import type { Db } from "@mushin/db";
 import { createTestDatabase, ownerQuery } from "@mushin/db/testing";
 import { FixtureScraper, FixtureWebSearch, MemoryStorage, MockLlm, MockPayments, scraperFixture, UnavailableSearchIndex, type ScrapeRequest, type WebQuery, type WebResult } from "@mushin/integrations";
-import { createCustomerGuard } from "../auth/customer-guard";
+import { createAccountGuard, createCustomerGuard } from "../auth/customer-guard";
 import { createCustomerTokenVerifier } from "../auth/customer-token";
 import { MemoryRateLimiter } from "../rate-limit/memory";
 import type { RateLimitBuckets } from "../rate-limit/types";
@@ -175,7 +175,11 @@ export async function buildApi(o: { fixtures?: Partial<Fixtures>; buckets?: Rate
   const profileRunner = createDiscoveryRunner({ db, billing, pipeline, logger });
   const iss = await createTestIssuer();
   const app = await buildTestApp({
-    guards: { customer: createCustomerGuard({ verify: createCustomerTokenVerifier(iss), resolveTenant: identity.resolveTenant, limiter }), idempotent: platform.requireIdempotencyKey },
+    guards: {
+      customer: createCustomerGuard({ verify: createCustomerTokenVerifier(iss), resolveTenant: identity.resolveTenant, limiter }),
+      idempotent: platform.requireIdempotencyKey,
+      account: createAccountGuard({ verify: createCustomerTokenVerifier(iss), resolveAccount: identity.resolveAccount, limiter }),
+    },
     modules: [platform.module, identity.module, createBillingModule({ service: billing, payments, appUrl: "http://localhost:5173" }), createCreatorsModule({ service: creators, limiter }), createDiscoveryModule({ service: discovery, limiter })],
   });
 

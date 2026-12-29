@@ -34,20 +34,24 @@ export function storableBody(payload: unknown): { ok: true; body: unknown } | { 
 
 export function createIdempotency(db: Db, ttlHours: number) {
   const requireIdempotencyKey: PreHandler = async (req, reply) => {
-    const tenant = tenantOf(req);
+    // Brand requests keep keys per workspace; account-level requests (creator portal) per person. Ids are random
+    // UUIDs, so a person's id never names a workspace's keys.
+    const userId = req.tenant?.userId ?? req.customer?.userId;
+    const scope = req.tenant ? tenantOf(req).workspaceId : req.customer?.userId;
+    if (!userId || !scope) throw new AppError("UNAUTHENTICATED", "Authentication required");
     const key = req.headers["idempotency-key"];
     if (typeof key !== "string" || !KEY.test(key)) {
       throw new AppError("VALIDATION_FAILED", "Idempotency-Key header is required (8-200 characters: letters, digits, . _ : -)");
     }
-    const hash = requestHash({ userId: tenant.userId, method: req.method, route: req.routeOptions.url, body: req.body ?? null });
-    const outcome = await db.withSystem((tx) => repo.claimKey(tx, { workspaceId: tenant.workspaceId, key, hash, ttlHours }));
+    const hash = requestHash({ userId, method: req.method, route: req.routeOptions.url, body: req.body ?? null });
+    const outcome = await db.withSystem((tx) => repo.claimKey(tx, { workspaceId: scope, key, hash, ttlHours }));
     if (outcome.kind === "mismatch") throw new AppError("IDEMPOTENCY_KEY_REUSED", "This Idempotency-Key was already used with a different request");
     if (outcome.kind === "in_progress") throw new AppError("CONFLICT", "A request with this Idempotency-Key is still being processed");
     if (outcome.kind === "replay") {
       void reply.header("idempotent-replayed", "true");
       return reply.status(outcome.status).send(outcome.body);
     }
-    req.idempotency = { workspaceId: tenant.workspaceId, key };
+    req.idempotency = { workspaceId: scope, key };
     return undefined;
   };
 

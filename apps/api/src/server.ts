@@ -7,7 +7,7 @@ import { createDatabase, createDbProviderCallSink, llmSpendSince, providerPaused
 import { createAiReviewProvider, createLlm, renewGmailWatch, createObjectStorage, createProfileScraper, createPayments, createSearchIndex, MockEmailProvider, notifyEmailProvider, pausableLlm, ResendEmailProvider } from "@mushin/integrations";
 import { buildApp } from "./app";
 import { createSupabaseEmailVerification, createSupabaseIdentityDeletion, createSupabasePasswordSet, createSupabaseTwoStepStatus } from "./auth/auth-admin";
-import { createCustomerGuard } from "./auth/customer-guard";
+import { createAccountGuard, createCustomerGuard } from "./auth/customer-guard";
 import { createCustomerTokenVerifier, remoteJwks } from "./auth/customer-token";
 import { searchReadiness } from "./http/health";
 import { createHumanCheck } from "./http/turnstile";
@@ -257,13 +257,21 @@ const alertNotifier = createAlertNotifier({
   environment: `${config.nodeEnv} ${new URL(config.appUrl).host}`,
   logger,
 });
+// One verifier (one cached key set) for both guards.
+const verifyCustomer = createCustomerTokenVerifier({ issuer: config.auth.issuer, audience: config.auth.audience, keys: remoteJwks(config.auth.jwksUri) });
 const guards: Guards = {
   customer: createCustomerGuard({
-    verify: createCustomerTokenVerifier({ issuer: config.auth.issuer, audience: config.auth.audience, keys: remoteJwks(config.auth.jwksUri) }),
+    verify: verifyCustomer,
     resolveTenant: identity.resolveTenant,
     limiter,
   }),
   idempotent: platform.requireIdempotencyKey,
+  // Creator portal and /v1/account: the same sign-in checks, no brand workspace (29 Dec).
+  account: createAccountGuard({
+    verify: verifyCustomer,
+    resolveAccount: identity.resolveAccount,
+    limiter,
+  }),
 };
 
 const app = await buildApp({

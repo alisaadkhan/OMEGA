@@ -1,6 +1,6 @@
 import { asc, eq, sql } from "drizzle-orm";
 import { users, workspaceMembers, workspaces, type TenantTx, type UserTx } from "@mushin/db";
-import type { WorkspaceRole } from "@mushin/core";
+import { AppError, type WorkspaceRole } from "@mushin/core";
 
 export type Membership = { workspaceId: string; role: WorkspaceRole };
 
@@ -18,7 +18,7 @@ export async function findMembership(tx: UserTx | TenantTx, userId: string, requ
 }
 
 /** Serializes provisioning per user inside the current transaction. */
-export async function lockUser(tx: TenantTx, userId: string): Promise<void> {
+export async function lockUser(tx: UserTx | TenantTx, userId: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`);
 }
 
@@ -33,11 +33,20 @@ export async function recordEmailConfirmed(tx: UserTx | TenantTx, userId: string
   await tx.update(users).set({ emailConfirmedAt: new Date(), emailConfirmedFor: email }).where(eq(users.id, userId));
 }
 
-export async function upsertUser(tx: TenantTx, u: { id: string; email: string; displayName: string | null }): Promise<void> {
-  await tx
-    .insert(users)
-    .values({ id: u.id, email: u.email, displayName: u.displayName })
-    .onConflictDoUpdate({ target: users.id, set: { email: u.email } });
+/** One active account per email (0164): another identity already using the address is refused, never merged. */
+export async function upsertUser(tx: UserTx | TenantTx, u: { id: string; email: string; displayName: string | null }): Promise<void> {
+  try {
+    await tx
+      .insert(users)
+      .values({ id: u.id, email: u.email, displayName: u.displayName })
+      .onConflictDoUpdate({ target: users.id, set: { email: u.email } });
+  } catch (err) {
+    const e = err as { code?: string; constraint_name?: string; cause?: { code?: string; constraint_name?: string } };
+    if ((e.cause?.code ?? e.code) === "23505" && (e.cause?.constraint_name ?? e.constraint_name) === "users_email_key") {
+      throw new AppError("CONFLICT", "This email is already used by another MUSHIN account. Sign in with that account instead.", { reason: "email_in_use" }, { cause: err });
+    }
+    throw err;
+  }
 }
 
 /** Marks the person's one free trial as used; false when it already was (they get no second trial). */

@@ -1,7 +1,6 @@
 import { motion } from "motion/react";
-import { BadgeCheck, Bookmark, CreditCard, Handshake, LayoutDashboard, LifeBuoy, LogOut, Megaphone, Search, Settings } from "lucide-react";
-import { navigate } from "../../lib/route";
-import { saveRole } from "../creator/views";
+import { Bookmark, CreditCard, Handshake, LayoutDashboard, LifeBuoy, LogOut, Megaphone, Search, Settings } from "lucide-react";
+import { RoleLinks } from "./BrandHome";
 import { useBillingSummary } from "../../api/billing";
 import { useAuth } from "../../auth/AuthContext";
 import { useNotifications } from "../../api/notifications";
@@ -91,10 +90,8 @@ export function Sidebar({ view, setView, onExit }: Props) {
             <span className="h-2 w-2 rounded-full bg-cyan-soft shadow-[0_0_8px_#57dffe]" />
           </button>
         )}
-        {/* The same account can also be a creator (Stage 2): switches to the creator portal. */}
-        <button onClick={() => { saveRole("creator"); navigate("creator"); }} className={foot}>
-          <BadgeCheck className="h-4 w-4" /> Creator portal
-        </button>
+        {/* The same account can also be a creator (roles, 29 Dec): the switch, named from the server's answer. */}
+        <RoleLinks current="brand" className={foot} />
         <button onClick={() => { void logout(); onExit?.(); }} className={foot}>
           <LogOut className="h-4 w-4" /> Sign out
         </button>

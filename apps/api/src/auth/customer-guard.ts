@@ -17,26 +17,44 @@ declare module "fastify" {
 export type ResolveTenant = (identity: CustomerIdentity, requestId: string, workspaceId?: string, opts?: { twoStepExempt?: boolean }) => Promise<TenantContext>;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export type ResolveAccount = (identity: CustomerIdentity, requestId: string, opts?: { twoStepExempt?: boolean }) => Promise<void>;
+
+/** The signed-in person, checked and rate-limited as for every customer route; no workspace (see Guards.account). */
+export function createAccountGuard(o: { verify: CustomerTokenVerifier; resolveAccount: ResolveAccount; limiter: RateLimiter }): PreHandler {
+  return async (req) => {
+    const identity = await signedIn(req, o.verify, o.limiter);
+    req.customer = identity;
+    req.tenant = null;
+    const exempt = (req.routeOptions.config as { twoStepExempt?: boolean } | undefined)?.twoStepExempt === true;
+    await o.resolveAccount(identity, req.id, exempt ? { twoStepExempt: true } : undefined);
+  };
+}
+
+async function signedIn(req: FastifyRequest, verify: CustomerTokenVerifier, limiter: RateLimiter): Promise<CustomerIdentity> {
+  const token = bearerToken(req);
+  if (!token) throw new AppError("UNAUTHENTICATED", "Authentication required");
+  let identity: CustomerIdentity;
+  try {
+    identity = await verify(token);
+  } catch (err) {
+    // These routes skip the per-IP bucket for signed-in requests, so a rejected token is charged to the address like
+    // an anonymous request: a flood of forged tokens is limited exactly as before.
+    const ip = await limiter.limit("ip", req.ip);
+    if (!ip.allowed) throw rateLimitError(ip.retryAfterSeconds);
+    throw err;
+  }
+  const r = await limiter.limit("user", identity.userId);
+  if (!r.allowed) throw rateLimitError(r.retryAfterSeconds);
+  return identity;
+}
+
 export function createCustomerGuard(o: {
   verify: CustomerTokenVerifier;
   resolveTenant: ResolveTenant;
   limiter: RateLimiter;
 }): PreHandler {
   return async (req, reply) => {
-    const token = bearerToken(req);
-    if (!token) throw new AppError("UNAUTHENTICATED", "Authentication required");
-    let identity: CustomerIdentity;
-    try {
-      identity = await o.verify(token);
-    } catch (err) {
-      // These routes skip the per-IP bucket for signed-in requests, so a rejected token is charged to the address like
-      // an anonymous request: a flood of forged tokens is limited exactly as before.
-      const ip = await o.limiter.limit("ip", req.ip);
-      if (!ip.allowed) throw rateLimitError(ip.retryAfterSeconds);
-      throw err;
-    }
-    const r = await o.limiter.limit("user", identity.userId);
-    if (!r.allowed) throw rateLimitError(r.retryAfterSeconds);
+    const identity = await signedIn(req, o.verify, o.limiter);
     req.customer = identity;
     const asked = req.headers["x-workspace-id"];
     if (asked !== undefined && (typeof asked !== "string" || !UUID.test(asked))) {
