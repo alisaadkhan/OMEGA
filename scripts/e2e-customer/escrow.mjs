@@ -236,8 +236,8 @@ await part("brand", "the brand approves and reviews", b, async () => {
   await b.getByRole("button", { name: "Leave a review" }).click();
   const d = b.getByRole("dialog", { name: "Leave a review" });
   await d.getByRole("radio", { name: "5 stars" }).click();
-  await d.getByLabel(/^Your review/).fill("Great work. Call me on 0300 1234567 for the next one.");
-  await d.getByRole("button", { name: "Leave a review" }).click();
+  await d.getByLabel(/^Comment/).fill("Great work. Call me on 0300 1234567 for the next one.");
+  await d.getByRole("button", { name: "Send review" }).click();
   check("brand", "the review is saved with the phone number hidden", await visible(b.getByText(/\[phone hidden\]/)) && !sql(`select comment from escrow.order_reviews where order_id = '${orderId}'`).includes("1234567"));
   const inv = sql(`select string_agg(kind, ',' order by kind) from escrow.order_invoices where order_id = '${orderId}'`);
   check("brand", "MUSHIN issued the deposit receipt, the commission invoice and the creator's statement", inv === "commission_invoice,creator_statement,deposit_receipt", inv);
@@ -307,6 +307,106 @@ await part("payouts", "the creator adds a payout method", cm, async () => {
   const r2 = await api("owner", "POST", "/v1/deals", body, replayKey);
   check("security", "a retried offer with the same Idempotency-Key creates one order", r1.status === 201 && r2.status === 201 && r1.json?.order?.id === r2.json?.order?.id && sql(`select count(*) from escrow.orders where contract_snapshot->>'title' = '${TITLE} retry'`) === "1");
 }
+
+// ── 10. Double-blind reviews (0165, 7ca0003): sealed, window lock, mutual reveal, one reply, report, brand profile ──
+// The exact order: "<title> retry" (section 9) would match a plain title search too.
+async function openExact(p, path) {
+  await p.goto(`${APP}/${path}`);
+  await p.locator("li button", { has: p.getByText(TITLE, { exact: true }) }).first().click({ timeout: 20000 });
+  await p.getByRole("heading", { level: 2, name: TITLE, exact: true }).waitFor({ timeout: 15000 });
+}
+let at = "";
+await part("reviews", "double-blind reviews, reply, report and the brand profile", c, async () => { try {
+  at = "step 1: await c.goto(`${APP}/creator/orders`);";
+  await c.goto(`${APP}/creator/orders`);
+  const row = c.locator("li button", { has: c.getByText(TITLE, { exact: true }) }).first();
+  at = "step 2: await row.waitFor({ timeout: 20000 });";
+  await row.waitFor({ timeout: 20000 });
+  check("reviews", "Deals list: a brand with no revealed reviews shows the neutral “New” badge, never 0.0", await visible(row.getByText("New", { exact: true })) && !(await row.textContent()).includes("0.0"));
+  at = "step 3: await openExact(c, 'creator/orders');";
+  await openExact(c, "creator/orders");
+  const sealed = await api("creator", "GET", `/v1/creator/deals/${orderId}/reviews`);
+  check("reviews", "the brand's review is sealed for the creator: state only, no rating or text", sealed.status === 200 && JSON.stringify(sealed.json).includes("pending_reveal") && !JSON.stringify(sealed.json).includes("Great work"), JSON.stringify(sealed.json).slice(0, 160));
+  check("reviews", "the sealed review's text is not on the creator's page", !(await c.getByText(/Great work/).count()) && await visible(c.getByRole("button", { name: "Leave a review" })));
+  // Day 14 passed (moved in this disposable database only): the creator can read the brand's review, so cannot add one.
+  const saved = sql(`select reveal_at from escrow.order_reviews where order_id = '${orderId}'`);
+  sql(`alter table escrow.order_reviews disable trigger reviews_guard; update escrow.order_reviews set reveal_at = now() - interval '1 hour' where order_id = '${orderId}'; alter table escrow.order_reviews enable trigger reviews_guard`);
+  at = "step 4: reopen the deal";
+  await openExact(c, "creator/orders"); // a reload shows the list; reopen the deal
+  const late = await api("creator", "POST", `/v1/creator/deals/${orderId}/review`, { rating: 1, comment: "Too late" });
+  check("reviews", "after day 14 the creator's review is refused (409 review_window_closed) and the button is gone", late.status === 409 && late.json?.error?.details?.reason === "review_window_closed" && !(await c.getByRole("button", { name: "Leave a review" }).count()), late.status);
+  sql(`alter table escrow.order_reviews disable trigger reviews_guard; update escrow.order_reviews set reveal_at = '${saved}', revealed_at = null where order_id = '${orderId}'; alter table escrow.order_reviews enable trigger reviews_guard`);
+  at = "step 6: reopen the deal";
+  await openExact(c, "creator/orders"); // a reload shows the list; reopen the deal
+  // The creator reviews with the keyboard (arrow keys move the star radio group); the second review opens both.
+  at = "step 7: await c.getByRole('button', { name: 'Leave a review' }).clic";
+  await c.getByRole("button", { name: "Leave a review" }).click({ timeout: 15000 });
+  const d = c.getByRole("dialog", { name: "Leave a review" });
+  at = "step 8: await d.getByRole('radio', { name: '1 star' }).focus();";
+  await d.getByRole("radio", { name: "1 star" }).focus();
+  for (let i = 0; i < 3; i += 1) await c.keyboard.press("ArrowRight");
+  check("reviews", "the star picker is a keyboard radio group (4 stars chosen with arrow keys)", (await d.getByRole("radio", { name: "4 stars" }).getAttribute("aria-checked")) === "true");
+  at = "step 9: await d.getByLabel(/^Comment/).fill('Clear brief and quick a";
+  await d.getByLabel(/^Comment/).fill("Clear brief and quick approval.");
+  at = "step 10: await d.getByRole('button', { name: 'Send review' }).click()";
+  await d.getByRole("button", { name: "Send review" }).click();
+  check("reviews", "both reviews are revealed at once: the creator now reads the brand's (phone hidden)", await visible(c.getByText(/\[phone hidden\]/)) && sql(`select count(*) from escrow.order_reviews where order_id = '${orderId}' and revealed_at is not null`) === "2");
+  // The brand replies once, in public; a second reply is refused.
+  at = "step 11: await openExact(b, 'dashboard/orders');";
+  await openExact(b, "dashboard/orders");
+  check("reviews", "the brand reads the creator's review", await visible(b.getByText("Clear brief and quick approval.")));
+  at = "step 12: await b.getByRole('button', { name: /Reply once/ }).click();";
+  await b.getByRole("button", { name: /Reply once/ }).click();
+  const rd = b.getByRole("dialog", { name: "Reply to this review" });
+  at = "step 13: await rd.getByLabel(/^Your reply/).fill('Thank you, happy to";
+  await rd.getByLabel(/^Your reply/).fill("Thank you, happy to work again.");
+  at = "step 14: await rd.getByRole('button', { name: 'Post reply' }).click()";
+  await rd.getByRole("button", { name: "Post reply" }).click();
+  await rd.waitFor({ state: "hidden", timeout: 15000 }); // the reply is saved before the API tries a second one
+  const again = await api("owner", "POST", `/v1/deals/${orderId}/review-reply`, { reply: "Second reply" });
+  check("reviews", "the brand's reply shows once; a second reply is refused (409)", await visible(b.getByText("Thank you, happy to work again.")) && again.status === 409, again.status);
+  // The brand's review had a phone number: masked and already flagged, so the creator sees it under check and no Report.
+  at = "step 15: reopen the deal";
+  await openExact(c, "creator/orders"); // a reload shows the list; reopen the deal
+  check("reviews", "a masked review is already under check: the creator sees it marked and cannot report it again", await visible(c.getByText(/Reported, being checked by MUSHIN/)) && (await c.getByRole("button", { name: /^Report/ }).count()) === 0);
+  // The brand reports the creator's review with a reason; it is flagged for staff, not removed.
+  at = "step 16: the brand opens Report";
+  await b.getByRole("button", { name: /^Report/ }).first().click({ timeout: 15000 });
+  const fd = b.getByRole("dialog", { name: "Report this review" });
+  await fd.getByRole("radio").first().check();
+  at = "step 17: await fd.getByRole('button', { name: 'Send report' }).click(";
+  await fd.getByRole("button", { name: "Send report" }).click();
+  check("reviews", "a report is recorded for staff and the review stays shown", await visible(b.getByText(/Report sent/)) && Number(sql(`select count(*) from escrow.review_flags f join escrow.order_reviews r on r.id = f.review_id where r.order_id = '${orderId}'`)) >= 1);
+  // The brand's public profile from the deal, at 1440 and 375: the creator's review shows; nothing private does.
+  for (const [pg, w] of [[c, 1440], [cm, 375]]) {
+    at = "step 18: await openExact(pg, 'creator/orders');";
+    await openExact(pg, "creator/orders");
+    at = "step 19: await pg.locator('p', { hasText: /^Brand:/ }).getByRole('but";
+    await pg.locator("p", { hasText: /^Brand:/ }).getByRole("button").first().click();
+    const opened = await visible(pg.locator("#brand-name"));
+    const text = opened ? await pg.locator("main").innerText() : "";
+    check("reviews", `Brand profile at ${w}px: rating 4.0 ★ (1) and the creator's review, no emails or bank details`, opened && /4\.0/.test(text) && text.includes("Clear brief") && !/@|IBAN|PK\d{2}[A-Z]{4}/.test(text), text.slice(0, 120));
+    const f = await axeFindings(pg);
+    check("a11y", `Brand profile at ${w}px: no serious or critical WCAG 2.2 A/AA issues`, f.length === 0, f.join(" | "));
+    if (w === 375) { const o = await widthOffenders(pg); check("layout", "Brand profile at 375px: nothing wider than the screen", o.length === 0, o.join(", ")); }
+    await shot(pg, `reviews-brand-profile-${w}`);
+  }
+  // Staff hide (reason required) and restore, through the staff API with two-factor staff tokens.
+  staff = staffTokens();
+  at = "step 20: const listed = await call(staff.ceo.token, 'GET', '/admin/v1";
+  const listed = await call(staff.ceo.token, "GET", "/admin/v1/escrow/reviews?status=flagged&direction=brand");
+  const rid = listed.json?.reviews?.find((x) => x.orderId === orderId)?.id;
+  at = "step 21: const noReason = await call(staff.ceo.token, 'POST', `/admin";
+  const noReason = await call(staff.ceo.token, "POST", `/admin/v1/escrow/reviews/${rid}/decision`, { decision: "hide", reason: "" });
+  at = "step 22: const hide = await call(staff.ceo.token, 'POST', `/admin/v1/";
+  const hide = await call(staff.ceo.token, "POST", `/admin/v1/escrow/reviews/${rid}/decision`, { decision: "hide", reason: "E2E: contact attempt" });
+  const gone = (await api("creator", "GET", `/v1/creator/deals/${orderId}/reviews`)).json;
+  at = "step 23: const show = await call(staff.ceo.token, 'POST', `/admin/v1/";
+  const show = await call(staff.ceo.token, "POST", `/admin/v1/escrow/reviews/${rid}/decision`, { decision: "show", reason: "E2E: checked, fine" });
+  const audited = sql(`select count(*) from staff.audit_log where action in ('escrow.review.hidden', 'escrow.review.shown') and metadata->>'reviewId' = '${rid}'`);
+  check("reviews", "staff: a reason is required; hide removes the review, restore brings it back; both audited", Boolean(rid) && noReason.status === 400 && hide.status === 200 && !JSON.stringify(gone).includes("phone hidden") && show.status === 200 && audited === "2", `${noReason.status} ${hide.status} ${show.status} audit=${audited}`);
+} catch (err) { throw new Error(`${at} → ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`, { cause: err }); }
+});
 
 // The disposable database goes back to live money off, as everywhere else.
 sql("update escrow.policy_settings set live_money_enabled = false");

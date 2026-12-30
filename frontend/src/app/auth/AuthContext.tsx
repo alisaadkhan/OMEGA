@@ -12,6 +12,7 @@ import { humanToken } from "../lib/turnstile";
 import { clearSessionNotice, markSessionExpired } from "../api/session";
 import { announceSignOut, onSignOutAnnounced, onTabShown, signedOutOnPurpose } from "../lib/auth-sync";
 import { navigate, routePath } from "../lib/route";
+import { pendingClaimToken, readRole } from "../components/creator/views";
 
 // Set while the person signs out on purpose, so that sign-out is not reported as an expired session.
 let signingOut = false;
@@ -122,12 +123,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [queryClient]);
 
+  // One role per account (owner, 30 Dec): /v1/me opens a brand workspace for a person with no role yet, so it is not
+  // asked on the creator side, while a creator claim link is pending, or after "I'm a creator" was chosen at sign-up,
+  // where a new creator would otherwise become a brand first. This only skips a call; the brand dashboard still loads /v1/me itself and the server checks every route.
+  const creatorSide = /^creator(\/|$)/.test(routePath()) || pendingClaimToken() !== null || readRole() === "creator";
+  const meWanted = Boolean(session?.user.email_confirmed_at) && !creatorSide;
   const me = useQuery({
     queryKey: ["me", session?.user.id],
     // Own retry and time limit (TEST-008): the library's retry waits while the tab is hidden, which could leave the
     // page on "Checking your sign-in…" indefinitely.
     queryFn: () => loadWithRetry(() => apiRequest("/v1/me", meResponseSchema)),
-    enabled: Boolean(session?.user.email_confirmed_at),
+    enabled: meWanted,
     staleTime: 60_000,
     retry: false,
   });
@@ -141,7 +147,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [session]);
   const status: AuthStatus =
-    session === undefined ? "loading" : session === null || !verified ? "signedOut" : me.isPending ? "loading" : "signedIn";
+    session === undefined ? "loading" : session === null || !verified ? "signedOut" : meWanted && me.isPending ? "loading" : "signedIn";
   const user = session && verified ? toAuthUser(session, me.data) : null;
 
   const value: AuthContextValue = {

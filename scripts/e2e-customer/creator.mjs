@@ -92,7 +92,8 @@ const profile = sql("select p.id || '|' || p.creator_id from gcp.creator_profile
 const [profileId, creatorId] = profile;
 check("setup", "the synthetic creator fxchaicorner is in the catalogue", Boolean(profileId && creatorId), profile.join("|"));
 const token = claimLink("fxchaicorner", ids.creator.email);
-for (const who of ["creator", "forwarded"]) await api(who, "GET", "/v1/me");
+// The identity row only: /v1/account, never a brand route (one role per account, 30 Dec: /v1/me would open a brand workspace).
+for (const who of ["creator", "forwarded"]) await api(who, "GET", "/v1/account");
 
 // ── 1. A claim link opened signed out: sign-up as a creator, the token out of the address and kept for this tab ──
 const p = await pageAs(null);
@@ -110,7 +111,8 @@ try {
   const f = await axeFindings(p);
   check("a11y", "creator sign-up: no serious or critical WCAG 2.2 A/AA issues", f.length === 0, f.join(" | "));
   await p.goto(`${APP}/login`);
-  check("signup", "sign-in keeps the creator choice", await visible(p.getByText("Sign in to manage your creator profile, rates and brand messages.")));
+  // One role per account (30 Dec): signing in asks for no brand/creator choice; the server says which side the account is.
+  check("signup", "sign-in shows no brand/creator choice", await visible(p.getByText(/Brand and creator accounts each open their own dashboard/)) && (await p.getByRole("radio", { name: "I'm a creator" }).count()) === 0);
 
   // ── 2. Signed in: Terms, Creator Agreement, then the instant claim with the address MUSHIN wrote to ──
   await p.evaluate(([k, v]) => localStorage.setItem(k, v), [`sb-${ref}-auth-token`, JSON.stringify(session("creator"))]);
@@ -261,7 +263,7 @@ check("brand", "the claimed-only filter returns only claimed creators, marked cl
     await own.waitFor({ timeout: 15000 });
     // innerText follows CSS text-transform (the section headings are uppercase), so the checks ignore case.
     const t = await own.innerText();
-    check("brand", "the profile panel shows the creator's own words, rate card and audience labelled self-reported", /claimed by the creator/i.test(t) && t.includes("Chai spots") && !t.includes("1234567") && /rate card, set by the creator/i.test(t) && /self-reported by the creator/i.test(t) && /none yet/i.test(t), t.slice(0, 200));
+    check("brand", "the profile panel shows the creator's own words, rate card and audience labelled self-reported", /claimed by the creator/i.test(t) && t.includes("Chai spots") && !t.includes("1234567") && /rate card, set by the creator/i.test(t) && /self-reported by the creator/i.test(t) && /Reviews:\s*New/i.test(t), t.slice(0, 200));
     const fa = await axeFindings(b);
     check("a11y", "brand profile panel with the creator's section: no serious or critical WCAG 2.2 A/AA issues", fa.length === 0, fa.join(" | "));
     for (let i = 0; i < 2; i++) await b.keyboard.press("Escape");
