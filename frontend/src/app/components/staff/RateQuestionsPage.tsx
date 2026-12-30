@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Archive, Pencil, Plus, Save, Send } from "lucide-react";
 import { creatorRateInputV2Schema, creatorRateListSchema, inboxDetailSchema, inboxListSchema, inboxReplyInputSchema, rateCataloguePreviewSchema, rateCatalogueSendInputSchema, rateCatalogueSendResultSchema, rateInquiryListSchema, rateQuestionPreviewSchema, rateQuestionSendInputSchema, type CreatorRate, type InboxMetadata, type RateInquiry } from "@mushin/contracts";
 import { adminRequest } from "../../admin/adminApi";
+import { readRatePrices } from "../../lib/rate-price";
 import { useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
 import { Badge, Card, DataTable, Empty, Kpi, PageHeader, Pills, errText, fmtNum, fmtWhen } from "./kit";
@@ -124,10 +125,35 @@ function RateReplyThread({ q, canReadContent, canReply }: { q: RateInquiry; canR
   </div>;
 }
 
+/** A price read from the creator's reply, published as their one-video rate (it then shows in search). */
+const publishReplyPrice = (q: RateInquiry, pkr: number) => adminRequest(`/admin/v1/catalogue/creators/${q.creatorId}/rates`, z.object({ saved: z.literal(true) }), { method: "PUT", body: creatorRateInputV2Schema.parse({
+  origin: "creator", service: "Video", amount: pkr, amountLabel: null, currency: "PKR", deliverables: "", terms: "", internalNotes: null, publicationStatus: "published", inquiryId: q.inquiryId,
+}) });
+/** Replies still waiting for a price that hold exactly one clear price (owner, 30 Dec). */
+const clearReplyPrice = (q: RateInquiry) => (q.status === "replied" && q.reply && q.inquiryId && q.publishedRateCount === 0 ? readRatePrices(q.reply).pkr : null);
+
+function ReplyPrice({ q }: { q: RateInquiry }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (q.status !== "replied" || !q.reply || !q.inquiryId || q.publishedRateCount > 0) return null;
+  const { amounts, pkr } = readRatePrices(q.reply);
+  if (!amounts.length) return <p className="text-[11px] text-slate-500">No price found in this reply. Add it with Add rate.</p>;
+  if (pkr === null) return <p className="text-[11px] text-amber-800">Several prices in this reply ({amounts.map((a) => `Rs ${a.toLocaleString("en-PK")}`).join(", ")}). Add the right one with Add rate.</p>;
+  async function publish(amount: number) {
+    setBusy(true);
+    try { await publishReplyPrice(q, amount); toast.success(`Published Rs ${amount.toLocaleString("en-PK")} for ${q.name}`); await qc.invalidateQueries({ queryKey: ["admin"] }); }
+    catch (err) { toast.error("Couldn't publish the price", errText(err)); }
+    finally { setBusy(false); }
+  }
+  return <div className="flex flex-wrap items-center gap-2 rounded-lg bg-cyan-50 px-2 py-1.5"><span className="text-[11px] font-semibold text-cyan-900 tabular-nums">Price in reply: Rs {pkr.toLocaleString("en-PK")} per video</span>
+    <button type="button" disabled={busy} onClick={() => void publish(pkr)} className="btn btn-primary btn-sm">{busy ? "Publishing…" : "Publish to search"}</button></div>;
+}
+
 function RateRow({ q, canReadReplies, canReadContent, canReply, selected, onSelect }: { q: RateInquiry; canReadReplies: boolean; canReadContent: boolean; canReply: boolean; selected: boolean; onSelect: (checked: boolean) => void }) {
   return <tr className="align-top border-t border-slate-100"><td className="px-3 py-3"><input aria-label={`Select ${q.name}`} type="checkbox" checked={selected} onChange={(e) => onSelect(e.target.checked)} /></td><td className="px-3 py-3"><div className="font-semibold text-slate-900">{q.name}</div><div className="text-[11px] text-slate-500">{q.handle ? `@${q.handle.replace(/^@/, "")}` : ""}{q.platform ? ` · ${q.platform}` : ""}</div></td>
     <td className="px-3 py-3"><Badge tone={STATUS[q.status].tone}>{STATUS[q.status].label}</Badge>{q.sentAt && <div className="mt-1 text-[10px] text-slate-500">{fmtWhen(q.sentAt)}</div>}{q.lastRateEmailSent && <div className="mt-1 text-[10px] text-slate-500">Last emailed {fmtWhen(q.lastRateEmailSent)}</div>}</td>
-    <td className="max-w-[26rem] space-y-2 px-3 py-3 text-xs text-slate-700">{q.reply ? <p className="whitespace-pre-wrap break-words">{q.reply}</p> : q.hasReply ? <span className="text-slate-500">Reply received · content restricted to the designated CEO account</span> : <span className="text-slate-400">{q.status === "not_sent" ? "No inquiry sent yet" : "Waiting for a reply"}</span>}<RateReplyThread q={q} canReadContent={canReadContent} canReply={canReply} /></td>
+    <td className="max-w-[26rem] space-y-2 px-3 py-3 text-xs text-slate-700">{q.reply ? <p className="whitespace-pre-wrap break-words">{q.reply}</p> : q.hasReply ? <span className="text-slate-500">Reply received · content restricted to the designated CEO account</span> : <span className="text-slate-400">{q.status === "not_sent" ? "No inquiry sent yet" : "Waiting for a reply"}</span>}<ReplyPrice q={q} /><RateReplyThread q={q} canReadContent={canReadContent} canReply={canReply} /></td>
     <td className="min-w-[20rem] px-3 py-3"><p className="mb-2 text-[10px] text-slate-500">{q.publishedRateCount ? `${q.publishedRateCount} published rate${q.publishedRateCount === 1 ? "" : "s"}` : "No published price"}{q.draftRateCount ? ` · ${q.draftRateCount} draft` : ""}</p><RateComposer creatorId={q.creatorId} />{!canReadReplies && q.hasReply && <p className="mt-1 text-[10px] text-slate-500">Creator-submitted rates require CEO access.</p>}</td></tr>;
 }
 
@@ -200,6 +226,20 @@ export function RateQuestionsPage({ canReply }: { canReply: boolean }) {
     } catch (err) { toast.error("Couldn't reset", errText(err)); }
   }
 
+  async function publishClearPrices() {
+    setRunning(true);
+    let ok = 0;
+    let failed = 0;
+    for (const q of all) {
+      const pkr = clearReplyPrice(q);
+      if (pkr === null) continue;
+      try { await publishReplyPrice(q, pkr); ok += 1; } catch { failed += 1; }
+    }
+    await qc.invalidateQueries({ queryKey: ["admin"] });
+    setRunning(false);
+    if (failed) toast.error(`Published ${ok}; ${failed} could not be saved`); else toast.success(`Published ${ok} price${ok === 1 ? "" : "s"} from replies`);
+  }
+
   if (list.isLoading) return <LoadingBlock />;
   if (list.isError) return <ErrorState title="Couldn't load rate questions" body={errText(list.error) ?? ""} onRetry={() => void list.refetch()} />;
   const count = (s: RateInquiry["status"]) => all.filter((q) => q.status === s).length;
@@ -207,7 +247,7 @@ export function RateQuestionsPage({ canReply }: { canReply: boolean }) {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Creators" title="Rate Questions" sub="One row per currently searchable creator. Nothing is emailed until you review a preview and confirm Send."
-        actions={<div className="flex gap-2">{count("failed") > 0 && <button type="button" onClick={() => void retryFailed()} className="btn btn-secondary btn-sm">Try failed again</button>}
+        actions={<div className="flex gap-2">{all.some((q) => clearReplyPrice(q) !== null) && <button type="button" disabled={running} onClick={() => void publishClearPrices()} className="btn btn-secondary btn-sm">Publish {fmtNum(all.filter((q) => clearReplyPrice(q) !== null).length)} prices from replies</button>}{count("failed") > 0 && <button type="button" onClick={() => void retryFailed()} className="btn btn-secondary btn-sm">Try failed again</button>}
           <button type="button" onClick={() => { setQuestionModal(true); setQuestionPreview(null); }} disabled={running || !selectedUnpriced.length} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />Email {fmtNum(selectedUnpriced.length)} selected</button></div>} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Kpi label="All searchable" value={fmtNum(all.length)} /><Kpi label="Not Sent" value={fmtNum(count("not_sent"))} tone="amber" />
