@@ -102,7 +102,7 @@ describe("escrow routes", () => {
       deposit: { transferReference: "IBFT-424242", imageBase64: PNG.toString("base64") }, messages: { body: "Let me in" },
       dispute: { reason: "other", details: "Opening someone else's order" }, changes: { kind: "scope", description: "More" },
       review: { rating: 1, comment: "x" }, accept: {}, decline: { reason: "Not mine" }, start: {}, deliver: { note: "Here", links: [] },
-      "review-reply": { reply: "Not my review" },
+      "review-reply": { reply: "Not my review" }, "review-flag": { reason: "other" },
     };
     const registered = [...readFileSync(new URL("./routes.ts", import.meta.url), "utf8").matchAll(/(?:brandStep|creatorStep|step)\("([a-z-]+)"|\/:id\/(deposit)`?"/g)].map((m) => m[1] ?? m[2]);
     expect(new Set(registered)).toEqual(new Set(Object.keys(body)));
@@ -120,6 +120,8 @@ describe("escrow routes", () => {
       for (const prefix of ["/v1/deals", "/v1/creator/deals"]) {
         const get = await app.inject({ method: "GET", url: `${prefix}/${id}`, headers: headers() });
         answers.push({ url: `GET ${prefix}/:id`, status: get.statusCode });
+        const reviews = await app.inject({ method: "GET", url: `${prefix}/${id}/reviews`, headers: headers() });
+        answers.push({ url: `GET ${prefix}/:id/reviews`, status: reviews.statusCode });
         for (const [path, payload] of [...Object.entries(body), [`changes/${change?.id}/answer`, { answer: "accept" }] as const]) {
           const r = await app.inject({ method: "POST", url: `${prefix}/${id}/${path}`, headers: headers(`iso-${randomUUID()}`), payload: payload as object });
           answers.push({ url: `POST ${prefix}/:id/${path.replace(change?.id ?? "-", ":changeId")}`, status: r.statusCode });
@@ -127,8 +129,8 @@ describe("escrow routes", () => {
         }
       }
     }
-    // 2 strangers x 2 prefixes x (1 read + 16 actions). Brand-only actions under /v1/creator/deals do not exist (404 too).
-    expect(answers).toHaveLength(68);
+    // 2 strangers x 2 prefixes x (2 reads + 17 actions). Brand-only actions under /v1/creator/deals do not exist (404 too).
+    expect(answers).toHaveLength(76);
     expect(answers.filter((a) => a.status !== 403 && a.status !== 404)).toEqual([]);
     expect(await state()).toEqual(before);
     expect((await app.inject({ method: "GET", url: `/v1/deals/${id}`, headers: as("brand-a", { userId: brA.b.userId, workspaceId: brA.b.workspaceId, email: "a@brand-a.pk" })() })).statusCode).toBe(200);

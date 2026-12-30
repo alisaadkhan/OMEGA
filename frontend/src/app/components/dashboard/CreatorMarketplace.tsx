@@ -6,6 +6,7 @@ import { useCreatorDealReviews } from "../../api/escrow";
 import { navigate } from "../../lib/route";
 import { FundedOrderButton } from "../orders/Orders";
 import { Stars } from "../orders/WorkroomParts";
+import { RatingBadge } from "../orders/Reviews";
 import { PLATFORM_LABEL } from "./PlatformIcon";
 
 const AVAILABILITY = { available: "Taking new work", busy: "Busy for now", paused: "Not taking work" } as const;
@@ -57,10 +58,10 @@ export function FundedOrderAction({ creatorId, creatorName }: { creatorId: strin
 
 function DealReviews({ creatorId }: { creatorId: string }) {
   const r = useCreatorDealReviews(creatorId).data;
-  if (!r || r.count === 0) return <p className="text-[12px] text-slate-600"><span className="font-semibold text-slate-800">Reviews:</span> none yet. Reviews come only from orders completed through MUSHIN.</p>;
+  if (!r || r.count === 0) return <p className="flex items-center gap-2 text-[12px] text-slate-600"><span className="font-semibold text-slate-800">Reviews:</span><RatingBadge average={null} count={0} /> Reviews come only from orders completed through MUSHIN.</p>;
   return (
     <div>
-      <h4 className="mb-1.5 flex items-center gap-2 text-[12px] font-bold uppercase tracking-wide text-slate-500">Reviews from MUSHIN orders <span className="normal-case tracking-normal text-slate-700">{r.average?.toFixed(1)} / 5 · {r.count}</span></h4>
+      <h4 className="mb-1.5 flex items-center gap-2 text-[12px] font-bold uppercase tracking-wide text-slate-500">Reviews from MUSHIN orders <RatingBadge average={r.average} count={r.count} className="normal-case tracking-normal" /></h4>
       <ul className="space-y-2">
         {r.reviews.slice(0, 5).map((x, i) => (
           <li key={i} className="text-[13px]"><Stars value={x.rating} />{x.comment && <span className="mt-0.5 block whitespace-pre-wrap text-slate-700">{x.comment}</span>}{x.reply && <span className="mt-1 block border-l-2 border-slate-300 pl-2 text-[12.5px] text-slate-600"><span className="font-semibold">Creator's reply:</span> {x.reply}</span>}</li>

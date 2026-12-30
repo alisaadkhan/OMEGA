@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { EyeOff, Paperclip, ShieldCheck, Star } from "lucide-react";
+import { EyeOff, Paperclip, Star } from "lucide-react";
 import type { Workroom } from "@mushin/contracts";
 import { BTN_PRIMARY, BTN_QUIET, Dialog, INPUT, LINK, Note } from "../creator/parts";
 import { rupees, rupeesToMinor, STATUS_COPY, TONE_CLASS, DISPUTE_REASONS, type OrderStatus } from "./deal-copy";
@@ -232,8 +232,8 @@ export function Stars({ value, onChange }: { value: number; onChange?: (v: numbe
   );
 }
 
-/** One form dialog for every step that needs words (deliver, revision, dispute, change, review, decline). */
-export type StepForm = "deliver" | "request_revision" | "dispute" | "change_request" | "review" | "decline" | "reply_review";
+/** One form dialog for every step that needs words (deliver, revision, dispute, change, decline). Reviews: Reviews.tsx. */
+export type StepForm = "deliver" | "request_revision" | "dispute" | "change_request" | "decline";
 export function StepDialog({ form, room, busy, error, onClose, onSubmit }: { form: StepForm; room: Workroom; busy: boolean; error: string | null; onClose: () => void; onSubmit: (path: string, body: unknown) => void }) {
   const [text, setText] = useState("");
   const [links, setLinks] = useState("");
@@ -242,21 +242,18 @@ export function StepDialog({ form, room, busy, error, onClose, onSubmit }: { for
   const [kind, setKind] = useState<"scope" | "deadline" | "price">("scope");
   const [due, setDue] = useState("");
   const [extra, setExtra] = useState("");
-  const [rating, setRating] = useState(5);
   const linkList = links.split(/\s+/).map((l) => l.trim()).filter(Boolean);
   const badLinks = linkList.filter((l) => !/^https:\/\/\S+$/.test(l));
   const extraMinor = rupeesToMinor(extra);
-  const title = { deliver: "Deliver work", request_revision: "Ask for a revision", dispute: "Open a dispute", change_request: "Propose a change", review: "Leave a review", decline: "Decline the offer", reply_review: "Reply to the review" }[form];
+  const title = { deliver: "Deliver work", request_revision: "Ask for a revision", dispute: "Open a dispute", change_request: "Propose a change", decline: "Decline the offer" }[form];
   const submit = () => {
     if (form === "deliver") return onSubmit("deliver", { milestoneId: milestoneId || null, note: text, links: linkList });
     if (form === "request_revision") return onSubmit("revision", { note: text });
     if (form === "dispute") return onSubmit("dispute", { reason, details: text });
     if (form === "change_request") return onSubmit("changes", { kind, description: text, newDueDate: kind === "deadline" ? due || null : null, extraAmountMinor: kind === "price" ? extraMinor ?? 0 : 0 });
-    if (form === "review") return onSubmit("review", { rating, comment: text });
-    if (form === "reply_review") return onSubmit("review-reply", { reply: text });
     return onSubmit("decline", { reason: text });
   };
-  const min = form === "dispute" ? 10 : form === "review" ? 0 : form === "deliver" || form === "reply_review" ? 1 : 3;
+  const min = form === "dispute" ? 10 : form === "deliver" ? 1 : 3;
   const invalid = text.trim().length < min || badLinks.length > 0 || (form === "change_request" && ((kind === "price" && (!extraMinor || extraMinor < 100)) || (kind === "deadline" && !due)));
   return (
     <Dialog label={title} onClose={onClose}>
@@ -283,16 +280,14 @@ export function StepDialog({ form, room, busy, error, onClose, onSubmit }: { for
         {form === "change_request" && kind === "price" && (
           <Field label="Extra amount (Rs)" hint="paid as its own deposit before the extra work starts">{(id) => <input id={id} inputMode="decimal" value={extra} onChange={(e) => setExtra(e.target.value)} className={INPUT} placeholder="40,000" />}</Field>
         )}
-        {form === "review" && <Field label="Rating">{() => <Stars value={rating} onChange={setRating} />}</Field>}
-        <Field label={{ deliver: "What you delivered", request_revision: "What should change", dispute: "Details", change_request: "Describe the change", review: "Your review (optional)", decline: "Why you are declining", reply_review: "Your public reply (once; it cannot be edited)" }[form]}>{(id) => (
-          <textarea id={id} rows={4} maxLength={form === "reply_review" ? 1000 : 4000} value={text} onChange={(e) => setText(e.target.value)} className={`${INPUT} resize-y`} />
+        <Field label={{ deliver: "What you delivered", request_revision: "What should change", dispute: "Details", change_request: "Describe the change", decline: "Why you are declining" }[form]}>{(id) => (
+          <textarea id={id} rows={4} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} className={`${INPUT} resize-y`} />
         )}</Field>
         {form === "deliver" && (
           <Field label="Links" hint="optional, https:// only, one per line">{(id) => <textarea id={id} rows={2} value={links} onChange={(e) => setLinks(e.target.value)} className={`${INPUT} resize-y font-mono text-[12.5px]`} placeholder="https://drive.google.com/…" />}</Field>
         )}
         {badLinks.length > 0 && <Note tone="error">Use https:// links only: {badLinks.join(", ")}</Note>}
         <ContactRule />
-        {form === "review" && <p className="flex items-center gap-1.5 text-[12px] text-slate-600"><ShieldCheck className="h-3.5 w-3.5" aria-hidden />Reviews are only possible after a completed MUSHIN order and cannot be edited later.</p>}
         {error && <Note tone="error">{error}</Note>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className={BTN_QUIET}>Cancel</button>

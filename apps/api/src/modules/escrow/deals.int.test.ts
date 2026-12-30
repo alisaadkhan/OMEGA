@@ -100,8 +100,12 @@ describe("a funded order from offer to payout (spec D.3)", () => {
     // A deal-gated review, contact details hidden and logged for the conduct queue.
     await h.deals.review(br.who, id, 5, "Great work, text me on 0300 1234567 for the next one");
     expect(await reasonOf(h.deals.review(br.who, id, 4, "again"))).toBe("already");
+    // Sealed until the creator reviews too (double-blind, 0165); the contact details flagged it for staff.
+    expect(await h.deals.creatorReviews(br.b, c.creatorId)).toMatchObject({ count: 0, average: null });
+    expect(await ownerQuery(`select status from escrow.order_reviews where order_id = '${id}'`)).toEqual([{ status: "flagged" }]);
+    await h.deals.review(c.who, id, 4, "");
     const shown = await h.deals.creatorReviews(br.b, c.creatorId);
-    expect(shown).toMatchObject({ count: 1, average: 5 });
+    expect(shown).toMatchObject({ count: 1, average: 5, distribution: [0, 0, 0, 0, 1] });
     expect(shown.reviews[0]?.comment).toContain("[phone hidden]");
     expect(await ownerQuery(`select context from platform.leakage_events where user_id = '${br.b.userId}'`)).toEqual([{ context: "order_review" }]);
   });

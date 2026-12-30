@@ -95,13 +95,49 @@ export const changeAnswerSchema = z.object({ answer: z.enum(["accept", "decline"
 /** Brands' reviews of a creator (completed MUSHIN orders only), shown on the creator's profile. */
 export const creatorDealReviewsSchema = z.object({
   count: z.number().int(),
+  /** Null when there is no revealed review (never 0.0). */
   average: z.number().nullable(),
+  /** Revealed reviews per star, 1 to 5 (index 0 is one star). */
+  distribution: z.array(z.number().int()).length(5).default([0, 0, 0, 0, 0]),
   reviews: z.array(z.object({ rating: z.number().int(), comment: z.string(), reply: z.string().nullable().default(null), at: iso })),
 });
 export type CreatorDealReviews = z.infer<typeof creatorDealReviewsSchema>;
 export const reviewSubmitSchema = z.object({ rating: z.number().int().min(1).max(5), comment: z.string().trim().max(2000).default("") });
-/** The creator's one public reply to the brand's review (0162): never edited. */
+/** One public reply to the other side's review (0162, both sides since 0165), after the reveal: never edited. */
 export const reviewReplySchema = z.object({ reply: z.string().trim().min(1).max(1000) });
+export const REVIEW_FLAG_REASONS = ["contact_details", "abusive", "false_or_misleading", "off_topic", "other"] as const;
+export const reviewFlagSchema = z.object({ reason: z.enum(REVIEW_FLAG_REASONS), note: z.string().trim().max(500).default("") });
+/**
+ * A review as one side of the order sees it (double-blind, 0165). The other side's review stays sealed (only when it
+ * opens) until both sides have reviewed or the window has passed; the viewer always sees their own.
+ */
+export const orderReviewSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("revealed"), id: z.uuid(), by: z.enum(["brand", "creator"]), mine: z.boolean(), rating: z.number().int(), comment: z.string(),
+    reply: z.string().nullable(), repliedAt: iso.nullable(), flagged: z.boolean(), at: iso }),
+  z.object({ state: z.literal("waiting_for_other_side"), id: z.uuid(), by: z.enum(["brand", "creator"]), mine: z.literal(true), rating: z.number().int(), comment: z.string(), revealAt: iso, at: iso }),
+  z.object({ state: z.literal("pending_reveal"), id: z.uuid(), by: z.enum(["brand", "creator"]), mine: z.literal(false), revealAt: iso }),
+]);
+export type OrderReview = z.infer<typeof orderReviewSchema>;
+export const orderReviewsSchema = z.object({ reviews: z.array(orderReviewSchema), revealAt: iso.nullable(), canReview: z.boolean() });
+/** A brand's public profile (0165): safe fields only; never billing, emails, bank references, credits or briefs. */
+export const brandProfileSchema = z.object({
+  workspaceId: z.uuid(),
+  name: z.string(),
+  /** MUSHIN keeps no brand location yet: always null until a brand field exists. */
+  city: z.string().nullable(),
+  country: z.string().nullable(),
+  /** At least one deposit confirmed by MUSHIN. */
+  paymentVerified: z.boolean(),
+  memberSince: z.number().int().nullable(),
+  averageRating: z.number().nullable(),
+  reviewCount: z.number().int(),
+  distribution: z.array(z.number().int()).length(5),
+  completedDeals: z.number().int(),
+  confirmedDeposits: z.number().int(),
+  averageApprovalHours: z.number().nullable(),
+  reviews: z.array(z.object({ rating: z.number().int(), comment: z.string(), reply: z.string().nullable(), at: iso })),
+});
+export type BrandProfile = z.infer<typeof brandProfileSchema>;
 
 /**
  * A creator's custom offer to a brand, sent from an Approach conversation (scope C.4.7, 0162). It is a proposal: no money
@@ -142,7 +178,7 @@ export const declineSchema = z.object({ reason: z.string().trim().min(3).max(500
 
 export const dealActionSchema = z.enum([
   "fund_now", "submit_deposit", "cancel", "request_refund", "approve", "request_revision", "accept", "decline", "start", "deliver",
-  "dispute", "message", "change_request", "answer_change", "review", "reply_review",
+  "dispute", "message", "change_request", "answer_change", "review", "reply_review", "flag_review",
 ]);
 export type DealAction = z.infer<typeof dealActionSchema>;
 
@@ -190,7 +226,11 @@ export const workroomSchema = z.object({
   /** The brand's deposit receipts and their review (brand only; empty for the creator). */
   deposits: z.array(z.object({ id: z.uuid(), transferReference: z.string(), amountMinor: minor, status: z.enum(["submitted", "verified", "rejected"]), reviewNote: z.string().nullable(), createdAt: iso, reviewedAt: iso.nullable() })),
   invoices: z.array(z.object({ id: z.uuid(), number: z.string(), kind: z.enum(["deposit_receipt", "commission_invoice", "creator_statement"]), lines: z.array(invoiceLineSchema), totalMinor: minor, issuedAt: iso })),
-  reviews: z.array(z.object({ by: z.enum(["brand", "creator"]), rating: z.number().int(), comment: z.string(), reply: z.string().nullable().default(null), at: iso })),
+  reviews: z.array(orderReviewSchema),
+  /** When both sealed reviews open on their own (null before the first review). */
+  reviewRevealAt: iso.nullable().default(null),
+  /** The other party's revealed rating (null average with no reviews: shown as "New"). */
+  counterpartRating: z.object({ average: z.number().nullable(), count: z.number().int() }).default({ average: null, count: 0 }),
   money: z.object({ heldMinor: minor, releasedMinor: minor, refundedMinor: minor, paidMinor: minor }),
 });
 export type Workroom = z.infer<typeof workroomSchema>;
@@ -253,7 +293,8 @@ export const staffDisputeResolveSchema = z.object({
   reason: z.string().trim().min(3).max(2000),
 });
 export const staffReviewListSchema = z.object({
-  reviews: z.array(z.object({ id: z.uuid(), orderId: z.uuid(), orderTitle: z.string(), by: z.enum(["brand", "creator"]), rating: z.number().int(), comment: z.string(), status: z.enum(["visible", "hidden"]), moderationReason: z.string().nullable(), createdAt: iso })),
+  reviews: z.array(z.object({ id: z.uuid(), orderId: z.uuid(), orderTitle: z.string(), by: z.enum(["brand", "creator"]), rating: z.number().int(), comment: z.string(), reply: z.string().nullable().default(null), status: z.enum(["visible", "flagged", "hidden"]),
+    flags: z.array(z.object({ reason: z.enum(REVIEW_FLAG_REASONS), note: z.string(), at: iso })).default([]), revealed: z.boolean().default(true), moderationReason: z.string().nullable(), createdAt: iso })),
 });
 export const staffReviewDecisionSchema = z.object({ decision: z.enum(["hide", "show"]), reason: z.string().trim().min(3).max(500) });
 export const reconciliationSchema = z.object({

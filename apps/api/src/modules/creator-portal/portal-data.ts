@@ -316,6 +316,12 @@ export async function marketplaceFor(tx: SystemTx, creatorId: string): Promise<C
     where creator_id = ${creatorId} and account_id in ${owners} order by position, created_at limit 30`);
   const [card] = await tx.execute<{ tiers: CreatorRateTier[] }>(sql`select tiers from creator.rate_cards where creator_id = ${creatorId} and account_id in ${owners}`);
   const byProfile = new Map(verified.map((v) => [v.profile_id, v]));
+  // Brands' reviews from completed MUSHIN deals, once revealed (double-blind, 0165: both sides reviewed or the window passed).
+  const reviews = await tx.execute<{ id: string; rating: number; comment: string; reply: string | null; created_at: string }>(sql`
+    select r.id, r.rating, r.comment, r.reply, r.created_at from escrow.order_reviews r join escrow.orders o on o.id = r.order_id
+    where o.creator_id = ${creatorId} and r.reviewer_role = 'brand' and r.status <> 'hidden'
+      and (r.revealed_at is not null or r.reveal_at <= now() or exists (select 1 from escrow.order_reviews x where x.order_id = r.order_id and x.reviewer_role = 'creator'))
+    order by r.created_at desc limit 20`);
   return {
     claimed: true,
     verifiedPlatforms: [...new Set(verified.map((v) => v.platform))],
@@ -323,6 +329,6 @@ export async function marketplaceFor(tx: SystemTx, creatorId: string): Promise<C
     demographics: demo.flatMap((d) => { const v = byProfile.get(d.profile_id); return v ? [{ platform: v.platform, handle: v.handle, status: d.status, breakdown: d.breakdown }] : []; }),
     portfolio: items.map((i) => ({ id: i.id, kind: i.kind, title: i.title, url: i.url, platform: (i.platform as "website" | null) ?? null, description: i.description ?? "", position: i.position, createdAt: new Date(i.created_at).toISOString() })),
     rateCard: card?.tiers ?? [],
-    reviews: [],
+    reviews: reviews.map((r) => ({ id: r.id, rating: r.rating, text: r.comment, reply: r.reply, at: new Date(r.created_at).toISOString() })),
   };
 }

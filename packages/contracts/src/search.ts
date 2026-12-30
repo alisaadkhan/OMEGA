@@ -110,6 +110,8 @@ export const creatorCardSchema = z.object({
   id: z.uuid(),
   /** The creator verified this profile in the creator portal (Stage 2); absent = not known on this read. */
   claimed: z.boolean().optional(),
+  /** Brands' revealed reviews from completed MUSHIN deals (0165); absent = not known on this read. Null average = "New". */
+  dealRating: z.object({ average: z.number().nullable(), count: z.number().int() }).optional(),
   displayName: z.string(),
   handle: z.string(),
   platform: creatorPlatformSchema,

@@ -104,22 +104,29 @@ describe("creator replies to a brand review (scope C.4.6, 0162)", () => {
 
     expect(await reasonOf(h.deals.replyToReview(c.who, id, "Thank you!"))).toBe("no_review");
     await h.deals.review(br.who, id, 5, "Great reels, on time.");
-    const room = async () => db.withSystem(async (tx) => { const o = await loadOrder(tx, id, false); return workroom(tx, o, await viewerOf(tx, o, c.who)); });
-    expect((await room()).actions).toContain("reply_review");
-    expect(await reasonOf(h.deals.replyToReview(br.who, id, "From the brand"))).toBe("side");
+    const room = async (w: typeof c.who) => db.withSystem(async (tx) => { const o = await loadOrder(tx, id, false); return workroom(tx, o, await viewerOf(tx, o, w)); });
+    // Double-blind (0165): sealed for the creator until they review too (or the window passes); no reply before that.
+    expect((await room(c.who)).reviews).toEqual([expect.objectContaining({ state: "pending_reveal", by: "brand", mine: false })]);
+    expect((await room(c.who)).reviews[0]).not.toHaveProperty("rating");
+    expect((await room(br.who)).reviews[0]).toMatchObject({ state: "waiting_for_other_side", rating: 5 });
+    expect(await reasonOf(h.deals.replyToReview(c.who, id, "Too early"))).toBe("sealed");
+    expect((await h.deals.creatorReviews(br.b, c.creatorId)).count).toBe(0);
+    await h.deals.review(c.who, id, 4, "Clear brief, quick approval.");
+    const both = await room(c.who);
+    expect(both.reviews.map((r) => r.state)).toEqual(["revealed", "revealed"]);
+    expect(both.actions).toContain("reply_review");
     await h.deals.replyToReview(c.who, id, "Thank you, message me at me@example.com for the next one.");
-    const after = await room();
+    const after = await room(c.who);
     expect(after.actions).not.toContain("reply_review");
-    const reply = after.reviews.find((r) => r.by === "brand")?.reply ?? "";
+    const theirs = after.reviews.find((r) => r.by === "brand");
+    const reply = theirs?.state === "revealed" ? (theirs.reply ?? "") : "";
     expect(reply).toMatch(/^Thank you/);
     expect(reply).not.toContain("me@example.com");
     expect(await reasonOf(h.deals.replyToReview(c.who, id, "Changed my mind"))).toBe("already");
     expect((await h.deals.creatorReviews(br.b, c.creatorId)).reviews[0]?.reply).toBe(reply);
-
     await expect(ownerQuery(`update escrow.order_reviews set reply = 'edited' where order_id = '${id}' and reviewer_role = 'brand'`)).rejects.toThrow(/never edited/);
-    // A reply exists only on the brand's review.
-    await h.deals.review(c.who, id, 5, "Clear brief, quick approval.");
-    await expect(ownerQuery(`update escrow.order_reviews set reply = 'x', replied_at = now(), replied_by_user_id = reviewer_user_id
-      where order_id = '${id}' and reviewer_role = 'creator'`)).rejects.toThrow(/order_reviews_reply_brand_only/);
+    // Since 0165 the brand answers the creator's review once too.
+    await h.deals.replyToReview(br.who, id, "Thanks for the smooth work.");
+    expect(await reasonOf(h.deals.replyToReview(br.who, id, "Again"))).toBe("already");
   });
 });

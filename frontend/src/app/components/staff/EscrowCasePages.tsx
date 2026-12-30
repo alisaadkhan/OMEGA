@@ -103,9 +103,10 @@ export function EscrowDisputesPage() {
 
 export function EscrowReviewsPage() {
   const qc = useQueryClient();
-  const [status, setStatus] = useState<"visible" | "hidden">("visible");
+  const [status, setStatus] = useState<"visible" | "flagged" | "hidden">("flagged");
+  const [direction, setDirection] = useState<"all" | "brand" | "creator">("all");
   const [reason, setReason] = useState<Record<string, string>>({});
-  const q = useQuery({ queryKey: ["admin", "escrow", "reviews", status], queryFn: () => adminRequest(`/admin/v1/escrow/reviews?status=${status}`, staffReviewListSchema), refetchInterval: 60_000 });
+  const q = useQuery({ queryKey: ["admin", "escrow", "reviews", status, direction], queryFn: () => adminRequest(`/admin/v1/escrow/reviews?status=${status}&direction=${direction}`, staffReviewListSchema), refetchInterval: 60_000 });
   const decide = useMutation({
     mutationFn: (v: { id: string; decision: "hide" | "show" }) => adminRequest(`/admin/v1/escrow/reviews/${v.id}/decision`, ok, { method: "POST", body: { decision: v.decision, reason: (reason[v.id] ?? "").trim() } }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["admin", "escrow", "reviews"] }),
@@ -115,16 +116,20 @@ export function EscrowReviewsPage() {
     <div>
       <PageHeader eyebrow="Marketplace" title="Reviews & Moderation" sub="Reviews exist only for completed MUSHIN orders and are never edited, only hidden or shown again. Contact details in them were already hidden and sent to Contact Sharing, where the two-warning rule applies." />
       <Card label="Reviews">
-        <CardTitle title="Reviews" right={<Pills<"visible" | "hidden"> label="Review status" value={status} onChange={setStatus} options={[{ id: "visible", label: "Shown" }, { id: "hidden", label: "Hidden" }]} />} />
+        <CardTitle title="Reviews" right={<div className="flex flex-wrap gap-2"><Pills<"all" | "brand" | "creator"> label="Written by" value={direction} onChange={setDirection} options={[{ id: "all", label: "Both sides" }, { id: "brand", label: "Brand → creator" }, { id: "creator", label: "Creator → brand" }]} /><Pills<"visible" | "flagged" | "hidden"> label="Review status" value={status} onChange={setStatus} options={[{ id: "flagged", label: "Reported" }, { id: "visible", label: "Shown" }, { id: "hidden", label: "Hidden" }]} /></div>} />
         {list.length === 0 ? <Empty title="No reviews" /> : (
           <ul className="divide-y divide-slate-100">{list.map((r) => (
             <li key={r.id} className="space-y-2 px-4 py-3 text-sm">
               <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-slate-900">{r.orderTitle}</span><Badge tone="slate">by the {r.by}</Badge><span className="tabular-nums text-amber-700" role="img" aria-label={`${r.rating} out of 5`}>{"★".repeat(r.rating)}{"☆".repeat(5 - r.rating)}</span><span className="text-xs text-slate-500">{fmtWhen(r.createdAt)}</span></div>
               {r.comment && <p className="whitespace-pre-wrap text-slate-700">{r.comment}</p>}
+              {r.reply && <p className="whitespace-pre-wrap border-l-2 border-slate-200 pl-2 text-xs text-slate-600"><span className="font-semibold">Reply:</span> {r.reply}</p>}
+              {!r.revealed && <p className="text-xs text-slate-500">Sealed: the other side has not seen it yet.</p>}
+              {r.flags.length > 0 && <ul className="text-xs text-rose-700">{r.flags.map((f, i) => <li key={i}>Reported: {f.reason.replace(/_/g, " ")}{f.note ? ` — ${f.note}` : ""} ({fmtWhen(f.at)})</li>)}</ul>}
               {r.moderationReason && <p className="text-xs text-slate-500">Last decision: {r.moderationReason}</p>}
               <div className="flex flex-wrap items-center gap-2">
                 <input value={reason[r.id] ?? ""} onChange={(e) => setReason({ ...reason, [r.id]: e.target.value })} maxLength={500} placeholder="Reason (kept in the audit log)" aria-label="Reason" className={`${field} max-w-sm`} />
-                <button type="button" disabled={(reason[r.id] ?? "").trim().length < 3 || decide.isPending} onClick={() => decide.mutate({ id: r.id, decision: status === "visible" ? "hide" : "show" })} className={`${btn} border border-slate-200 text-slate-800 hover:bg-slate-50`}>{status === "visible" ? "Hide review" : "Show again"}</button>
+                <button type="button" disabled={(reason[r.id] ?? "").trim().length < 3 || decide.isPending} onClick={() => decide.mutate({ id: r.id, decision: status === "hidden" ? "show" : "hide" })} className={`${btn} border border-slate-200 text-slate-800 hover:bg-slate-50`}>{status === "hidden" ? "Restore" : "Hide review"}</button>
+                {status === "flagged" && <button type="button" disabled={(reason[r.id] ?? "").trim().length < 3 || decide.isPending} onClick={() => decide.mutate({ id: r.id, decision: "show" })} className={`${btn} border border-slate-200 text-slate-800 hover:bg-slate-50`}>Keep shown</button>}
               </div>
             </li>
           ))}</ul>

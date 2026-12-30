@@ -135,8 +135,8 @@ export function registerEscrowStaffRoutes(app: FastifyInstance, d: Deps): void {
 
   // ── Reviews ─────────────────────────────────────────────────────────────────────────────────────────────────────
   app.get("/admin/v1/escrow/reviews", { preHandler: r("escrow.read") }, async (req, reply) => {
-    const { status } = parseInput(z.object({ status: z.enum(["visible", "hidden"]).default("visible") }), req.query);
-    return sendOk(reply, staffReviewListSchema, { reviews: await d.db.withSystem((tx) => svc.listReviews(tx, status)) });
+    const q = parseInput(z.object({ status: z.enum(["visible", "flagged", "hidden"]).default("visible"), direction: z.enum(["all", "brand", "creator"]).default("all") }), req.query);
+    return sendOk(reply, staffReviewListSchema, { reviews: await d.db.withSystem((tx) => svc.listReviews(tx, q.status, q.direction)) });
   });
   app.post("/admin/v1/escrow/reviews/:id/decision", { preHandler: r("escrow.reviews.decide") }, async (req, reply) => {
     const body = parseInput(staffReviewDecisionSchema, req.body);

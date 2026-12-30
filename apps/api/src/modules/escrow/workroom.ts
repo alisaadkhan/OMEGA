@@ -2,10 +2,11 @@ import { sql } from "drizzle-orm";
 import type { DealAction, OrderSummary, Workroom } from "@mushin/contracts";
 import type { SystemTx } from "@mushin/db";
 import {
-  balance, CHANGEABLE, DISPUTABLE, iso, isoNow, isClaimed, REVIEWABLE, waitingFor, type OrderRow, type Viewer,
+  balance, CHANGEABLE, creatorsOf, DISPUTABLE, iso, isoNow, isClaimed, REVIEWABLE, waitingFor, type OrderRow, type Viewer,
 } from "./orders";
 import { depositReference } from "./manual-rail";
 import { readPolicy } from "./policy";
+import { counterpartRating, orderReviews } from "./reviews";
 
 /**
  * The Unified Order Workroom (spec D.5): one read for both sides. The creator never sees the brand's deposit receipts;
@@ -46,12 +47,12 @@ const EVENT_TEXT: Record<string, string> = {
   deposit_verified: "MUSHIN confirmed the deposit", deposit_rejected: "MUSHIN could not match the deposit receipt", started: "Work started",
   delivered_part: "Delivery added", revision_requested: "Revision requested", completed: "Completed", refund_requested: "Refund requested before work started",
   dispute_opened: "Dispute opened", dispute_resolved: "MUSHIN resolved the dispute", change_requested: "Change requested", change_accepted: "Change accepted",
-  change_declined: "Change declined", change_withdrawn: "Change withdrawn", reviewed: "Review left", review_replied: "Creator replied to the review", custom_offer_accepted: "Created from the creator's custom offer", refund_sent: "Refund sent", payout_sent: "Payout sent",
+  change_declined: "Change declined", change_withdrawn: "Change withdrawn", reviewed: "Review left", review_replied: "Reply to a review", custom_offer_accepted: "Created from the creator's custom offer", refund_sent: "Refund sent", payout_sent: "Payout sent",
   payout_hold_released: "The creator is verified: payment moved to clearing", payout_queued: "Payment cleared: payout queued", expired_unclaimed: "Expired: the creator did not claim the order in time",
   claim_reminder: "Reminder sent to the creator to claim the order", auto_released: "Approved automatically after the review window",
 };
 
-export async function workroom(tx: SystemTx, o: OrderRow, v: Viewer): Promise<Workroom> {
+export async function workroom(tx: SystemTx, o: OrderRow, v: Viewer, now: Date = new Date()): Promise<Workroom> {
   const role = v.role;
   const [summary] = await summaries(tx, [o], role);
   if (!summary) throw new Error("order summary missing");
@@ -73,9 +74,7 @@ export async function workroom(tx: SystemTx, o: OrderRow, v: Viewer): Promise<Wo
   const invoices = await tx.execute<{ id: string; number: string; kind: "deposit_receipt" | "commission_invoice" | "creator_statement"; lines: Workroom["invoices"][number]["lines"]; total_minor: string; issued_at: string }>(sql`
     select id, number, kind, lines, total_minor::text total_minor, issued_at from escrow.order_invoices where order_id = ${o.id}
       and kind in ${role === "brand" ? ["deposit_receipt", "commission_invoice"] : ["creator_statement"]} order by issued_at`);
-  const reviews = await tx.execute<{ reviewer_role: "brand" | "creator"; rating: number; comment: string; reply: string | null; created_at: string }>(sql`
-    select reviewer_role, rating, comment, reply, created_at from escrow.order_reviews where order_id = ${o.id} and status = 'visible' order by created_at`);
-  const [anyReview] = await tx.execute<{ n: number }>(sql`select count(*)::int n from escrow.order_reviews where order_id = ${o.id} and reviewer_role = ${role}`);
+  const { reviews, revealAt } = await orderReviews(tx, o.id, role, now);
   const held = (await balance(tx, o.id, "escrow_hold")) + (await balance(tx, o.id, "escrow_awaiting_claim"));
   const released = (await balance(tx, o.id, "creator_payable")) + (await balance(tx, o.id, "payable_awaiting_claim")) + (await balance(tx, o.id, "payout_disbursed"));
   const deadline = [...changes].reverse().find((c) => c.kind === "deadline" && c.status === "accepted")?.new_due_at ?? milestones.at(-1)?.due_at ?? null;
@@ -102,9 +101,13 @@ export async function workroom(tx: SystemTx, o: OrderRow, v: Viewer): Promise<Wo
   add(manager && CHANGEABLE.includes(o.status) && !pendingChange, "change_request");
   add(manager && !!pendingChange, "answer_change");
   add(o.status !== "cancelled", "message");
-  add(REVIEWABLE.includes(o.status) && (anyReview?.n ?? 0) === 0, "review");
-  // The creator answers the brand's review once (0162).
-  add(role === "creator" && reviews.some((r) => r.reviewer_role === "brand" && r.reply === null), "reply_review");
+  // Reviews (0165): brand owner/admin or the creator profile's verified owner; one each, one reply to the other side.
+  const reviewer = role === "brand" ? manager : (await creatorsOf(tx, v.userId)).ownerOf.includes(o.creator_id);
+  const [split] = await tx.execute<{ n: number }>(sql`select count(*)::int n from escrow.order_disputes where order_id = ${o.id} and resolution = 'split'`);
+  const theirs = reviews.find((r) => !r.mine);
+  add(reviewer && REVIEWABLE.includes(o.status) && (split?.n ?? 0) === 0 && !reviews.some((r) => r.mine), "review");
+  add(reviewer && theirs?.state === "revealed" && theirs.reply === null, "reply_review");
+  add(theirs?.state === "revealed" && !theirs.flagged, "flag_review");
 
   return {
     order: {
@@ -132,7 +135,9 @@ export async function workroom(tx: SystemTx, o: OrderRow, v: Viewer): Promise<Wo
     } : null,
     deposits: deposits.map((x) => ({ id: x.id, transferReference: x.transfer_reference, amountMinor: Number(x.amount_minor), status: x.status, reviewNote: x.review_note, createdAt: isoNow(x.created_at), reviewedAt: iso(x.reviewed_at) })),
     invoices: invoices.map((x) => ({ id: x.id, number: x.number, kind: x.kind, lines: x.lines, totalMinor: Number(x.total_minor), issuedAt: isoNow(x.issued_at) })),
-    reviews: reviews.map((r) => ({ by: r.reviewer_role, rating: r.rating, comment: r.comment, reply: r.reply, at: isoNow(r.created_at) })),
+    reviews,
+    reviewRevealAt: revealAt,
+    counterpartRating: await counterpartRating(tx, o, role),
     money: { heldMinor: Number(held), releasedMinor: Number(released), refundedMinor: Number(await balance(tx, o.id, "brand_refund")), paidMinor: Number(await balance(tx, o.id, "payout_disbursed")) },
   };
 }

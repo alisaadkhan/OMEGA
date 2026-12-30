@@ -25,6 +25,8 @@ import { OtherAccountsRow, type OpenedAccount } from "./LinkedAccounts";
 export type Creator = {
   /** The creator claimed this MUSHIN profile and verified it (Stage 2); absent on cards from older responses. */
   claimed?: boolean;
+  /** Brands' revealed deal reviews (0165): shown as "4.9 ★ (12)" or "New". */
+  dealRating?: { average: number | null; count: number };
   /** Set on catalogue search cards: why the creator matched the query (CAT-005). */
   matchedOn?: MatchReason[];
   /** Set on cards found by Find New Creators (sub-project 4B). */

@@ -12,13 +12,13 @@ import type { SystemTx } from "@mushin/db";
 export type PolicyRow = {
   creator_commission_bps: number | null; tax_withholding_bps: number; auto_release_hours: number; clearance_window_hours: number;
   unclaimed_expiry_days: number; payout_method_cooldown_hours: number; refund_policy: "full_refund_before_start"; pilot_payment_mode: "manual_verified";
-  live_money_enabled: boolean; founder_confirmed_at: string | null;
+  live_money_enabled: boolean; founder_confirmed_at: string | null; review_window_days: number; public_brand_profiles_enabled: boolean;
 };
 
 export async function readPolicy(tx: SystemTx, lock = false): Promise<PolicyRow> {
   const [p] = await tx.execute<PolicyRow>(sql`
     select creator_commission_bps, tax_withholding_bps, auto_release_hours, clearance_window_hours, unclaimed_expiry_days, payout_method_cooldown_hours,
-      refund_policy, pilot_payment_mode, live_money_enabled, founder_confirmed_at
+      refund_policy, pilot_payment_mode, live_money_enabled, founder_confirmed_at, review_window_days, public_brand_profiles_enabled
     from escrow.policy_settings where id = 1 ${lock ? sql`for update` : sql``}`);
   if (!p) throw new AppError("INTERNAL", "Marketplace policy is missing");
   return p;

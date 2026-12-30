@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import {
-  creatorDealReviewsSchema, customOfferAcceptedSchema, customOfferListSchema, escrowPolicySchema, orderListSchema, payoutsSummarySchema, workroomSchema,
+  brandProfileSchema, creatorDealReviewsSchema, customOfferAcceptedSchema, customOfferListSchema, escrowPolicySchema, orderListSchema, payoutsSummarySchema, workroomSchema,
   type CreateOffer, type customOfferCreateSchema,
 } from "@mushin/contracts";
 import { apiRequest } from "./client";
@@ -25,6 +25,11 @@ export function useDeal(side: Side, id: string | null) {
 }
 export function useCreatorDealReviews(creatorId: string) {
   return useQuery({ queryKey: ["deals", "reviews", creatorId], queryFn: () => apiRequest(`/v1/deals/creators/${creatorId}/reviews`, creatorDealReviewsSchema), retry: false });
+}
+
+/** A brand's public profile (0165): name, trust numbers and creators' revealed reviews only. */
+export function useBrandProfile(workspaceId: string | null) {
+  return useQuery({ queryKey: ["brands", workspaceId, "profile"], queryFn: () => apiRequest(`/v1/brands/${workspaceId}/profile`, brandProfileSchema), enabled: Boolean(workspaceId), retry: false });
 }
 
 /** One step on an order (accept, deliver, approve, dispute…): the answer is the updated workroom, written to the cache. */

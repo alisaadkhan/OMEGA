@@ -215,10 +215,16 @@ export function createCreatorsService(deps: CreatorsDeps) {
     const fields = q.text ? new Map((await deps.db.withTenant(tenant(ctx), (tx) => repo.matchFieldRows(tx, page.map((c) => c.id)))).map((f) => [f.id, f])) : new Map();
     // Claimed badge (Stage 2): which creators on this page verified their profile in the creator portal.
     const claimed = page.length ? new Set((await deps.db.withTenant(tenant(ctx), (tx) => tx.execute<{ id: string }>(sql`select id from creator.claimed_creator_ids(${`{${page.map((c) => c.id).join(",")}}`}::uuid[]) id`))).map((r) => r.id)) : new Set<string>();
+    // Rating badge (0165): brands' revealed reviews from completed MUSHIN deals (both sides reviewed or the window passed).
+    const ratings = page.length ? new Map((await deps.db.withSystem((tx) => tx.execute<{ id: string; n: number; avg: string }>(sql`
+      select o.creator_id id, count(*)::int n, round(avg(r.rating), 1)::text avg from escrow.order_reviews r join escrow.orders o on o.id = r.order_id
+      where o.creator_id = any(${`{${page.map((c) => c.id).join(",")}}`}::uuid[]) and r.reviewer_role = 'brand' and r.status <> 'hidden'
+        and (r.revealed_at is not null or r.reveal_at <= now() or exists (select 1 from escrow.order_reviews x where x.order_id = r.order_id and x.reviewer_role = 'creator'))
+      group by 1`))).map((r) => [r.id, { average: Number(r.avg), count: r.n }])) : new Map<string, { average: number; count: number }>();
     // Owner, 6 Dec: customers see no profile or bio links, so none are read.
     const results = page.map((c) => {
       const f = fields.get(c.id);
-      return { ...c, claimed: claimed.has(c.id), bioLinks: [], matchedOn: f ? matchReasons(q.text, f) : [] };
+      return { ...c, claimed: claimed.has(c.id), dealRating: ratings.get(c.id) ?? { average: null, count: 0 }, bioLinks: [], matchedOn: f ? matchReasons(q.text, f) : [] };
     });
     // A new search is its first page; paging, sorting and repeats are the same search.
     if (!req.cursor) {

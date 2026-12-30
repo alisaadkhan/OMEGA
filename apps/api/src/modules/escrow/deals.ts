@@ -13,6 +13,7 @@ import { maskOrderLinks } from "../creator-portal/index";
 import { readPolicy, requireLiveMoney } from "./policy";
 import { completeOrder, resolveClaimHold } from "./settle";
 import { createCustomOffers } from "./custom-offers";
+import { brandProfile, creatorReviewSummary, stampReveals } from "./reviews";
 
 /**
  * Brand and creator steps on an order (Stage 3, spec D.3). Each step locks the order row first, so two people (or a
@@ -286,44 +287,80 @@ export function createDeals(d: DealDeps) {
     await addEvent(tx, { orderId: o.id, actor: a.actor, actorId: a.actorId, kind: `change_${status}`, detail: funding ? { fundingOrderId: funding } : null });
   });
 
-  /** One review per side, once the work is complete (the database checks it too). Brand reviews appear on the creator's profile. */
+  /**
+   * One review per side, once the work is complete (the database checks it too). Double-blind (0165): the other side
+   * sees it when they review too (both open at once) or when the window passes. Brands: owner or admin only; creators:
+   * the verified owner of the profile, not a manager. Contact details are hidden and the review flagged for staff.
+   */
+  const reviewerOf = async (tx: SystemTx, o: OrderRow, v: Viewer) => {
+    if (v.role === "brand") { requireBrandManager(v.brand); return; }
+    if (!(await creatorsOf(tx, v.userId)).ownerOf.includes(o.creator_id)) {
+      throw new AppError("FORBIDDEN", "Only the verified owner of this creator profile can do this.", { reason: "not_owner" });
+    }
+  };
   const review = (who: Who, id: string, rating: number, comment: string) => step(who, id, async (tx, o, v) => {
     if (!REVIEWABLE.includes(o.status)) throw conflict("Reviews open once the order is completed.");
+    await reviewerOf(tx, o, v);
     const a = actorOf(v);
-    try {
-      await tx.execute(sql`insert into escrow.order_reviews (order_id, reviewer_role, reviewer_user_id, rating, comment)
-        values (${o.id}, ${a.actor}, ${a.actorId}, ${rating}, ${comment ? await masked(tx, v, o, comment, "order_review") : ""})`);
-    } catch (err) {
-      if ((err as { cause?: { code?: string } }).cause?.code === "23505") throw conflict("You already reviewed this order.", "already");
-      throw err;
+    const [split] = await tx.execute<{ n: number }>(sql`select count(*)::int n from escrow.order_disputes where order_id = ${o.id} and resolution = 'split'`);
+    if ((split?.n ?? 0) > 0) throw conflict("This order was settled by a split decision, so it is not reviewed.", "split_dispute");
+    const [existing] = await tx.execute<{ rating: number; comment: string }>(sql`select rating, comment from escrow.order_reviews where order_id = ${o.id} and reviewer_role = ${a.actor}`);
+    if (existing) {
+      if (existing.rating === rating) return; // the same review sent twice: already saved
+      throw conflict("You already reviewed this order.", "already");
     }
-    await addEvent(tx, { orderId: o.id, actor: a.actor, actorId: a.actorId, kind: "reviewed", detail: { rating } });
+    const text = comment ? await masked(tx, v, o, comment, "order_review") : "";
+    await tx.execute(sql`insert into escrow.order_reviews (order_id, reviewer_role, reviewer_user_id, rating, comment, status)
+      values (${o.id}, ${a.actor}, ${a.actorId}, ${rating}, ${text}, ${text === comment ? "visible" : "flagged"})`);
+    await addEvent(tx, { orderId: o.id, actor: a.actor, actorId: a.actorId, kind: "reviewed", detail: null });
+    const [other] = await tx.execute<{ n: number }>(sql`select count(*)::int n from escrow.order_reviews where order_id = ${o.id} and reviewer_role <> ${a.actor}`);
+    if ((other?.n ?? 0) > 0) {
+      await stampReveals(tx, sql`select ${o.id}::uuid`, now());
+    } else if (a.actor === "creator") {
+      // The brand's owners and admins get an in-app notice (never an email); the creator sees the sealed review on the deal.
+      await tx.execute(sql`select escrow.notify_review_waiting(${o.id})`);
+    }
   });
 
-  /** The creator's one public reply to the brand's review (scope C.4.6, 0162): never edited; masked like any order text. */
+  /** One public reply to the other side's review, after the reveal (0162; both sides since 0165): never edited; masked. */
   const replyToReview = (who: Who, id: string, text: string) => step(who, id, async (tx, o, v) => {
-    creatorOnly(v);
-    const [r] = await tx.execute<{ id: string; reply: string | null }>(sql`
-      select id, reply from escrow.order_reviews where order_id = ${o.id} and reviewer_role = 'brand' and status = 'visible' for update`);
-    if (!r) throw conflict("There is no brand review to reply to.", "no_review");
-    if (r.reply !== null) throw conflict("You already replied to this review.", "already");
+    await reviewerOf(tx, o, v);
     const a = actorOf(v);
-    await tx.execute(sql`update escrow.order_reviews set reply = ${await masked(tx, v, o, text, "order_review")}, replied_at = ${now().toISOString()}, replied_by_user_id = ${a.actorId} where id = ${r.id}`);
+    await stampReveals(tx, sql`select ${o.id}::uuid`, now());
+    const [r] = await tx.execute<{ id: string; reply: string | null; revealed_at: string | null }>(sql`
+      select id, reply, revealed_at from escrow.order_reviews where order_id = ${o.id} and reviewer_role <> ${a.actor} and status <> 'hidden' for update`);
+    if (!r) throw conflict("There is no review to reply to.", "no_review");
+    if (r.revealed_at === null) throw conflict("You can reply once the review is revealed.", "sealed");
+    if (r.reply !== null) throw conflict("You already replied to this review.", "already");
+    const body = await masked(tx, v, o, text, "order_review");
+    await tx.execute(sql`update escrow.order_reviews set reply = ${body}, replied_at = ${now().toISOString()}, replied_by_user_id = ${a.actorId}
+      ${body === text ? sql`` : sql`, status = case when status = 'visible' then 'flagged' else status end`} where id = ${r.id}`);
     await addEvent(tx, { orderId: o.id, actor: a.actor, actorId: a.actorId, kind: "review_replied", detail: null });
   });
 
-  /** Brands' visible reviews of a creator's completed orders, for the creator's profile (no brand name, no order details). */
-  async function creatorReviews(b: BrandCtx, creatorId: string): Promise<CreatorDealReviews> {
+  /** Either person on the order reports the other side's revealed review: staff decide (it stays shown, marked flagged). */
+  const flagReview = (who: Who, id: string, reason: string, note: string) => step(who, id, async (tx, o, v) => {
+    const a = actorOf(v);
+    await stampReveals(tx, sql`select ${o.id}::uuid`, now());
+    const [r] = await tx.execute<{ id: string; revealed_at: string | null }>(sql`
+      select id, revealed_at from escrow.order_reviews where order_id = ${o.id} and reviewer_role <> ${a.actor} and status <> 'hidden' for update`);
+    if (!r || r.revealed_at === null) throw conflict("There is no review to report.", "no_review");
+    await tx.execute(sql`insert into escrow.review_flags (review_id, flagged_by_user_id, reason, note) values (${r.id}, ${a.actorId}, ${reason}, ${note || null})
+      on conflict (review_id, flagged_by_user_id) do nothing`);
+    await tx.execute(sql`update escrow.order_reviews set status = 'flagged' where id = ${r.id} and status = 'visible'`);
+  });
+
+  /** Brands' revealed reviews of a creator's completed orders, for the creator's profile (no brand name, no order details). */
+  async function creatorReviews(b: BrandCtx, creatorId: string, page?: { limit: number; offset: number }): Promise<CreatorDealReviews> {
     if (!(await d.visibleToBrand(b, creatorId))) throw new AppError("NOT_FOUND", "Creator not found");
-    return d.db.withSystem(async (tx) => {
-      const mine = sql`escrow.order_reviews r join escrow.orders o on o.id = r.order_id where o.creator_id = ${creatorId} and r.reviewer_role = 'brand' and r.status = 'visible'`;
-      const [agg] = await tx.execute<{ n: number; avg: string | null }>(sql`select count(*)::int n, round(avg(r.rating), 1)::text avg from ${mine}`);
-      const rows = await tx.execute<{ rating: number; comment: string; reply: string | null; created_at: string }>(sql`select r.rating, r.comment, r.reply, r.created_at from ${mine} order by r.created_at desc limit 20`);
-      return { count: agg?.n ?? 0, average: agg?.avg ? Number(agg.avg) : null, reviews: rows.map((r) => ({ rating: r.rating, comment: r.comment, reply: r.reply, at: new Date(r.created_at).toISOString() })) };
-    });
+    return d.db.withSystem((tx) => creatorReviewSummary(tx, creatorId, now(), page));
   }
 
+  /** A brand's public profile (0165). */
+  const brandProfileOf = (workspaceId: string, viewerWorkspaceId: string | null) =>
+    d.db.withSystem((tx) => brandProfile(tx, workspaceId, now(), viewerWorkspaceId === workspaceId));
+
   const offers = createCustomOffers({ db: d.db, mask: d.mask, now, visibleToBrand: d.visibleToBrand, createOfferIn });
-  return { ...offers, replyToReview, creatorReviews, createOffer, fundNow, submitDeposit, cancel, requestRefund, approve, requestRevision, accept, decline, start, deliver, message, dispute, changeRequest, answerChange, review };
+  return { ...offers, replyToReview, flagReview, brandProfileOf, creatorReviews, createOffer, fundNow, submitDeposit, cancel, requestRefund, approve, requestRevision, accept, decline, start, deliver, message, dispute, changeRequest, answerChange, review };
 }
 export type Deals = ReturnType<typeof createDeals>;

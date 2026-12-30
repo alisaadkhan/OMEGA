@@ -5,13 +5,15 @@ import { fileToBase64, useDeal, useDealStep, type Side } from "../../api/escrow"
 import { BANK_ACCOUNT } from "../dashboard/BankTransfer";
 import { BTN_CYAN, BTN_PRIMARY, BTN_QUIET, Dialog, INPUT, Note, Section, errorText } from "../creator/parts";
 import { ACTION_COPY, rupees, timeLeft } from "./deal-copy";
-import { Changes, DisputePanel, Field, Milestones, Money, Stars, StatusChip, StepDialog, Timeline, type StepForm } from "./WorkroomParts";
+import { Changes, DisputePanel, Field, Milestones, Money, StatusChip, StepDialog, Timeline, type StepForm } from "./WorkroomParts";
+import { DealReviews, RatingBadge, ReviewModal } from "./Reviews";
+import { BrandProfile } from "./BrandProfile";
 
 /**
  * The Order Workroom (Stage 3, spec D.3): one page for both sides of an escrow order. The server sends the steps this
  * person may take now (actions); the page only shows them. Money moves only after MUSHIN staff verify a transfer.
  */
-const FORMS: Partial<Record<DealAction, StepForm>> = { deliver: "deliver", request_revision: "request_revision", dispute: "dispute", change_request: "change_request", review: "review", decline: "decline", reply_review: "reply_review" };
+const FORMS: Partial<Record<DealAction, StepForm>> = { deliver: "deliver", request_revision: "request_revision", dispute: "dispute", change_request: "change_request", decline: "decline" };
 const DIRECT: Partial<Record<DealAction, string>> = { fund_now: "fund-now", cancel: "cancel", request_refund: "refund-request", approve: "approve", accept: "accept", start: "start" };
 const TABS = [["work", "Work"], ["messages", "Messages"], ["changes", "Changes"], ["money", "Money"]] as const;
 type Tab = (typeof TABS)[number][0];
@@ -79,6 +81,8 @@ export function Workroom({ side, id, onBack }: { side: Side; id: string; onBack:
   const [form, setForm] = useState<StepForm | null>(null);
   const [confirm, setConfirm] = useState<DealAction | null>(null);
   const [showDeposit, setShowDeposit] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [brandOpen, setBrandOpen] = useState(false);
   const room = q.data;
   if (q.isPending) return <p className="text-sm text-slate-500" role="status">Loading the order…</p>;
   if (q.error || !room) return <Note tone="error">{errorText(q.error) ?? "Could not load this order."}</Note>;
@@ -86,14 +90,16 @@ export function Workroom({ side, id, onBack }: { side: Side; id: string; onBack:
   const run = (path: string, body?: unknown, done?: () => void) => step.mutate({ path, body }, { onSuccess: () => { setForm(null); setConfirm(null); done?.(); } });
   const press = (a: DealAction) => {
     if (a === "submit_deposit") return setShowDeposit(true);
+    if (a === "review") return setReviewing(true);
     if (FORMS[a]) return setForm(FORMS[a] as StepForm);
     if (ACTION_COPY[a].confirm) return setConfirm(a);
     const path = DIRECT[a];
     if (path) run(path);
   };
-  const buttons = room.actions.filter((a) => a !== "message" && a !== "answer_change");
+  const buttons = room.actions.filter((a) => a !== "message" && a !== "answer_change" && a !== "reply_review" && a !== "flag_review");
   const primary: DealAction[] = ["accept", "approve", "deliver", "submit_deposit", "fund_now", "start"];
   const other = side === "brand" ? o.creator.name : o.brand.name;
+  if (brandOpen) return <BrandProfile workspaceId={o.brand.id} onBack={() => setBrandOpen(false)} />;
 
   return (
     <div className="space-y-5">
@@ -102,7 +108,7 @@ export function Workroom({ side, id, onBack }: { side: Side; id: string; onBack:
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-lg font-extrabold tracking-tight text-[#0A0F24]">{o.title}</h2>
-            <p className="mt-0.5 text-[13px] text-slate-600">{side === "brand" ? "Creator" : "Brand"}: <span className="font-semibold text-slate-800">{other}</span>{o.parentOrderId && " · change order"}</p>
+            <p className="mt-0.5 text-[13px] text-slate-600">{side === "brand" ? "Creator" : "Brand"}: {side === "creator" ? <button type="button" onClick={() => setBrandOpen(true)} className="font-semibold text-[#0E7490] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]">{other}</button> : <span className="font-semibold text-slate-800">{other}</span>} <RatingBadge average={room.counterpartRating.average} count={room.counterpartRating.count} className="ml-1 align-middle" />{o.parentOrderId && " · change order"}</p>
           </div>
           <StatusChip status={o.status} />
         </div>
@@ -141,12 +147,7 @@ export function Workroom({ side, id, onBack }: { side: Side; id: string; onBack:
               {o.usageRights && <p className="mt-1.5 text-[12.5px] text-slate-600"><span className="font-semibold text-slate-800">Usage rights:</span> {o.usageRights}</p>}
             </div>
             <Milestones room={room} />
-            {room.reviews.length > 0 && (
-              <div>
-                <h3 className="mb-1.5 text-[13px] font-bold text-slate-900">Reviews</h3>
-                <ul className="space-y-2">{room.reviews.map((r) => <li key={r.by} className="rounded-xl bg-slate-50 p-3 text-[13px]"><div className="flex items-center gap-2"><Stars value={r.rating} /><span className="text-[12px] text-slate-600">by the {r.by}</span></div>{r.comment && <p className="mt-1 text-slate-800">{r.comment}</p>}{r.reply && <p className="mt-2 border-l-2 border-slate-300 pl-2 text-[12.5px] text-slate-700"><span className="font-semibold">Creator's reply:</span> {r.reply}</p>}</li>)}</ul>
-              </div>
-            )}
+            <DealReviews room={room} side={side} busy={step.isPending} error={errorText(step.error)} onSubmit={(path, body, done) => run(path, body, done)} />
           </div>
         )}
         {tab === "messages" && <Timeline room={room} side={side} canSend={room.actions.includes("message")} sending={step.isPending} onSend={(body) => run("messages", { body })} />}
@@ -154,6 +155,7 @@ export function Workroom({ side, id, onBack }: { side: Side; id: string; onBack:
         {tab === "money" && <Money room={room} side={side} />}
       </section>
 
+      {reviewing && <ReviewModal other={other} busy={step.isPending} error={errorText(step.error)} onClose={() => { setReviewing(false); step.reset(); }} onSubmit={(path, body, done) => run(path, body, done)} />}
       {form && <StepDialog form={form} room={room} busy={step.isPending} error={errorText(step.error)} onClose={() => { setForm(null); step.reset(); }} onSubmit={(path, body) => run(path, body)} />}
       {confirm && (
         <Dialog label={ACTION_COPY[confirm].label} onClose={() => { setConfirm(null); step.reset(); }}>

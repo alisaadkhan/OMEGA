@@ -5,7 +5,7 @@ import { AppError } from "@mushin/core";
 import {
   addPayoutMethodSchema, changeAnswerSchema, creatorDealReviewsSchema, changeRequestSchema, createOfferSchema, customOfferAcceptedSchema, customOfferAcceptSchema,
   customOfferCreateSchema, customOfferListSchema, declineSchema, deliverSchema, depositSubmitSchema, disputeOpenSchema,
-  escrowPolicySchema, orderListSchema, orderMessageSchema, payoutsSummarySchema, reviewReplySchema, reviewSubmitSchema, revisionRequestSchema, workroomSchema,
+  brandProfileSchema, escrowPolicySchema, orderListSchema, orderReviewsSchema, reviewFlagSchema, orderMessageSchema, payoutsSummarySchema, reviewReplySchema, reviewSubmitSchema, revisionRequestSchema, workroomSchema,
 } from "@mushin/contracts";
 import type { Db } from "@mushin/db";
 import { tenantOf } from "../../auth/customer-guard";
@@ -24,6 +24,8 @@ import { summaries, workroom } from "./workroom";
  */
 const idParams = z.object({ id: z.uuid() });
 const changeParams = z.object({ id: z.uuid(), changeId: z.uuid() });
+const brandParams = z.object({ workspaceId: z.uuid() });
+const pageQuery = z.object({ limit: z.coerce.number().int().min(1).max(50).default(20), offset: z.coerce.number().int().min(0).max(10_000).default(0) });
 const RECEIPT_MAX = 2_621_440;
 
 export function registerDealRoutes(app: FastifyInstance, guards: Guards, d: { db: Db; deals: Deals; payouts: Payouts }): void {
@@ -56,7 +58,22 @@ export function registerDealRoutes(app: FastifyInstance, guards: Guards, d: { db
     const orderId = await d.deals.createOffer(brandCtx(req), parseInput(createOfferSchema, req.body));
     return sendOk(reply, workroomSchema, await room(who, orderId), 201);
   });
-  app.get("/v1/deals/creators/:id/reviews", read, async (req, reply) => sendOk(reply, creatorDealReviewsSchema, await d.deals.creatorReviews(brandCtx(req), id(req))));
+  app.get("/v1/deals/creators/:id/reviews", read, async (req, reply) => {
+    const q = parseInput(pageQuery, req.query);
+    return sendOk(reply, creatorDealReviewsSchema, await d.deals.creatorReviews(brandCtx(req), id(req), { limit: q.limit, offset: q.offset }));
+  });
+  // A brand's public profile (0165): signed-in people only, unless the founder turns public_brand_profiles_enabled on.
+  const signedIn = guards.account ?? guards.customer;
+  app.get("/v1/brands/:workspaceId/profile", {
+    preHandler: async (req, reply) => {
+      const open = await d.db.withSystem(async (tx) => (await readPolicy(tx)).public_brand_profiles_enabled);
+      if (!open) return signedIn(req, reply);
+    },
+  }, async (req, reply) => {
+    const ws = parseInput(brandParams, req.params).workspaceId;
+    const own = req.tenant?.workspaceId ?? null;
+    return sendOk(reply, brandProfileSchema, await d.deals.brandProfileOf(ws, own));
+  });
   app.get("/v1/deals/:id", read, async (req, reply) => sendOk(reply, workroomSchema, await room(brand(req), id(req))));
 
   const brandStep = (path: string, run: (who: Who, orderId: string, body: unknown) => Promise<unknown>) =>
@@ -94,6 +111,18 @@ export function registerDealRoutes(app: FastifyInstance, guards: Guards, d: { db
     step("dispute", (w, o, b) => d.deals.dispute(w, o, parseInput(disputeOpenSchema, b)));
     step("changes", (w, o, b) => d.deals.changeRequest(w, o, parseInput(changeRequestSchema, b)));
     step("review", (w, o, b) => { const r = parseInput(reviewSubmitSchema, b); return d.deals.review(w, o, r.rating, r.comment); });
+    step("review-reply", (w, o, b) => d.deals.replyToReview(w, o, parseInput(reviewReplySchema, b).reply));
+    step("review-flag", (w, o, b) => { const f = parseInput(reviewFlagSchema, b); return d.deals.flagReview(w, o, f.reason, f.note); });
+    // The order's reviews for this side only (double-blind, 0165): participants only, NOT_FOUND to anyone else.
+    app.get(`${prefix}/:id/reviews`, { preHandler: (prefix === "/v1/deals" ? read : cread).preHandler }, async (req, reply) => {
+      const w = who(req);
+      return sendOk(reply, orderReviewsSchema, await d.db.withSystem(async (tx) => {
+        const o = await loadOrder(tx, id(req), false);
+        const v = await viewerOf(tx, o, w);
+        const room = await workroom(tx, o, v);
+        return { reviews: room.reviews, revealAt: room.reviewRevealAt, canReview: room.actions.includes("review") };
+      }));
+    });
     app.post(`${prefix}/:id/changes/:changeId/answer`, guard, async (req, reply) => {
       const w = who(req);
       const p = parseInput(changeParams, req.params);
@@ -122,7 +151,6 @@ export function registerDealRoutes(app: FastifyInstance, guards: Guards, d: { db
   creatorStep("decline", (w, o, b) => d.deals.decline(w, o, parseInput(declineSchema, b).reason));
   creatorStep("start", (w, o) => d.deals.start(w, o));
   creatorStep("deliver", (w, o, b) => d.deals.deliver(w, o, parseInput(deliverSchema, b)));
-  creatorStep("review-reply", (w, o, b) => d.deals.replyToReview(w, o, parseInput(reviewReplySchema, b).reply));
 
   // ── Custom offers (scope C.4.7, 0162): creator proposes, brand declines or accepts (accept creates the order) ──────
   const approachQuery = z.object({ approachId: z.uuid().optional() });

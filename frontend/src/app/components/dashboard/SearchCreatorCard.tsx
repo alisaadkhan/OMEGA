@@ -1,3 +1,4 @@
+import { RatingBadge } from "../orders/Reviews";
 import { memo, useState } from "react";
 import { motion } from "motion/react";
 import { ArrowRight, Bookmark, Check, MapPin } from "lucide-react";
@@ -88,6 +89,7 @@ function SearchCreatorCardView({
             </span>
             <span className="mb-2 block text-xs font-medium text-slate-500">@{creator.handle}</span>
             <span className="mb-2 flex flex-wrap gap-1.5">
+              {creator.dealRating && <RatingBadge average={creator.dealRating.average} count={creator.dealRating.count} className="text-[10px]" />}
               {creator.claimed && <span title="The creator claimed this profile on MUSHIN and verified it" className="rounded-full bg-[#ecfeff] px-2 py-0.5 text-[10px] font-semibold text-[#0E7490] ring-1 ring-[#06B6D4]/40">Claimed by creator</span>}
               {creator.provenCreator && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Verified Creator</span>}
               {creator.creatorTier && <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">{creator.creatorTier === "celebrity_mega" ? "Celebrity / Mega · 1M+" : creator.creatorTier.replace("_", " ")}</span>}

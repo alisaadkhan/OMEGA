@@ -188,7 +188,7 @@ export const creatorMarketplaceSchema = z.object({
   portfolio: z.array(portfolioItemSchema),
   /** The creator's own rate card (creator-provided; MUSHIN-confirmed rates stay in the profile's Rates). */
   rateCard: z.array(creatorRateTierSchema),
-  /** Verified reviews come only from completed MUSHIN deals (escrow, Stage 3): none yet. */
+  /** Brands' revealed reviews from completed MUSHIN deals only (double-blind, 0165). */
   reviews: z.array(z.object({ id: z.uuid(), rating: z.number().int().min(1).max(5), text: z.string(), reply: z.string().nullable(), at: iso })),
 });
 export type CreatorMarketplace = z.output<typeof creatorMarketplaceSchema>;

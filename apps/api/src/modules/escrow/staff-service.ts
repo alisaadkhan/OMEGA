@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { REVIEW_FLAG_REASONS } from "@mushin/contracts";
 import { AppError } from "@mushin/core";
 import type { SystemTx } from "@mushin/db";
 import { addEvent, balance, isoNow, iso, loadOrder, setStatus } from "./orders";
@@ -115,14 +116,22 @@ export async function resolveDispute(tx: SystemTx, id: string, r: { resolution: 
 }
 
 // ── Reviews ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-export async function listReviews(tx: SystemTx, status: "visible" | "hidden") {
-  const rows = await tx.execute<{ id: string; order_id: string; title: string; reviewer_role: "brand" | "creator"; rating: number; comment: string; status: "visible" | "hidden"; moderation_reason: string | null; created_at: string }>(sql`
-    select r.id, r.order_id, o.contract_snapshot->>'title' title, r.reviewer_role, r.rating, r.comment, r.status, r.moderation_reason, r.created_at
-    from escrow.order_reviews r join escrow.orders o on o.id = r.order_id where r.status = ${status} order by r.created_at desc limit 200`);
-  return rows.map((r) => ({ id: r.id, orderId: r.order_id, orderTitle: r.title, by: r.reviewer_role, rating: r.rating, comment: r.comment, status: r.status, moderationReason: r.moderation_reason, createdAt: isoNow(r.created_at) }));
+export async function listReviews(tx: SystemTx, status: "visible" | "flagged" | "hidden", direction: "all" | "brand" | "creator" = "all") {
+  // Staff see a review whether or not it is revealed yet (revealed says whether the other side sees it).
+  const rows = await tx.execute<{ id: string; order_id: string; title: string; reviewer_role: "brand" | "creator"; rating: number; comment: string; reply: string | null; status: "visible" | "flagged" | "hidden"; moderation_reason: string | null; revealed: boolean; flags: { reason: (typeof REVIEW_FLAG_REASONS)[number]; note: string | null; at: string }[] | null; created_at: string }>(sql`
+    select r.id, r.order_id, o.contract_snapshot->>'title' title, r.reviewer_role, r.rating, r.comment, r.reply, r.status, r.moderation_reason,
+      (r.revealed_at is not null) revealed,
+      (select jsonb_agg(jsonb_build_object('reason', f.reason, 'note', f.note, 'at', f.created_at) order by f.created_at) from escrow.review_flags f where f.review_id = r.id) flags,
+      r.created_at
+    from escrow.order_reviews r join escrow.orders o on o.id = r.order_id
+    where r.status = ${status} ${direction === "all" ? sql`` : sql`and r.reviewer_role = ${direction}`} order by r.created_at desc limit 200`);
+  return rows.map((r) => ({
+    id: r.id, orderId: r.order_id, orderTitle: r.title, by: r.reviewer_role, rating: r.rating, comment: r.comment, reply: r.reply, status: r.status,
+    flags: (r.flags ?? []).map((f) => ({ reason: f.reason, note: f.note ?? "", at: isoNow(f.at) })), revealed: r.revealed, moderationReason: r.moderation_reason, createdAt: isoNow(r.created_at),
+  }));
 }
 
-/** Hide or show; a review is never edited. Contact details in it were already logged for the conduct (2-warning) queue. */
+/** Hide or restore (with a reason, audited by the route); a review is never edited. Restoring clears a report flag. */
 export async function moderateReview(tx: SystemTx, id: string, decision: "hide" | "show", reason: string, staffId: string, now: Date): Promise<{ orderId: string }> {
   const [r] = await tx.execute<{ order_id: string; status: string }>(sql`select order_id, status from escrow.order_reviews where id = ${id} for update`);
   if (!r) throw new AppError("NOT_FOUND", "Review not found");

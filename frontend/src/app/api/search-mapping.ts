@@ -266,6 +266,7 @@ export function toCreator(c: CreatorCard): Creator {
     fitLabel: c.fitLabel,
     verified: c.verified,
     claimed: c.claimed ?? false,
+    ...(c.dealRating ? { dealRating: { average: c.dealRating.average ?? null, count: c.dealRating.count } } : {}),
     provenCreator: c.provenCreator,
     approachable: c.approachable,
     creatorTier: c.creatorTier,

@@ -81,6 +81,7 @@ export const ACTION_COPY: Record<DealAction, { label: string; confirm?: string }
   answer_change: { label: "Answer change" },
   review: { label: "Leave a review" },
   reply_review: { label: "Reply to the review" },
+  flag_review: { label: "Report the review" },
 };
 
 export const DISPUTE_REASONS = [
