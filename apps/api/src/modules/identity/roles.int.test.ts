@@ -77,16 +77,14 @@ describe("one identity, several roles", () => {
     expect(await roles(p)).toEqual({ brand: { enabled: true }, creator: { enabled: false, status: null, verified: false }, staff: { enabled: false } });
   });
 
-  it("the same identity turns on the creator role without a second identity; both dashboards answer", async () => {
+  it("a brand account cannot also open a creator account (one role per account, 30 Dec)", async () => {
     const p = await signIn();
     await p.call("GET", "/v1/me");
-    expect((await becomeCreator(p)).statusCode).toBe(201);
-    expect(await counts(p.sub)).toEqual({ users: 1, workspaces: 1, members: 1, creators: 1 });
-    expect(await roles(p)).toMatchObject({ brand: { enabled: true }, creator: { enabled: true, status: "active", verified: false } });
-    // Switching is the same token on the other side's routes: both answer, nothing is re-created.
-    expect((await p.call("GET", "/v1/creator/studio")).statusCode).toBe(200);
+    const r = await becomeCreator(p);
+    expect([r.statusCode, r.json().error?.details?.reason]).toEqual([403, "one_role_per_account"]);
+    expect(await counts(p.sub)).toEqual({ users: 1, workspaces: 1, members: 1, creators: 0 });
+    expect(await roles(p)).toMatchObject({ brand: { enabled: true }, creator: { enabled: false } });
     expect((await p.call("GET", "/v1/me")).statusCode).toBe(200);
-    expect(await counts(p.sub)).toEqual({ users: 1, workspaces: 1, members: 1, creators: 1 });
   });
 
   it("a creator-first person never gets a brand workspace from the creator portal", async () => {
@@ -101,7 +99,7 @@ describe("one identity, several roles", () => {
     expect(await roles(p)).toMatchObject({ brand: { enabled: false }, creator: { enabled: true } });
   });
 
-  it("a creator opens the brand side only by asking for it; then it is the same identity with both roles", async () => {
+  it("a creator account cannot open the brand side, even by asking (one role per account, 30 Dec)", async () => {
     const p = await signIn();
     await becomeCreator(p);
     const me = await p.call("GET", "/v1/me");
@@ -109,21 +107,19 @@ describe("one identity, several roles", () => {
     expect(me.json()).toMatchObject({ error: { details: { reason: "brand_not_enabled" } } });
     expect(await counts(p.sub)).toMatchObject({ workspaces: 0 });
     const on = await p.call("POST", "/v1/account/brand", {});
-    expect(on.statusCode).toBe(200);
-    expect((await p.call("POST", "/v1/account/brand", {})).statusCode).toBe(200);
-    expect(await counts(p.sub)).toEqual({ users: 1, workspaces: 1, members: 1, creators: 1 });
-    expect((await p.call("GET", "/v1/me")).statusCode).toBe(200);
-    expect(await roles(p)).toMatchObject({ brand: { enabled: true }, creator: { enabled: true } });
+    expect([on.statusCode, on.json().error?.details?.reason]).toEqual([403, "one_role_per_account"]);
+    expect(await counts(p.sub)).toEqual({ users: 1, workspaces: 0, members: 0, creators: 1 });
+    expect((await p.call("GET", "/v1/me")).statusCode).toBe(403);
+    expect(await roles(p)).toMatchObject({ brand: { enabled: false }, creator: { enabled: true } });
   });
 
   it("the same email signing in again (same identity) creates nothing new; repeated and parallel calls make one row each", async () => {
     const p = await signIn();
-    // Brand first (a creator account made first would, rightly, stop /v1/me from creating a workspace), then repeats at once.
     await Promise.all([p.call("GET", "/v1/me"), p.call("GET", "/v1/me"), p.call("GET", "/v1/account")]);
-    await Promise.all([p.call("GET", "/v1/me"), p.call("GET", "/v1/account"), becomeCreator(p), becomeCreator(p)]);
+    await Promise.all([p.call("GET", "/v1/me"), p.call("GET", "/v1/account"), p.call("GET", "/v1/me")]);
     const again = await signIn(p.email, p.sub);
     expect((await again.call("GET", "/v1/account")).statusCode).toBe(200);
-    expect(await counts(p.sub)).toEqual({ users: 1, workspaces: 1, members: 1, creators: 1 });
+    expect(await counts(p.sub)).toEqual({ users: 1, workspaces: 1, members: 1, creators: 0 });
   });
 
   it("a second identity with an email already in use is refused by the database (0164)", async () => {
@@ -211,7 +207,8 @@ describe("boundaries", () => {
   it("one identity's creator data and brand workspace are not reachable by another identity", async () => {
     const a = await signIn();
     await a.call("GET", "/v1/me");
-    await becomeCreator(a);
+    const c = await signIn();
+    expect((await becomeCreator(c)).statusCode).toBe(201);
     const b = await signIn();
     const studioB = (await b.call("GET", "/v1/creator/studio")).json() as { account: unknown };
     expect(studioB.account).toBeNull();

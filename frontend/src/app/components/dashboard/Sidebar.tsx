@@ -90,7 +90,7 @@ export function Sidebar({ view, setView, onExit }: Props) {
             <span className="h-2 w-2 rounded-full bg-cyan-soft shadow-[0_0_8px_#57dffe]" />
           </button>
         )}
-        {/* The same account can also be a creator (roles, 29 Dec): the switch, named from the server's answer. */}
+        {/* Brand and creator are separate accounts (30 Dec): only the staff console link, for staff. */}
         <RoleLinks current="brand" className={foot} />
         <button onClick={() => { void logout(); onExit?.(); }} className={foot}>
           <LogOut className="h-4 w-4" /> Sign out

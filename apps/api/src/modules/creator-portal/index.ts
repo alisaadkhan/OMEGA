@@ -6,6 +6,7 @@ import {
   creatorProfileFieldsSchema, creatorRatesSchema, creatorReplySchema, creatorStudioSchema, creatorThreadsSchema, demographicsBreakdownSchema, portfolioItemInputSchema,
   proofImageSchema, startClaimResponseSchema, startClaimSchema, updateCreatorAccountSchema, verificationResultSchema,
 } from "@mushin/contracts";
+import { sql } from "drizzle-orm";
 import type { SystemTx } from "@mushin/db";
 import { tenantOf } from "../../auth/customer-guard";
 import type { AppModule, PreHandler } from "../../http/types";
@@ -82,7 +83,16 @@ export function createCreatorPortalModule(o: ClaimDeps & { requireStaff: (a: Sta
       app.get("/v1/creator/studio", read, async (req, reply) => sendOk(reply, creatorStudioSchema, await claims.studio(who(req))));
       app.post("/v1/creator/account", write, async (req, reply) => {
         const body = parseInput(createCreatorAccountSchema, req.body);
-        await o.db.withSystem((tx) => repo.acceptAgreement(tx, who(req).userId, body.agreementVersion));
+        // One account is a brand OR a creator (owner, 30 Dec): a brand account never opens a creator account.
+        // Memberships are read under the person's own RLS context, as GET /v1/account does.
+        const userId = who(req).userId;
+        const brand = (await o.db.withUser(userId, (tx) => tx.execute(sql`select 1 from wp.workspace_members where user_id = ${userId} limit 1`))).length > 0;
+        await o.db.withSystem(async (tx) => {
+          if (brand && !(await repo.accountOf(tx, userId))) {
+            throw new AppError("FORBIDDEN", "This is a brand account. To join as a creator, sign up with a different email.", { reason: "one_role_per_account" });
+          }
+          await repo.acceptAgreement(tx, userId, body.agreementVersion);
+        });
         return sendOk(reply, creatorStudioSchema, await claims.studio(who(req)), 201);
       });
       app.patch("/v1/creator/account", write, async (req, reply) => {

@@ -77,10 +77,6 @@ export function registerAccountRoutes(app: FastifyInstance, guards: Guards, serv
     return sendOk(reply, accountResponseSchema, await account(identity));
   });
 
-  // "Use MUSHIN as a brand": the brand role on this same identity (its own workspace; one trial per person, as ever).
-  app.post("/v1/account/brand", { preHandler: auth }, async (req, reply) => {
-    const identity = who(req);
-    await service.enableBrand(identity, req.id);
-    return sendOk(reply, accountResponseSchema, await account(identity));
-  });
+  // Brand and creator are separate accounts (owner, 30 Dec): this always refuses, so an old client gets a clear answer.
+  app.post("/v1/account/brand", { preHandler: auth }, async () => service.enableBrand());
 }

@@ -459,9 +459,11 @@ describe("customer routes over HTTP (sign-in, ownership, brand visibility)", () 
       },
       modules: [portal.module],
     });
-    const as = async (email: string) => {
+    // A creator-only person has no brand membership (one role per account, 30 Dec); the fixture's workspace stays unused.
+    const as = async (email: string, creator = false) => {
       const ws = await createTestWorkspace();
       await ownerQuery(`update wp.users set email = '${email}', email_confirmed_at = now(), email_confirmed_for = '${email}' where id = '${ws.userId}'`);
+      if (creator) await ownerQuery(`delete from wp.workspace_members where user_id = '${ws.userId}'`);
       people.set(email, { ...ws, email });
       return { headers: { "x-test-user": email }, userId: ws.userId };
     };
@@ -472,8 +474,8 @@ describe("customer routes over HTTP (sign-in, ownership, brand visibility)", () 
     const { s, app, as } = await api();
     expect((await app.inject({ method: "GET", url: "/v1/creator/studio" })).statusCode).toBe(401);
     const c = await listed({ name: "Route Creator", handle: "route.creator", email: "r@route.pk" });
-    const owner = await as("r@route.pk");
-    const stranger = await as("x@route.pk");
+    const owner = await as("r@route.pk", true);
+    const stranger = await as("x@route.pk", true);
     expect((await app.inject({ method: "POST", url: "/v1/creator/account", headers: owner.headers, payload: { agreementVersion: "creator-2026-12-26-draft" } })).statusCode).toBe(201);
     const token = await linkFor(s, c.creatorId, "r@route.pk");
     const started = await app.inject({ method: "POST", url: "/v1/creator/claims", headers: owner.headers, payload: { token, relationship: "owner" } });
@@ -500,8 +502,8 @@ describe("customer routes over HTTP (sign-in, ownership, brand visibility)", () 
   it("Creator B is refused on every claim and audience route of Creator A's account, and nothing changes (Stage 4, scope 19.4)", async () => {
     const { s, app, as } = await api();
     const c = await listed({ name: "Iso Creator", handle: "iso.creator", email: "a@iso.pk" });
-    const a = await as("a@iso.pk");
-    const b = await as("b@iso.pk");
+    const a = await as("a@iso.pk", true);
+    const b = await as("b@iso.pk", true);
     for (const p of [a, b]) await app.inject({ method: "POST", url: "/v1/creator/account", headers: p.headers, payload: { agreementVersion: "creator-2026-12-26-draft" } });
     const claimId = (await app.inject({ method: "POST", url: "/v1/creator/claims", headers: a.headers, payload: { token: await linkFor(s, c.creatorId, "a@iso.pk"), relationship: "owner" } })).json().claim.id;
     const [{ profile_id: profileId } = { profile_id: "" }] = await ownerQuery<{ profile_id: string }>(`select profile_id from creator.claims where id = '${claimId}'`);

@@ -101,7 +101,7 @@ export function createIdentityService(db: Db, autoTrial: StartTrial | null, test
   /** True when this identity already uses the creator portal (it holds a creator account). */
   const isCreator = (userId: string) => db.withSystem(async (tx) => (await tx.execute(sql`select 1 from creator.accounts where user_id = ${userId}`)).length > 0);
 
-  async function resolveTenant(identity: CustomerIdentity, requestId: string, requested?: string, opts?: { twoStepExempt?: boolean; enableBrand?: boolean }): Promise<TenantContext> {
+  async function resolveTenant(identity: CustomerIdentity, requestId: string, requested?: string, opts?: { twoStepExempt?: boolean }): Promise<TenantContext> {
     const { existing, access, newlyConfirmed } = await checkAccess(identity, requested, opts);
     if (existing) return { requestId, userId: identity.userId, ...existing };
     // A workspace was asked for and this person is not (or no longer) a member: refuse, never switch silently to
@@ -110,10 +110,10 @@ export function createIdentityService(db: Db, autoTrial: StartTrial | null, test
       throw new AppError("FORBIDDEN", "You don't have access to that team (any more). Choose another team.", { reason: "workspace_access_denied", workspaceId: requested });
     }
 
-    // A creator gets a brand workspace (and its trial) only when they ask for one (POST /v1/account/brand), never as a
-    // side effect of opening a brand page; a person without a creator account gets one on first visit, as before.
-    if (!opts?.enableBrand && (await isCreator(identity.userId))) {
-      throw new AppError("FORBIDDEN", "This account doesn't use MUSHIN as a brand yet.", { reason: "brand_not_enabled" });
+    // One account is a brand OR a creator, never both (owner, 30 Dec): a creator account never gets a brand workspace;
+    // a person without a creator account gets one on first visit, as before.
+    if (await isCreator(identity.userId)) {
+      throw new AppError("FORBIDDEN", "This is a creator account. To hire creators, sign up for a brand account with a different email.", { reason: "brand_not_enabled" });
     }
     const workspaceId = randomUUID();
     // Checked before the transaction, so no lock is held during the call to the Auth server.
@@ -148,8 +148,10 @@ export function createIdentityService(db: Db, autoTrial: StartTrial | null, test
     return db.withTenant(ctx, (tx) => repo.getMe(tx, ctx));
   }
 
-  /** Turns on the brand role for this identity: provisions its own workspace (idempotent; one trial per person). */
-  const enableBrand = (identity: CustomerIdentity, requestId: string) => resolveTenant(identity, requestId, undefined, { enableBrand: true });
+  /** Switching roles is not allowed (owner, 30 Dec): one account is a brand OR a creator. Kept so old clients get a clear answer. */
+  const enableBrand = async (): Promise<never> => {
+    throw new AppError("FORBIDDEN", "An account is either a brand or a creator. Use a different email for the other one.", { reason: "one_role_per_account" });
+  };
 
   return { resolveTenant, resolveAccount, enableBrand, getMe };
 }

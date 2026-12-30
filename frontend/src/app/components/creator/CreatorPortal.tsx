@@ -152,7 +152,7 @@ export function CreatorPortal({ onBrand, onExit }: { onBrand: () => void; onExit
             ))}
           </nav>
           <div className="hidden space-y-2 p-3 md:block">
-            {/* The other sides of this account, as the server reports them (roles, 29 Dec). */}
+            {/* No brand switch (30 Dec): only the staff console link, for staff. */}
             <RoleLinks current="creator" onBrand={onBrand} className={`${BTN_CYAN} w-full`} />
             <button type="button" onClick={() => { void logout(); onExit(); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[13px] font-semibold text-slate-300 hover:bg-white/5 hover:text-white"><LogOut className="h-4 w-4" aria-hidden />Sign out</button>
           </div>
