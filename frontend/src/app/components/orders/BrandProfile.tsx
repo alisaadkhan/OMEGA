@@ -32,7 +32,7 @@ export function BrandProfile({ workspaceId, onBack }: { workspaceId: string; onB
   }
   const max = Math.max(1, ...p.distribution);
   return (
-    <div className="space-y-5 font-['Plus_Jakarta_Sans',sans-serif]">
+    <div className="space-y-5">
       {back}
       <div className="grid gap-5 lg:grid-cols-12">
         <section className={`${CARD} lg:col-span-8`} aria-labelledby="brand-name">

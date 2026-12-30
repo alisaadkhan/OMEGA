@@ -2,7 +2,7 @@ import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 import { AppError } from "@mushin/core";
 import {
-  claimLinkPreviewSchema, codeRequestSchema, codeResponseSchema, createCreatorAccountSchema, creatorClaimSchema, creatorMarketplaceSchema, creatorPortalDataSchema,
+  claimLinkPreviewSchema, codeRequestSchema, codeResponseSchema, createCreatorAccountSchema, creatorClaimSchema, creatorMarketplaceSchema, creatorOwnReviewsSchema, creatorPortalDataSchema,
   creatorProfileFieldsSchema, creatorRatesSchema, creatorReplySchema, creatorStudioSchema, creatorThreadsSchema, demographicsBreakdownSchema, portfolioItemInputSchema,
   proofImageSchema, startClaimResponseSchema, startClaimSchema, updateCreatorAccountSchema, verificationResultSchema,
 } from "@mushin/contracts";
@@ -21,7 +21,7 @@ import * as repo from "./repository";
 import { registerCreatorStaffRoutes } from "./staff-routes";
 
 export { logBrandLeak } from "./messages";
-export { maskOrderLinks, maskOrderText } from "./portal-data";
+export { maskOrderLinks, maskOrderText, ownReviews } from "./portal-data";
 export { youtubeOAuth, pendingReviewAdapter } from "./verification";
 
 const idParams = z.object({ id: z.uuid() });
@@ -139,6 +139,8 @@ export function createCreatorPortalModule(o: ClaimDeps & { requireStaff: (a: Sta
       });
 
       app.get("/v1/creator/portal", read, async (req, reply) => sendOk(reply, creatorPortalDataSchema, await portal(who(req))));
+      app.get("/v1/creator/reviews", read, async (req, reply) => sendOk(reply, creatorOwnReviewsSchema,
+        await o.db.withSystem(async (tx) => data.ownReviews(tx, (await core.requireAccount(tx, who(req).userId)).id))));
       app.put("/v1/creator/profile", write, async (req, reply) => {
         const fields = parseInput(creatorProfileFieldsSchema, req.body);
         return sendOk(reply, creatorPortalDataSchema, await edit(who(req), (tx, ctx) => data.saveProfile(tx, ctx, fields)));

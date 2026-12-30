@@ -196,6 +196,8 @@ export const orderSummarySchema = z.object({
   waitingFor: z.string(),
   parentOrderId: z.uuid().nullable(),
   createdAt: iso, updatedAt: iso,
+  /** The other party's revealed rating (0165): average null when there are none, shown as "New", never 0.0. */
+  counterpartRating: z.object({ average: z.number().nullable(), count: z.number().int() }).default({ average: null, count: 0 }),
 });
 export type OrderSummary = z.infer<typeof orderSummarySchema>;
 export const orderListSchema = z.object({ liveMoney: z.boolean(), orders: z.array(orderSummarySchema) });

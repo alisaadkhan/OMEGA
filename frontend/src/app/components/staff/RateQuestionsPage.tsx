@@ -174,6 +174,7 @@ export function RateQuestionsPage({ canReply }: { canReply: boolean }) {
   const [includeAlreadyAsked, setIncludeAlreadyAsked] = useState(false);
   const [questionPreview, setQuestionPreview] = useState<z.infer<typeof rateQuestionPreviewSchema> | null>(null);
   const [cataloguePreview, setCataloguePreview] = useState<CataloguePreview | null>(null);
+  const [bulk, setBulk] = useState<{ q: RateInquiry; pkr: number }[] | null>(null);
   const list = useQuery({ queryKey: ["admin", "rate-questions"], queryFn: () => adminRequest("/admin/v1/catalogue/rate-questions", rateInquiryListSchema), refetchInterval: 60_000 });
   const all = list.data?.inquiries ?? [];
   const byId = new Map(all.map((q) => [q.creatorId, q]));
@@ -226,17 +227,17 @@ export function RateQuestionsPage({ canReply }: { canReply: boolean }) {
     } catch (err) { toast.error("Couldn't reset", errText(err)); }
   }
 
-  async function publishClearPrices() {
+  // Staff confirm the exact list (name, price, reply) before anything is published (owner, 30 Dec).
+  async function publishClearPrices(items: { q: RateInquiry; pkr: number }[]) {
     setRunning(true);
     let ok = 0;
     let failed = 0;
-    for (const q of all) {
-      const pkr = clearReplyPrice(q);
-      if (pkr === null) continue;
+    for (const { q, pkr } of items) {
       try { await publishReplyPrice(q, pkr); ok += 1; } catch { failed += 1; }
     }
     await qc.invalidateQueries({ queryKey: ["admin"] });
     setRunning(false);
+    setBulk(null);
     if (failed) toast.error(`Published ${ok}; ${failed} could not be saved`); else toast.success(`Published ${ok} price${ok === 1 ? "" : "s"} from replies`);
   }
 
@@ -247,7 +248,7 @@ export function RateQuestionsPage({ canReply }: { canReply: boolean }) {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Creators" title="Rate Questions" sub="One row per currently searchable creator. Nothing is emailed until you review a preview and confirm Send."
-        actions={<div className="flex gap-2">{all.some((q) => clearReplyPrice(q) !== null) && <button type="button" disabled={running} onClick={() => void publishClearPrices()} className="btn btn-secondary btn-sm">Publish {fmtNum(all.filter((q) => clearReplyPrice(q) !== null).length)} prices from replies</button>}{count("failed") > 0 && <button type="button" onClick={() => void retryFailed()} className="btn btn-secondary btn-sm">Try failed again</button>}
+        actions={<div className="flex gap-2">{all.some((q) => clearReplyPrice(q) !== null) && <button type="button" disabled={running} onClick={() => setBulk(all.flatMap((q) => { const pkr = clearReplyPrice(q); return pkr === null ? [] : [{ q, pkr }]; }))} className="btn btn-secondary btn-sm">Review {fmtNum(all.filter((q) => clearReplyPrice(q) !== null).length)} prices from replies</button>}{count("failed") > 0 && <button type="button" onClick={() => void retryFailed()} className="btn btn-secondary btn-sm">Try failed again</button>}
           <button type="button" onClick={() => { setQuestionModal(true); setQuestionPreview(null); }} disabled={running || !selectedUnpriced.length} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />Email {fmtNum(selectedUnpriced.length)} selected</button></div>} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Kpi label="All searchable" value={fmtNum(all.length)} /><Kpi label="Not Sent" value={fmtNum(count("not_sent"))} tone="amber" />
@@ -262,6 +263,14 @@ export function RateQuestionsPage({ canReply }: { canReply: boolean }) {
           <button type="button" onClick={() => { setSelected([]); setCataloguePreview(null); }} disabled={!selected.length} className="btn btn-secondary btn-sm">Clear selection · {fmtNum(selected.length)}</button>
           <button type="button" onClick={() => void previewCatalogue()} disabled={running || !selectedWithRates.length} className="btn btn-secondary btn-sm">{running ? "Working…" : `Preview Catalogue Update · ${fmtNum(selectedWithRates.length)}`}</button>
         </div>
+        {bulk && <div className="mb-4 space-y-3 rounded-xl border border-cyan-200 bg-cyan-50/40 p-3" role="region" aria-label="Prices from replies">
+          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-xs font-bold">Prices from replies · {bulk.length} creators. Check each one, then publish.</h3>
+            <div className="flex gap-2"><button type="button" onClick={() => setBulk(null)} disabled={running} className="btn btn-secondary btn-sm">Cancel</button>
+              <button type="button" onClick={() => void publishClearPrices(bulk)} disabled={running || !bulk.length} className="btn btn-primary btn-sm">{running ? "Publishing…" : `Confirm and publish ${fmtNum(bulk.length)}`}</button></div></div>
+          <ul className="space-y-2">{bulk.map(({ q, pkr }) => <li key={q.creatorId} className="rounded-lg bg-white p-2 text-xs"><div className="flex items-center justify-between gap-2"><span className="font-semibold">{q.name}</span>
+            <span className="flex items-center gap-2 tabular-nums">Rs {pkr.toLocaleString("en-PK")} per video<button type="button" onClick={() => setBulk(bulk.filter((x) => x.q.creatorId !== q.creatorId))} className="text-[11px] font-semibold text-rose-700 underline">Leave out</button></span></div>
+            <p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-slate-600">{q.reply}</p></li>)}</ul>
+        </div>}
         {cataloguePreview && <div className="mb-4 space-y-3 rounded-xl border border-cyan-200 bg-cyan-50/40 p-3"><div className="flex items-center justify-between"><h3 className="text-xs font-bold">Catalogue email preview · {cataloguePreview.length} creators</h3><button type="button" onClick={() => void sendCatalogue()} disabled={running || !cataloguePreview.length} className="btn btn-primary btn-sm"><Send className="h-3.5 w-3.5" />Send exact preview</button></div>{cataloguePreview.map((p) => <details key={p.creatorId} className="rounded-lg bg-white p-3"><summary className="cursor-pointer text-xs font-semibold">{p.name} · {p.subject}</summary><pre className="mt-2 whitespace-pre-wrap text-xs">{p.body}</pre></details>)}</div>}
         <div className="mb-3"><Pills<Filter> value={filter} onChange={setFilter} label="Show creators" options={[{ id: "not_sent", label: `Not Sent (${fmtNum(count("not_sent"))})` }, { id: "sent", label: `Waiting for a price (${fmtNum(count("sent") + count("sending"))})` }, { id: "replied", label: `Replied (${fmtNum(count("replied"))})` }, { id: "priced", label: `Price set (${fmtNum(count("priced"))})` }, { id: "failed", label: `Failed to send (${fmtNum(count("failed"))})` }, { id: "all", label: `All searchable (${fmtNum(all.length)})` }]} /></div>
         {shown.length === 0 ? <Empty title={filter === "replied" ? "No replies waiting" : "Nothing here yet"} body="Replies are read from the reply mailbox each time this page loads, and every minute while it is open." /> :

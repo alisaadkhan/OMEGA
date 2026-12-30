@@ -129,7 +129,7 @@
    the accent scale is redefined here once instead of in every component; reverting this block restores the old look.
    600 (#00687a) is the text/button shade: 6.3:1 on white (WCAG AA). 500 is decorative only (focus rings, dots). */
 @theme {
-  --font-sans: "Geist Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --color-indigo-50: #ecfeff;
   --color-indigo-100: #cffafe;
   --color-indigo-200: #a5f3fc;

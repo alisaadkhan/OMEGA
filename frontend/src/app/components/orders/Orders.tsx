@@ -5,6 +5,7 @@ import { useCreateOffer, useDealPolicy, useDeals, type Side } from "../../api/es
 import { BTN_CYAN, BTN_PRIMARY, BTN_QUIET, Dialog, INPUT, Note, errorText } from "../creator/parts";
 import { useAuth } from "../../auth/AuthContext";
 import { breakdown, canManageDeals, percent, rupees, rupeesToMinor } from "./deal-copy";
+import { RatingBadge } from "./Reviews";
 import { Workroom } from "./Workroom";
 import { ContactRule, Field, StatusChip } from "./WorkroomParts";
 
@@ -16,7 +17,7 @@ function OrderRow({ o, side, onOpen }: { o: OrderSummary; side: Side; onOpen: ()
       <button type="button" onClick={onOpen} className="flex w-full flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]">
         <div className="min-w-0 flex-1">
           <p className="truncate text-[14px] font-bold text-slate-900">{o.title}</p>
-          <p className="mt-0.5 truncate text-[12.5px] text-slate-600">{who} · {o.waitingFor}</p>
+          <p className="mt-0.5 flex min-w-0 items-center gap-2 text-[12.5px] text-slate-600"><span className="truncate">{who}</span><RatingBadge average={o.counterpartRating.average} count={o.counterpartRating.count} className="shrink-0" /><span className="truncate">{o.waitingFor}</span></p>
         </div>
         <span className="text-[13.5px] font-bold tabular-nums text-slate-900">{rupees(side === "brand" ? o.grossMinor : o.netMinor)}</span>
         <StatusChip status={o.status} />

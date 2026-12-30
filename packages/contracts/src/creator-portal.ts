@@ -235,3 +235,11 @@ export const leakageEventSchema = z.object({
 });
 export const leakageListSchema = z.object({ events: z.array(leakageEventSchema) });
 export const leakageDecisionSchema = z.object({ decision: z.enum(["warn", "dismiss"]), reason: z.string().trim().min(3).max(500) });
+
+/** The creator's own revealed brand reviews (GET /v1/creator/reviews): average is null when there are none, never 0. */
+export const creatorOwnReviewsSchema = z.object({
+  count: z.number().int().nonnegative(),
+  average: z.number().min(1).max(5).nullable(),
+  reviews: z.array(z.object({ id: z.uuid(), rating: z.number().int().min(1).max(5), text: z.string(), reply: z.string().nullable(), at: iso })),
+});
+export type CreatorOwnReviews = z.infer<typeof creatorOwnReviewsSchema>;

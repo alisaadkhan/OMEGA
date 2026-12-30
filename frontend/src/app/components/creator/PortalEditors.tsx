@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Lock, Plus, Trash2, Upload } from "lucide-react";
+import { Lock, Plus, Star, Trash2, Upload } from "lucide-react";
 import { PROOF_MAX_BYTES, type CreatorPortalData, type CreatorRateTier, type DemographicsBreakdown } from "@mushin/contracts";
-import { readImageFile, usePortalSaves } from "../../api/creator";
+import { readImageFile, useCreatorOwnReviews, usePortalSaves } from "../../api/creator";
+import { RatingBadge } from "../orders/Reviews";
 import { PlatformIcon } from "../dashboard/PlatformIcon";
 import { BTN_PRIMARY, BTN_QUIET, ChipList, INPUT, Note, Section, errorText } from "./parts";
 
@@ -187,6 +188,32 @@ export function PortfolioEditor({ data, verified, readOnly }: { data: CreatorPor
         {save.isSuccess && <Note tone="ok">Past work saved.</Note>}
         <button type="button" disabled={save.isPending || badUrl || readOnly} onClick={() => save.mutate(items.filter((x) => x.title.trim()).map((x, n) => ({ ...x, title: x.title.trim(), position: n })))} className={BTN_PRIMARY}>{save.isPending ? "Saving…" : "Save past work"}</button>
       </div>
+    </Section>
+  );
+}
+
+/** Brands' reviews from completed MUSHIN deals, as brands see them on your profile: shown only once revealed. */
+export function OwnReviews() {
+  const q = useCreatorOwnReviews(true);
+  if (q.isPending) return <div className="h-24 animate-pulse rounded-2xl bg-slate-100 motion-reduce:animate-none" aria-label="Loading reviews" />;
+  if (q.error) return <Note tone="error">{errorText(q.error) ?? "Could not load your reviews."}</Note>;
+  const { count, average, reviews } = q.data;
+  return (
+    <Section title="Reviews from brands" sub="Brands see these on your profile. A review shows once you have both reviewed the deal, or 14 days after it was completed." right={<RatingBadge average={average} count={count} />}>
+      {reviews.length === 0 ? <p className="text-[13px] text-slate-600">No reviews yet. They appear here after completed deals.</p> : (
+        <ul className="space-y-3">
+          {reviews.map((r) => (
+            <li key={r.id} className="rounded-xl border border-slate-200 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-0.5" aria-label={`${r.rating} out of 5`}>{[1, 2, 3, 4, 5].map((i) => <Star key={i} className={`h-3.5 w-3.5 ${i <= r.rating ? "fill-[#06B6D4] text-[#06B6D4]" : "text-slate-300"}`} aria-hidden />)}</span>
+                <time className="text-[12px] text-slate-500 tabular-nums" dateTime={r.at}>{new Date(r.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</time>
+              </div>
+              {r.text && <p className="mt-2 whitespace-pre-wrap break-words text-[13px] text-slate-800">{r.text}</p>}
+              {r.reply && <p className="mt-2 rounded-lg bg-[#ECFEFF] px-3 py-2 text-[12.5px] text-[#0E7490]"><span className="font-semibold">Your reply: </span>{r.reply}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
     </Section>
   );
 }

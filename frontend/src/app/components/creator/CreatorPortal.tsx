@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { BarChart3, BriefcaseBusiness, Handshake, Home, LogOut, MessageSquare, Settings as SettingsIcon, Tag, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import { CREATOR_AGREEMENT_VERSION, type CreatorStudio } from "@mushin/contracts";
 import { useAcceptAgreement, useCreatorPortalData, useCreatorStudio } from "../../api/creator";
+import { useAccount } from "../../api/account";
 import { useAuth } from "../../auth/AuthContext";
 import { LegalGate } from "../dashboard/LegalGate";
 import { navigate, onRouteChange, routePath } from "../../lib/route";
 import { AddAccount, ClaimCard, ClaimLinkPage, OAuthReturn } from "./ClaimFlow";
-import { DemographicsEditor, PortfolioEditor, ProfileEditor, RatesEditor } from "./PortalEditors";
+import { DemographicsEditor, OwnReviews, PortfolioEditor, ProfileEditor, RatesEditor } from "./PortalEditors";
 import { CreatorSettings, Messages } from "./PortalInbox";
 import { Orders } from "../orders/Orders";
 import { Payouts } from "./Payouts";
@@ -94,7 +95,7 @@ function Editors({ view, studio }: { view: CreatorView; studio: CreatorStudio })
   if (data.isPending) return <p className="text-sm text-slate-500" role="status">Loading…</p>;
   if (data.error) return <Note tone="error">{errorText(data.error)}</Note>;
   const d = data.data;
-  if (view === "profile") return <ProfileEditor data={d} verified={studio.verified} readOnly={readOnly} />;
+  if (view === "profile") return <div className="space-y-6"><ProfileEditor data={d} verified={studio.verified} readOnly={readOnly} /><OwnReviews /></div>;
   if (view === "rates") return <RatesEditor data={d} verified={studio.verified} readOnly={readOnly} />;
   if (view === "demographics") return <DemographicsEditor data={d} readOnly={readOnly} />;
   return <PortfolioEditor data={d} verified={studio.verified} readOnly={readOnly} />;
@@ -108,6 +109,10 @@ export function CreatorPortal({ onBrand, onExit }: { onBrand: () => void; onExit
   useEffect(() => onRouteChange(() => { const r = creatorRoute(routePath()); if (r) setRoute(r); }), []);
   useEffect(() => { saveRole("creator"); document.title = "MUSHIN for creators"; }, []);
   const studio = useCreatorStudio();
+  // One role per account (owner, 30 Dec): a brand account (a claim link sent to a brand's email, say) is told so here,
+  // before the creator agreement, instead of being refused at the last step. The server refuses it as well.
+  const roles = useAccount().data?.roles;
+  const brandOnly = !!roles && roles.brand.enabled && !roles.creator.enabled;
   const go = (v: CreatorView) => { navigate(creatorPath(v)); setRoute({ kind: "portal", view: v }); window.scrollTo(0, 0); };
   const s = studio.data;
   const needsAgreement = s && (!s.account || s.account.agreementVersion !== s.agreementVersion);
@@ -116,6 +121,12 @@ export function CreatorPortal({ onBrand, onExit }: { onBrand: () => void; onExit
   let body: React.ReactNode;
   if (studio.isPending) body = <p className="text-sm text-slate-500" role="status">Loading your portal…</p>;
   else if (studio.error || !s) body = <Note tone="error">{errorText(studio.error) ?? "Could not load your portal."}</Note>;
+  else if (brandOnly && !s.account) body = (
+    <Section title="This is a brand account" sub="An account is either a brand or a creator.">
+      <p className="text-[13.5px] text-slate-700">To claim a creator profile, sign up for a creator account with a different email and ask MUSHIN for a claim link sent to that email.</p>
+      <button type="button" onClick={() => { saveRole("brand"); onBrand(); }} className={`${BTN_PRIMARY} mt-4`}>Go to the brand dashboard</button>
+    </Section>
+  );
   else if (needsAgreement) body = <Onboarding onAccepted={() => (token ? (navigate("creator/claim"), setRoute({ kind: "claim" })) : go("home"))} />;
   else if (route.kind === "claim") body = <ClaimLinkPage token={token} onDone={() => go("home")} />;
   else if (route.kind === "oauth") body = <OAuthReturn onDone={() => go("home")} />;

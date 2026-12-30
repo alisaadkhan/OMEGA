@@ -1,5 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
-import type { CreatorMarketplace, CreatorPortalData, CreatorProfileFields, CreatorRateTier, DemographicsBreakdown } from "@mushin/contracts";
+import type { CreatorMarketplace, CreatorOwnReviews, CreatorPortalData, CreatorProfileFields, CreatorRateTier, DemographicsBreakdown } from "@mushin/contracts";
 import type { SystemTx } from "@mushin/db";
 import { checkLink, maskLeaks, type LeakKind } from "./contact-leakage";
 import { AppError } from "@mushin/core";
@@ -316,12 +316,7 @@ export async function marketplaceFor(tx: SystemTx, creatorId: string): Promise<C
     where creator_id = ${creatorId} and account_id in ${owners} order by position, created_at limit 30`);
   const [card] = await tx.execute<{ tiers: CreatorRateTier[] }>(sql`select tiers from creator.rate_cards where creator_id = ${creatorId} and account_id in ${owners}`);
   const byProfile = new Map(verified.map((v) => [v.profile_id, v]));
-  // Brands' reviews from completed MUSHIN deals, once revealed (double-blind, 0165: both sides reviewed or the window passed).
-  const reviews = await tx.execute<{ id: string; rating: number; comment: string; reply: string | null; created_at: string }>(sql`
-    select r.id, r.rating, r.comment, r.reply, r.created_at from escrow.order_reviews r join escrow.orders o on o.id = r.order_id
-    where o.creator_id = ${creatorId} and r.reviewer_role = 'brand' and r.status <> 'hidden'
-      and (r.revealed_at is not null or r.reveal_at <= now() or exists (select 1 from escrow.order_reviews x where x.order_id = r.order_id and x.reviewer_role = 'creator'))
-    order by r.created_at desc limit 20`);
+  const reviews = await revealedBrandReviews(tx, sql`select ${creatorId}::uuid`);
   return {
     claimed: true,
     verifiedPlatforms: [...new Set(verified.map((v) => v.platform))],
@@ -329,6 +324,34 @@ export async function marketplaceFor(tx: SystemTx, creatorId: string): Promise<C
     demographics: demo.flatMap((d) => { const v = byProfile.get(d.profile_id); return v ? [{ platform: v.platform, handle: v.handle, status: d.status, breakdown: d.breakdown }] : []; }),
     portfolio: items.map((i) => ({ id: i.id, kind: i.kind, title: i.title, url: i.url, platform: (i.platform as "website" | null) ?? null, description: i.description ?? "", position: i.position, createdAt: new Date(i.created_at).toISOString() })),
     rateCard: card?.tiers ?? [],
-    reviews: reviews.map((r) => ({ id: r.id, rating: r.rating, text: r.comment, reply: r.reply, at: new Date(r.created_at).toISOString() })),
+    reviews,
   };
+}
+
+/**
+ * Brands' reviews of these creators from completed MUSHIN deals, once revealed (double-blind, 0165: both sides reviewed
+ * or the window passed); hidden ones never. The newest 20, with the count and average over all revealed ones.
+ */
+async function revealedBrandReviews(tx: SystemTx, creators: SQL) {
+  const rows = await tx.execute<{ id: string; rating: number; comment: string; reply: string | null; created_at: string }>(sql`
+    select r.id, r.rating, r.comment, r.reply, r.created_at from escrow.order_reviews r join escrow.orders o on o.id = r.order_id
+    where o.creator_id in (${creators}) and r.reviewer_role = 'brand' and r.status <> 'hidden'
+      and (r.revealed_at is not null or r.reveal_at <= now() or exists (select 1 from escrow.order_reviews x where x.order_id = r.order_id and x.reviewer_role = 'creator'))
+    order by r.created_at desc limit 20`);
+  return rows.map((r) => ({ id: r.id, rating: r.rating, text: r.comment, reply: r.reply, at: new Date(r.created_at).toISOString() }));
+}
+
+/** The creator's own revealed reviews, for every profile this account verifiably owns (a protected minor's never). */
+export async function ownReviews(tx: SystemTx, accountId: string): Promise<CreatorOwnReviews> {
+  const mine = sql`select distinct p.creator_id from creator.claims k join gcp.creator_profiles p on p.id = k.profile_id
+    join gcp.creators c on c.id = p.creator_id
+    where k.account_id = ${accountId} and k.relationship = 'owner' and k.state in ('verified_anchor', 'auto_verified_via_anchor')
+      and not (c.is_minor and c.minor_override_by_staff_id is null)`;
+  const reviews = await revealedBrandReviews(tx, mine);
+  const [agg] = await tx.execute<{ n: number; avg: string | null }>(sql`
+    select count(*)::int n, round(avg(r.rating), 1)::text avg from escrow.order_reviews r join escrow.orders o on o.id = r.order_id
+    where o.creator_id in (${mine}) and r.reviewer_role = 'brand' and r.status <> 'hidden'
+      and (r.revealed_at is not null or r.reveal_at <= now() or exists (select 1 from escrow.order_reviews x where x.order_id = r.order_id and x.reviewer_role = 'creator'))`);
+  const count = agg?.n ?? 0;
+  return { count, average: count > 0 && agg?.avg ? Number(agg.avg) : null, reviews };
 }

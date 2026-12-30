@@ -17,6 +17,13 @@ describe("readRatePrices", () => {
     expect(readRatePrices("I have 120k followers and 50k views. Call 03001234567. Since 2021.").amounts).toEqual([]);
   });
 
+  it("never reads views, dates or times as a price", () => {
+    expect(readRatePrices("My last reel got 25k views and 3000 likes").amounts).toEqual([]);
+    expect(readRatePrices("Posting on 15/12/2026 at 10:30, or 12-01-2027").amounts).toEqual([]);
+    expect(readRatePrices("I can post within 2000 hours, sorry 2 days").amounts).toEqual([]);
+    expect(readRatePrices("Rs 25k views")).toEqual({ amounts: [], pkr: null });
+  });
+
   it("gives no single price when the reply has several", () => {
     expect(readRatePrices("Reel 20k, story 8k")).toEqual({ amounts: [8_000, 20_000], pkr: null });
   });

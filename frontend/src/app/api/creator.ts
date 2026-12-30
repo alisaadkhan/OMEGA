@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import {
-  CREATOR_AGREEMENT_VERSION, claimLinkPreviewSchema, codeResponseSchema, creatorClaimSchema, creatorMarketplaceSchema, creatorPortalDataSchema,
+  CREATOR_AGREEMENT_VERSION, claimLinkPreviewSchema, codeResponseSchema, creatorClaimSchema, creatorMarketplaceSchema, creatorOwnReviewsSchema, creatorPortalDataSchema,
   creatorStudioSchema, creatorThreadsSchema, startClaimResponseSchema, verificationResultSchema,
   type CreatorProfileFields, type CreatorRateTier, type DemographicsBreakdown,
 } from "@mushin/contracts";
@@ -17,6 +17,11 @@ export function useCreatorStudio(enabled = true) {
 }
 export function useCreatorPortalData(enabled: boolean) {
   return useQuery({ queryKey: PORTAL, queryFn: () => apiRequest("/v1/creator/portal", creatorPortalDataSchema), enabled });
+}
+
+/** The creator's own revealed brand reviews, as brands see them on the profile (0165). */
+export function useCreatorOwnReviews(enabled: boolean) {
+  return useQuery({ queryKey: ["creator", "reviews"], queryFn: () => apiRequest("/v1/creator/reviews", creatorOwnReviewsSchema), enabled });
 }
 
 /** Refreshes what a creator action can change: the studio (claims, completeness) and the portal data. */

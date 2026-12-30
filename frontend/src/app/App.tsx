@@ -133,7 +133,7 @@ function Shell() {
       className="min-h-screen bg-white text-slate-900 antialiased"
       style={{
         fontFamily:
-          "'Geist Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+          "'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
       }}
     >
       <ServiceStatusBanner />

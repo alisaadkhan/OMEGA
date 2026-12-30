@@ -111,7 +111,6 @@ export function SubscriptionsPage({ canEditPricing }: { canEditPricing: boolean 
 
   const active = paying + trials + comp;
   return (
-    // Owner design (29 Nov) for this page is set in Geist, unlike the rest of the console.
     <div className="space-y-7 font-sans">
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>

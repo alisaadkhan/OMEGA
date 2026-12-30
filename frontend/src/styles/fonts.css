@@ -1,15 +1,12 @@
-/* Geist (MUSHIN design system), served from the app itself (audit SEC-14): no request to a font CDN, so the strict
-   Content-Security-Policy (font-src 'self') holds and visitors' addresses are not sent to a third party. Latin subset
-   only; the UI is in English. */
-@import "@fontsource/geist-sans/latin-400.css";
-@import "@fontsource/geist-sans/latin-500.css";
-@import "@fontsource/geist-sans/latin-600.css";
-@import "@fontsource/geist-sans/latin-700.css";
-
-/* Staff console (owner designs, 25-29 Nov): Plus Jakarta Sans, also served from the app itself. */
+/* Plus Jakarta Sans everywhere (MUSHIN design system, owner 30 Dec), served from the app itself (audit SEC-14): no
+   request to a font CDN, so the strict Content-Security-Policy (font-src 'self') holds and visitors' addresses are not
+   sent to a third party. Latin subset only; the UI is in English. */
 @import "@fontsource/plus-jakarta-sans/latin-400.css";
 @import "@fontsource/plus-jakarta-sans/latin-500.css";
 @import "@fontsource/plus-jakarta-sans/latin-600.css";
 @import "@fontsource/plus-jakarta-sans/latin-700.css";
 @import "@fontsource/plus-jakarta-sans/latin-800.css";
 .font-staff { font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+
+/* Figures line up in ratings, counts, PKR amounts and dates (design system, 30 Dec). */
+body { font-variant-numeric: tabular-nums; }

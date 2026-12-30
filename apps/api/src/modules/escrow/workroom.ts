@@ -26,6 +26,12 @@ async function parties(tx: SystemTx, rows: OrderRow[]) {
 
 export async function summaries(tx: SystemTx, rows: OrderRow[], role: "brand" | "creator"): Promise<OrderSummary[]> {
   const p = await parties(tx, rows);
+  // One rating per other party (lists are short; a transaction runs one query at a time).
+  const ratings = new Map<string, { average: number | null; count: number }>();
+  for (const o of rows) {
+    const key = role === "brand" ? o.creator_id : o.brand_workspace_id;
+    if (!ratings.has(key)) ratings.set(key, await counterpartRating(tx, o, role));
+  }
   return rows.map((o) => ({
     id: o.id,
     title: o.contract_snapshot.title,
@@ -38,6 +44,7 @@ export async function summaries(tx: SystemTx, rows: OrderRow[], role: "brand" | 
     waitingFor: waitingFor(o, role),
     parentOrderId: o.parent_order_id,
     createdAt: isoNow(o.created_at), updatedAt: isoNow(o.updated_at),
+    counterpartRating: ratings.get(role === "brand" ? o.creator_id : o.brand_workspace_id) ?? { average: null, count: 0 },
   }));
 }
 

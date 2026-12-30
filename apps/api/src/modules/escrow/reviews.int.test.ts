@@ -5,6 +5,7 @@ import type { Who } from "./deals";
 import * as staff from "./staff-service";
 import { escrowHarness, reasonOf } from "./test-fixtures";
 import { workroom } from "./workroom";
+import { ownReviews } from "../creator-portal/index";
 
 const db = createTestDatabase();
 beforeEach(async () => {
@@ -63,7 +64,12 @@ describe("double-blind deal reviews (0165)", () => {
     expect(notes).toEqual([{ title: "New review received", body: "Leave yours to reveal both now, or wait 14 days.", email_status: "skipped" }]);
     expect((await ownerQuery<{ status: string; comment: string }>(`select status, comment from escrow.order_reviews where order_id = '${id}'`))[0]).toMatchObject({ status: "flagged" });
     expect((await room(br.who)).reviews[0]?.state).toBe("pending_reveal");
+    // The creator's own page shows the brand's review only once revealed; no reviews means a null average, never 0.
+    const [acc] = await ownerQuery<{ id: string }>(`select id from creator.accounts where user_id = '${c.who.userId}'`);
+    const own = () => db.withSystem((tx) => ownReviews(tx, acc?.id ?? ""));
+    expect(await own()).toEqual({ count: 0, average: null, reviews: [] });
     await h.deals.review(br.who, id, 4, "");
+    expect(await own()).toMatchObject({ count: 1, average: 4, reviews: [{ rating: 4 }] });
     const both = await room(br.who);
     expect(both.reviews.map((r) => r.state)).toEqual(["revealed", "revealed"]);
     const theirs = both.reviews.find((r) => !r.mine);
