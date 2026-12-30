@@ -105,7 +105,10 @@ export async function workroom(tx: SystemTx, o: OrderRow, v: Viewer, now: Date =
   const reviewer = role === "brand" ? manager : (await creatorsOf(tx, v.userId)).ownerOf.includes(o.creator_id);
   const [split] = await tx.execute<{ n: number }>(sql`select count(*)::int n from escrow.order_disputes where order_id = ${o.id} and resolution = 'split'`);
   const theirs = reviews.find((r) => !r.mine);
-  add(reviewer && REVIEWABLE.includes(o.status) && (split?.n ?? 0) === 0 && !reviews.some((r) => r.mine), "review");
+  // No review once the window has closed (security review, 30 Dec): the other side's review may already be readable.
+  const [win] = REVIEWABLE.includes(o.status) ? await tx.execute<{ at: string }>(sql`select coalesce((select reveal_at from escrow.order_reviews where order_id = ${o.id} limit 1), escrow.review_reveal_at(${o.id})) at`) : [];
+  const windowOpen = !!win && now.getTime() < new Date(win.at).getTime();
+  add(reviewer && REVIEWABLE.includes(o.status) && (split?.n ?? 0) === 0 && !reviews.some((r) => r.mine) && windowOpen, "review");
   add(reviewer && theirs?.state === "revealed" && theirs.reply === null, "reply_review");
   add(theirs?.state === "revealed" && !theirs.flagged, "flag_review");
 

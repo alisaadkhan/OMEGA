@@ -47,6 +47,9 @@ describe("double-blind deal reviews (0165)", () => {
     expect((await room(c.who)).reviews[0]).toMatchObject({ state: "revealed", rating: 5, comment: "On time, clear posts." });
     expect(await ownerQuery(`select (revealed_at is not null) stamped from escrow.order_reviews where order_id = '${id}'`)).toEqual([{ stamped: true }]);
     expect(await h.deals.creatorReviews(br.b, c.creatorId)).toMatchObject({ count: 1, average: 5 });
+    // The window has closed: the creator, who can now read the brand's review, cannot add one (security review, 30 Dec).
+    expect((await room(c.who)).actions).not.toContain("review");
+    expect(await reasonOf(h.deals.review(c.who, id, 1, "Late reply"))).toBe("review_window_closed");
     await expect(ownerQuery(`update escrow.order_reviews set revealed_at = null where order_id = '${id}'`)).rejects.toThrow(/never undone/);
     await expect(ownerQuery(`update escrow.order_reviews set rating = 1 where order_id = '${id}'`)).rejects.toThrow(/never edited/);
     await expect(ownerQuery(`update escrow.order_reviews set reveal_at = now() where order_id = '${id}'`)).rejects.toThrow(/never edited/);

@@ -52,8 +52,10 @@ begin
     if exists (select 1 from escrow.order_disputes where order_id = new.order_id and resolution = 'split') then
       raise exception 'an order settled by a split decision is not reviewed' using errcode = 'check_violation';
     end if;
-    -- Both reviews of an order share one window, whatever the caller sent.
+    -- Both reviews of an order share one window, whatever the caller sent; once it ends no review is added, so a late
+    -- reviewer never writes after reading the other side's revealed review (security review, 30 Dec).
     new.reveal_at := coalesce((select r.reveal_at from escrow.order_reviews r where r.order_id = new.order_id limit 1), escrow.review_reveal_at(new.order_id));
+    if now() >= new.reveal_at then raise exception 'the review window has closed' using errcode = 'check_violation'; end if;
   else
     if (new.order_id, new.reviewer_role, new.reviewer_user_id, new.rating, new.comment, new.created_at, new.reveal_at)
         is distinct from (old.order_id, old.reviewer_role, old.reviewer_user_id, old.rating, old.comment, old.created_at, old.reveal_at) then

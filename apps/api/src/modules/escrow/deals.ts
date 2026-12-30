@@ -309,6 +309,9 @@ export function createDeals(d: DealDeps) {
       if (existing.rating === rating) return; // the same review sent twice: already saved
       throw conflict("You already reviewed this order.", "already");
     }
+    // The window closes at the shared reveal time: no review once the other side's could be read (security review, 30 Dec).
+    const [win] = await tx.execute<{ at: string }>(sql`select coalesce((select reveal_at from escrow.order_reviews where order_id = ${o.id} limit 1), escrow.review_reveal_at(${o.id})) at`);
+    if (win && now().getTime() >= new Date(win.at).getTime()) throw conflict("The review window for this order has closed.", "review_window_closed");
     const text = comment ? await masked(tx, v, o, comment, "order_review") : "";
     await tx.execute(sql`insert into escrow.order_reviews (order_id, reviewer_role, reviewer_user_id, rating, comment, status)
       values (${o.id}, ${a.actor}, ${a.actorId}, ${rating}, ${text}, ${text === comment ? "visible" : "flagged"})`);
