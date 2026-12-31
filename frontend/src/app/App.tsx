@@ -26,7 +26,8 @@ import { BrandHome } from "./components/dashboard/BrandHome";
 import { accountResponseSchema } from "@mushin/contracts";
 import { apiRequest } from "./api/client";
 import { landingSide } from "./api/account";
-import { creatorRoute, pendingClaimToken, readRole, saveRole, takeClaimTokenFromAddress } from "./components/creator/views";
+import { creatorRoute, intendsCreator, pendingClaimToken, readRole, saveRole, takeClaimTokenFromAddress } from "./components/creator/views";
+import { supabase } from "./lib/supabase";
 
 // Loaded on demand (audit UX-04): visitors to the landing page do not download the dashboard or the staff console.
 const Dashboard = lazy(() => import("./components/dashboard/Dashboard").then((m) => ({ default: m.Dashboard })));
@@ -106,7 +107,9 @@ function Shell() {
     // Roles come from the server (29 Dec): a creator-only account opens the creator portal on any device; an account with
     // both opens the side last used here. The saved side is only a preference; it never grants anything.
     const account = await apiRequest("/v1/account", accountResponseSchema).catch(() => undefined);
-    const side = pendingClaimToken() ? "creator" : landingSide(account, readRole());
+    // The sign-up flag (31 Dec) counts as the creator choice on a device that never saw it; server roles still win.
+    const flagged = intendsCreator((await supabase.auth.getSession()).data.session?.user);
+    const side = pendingClaimToken() ? "creator" : landingSide(account, flagged ? "creator" : readRole());
     saveRole(side);
     if (side === "creator") {
       navigate(pendingClaimToken() ? "creator/claim" : "creator");

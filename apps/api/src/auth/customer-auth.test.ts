@@ -24,6 +24,9 @@ describe("customer token verifier", () => {
     expect((await verify(await iss.sign({ sub, email: "a@b.pk", aal: "aal2" }))).aal).toBe("aal2");
     // Audit SEC-03: user-editable user_metadata.email_verified is not read at all; nothing in the identity can claim it.
     expect(Object.keys(await verify(await iss.sign({ sub, email: "a@mushin.pk", emailVerified: true })))).toEqual(["userId", "email", "fullName", "aal", "signedInAt"]);
+    // Sign-up as a creator (31 Dec): only the exact value "creator" is read; anything else is no flag at all.
+    expect((await verify(await iss.sign({ sub, email: "c@mushin.pk", intendedRole: "creator" }))).intendedRole).toBe("creator");
+    for (const v of ["brand", "staff", "Creator", "admin"]) expect("intendedRole" in (await verify(await iss.sign({ sub, email: "c@mushin.pk", intendedRole: v })))).toBe(false);
   });
 
   it.each([

@@ -41,3 +41,12 @@ export function takeClaimTokenFromAddress(): string | null {
 }
 export const pendingClaimToken = () => (typeof sessionStorage === "undefined" ? null : sessionStorage.getItem(TOKEN_KEY));
 export const clearClaimToken = () => sessionStorage.removeItem(TOKEN_KEY);
+
+/** This browser is on the creator path: a claim link is pending in this tab, or "I'm a creator" was chosen here. */
+export const wantsCreatorHere = () => pendingClaimToken() !== null || readRole() === "creator";
+/**
+ * The server-side sign-up flag (user_metadata.intended_role, owner 31 Dec): set at sign-up as a creator, so another
+ * device knows too. It only withholds the automatic brand workspace; it never grants a role (the server decides that).
+ */
+export const INTENDED_ROLE_KEY = "intended_role";
+export const intendsCreator = (user: { user_metadata?: Record<string, unknown> } | null | undefined) => user?.user_metadata?.[INTENDED_ROLE_KEY] === "creator";

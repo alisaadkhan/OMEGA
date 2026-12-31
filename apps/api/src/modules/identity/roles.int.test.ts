@@ -47,8 +47,8 @@ beforeAll(async () => {
 beforeEach(resetTables);
 afterAll(async () => { await app?.close(); await db.close(); });
 
-async function signIn(email = `p-${randomUUID().slice(0, 8)}@roles.test`, sub = randomUUID()) {
-  const headers = { authorization: `Bearer ${await iss.sign({ sub, email, fullName: "Roles Tester" })}` };
+async function signIn(email = `p-${randomUUID().slice(0, 8)}@roles.test`, sub = randomUUID(), intendedRole?: string) {
+  const headers = { authorization: `Bearer ${await iss.sign({ sub, email, fullName: "Roles Tester", ...(intendedRole ? { intendedRole } : {}) })}` };
   const call = (method: "GET" | "POST" | "PATCH", url: string, payload?: object) => {
     const o: InjectOptions = { method, url, headers: method === "GET" ? headers : { ...headers, "idempotency-key": `k-${randomUUID()}` } };
     if (payload !== undefined) o.payload = payload;
@@ -97,6 +97,36 @@ describe("one identity, several roles", () => {
     expect(t.statusCode).toBe(200);
     expect(await counts(p.sub)).toMatchObject({ workspaces: 0, creators: 1 });
     expect(await roles(p)).toMatchObject({ brand: { enabled: false }, creator: { enabled: true } });
+  });
+
+  it("signed up as a creator: no brand workspace from /v1/me on any device, and creator set-up still works (31 Dec)", async () => {
+    // A fresh session on another device: only the server-side sign-up flag says "creator", nothing in the browser.
+    const p = await signIn(undefined, undefined, "creator");
+    for (let i = 0; i < 2; i++) {
+      const me = await p.call("GET", "/v1/me");
+      expect([me.statusCode, me.json().error?.details?.reason]).toEqual([403, "creator_signup_pending"]);
+    }
+    expect(await counts(p.sub)).toMatchObject({ workspaces: 0, members: 0, creators: 0 });
+    expect(await roles(p)).toMatchObject({ brand: { enabled: false }, creator: { enabled: false } });
+    expect((await becomeCreator(p)).statusCode).toBe(201);
+    const after = await p.call("GET", "/v1/me");
+    expect([after.statusCode, after.json().error?.details?.reason]).toEqual([403, "brand_not_enabled"]);
+    expect(await counts(p.sub)).toEqual({ users: 1, workspaces: 0, members: 0, creators: 1 });
+  });
+
+  it("the creator flag only withholds: it grants no creator account and does not take away an existing brand", async () => {
+    const sub = randomUUID();
+    const email = `p-${randomUUID().slice(0, 8)}@roles.test`;
+    expect((await (await signIn(email, sub)).call("GET", "/v1/me")).statusCode).toBe(200); // a brand first
+    const flagged = await signIn(email, sub, "creator"); // then the person sets the flag on their own account
+    expect((await flagged.call("GET", "/v1/me")).statusCode).toBe(200);
+    expect(await roles(flagged)).toMatchObject({ brand: { enabled: true }, creator: { enabled: false } });
+    const r = await becomeCreator(flagged);
+    expect([r.statusCode, r.json().error?.details?.reason]).toEqual([403, "one_role_per_account"]);
+    // Any other value is ignored: a brand sign-up still gets its workspace as before.
+    const other = await signIn(undefined, undefined, "brand");
+    expect((await other.call("GET", "/v1/me")).statusCode).toBe(200);
+    expect(await counts(other.sub)).toMatchObject({ workspaces: 1, members: 1 });
   });
 
   it("a creator account cannot open the brand side, even by asking (one role per account, 30 Dec)", async () => {

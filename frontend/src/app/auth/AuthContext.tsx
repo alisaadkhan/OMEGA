@@ -12,12 +12,12 @@ import { humanToken } from "../lib/turnstile";
 import { clearSessionNotice, markSessionExpired } from "../api/session";
 import { announceSignOut, onSignOutAnnounced, onTabShown, signedOutOnPurpose } from "../lib/auth-sync";
 import { navigate, routePath } from "../lib/route";
-import { pendingClaimToken, readRole } from "../components/creator/views";
+import { intendsCreator, INTENDED_ROLE_KEY, wantsCreatorHere } from "../components/creator/views";
 
 // Set while the person signs out on purpose, so that sign-out is not reported as an expired session.
 let signingOut = false;
 
-export type AuthUser = { id: string; name: string; email: string; avatar: string; initials: string; role: "owner" | "admin" | "member" };
+export type AuthUser = { id: string; name: string; email: string; avatar: string; initials: string; role: "owner" | "admin" | "member"; intendsCreator: boolean };
 export type AuthStatus = "loading" | "signedIn" | "signedOut";
 
 type AuthContextValue = {
@@ -25,7 +25,7 @@ type AuthContextValue = {
   user: AuthUser | null;
   login: (email: string, password: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
-  signup: (name: string, email: string, password: string) => Promise<SignupOutcome>;
+  signup: (name: string, email: string, password: string, asCreator?: boolean) => Promise<SignupOutcome>;
   logout: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
   /** Sends a new sign-up confirmation email (expired or used link, gap UX-08). */
@@ -60,7 +60,7 @@ function toAuthUser(session: Session, me: MeResponse | undefined): AuthUser {
   const metaName = session.user.user_metadata?.["full_name"];
   const name = me?.user.displayName ?? (typeof metaName === "string" && metaName ? metaName : email.split("@")[0] ?? "You");
   const initials = initialsOf(name);
-  return { id: me?.user.id ?? session.user.id, name, email, initials, avatar: me?.user.avatarUrl ?? initialsAvatar(initials), role: me?.workspace.role ?? "member" };
+  return { id: me?.user.id ?? session.user.id, name, email, initials, avatar: me?.user.avatarUrl ?? initialsAvatar(initials), role: me?.workspace.role ?? "member", intendsCreator: intendsCreator(session.user) };
 }
 
 function messageOf(error: { message: string; code?: string }): string {
@@ -124,9 +124,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   // One role per account (owner, 30 Dec): /v1/me opens a brand workspace for a person with no role yet, so it is not
-  // asked on the creator side, while a creator claim link is pending, or after "I'm a creator" was chosen at sign-up,
-  // where a new creator would otherwise become a brand first. This only skips a call; the brand dashboard still loads /v1/me itself and the server checks every route.
-  const creatorSide = /^creator(\/|$)/.test(routePath()) || pendingClaimToken() !== null || readRole() === "creator";
+  // asked on the creator side, while a creator claim link is pending, after "I'm a creator" was chosen here, or when the
+  // account was signed up as a creator (any device), where a new creator would otherwise become a brand first. This only skips a call; the brand dashboard still loads /v1/me itself and the server checks every route.
+  const creatorSide = /^creator(\/|$)/.test(routePath()) || wantsCreatorHere() || intendsCreator(session?.user);
   const meWanted = Boolean(session?.user.email_confirmed_at) && !creatorSide;
   const me = useQuery({
     queryKey: ["me", session?.user.id],
@@ -165,14 +165,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       if (error) throw new Error(messageOf(error));
     },
-    async signup(name, email, password) {
+    async signup(name, email, password, asCreator = false) {
       rememberEmailLink("signup");
       const address = normalizeEmail(email);
       const captchaToken = await humanToken("sign_up");
       const { data, error } = await supabase.auth.signUp({
         email: address,
         password,
-        options: { data: { full_name: name.trim() }, emailRedirectTo: `${window.location.origin}/confirmed`, captchaToken },
+        // The creator choice is saved with the account itself (owner, 31 Dec), so any device knows it before /v1/me runs.
+        options: { data: { full_name: name.trim(), ...(asCreator ? { [INTENDED_ROLE_KEY]: "creator" } : {}) }, emailRedirectTo: `${window.location.origin}/confirmed`, captchaToken },
       });
       // Supabase decides; an already-registered address gets an explicit message (signup-outcome.ts).
       return signupOutcome(address, data, error);

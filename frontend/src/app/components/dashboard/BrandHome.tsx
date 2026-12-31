@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { BadgeCheck, ShieldCheck } from "lucide-react";
 import { useAccount } from "../../api/account";
 import { navigate } from "../../lib/route";
 import { saveRole } from "../creator/views";
+import { useAuth } from "../../auth/AuthContext";
 
 /**
  * The brand dashboard's door. One account is a brand OR a creator, never both (owner, 30 Dec): a creator account that
@@ -10,7 +11,12 @@ import { saveRole } from "../creator/views";
  */
 export function BrandHome({ children }: { children: ReactNode }) {
   const account = useAccount();
-  if (account.isPending) return <div className="flex min-h-screen items-center justify-center text-sm text-slate-500" role="status">Loading…</div>;
+  const { user } = useAuth();
+  // Signed up as a creator, creator set-up not finished (owner, 31 Dec): no brand page opens (the server would refuse
+  // /v1/me anyway); the person goes straight to creator set-up, with no error on the way.
+  const pendingCreator = !!user?.intendsCreator && !!account.data && !account.data.roles.brand.enabled && !account.data.roles.creator.enabled;
+  useEffect(() => { if (pendingCreator) { saveRole("creator"); navigate("creator", { replace: true }); } }, [pendingCreator]);
+  if (account.isPending || pendingCreator) return <div className="flex min-h-screen items-center justify-center text-sm text-slate-500" role="status">Loading…</div>;
   const roles = account.data?.roles;
   if (!roles || roles.brand.enabled || !roles.creator.enabled) return <>{children}</>;
   return (

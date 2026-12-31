@@ -23,12 +23,14 @@ const people = {
   // and a second person opens the same forwarded link with another address (downgraded, logged).
   creator: { sub: "c1111111-1111-4111-8111-111111111111", email: "fxchaicorner@e2e-fixtures.mushiniq.com", name: "Fixture Chai Corner" },
   forwarded: { sub: "c2222222-2222-4222-8222-222222222222", email: "forwarded@e2e.test", name: "Fran Forwarded" },
+  // Signed up as a creator (user_metadata.intended_role, 31 Dec), creator set-up not finished, now on a fresh device.
+  intended: { sub: "c3333333-3333-4333-8333-333333333333", email: "intended@e2e.test", name: "Ina Intended", meta: { intended_role: "creator" } },
 };
 const exp = Math.floor(Date.now() / 1000) + 10 * 3600;
 const out = {};
 for (const [role, p] of Object.entries(people)) {
   const tokenExp = role === "expired" ? Math.floor(Date.now() / 1000) - 60 : exp;
-  const token = await new jose.SignJWT({ email: p.email, role: "authenticated", user_metadata: { full_name: p.name, email_verified: true } })
+  const token = await new jose.SignJWT({ email: p.email, role: "authenticated", user_metadata: { full_name: p.name, email_verified: true, ...p.meta } })
     .setProtectedHeader({ alg: "ES256", kid: "e2e" }).setIssuer(issuer).setAudience("authenticated").setSubject(p.sub).setIssuedAt().setExpirationTime(tokenExp).sign(privateKey);
   out[role] = { ...p, token, exp: tokenExp };
 }

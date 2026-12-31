@@ -12,6 +12,8 @@ export type TestClaims = {
   expiresIn?: string;
   /** Authenticator assurance level (two-step sign-in); omitted unless a test sets it. */
   aal?: "aal1" | "aal2";
+  /** user_metadata.intended_role (sign-up as a creator, 31 Dec). */
+  intendedRole?: string;
 };
 
 export async function createTestIssuer() {
@@ -26,7 +28,7 @@ export async function createTestIssuer() {
     const body: Record<string, unknown> = { role: "authenticated" };
     if (claims.email !== null) body["email"] = claims.email ?? "ahmed@mushin.pk";
     if (claims.aal) body["aal"] = claims.aal;
-    body["user_metadata"] = { ...(claims.fullName ? { full_name: claims.fullName } : {}), email_verified: claims.emailVerified ?? true };
+    body["user_metadata"] = { ...(claims.fullName ? { full_name: claims.fullName } : {}), email_verified: claims.emailVerified ?? true, ...(claims.intendedRole ? { intended_role: claims.intendedRole } : {}) };
     return new SignJWT(body)
       .setProtectedHeader({ alg: "ES256", kid })
       .setSubject(claims.sub ?? randomUUID())

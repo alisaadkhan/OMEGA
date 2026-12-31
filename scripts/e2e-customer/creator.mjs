@@ -37,7 +37,7 @@ const api = async (who, method, path, body) => {
   return { status: r.status, json: await r.json().catch(() => null) };
 };
 const session = (who) => ({ access_token: ids[who].token, token_type: "bearer", expires_in: ids[who].exp - Math.floor(Date.now() / 1000), expires_at: ids[who].exp, refresh_token: "e2e-local",
-  user: { id: ids[who].sub, aud: "authenticated", role: "authenticated", email: ids[who].email, user_metadata: { full_name: ids[who].name }, app_metadata: {}, email_confirmed_at: new Date().toISOString(), created_at: new Date().toISOString() } });
+  user: { id: ids[who].sub, aud: "authenticated", role: "authenticated", email: ids[who].email, user_metadata: { full_name: ids[who].name, ...ids[who].meta }, app_metadata: {}, email_confirmed_at: new Date().toISOString(), created_at: new Date().toISOString() } });
 const sha256Hex = (v) => createHash("sha256").update(v.trim().toLowerCase()).digest("hex");
 /** A claim link the way issueClaimLink makes one: 32 random bytes, only the SHA-256 stored, tied to the address written to. */
 function claimLink(handle, recipient) {
@@ -295,6 +295,27 @@ const locked = await api("creator", "PUT", "/v1/creator/profile", { bio: "x", fo
 check("security", "measured fields cannot be sent with a profile edit (400)", locked.status === 400, locked.status);
 const staffRoute = await api("creator", "GET", "/admin/v1/creator-claims?filter=pending_review");
 check("security", "a customer token cannot open the staff claims queue", staffRoute.status === 401 || staffRoute.status === 403, staffRoute.status);
+// Signed up as a creator, then signed in on a fresh device (31 Dec): nothing in this browser says "creator", only the
+// account's own sign-up flag. The brand side opens nothing, and the brand dashboard address leads to creator set-up.
+const flaggedMe = await api("intended", "GET", "/v1/me");
+check("signup-flag", "a creator sign-up on a fresh device: /v1/me opens no brand workspace (403 creator_signup_pending)", flaggedMe.status === 403 && flaggedMe.json?.error?.details?.reason === "creator_signup_pending", flaggedMe.status);
+{
+  const q = await pageAs("intended");
+  try {
+    await q.goto(`${APP}/dashboard`);
+    const moved = await q.waitForURL(/\/creator(\/|\?|$)/, { timeout: 15000 }).then(() => true, () => false);
+    await q.waitForTimeout(1500);
+    const shown = await q.locator("[role=alert], [data-sonner-toast]").allInnerTexts();
+    check("signup-flag", "opening the brand dashboard goes straight to creator set-up, with no error message", moved && shown.length === 0, `${q.url()} ${shown.join(" | ")}`);
+    await shot(q, "signup-flag-creator-setup");
+  } finally {
+    await q.context().close();
+  }
+  check("signup-flag", "no brand workspace was opened for the flagged account", sql(`select count(*) from wp.workspace_members where user_id = '${ids.intended.sub}'`) === "0");
+  const made = await api("intended", "POST", "/v1/creator/account", { agreementVersion: sql(`select agreement_version from creator.accounts where user_id = '${ids.creator.sub}'`) });
+  const after = await api("intended", "GET", "/v1/me");
+  check("signup-flag", "the flag grants nothing: creator set-up is its own step, and then the brand side stays closed", made.status === 201 && after.status === 403 && after.json?.error?.details?.reason === "brand_not_enabled", `${made.status} ${after.status}`);
+}
 const unverified = await api("unverified", "GET", "/v1/creator/studio");
 check("security", "an account with an unconfirmed email is served nothing by the creator portal", unverified.status === 401 || unverified.status === 403, unverified.status);
 

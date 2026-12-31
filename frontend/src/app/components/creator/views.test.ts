@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLAIM_STATE_COPY, METHOD_COPY } from "./copy";
-import { clearClaimToken, creatorPath, creatorRoute, pendingClaimToken, readRole, saveRole, takeClaimTokenFromAddress, CREATOR_VIEWS } from "./views";
+import { clearClaimToken, creatorPath, creatorRoute, intendsCreator, pendingClaimToken, readRole, saveRole, takeClaimTokenFromAddress, wantsCreatorHere, CREATOR_VIEWS } from "./views";
 import { appliedFilterLabels, toCreator, toFilters, type UiFilters } from "../../api/search-mapping";
 
 function storage() {
@@ -43,6 +43,19 @@ describe("claim link token", () => {
   afterEach(() => vi.unstubAllGlobals());
   const at = (search: string) =>
     vi.stubGlobal("window", { location: { search, pathname: "/creator/claim" }, history: { replaceState: (_s: unknown, _t: string, url: string) => { replaced = url; } } });
+
+  it("the creator path here: a pending claim link or the creator choice; the sign-up flag reads only \"creator\" (31 Dec)", () => {
+    expect(wantsCreatorHere()).toBe(false);
+    saveRole("creator");
+    expect(wantsCreatorHere()).toBe(true);
+    saveRole("brand");
+    at("?t=AbCdEfGhIjKlMnOpQrStUvWxYz_-0123456789");
+    takeClaimTokenFromAddress();
+    expect(wantsCreatorHere()).toBe(true);
+    expect(intendsCreator({ user_metadata: { intended_role: "creator" } })).toBe(true);
+    for (const m of [{}, { intended_role: "brand" }, { intended_role: "Creator" }]) expect(intendsCreator({ user_metadata: m })).toBe(false);
+    expect(intendsCreator(null)).toBe(false);
+  });
 
   it("takes a well-formed token out of the address and keeps it for this tab", () => {
     at("?t=AbCdEfGhIjKlMnOpQrStUvWxYz_-0123456789");

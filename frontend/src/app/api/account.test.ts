@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AccountResponse } from "@mushin/contracts";
-import { landingSide } from "./account";
+import { callbackStep, landingSide } from "./account";
 
 const account = (brand: boolean, creator: boolean): AccountResponse => ({
   user: { id: "00000000-0000-4000-8000-000000000001", email: "a@b.pk", displayName: null, twoStepEnabled: false },
@@ -22,5 +22,21 @@ describe("where a signed-in person lands (roles from the server, 29 Dec)", () =>
   it("a new account (no role yet) or an unreadable answer goes where the person started", () => {
     expect(landingSide(account(false, false), "creator")).toBe("creator");
     expect(landingSide(undefined, "brand")).toBe("brand");
+  });
+});
+
+describe("after a Google sign-in returns (sign-up flag, 31 Dec)", () => {
+  it("a person on the creator path with no role yet is marked as a creator first, then sent to creator set-up", () => {
+    expect(callbackStep(account(false, false), true, false)).toBe("mark-creator");
+    expect(callbackStep(undefined, true, false)).toBe("mark-creator");
+    expect(callbackStep(account(false, false), true, true)).toBe("creator");
+  });
+  it("an account that already has a role goes to it; the browser's choice never changes the server's roles", () => {
+    expect(callbackStep(account(true, false), true, false)).toBe("destination");
+    expect(callbackStep(account(false, true), false, false)).toBe("creator");
+  });
+  it("a brand sign-up is unchanged: it goes where the sign-in was headed and nothing is marked", () => {
+    expect(callbackStep(account(false, false), false, false)).toBe("destination");
+    expect(callbackStep(undefined, false, true)).toBe("destination");
   });
 });

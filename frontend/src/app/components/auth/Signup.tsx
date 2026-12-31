@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import { ArrowRight, Check, User } from "lucide-react";
 import { Button } from "../ui/button";
 import { AuthAlert, AuthShell, CheckEmailState, FormField, RoleSwitch, StaggerItem } from "./AuthShell";
-import { readRole, saveRole, type Role } from "../creator/views";
+import { pendingClaimToken, readRole, saveRole, type Role } from "../creator/views";
 import { useAuth } from "../../auth/AuthContext";
 import { humanCheckLabel, useHumanCheckSlot, useHumanCheckState } from "../../lib/turnstile";
 import { checkEmailText } from "../../api/signup-outcome";
@@ -58,7 +58,7 @@ export function Signup({ onSuccess, goLogin, goForgot }: Props) {
     rememberLegalAcceptance();
     setSubmitting(true);
     try {
-      const outcome = await signup(name, email, password);
+      const outcome = await signup(name, email, password, role === "creator" || pendingClaimToken() !== null);
       if (outcome.kind === "signed_in") {
         onSuccess();
         return;

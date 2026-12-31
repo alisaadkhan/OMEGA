@@ -63,6 +63,11 @@ async function guardWorkspace(res: Response, selected: string | null): Promise<v
       window.dispatchEvent(new Event(TWO_STEP_REQUIRED_EVENT));
       throw new ApiError("FORBIDDEN", "Enter the code from your authenticator app to finish signing in.", 403, res.headers.get("x-request-id"));
     }
+    // Signed up as a creator, set-up not finished (31 Dec): a brand route opens nothing; go to creator set-up, no toast.
+    if (body?.error?.details?.reason === "creator_signup_pending") {
+      navigate("creator", { replace: true });
+      throw new ApiError("FORBIDDEN", "Finish setting up your creator profile.", 403, res.headers.get("x-request-id"));
+    }
     // Mandatory email verification (0089): the API serves nothing before the Auth server confirms the address.
     if (body?.error?.details?.reason === "email_not_verified") {
       void supabase.auth.signOut({ scope: "local" });

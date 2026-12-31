@@ -115,6 +115,12 @@ export function createIdentityService(db: Db, autoTrial: StartTrial | null, test
     if (await isCreator(identity.userId)) {
       throw new AppError("FORBIDDEN", "This is a creator account. To hire creators, sign up for a brand account with a different email.", { reason: "brand_not_enabled" });
     }
+    // Signed up as a creator but the creator account is not set up yet (owner, 31 Dec): no brand workspace is opened,
+    // or the one-role rule would then refuse the creator account. The app sends the person to creator set-up. The flag
+    // only withholds; an existing membership was already returned above, and a creator account still needs its own step.
+    if (identity.intendedRole === "creator") {
+      throw new AppError("FORBIDDEN", "This account was opened as a creator account. Finish setting up your creator profile.", { reason: "creator_signup_pending" });
+    }
     const workspaceId = randomUUID();
     // Checked before the transaction, so no lock is held during the call to the Auth server.
     const verified = testingAllowance ? await emailVerified(identity.userId) : false;

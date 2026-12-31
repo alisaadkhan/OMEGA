@@ -13,6 +13,11 @@ export type CustomerIdentity = {
   aal?: "aal1" | "aal2";
   /** When this session signed in (seconds): the earliest `amr` timestamp, which a token refresh keeps; else `iat`. */
   signedInAt?: number;
+  /**
+   * "creator" when the person signed up as a creator (user_metadata.intended_role, owner 31 Dec). User-editable, so it is
+   * only ever used to WITHHOLD something (the automatic brand workspace), never to grant a role or access.
+   */
+  intendedRole?: "creator";
 };
 export type CustomerTokenVerifier = (token: string) => Promise<CustomerIdentity>;
 
@@ -45,6 +50,7 @@ export function createCustomerTokenVerifier(o: { issuer: string; audience: strin
     const amr = Array.isArray(payload["amr"]) ? payload["amr"].flatMap((m) => (isRecord(m) && typeof m["timestamp"] === "number" ? [m["timestamp"]] : [])) : [];
     const iat = typeof payload["iat"] === "number" ? payload["iat"] : undefined;
     const signedInAt = amr.length ? Math.min(...amr) : iat;
-    return { userId: sub.toLowerCase(), email: email.toLowerCase(), fullName, aal: payload["aal"] === "aal2" ? "aal2" : "aal1", ...(signedInAt !== undefined ? { signedInAt } : {}) };
+    const intendsCreator = isRecord(meta) && meta["intended_role"] === "creator";
+    return { userId: sub.toLowerCase(), email: email.toLowerCase(), fullName, aal: payload["aal"] === "aal2" ? "aal2" : "aal1", ...(signedInAt !== undefined ? { signedInAt } : {}), ...(intendsCreator ? { intendedRole: "creator" as const } : {}) };
   };
 }
