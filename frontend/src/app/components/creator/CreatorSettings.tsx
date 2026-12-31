@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Bell, KeyRound, Lock, ShieldAlert, ShieldCheck, UserRound } from "lucide-react";
+import { Bell, KeyRound, ShieldAlert, ShieldCheck, UserRound } from "lucide-react";
 import type { CreatorStudio } from "@mushin/contracts";
 import { useAccount } from "../../api/account";
 import { useRequestDeletion, useUpdateCreatorAccount } from "../../api/creator";
@@ -12,7 +12,7 @@ import { Card, Pill } from "./ui";
 
 /**
  * Account Settings & Notifications (owner's mockup, 30 Dec) for creators. No "default mode" (Brand / Creator): an
- * account is one or the other (owner, 30 Dec). Payout changes are always notified, so that row is locked on.
+ * account is one or the other (owner, 30 Dec).
  */
 const SECTIONS = [["profile-role", "Profile & Role", UserRound], ["login-security", "Login & Security", KeyRound], ["notifications", "Notifications", Bell], ["privacy-account", "Privacy & Account", ShieldAlert]] as const;
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
@@ -110,7 +110,7 @@ export function CreatorSettings({ studio }: { studio: CreatorStudio }) {
             <p className="mt-4 text-[12px] text-[#475569]">Creator Agreement version <span className="font-mono">{a.agreementVersion}</span>, accepted alongside MUSHIN's Terms. An account is either a brand or a creator.</p>
           </Block>
           <Block id="login-security" title="Login & Security" sub="Keep your MUSHIN account and payouts protected."><Security twoStep={account?.user.twoStepEnabled} /></Block>
-          <Block id="notifications" title="Notifications" sub="Choose which emails MUSHIN sends you. In-app alerts always show in Deals & Messages.">
+          <Block id="notifications" title="Notifications" sub="Your choice is saved. MUSHIN does not send creator emails yet; these apply once it does. New messages always show in Deals & Messages, and payout changes in Payouts › Security history.">
             <div className="divide-y divide-[#E2E8F0]">
               {rows.map(([key, text, help, on]) => (
                 <div key={key} className="flex items-center justify-between gap-4 py-4 first:pt-0">
@@ -118,10 +118,6 @@ export function CreatorSettings({ studio }: { studio: CreatorStudio }) {
                   <Toggle checked={on} label={text} disabled={update.isPending} onChange={(v) => update.mutate({ [key]: v })} />
                 </div>
               ))}
-              <div className="-mx-2 flex items-center justify-between gap-4 rounded-xl bg-[#F8FAFC] px-2 py-4">
-                <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="text-[14px] font-semibold text-[#0A0F24]">Payout account changed</p><Pill tone="amber"><Lock className="h-3 w-3" aria-hidden />Always on</Pill></div><p className="text-[13px] text-[#475569]">A security alert whenever your payout details change. It cannot be turned off.</p></div>
-                <Toggle checked label="Payout account changed (always on)" disabled onChange={() => undefined} />
-              </div>
             </div>
             {update.error && <div className="mt-3"><Note tone="error">{errorText(update.error)}</Note></div>}
           </Block>
