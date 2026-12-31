@@ -54,7 +54,7 @@ import { useToast } from "../../lib/toast";
 import { FindNewDialog } from "./FindNewDialog";
 import { UploadCreatorsDialog, useMyUploads, YourCreatorsButton, YourCreatorsPage } from "./UploadCreators";
 import { SearchCreatorCard } from "./SearchCreatorCard";
-import { AiSpotlight, useDiscoveryKeys } from "./DiscoveryParts";
+import { AiSpotlight, RecentlyAdded, useDiscoveryKeys } from "./DiscoveryParts";
 import { ShortlistDrawer, type DrawerCreator } from "./ShortlistDrawer";
 import { CampaignDrawer } from "./CampaignDrawer";
 import { useCancelJob, useDiscoveryJob, useLiveResults } from "../../api/discovery";
@@ -436,6 +436,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
         </button>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
+        <button type="button" onClick={() => setUploadOpen(true)} className="press inline-flex h-11 items-center gap-1 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-800 shadow-sm hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]">+ Add creator</button>
           <button
             onClick={() => setDrawerOpen(true)}
             className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-cyan-400/40 disabled:opacity-50"
@@ -645,6 +646,9 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
           </div>
         </div>
       </div>
+
+      <RecentlyAdded data={mine.data} cards={mineCards} onSeeAll={() => setMineOpen(true)} onAdd={() => setUploadOpen(true)}
+        renderCard={(c, i) => <SearchCreatorCard key={c.id} creator={c} index={i} selected={selected.has(c.id)} onSelect={() => toggleSelect(c.id)} onOpen={() => setProfileId(c.id)} onShortlist={() => setShortlistFor([asDrawer(c)])} />} />
 
       {/* Progress bar (Vol 4A §7 Realtime) */}
       <AnimatePresence>

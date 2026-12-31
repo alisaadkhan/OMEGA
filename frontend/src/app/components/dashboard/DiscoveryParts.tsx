@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Sparkles, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowRight, Loader2, Sparkles, Star, X } from "lucide-react";
+import type { MyUploads } from "@mushin/contracts";
+import type { Creator } from "./CreatorProfilePanel";
+import { PlatformIcon } from "./PlatformIcon";
 import { useModalFocus } from "../../lib/modal-focus";
 
 /**
@@ -60,4 +63,71 @@ export function useDiscoveryKeys(focusSearch: () => void, openAi: () => void) {
     document.addEventListener("keydown", on);
     return () => document.removeEventListener("keydown", on);
   }, [focusSearch, openAi]);
+}
+
+/**
+ * "Recently added" (owner's Discovery mockup, 31 Dec): the newest creators this workspace added by link (Upload
+ * creators), with the ones still being checked. A profile MUSHIN could not find says so; nothing is invented for it.
+ */
+export function RecentlyAdded({ data, cards, renderCard, onSeeAll, onAdd }: { data: MyUploads | undefined; cards: Creator[]; renderCard: (c: Creator, i: number) => ReactNode; onSeeAll: () => void; onAdd: () => void }) {
+  if (!data || (data.cards.length === 0 && data.fetching.length === 0)) return null;
+  const added = new Map(data.creators.map((c) => [c.id, c.addedAt]));
+  const order = data.cards.map((c, i) => ({ i, at: added.get(c.id) ?? "" })).sort((a, b) => b.at.localeCompare(a.at)).map((x) => x.i);
+  const pending = data.fetching.slice(0, 4);
+  const shown = order.slice(0, Math.max(0, 4 - pending.length)).map((i) => cards[i]).filter((c): c is Creator => !!c);
+  return (
+    <section aria-labelledby="recent-h" className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="recent-h" className="text-[13px] font-semibold uppercase tracking-wider text-[#475569]">Recently added</h2>
+        <div className="flex items-center gap-3 text-[12px]">
+          <span className="text-[#475569]">Added by link</span>
+          <button type="button" onClick={onSeeAll} className="font-semibold text-[#0E7490] hover:underline">See all</button>
+          <button type="button" onClick={onAdd} className="press rounded-full border border-[#E2E8F0] bg-white px-3 py-1 font-semibold text-[#0A0F24] hover:border-[#0A0F24]/40">+ Add creator</button>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {pending.map((f, i) => (
+          <article key={`f-${i}`} className="rise flex flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-sm" style={{ ["--i" as string]: i }}>
+            <div className="relative flex aspect-square w-full items-center justify-center bg-gradient-to-br from-slate-800 to-slate-900">
+              <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-[#0A0F24] px-2.5 py-1 text-[12px] font-semibold text-white"><Star aria-hidden className="h-3.5 w-3.5 fill-[#94A3B8] text-[#94A3B8]" />IQ —</span>
+              <span className="absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-[#E2E8F0]"><PlatformIcon platform={f.platform} /></span>
+            </div>
+            <div className="flex flex-1 flex-col gap-2.5 p-4">
+              <p className="truncate text-[16px] font-bold text-[#0A0F24]">{f.input}</p>
+              {f.status === "fetching"
+                ? <span className="inline-flex w-fit items-center gap-1 rounded-full bg-[#ECFEFF] px-2 py-0.5 text-[11px] font-semibold text-[#0E7490]"><Loader2 aria-hidden className="h-3 w-3 animate-spin motion-reduce:animate-none" />Checking…</span>
+                : <span className="inline-flex w-fit rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">Not found</span>}
+              <p className="mt-auto border-t border-[#E2E8F0] pt-3 text-[12px] text-[#475569]">{f.status === "fetching" ? "Fetching public metrics…" : "MUSHIN could not read this profile. Check the link and add it again."}</p>
+            </div>
+          </article>
+        ))}
+        {shown.map((c, i) => renderCard(c, pending.length + i))}
+      </div>
+    </section>
+  );
+}
+
+const PLATFORMS = ["instagram", "tiktok", "youtube", "facebook"] as const;
+const PLATFORM_NAME = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube", facebook: "Facebook" } as const;
+const compact = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M` : n >= 1_000 ? `${(n / 1_000).toFixed(1).replace(/\.0$/, "")}K` : String(n));
+
+/**
+ * The drawer's "Performance across platforms" line (owner's mockup, 31 Dec): reach added up from the follower counts
+ * MUSHIN measured (a profile not measured adds nothing and is never guessed), and which of the 4 platforms are linked.
+ */
+export function PlatformsSummary({ profiles, other }: { profiles: { platform: (typeof PLATFORMS)[number]; followers?: number | null }[]; other: { platform: string }[] }) {
+  const linked = new Set<string>([...profiles.map((p) => p.platform), ...other.map((o) => o.platform)]);
+  const reach = profiles.reduce((t, p) => t + (p.followers ?? 0), 0);
+  const unknown = profiles.some((p) => p.followers == null);
+  const missing = PLATFORMS.filter((p) => !linked.has(p));
+  return (
+    <section aria-label="Performance across platforms" className="flex flex-col gap-2 rounded-2xl border border-[#E2E8F0] p-4">
+      <h3 className="text-[14px] font-semibold text-[#0A0F24]">Performance across platforms</h3>
+      <p className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-[12px] tabular-nums">
+        <span className="font-semibold text-[#0A0F24]">Total measured reach: {reach > 0 ? compact(reach) : "—"}{unknown && reach > 0 ? "+" : ""} · Platforms linked: {linked.size} of 4</span>
+        <span className="text-[#64748B]">Measured by MUSHIN</span>
+      </p>
+      {missing.length > 0 && <p className="text-[11px] text-[#64748B]">{missing.map((p) => `${PLATFORM_NAME[p]} · Not linked`).join("  ·  ")}</p>}
+    </section>
+  );
 }

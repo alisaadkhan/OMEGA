@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { CreatorMarketplaceSection } from "./CreatorMarketplace";
+import { PlatformsSummary } from "./DiscoveryParts";
 import { AnimatePresence, motion } from "motion/react";
 import { Bookmark, Mail, MapPin, Plus, ShieldCheck, Star, type TrendingUp, X } from "lucide-react";
 import type { ContactAvailability, MatchReason } from "@mushin/contracts";
@@ -210,6 +211,7 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
               ) : p ? (
                 <>
                   {p.otherAccounts.length > 0 && <OtherAccountsRow creatorId={p.id} accounts={p.otherAccounts} onShow={setSide} />}
+                  <PlatformsSummary profiles={p.profiles} other={p.otherAccounts} />
                   <Figures p={p} platform={shownPlatform} fallbackFollowers={creator.followersNum} />
                   {/* Stage 2: what the creator published themselves (claimed profiles), kept apart from MUSHIN's measured figures. */}
                   <CreatorMarketplaceSection creatorId={p.id} creatorName={p.displayName} />
