@@ -1,9 +1,9 @@
 import { RatingBadge } from "../orders/Reviews";
 import { memo, useState } from "react";
 import { motion } from "motion/react";
-import { ArrowRight, Bookmark, Check, MapPin } from "lucide-react";
-import { initialsAvatar } from "../../api/search-mapping";
+import { ArrowRight, Bookmark, Check, MapPin, Star } from "lucide-react";
 import { iqLevel } from "../../api/levels";
+import { initialsAvatar } from "../../api/search-mapping";
 import type { Creator } from "./CreatorProfilePanel";
 import { ReviewCreatorButton } from "./ReviewCreatorButton";
 import { VerifiedBadge } from "./VerifiedBadge";
@@ -15,6 +15,9 @@ import { PLATFORM_LABEL, PlatformIcon } from "./PlatformIcon";
  * headline figures, the honesty markers (why it matched, freshness, contact) and the actions. Every value is the
  * creator's stored record; an unknown figure shows as "—", never as zero.
  */
+/** The IQ pill's star colour (owner's Discovery mockup): emerald 90+, cyan 75+, amber 55+, coral below. */
+const starColor = (iq: number) => (iq >= 90 ? "#34D399" : iq >= 75 ? "#06B6D4" : iq >= 55 ? "#FBBF24" : "#F87171");
+
 function SearchCreatorCardView({
   creator,
   index,
@@ -39,23 +42,22 @@ function SearchCreatorCardView({
   const noPhoto = creator.avatar.startsWith("data:") || photoFailed;
   const place = [creator.city, creator.country, creator.niche].filter((x) => x && x !== "Unknown").join(" • ");
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: Math.min(index, 12) * 0.03, ease: "easeOut" }}>
+    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.26, delay: Math.min(index, 12) * 0.03, ease: [0.22, 1, 0.36, 1] }}>
       <div
-        className={`group relative flex h-full flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition-all duration-300 ease-out hover:-translate-y-1.5 hover:border-[#06B6D4]/60 hover:shadow-[0_18px_40px_-12px_rgba(6,182,212,0.35)] ${
-          selected ? "border-[#06B6D4] ring-2 ring-[#06B6D4]/25" : "border-slate-200/80"
+        className={`lift group relative flex h-full flex-col overflow-hidden rounded-2xl border bg-white shadow-sm hover:border-[#0A0F24]/30 ${
+          selected ? "border-[#06B6D4] ring-2 ring-[#06B6D4]/25" : "border-[#E2E8F0]"
         }`}
       >
-        <div className="relative aspect-[4/4.4] w-full overflow-hidden bg-slate-100">
+        <div className="relative aspect-square w-full overflow-hidden bg-gradient-to-br from-slate-800 to-cyan-900">
           <button type="button" onClick={onOpen} tabIndex={-1} aria-hidden className="block h-full w-full">
             {noPhoto ? (
               <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-slate-100 to-cyan-50">
                 <img src={photoFailed ? initialsAvatar(creator.name) : creator.avatar} alt="" className="h-20 w-20 rounded-full ring-4 ring-white" />
               </div>
             ) : (
-              <img src={creator.avatar} alt="" loading="lazy" onError={() => setPhotoFailed(true)} className="h-full w-full object-cover object-top saturate-[1.08] transition-transform duration-500 ease-out group-hover:scale-[1.07] group-hover:saturate-[1.2]" />
+              <img src={creator.avatar} alt="" loading="lazy" onError={() => setPhotoFailed(true)} className="h-full w-full object-cover object-top transition-transform duration-300 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
             )}
-            <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/15 transition-opacity duration-300 group-hover:opacity-80" />
-            <span className="pointer-events-none absolute inset-x-0 bottom-0 h-1 origin-left scale-x-0 bg-gradient-to-r from-[#06B6D4] via-cyan-300 to-teal-400 transition-transform duration-500 ease-out group-hover:scale-x-100" />
+
           </button>
           <button
             type="button"
@@ -70,7 +72,8 @@ function SearchCreatorCardView({
             <Check aria-hidden className="h-4 w-4" strokeWidth={3} />
           </button>
           {creator.score > 0 && (
-            <span className={`absolute right-3 top-3 z-10 inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold tracking-wide shadow-sm ring-1 ring-white/30 ${iqLevel(creator.score).chip}`} title="IQ score: how well this creator fits your search and how well their content performs (0-100).">
+            <span className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-full bg-[#0A0F24] px-2.5 py-1 text-[12px] font-semibold tabular-nums text-white shadow-sm" title="IQ score: how well this creator fits your search and how well their content performs (0-100).">
+              <Star aria-hidden className="h-3.5 w-3.5" style={{ color: starColor(creator.score), fill: starColor(creator.score) }} />
               IQ {creator.score}
               <span className="sr-only">({iqLevel(creator.score).word})</span>
             </span>
@@ -81,7 +84,7 @@ function SearchCreatorCardView({
           </span>
         </div>
 
-        <div className="flex flex-1 flex-col justify-between p-5">
+        <div className="flex flex-1 flex-col justify-between p-4">
           <button type="button" onClick={onOpen} className="block w-full rounded-lg text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]">
             <span className="flex min-w-0 items-center gap-1.5">
               <span className="truncate text-base font-bold tracking-tight text-slate-900 transition-colors group-hover:text-teal-700">{creator.name}</span>
@@ -89,7 +92,6 @@ function SearchCreatorCardView({
             </span>
             <span className="mb-2 block text-xs font-medium text-slate-500">@{creator.handle}</span>
             <span className="mb-2 flex flex-wrap gap-1.5">
-              {creator.dealRating && <RatingBadge average={creator.dealRating.average} count={creator.dealRating.count} className="text-[10px]" />}
               {creator.claimed && <span title="The creator claimed this profile on MUSHIN and verified it" className="rounded-full bg-[#ecfeff] px-2 py-0.5 text-[10px] font-semibold text-[#0E7490] ring-1 ring-[#06B6D4]/40">Claimed by creator</span>}
               {creator.provenCreator && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Verified Creator</span>}
               {creator.creatorTier && <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">{creator.creatorTier === "celebrity_mega" ? "Celebrity / Mega · 1M+" : creator.creatorTier.replace("_", " ")}</span>}
@@ -103,13 +105,13 @@ function SearchCreatorCardView({
           </button>
 
           <div className="mt-4">
-            <dl className="mb-3 grid grid-cols-2 gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3">
-              <div>
-                <dt className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">{creator.platform === "youtube" ? "Subscribers" : "Followers"}</dt>
-                <dd className="text-lg font-bold leading-none tabular-nums text-slate-900">{creator.followers}</dd>
+            <dl className="mb-3 grid grid-cols-2 gap-2 tabular-nums">
+              <div className="rounded-xl bg-[#F8FAFC] px-3 py-2">
+                <dt className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#475569]">{creator.platform === "youtube" ? "Subscribers" : "Followers"}</dt>
+                <dd className="text-[14px] font-bold leading-5 text-[#0A0F24]">{creator.followers}</dd>
               </div>
-              <div className="border-l border-slate-200/60 pl-3">
-                <dt className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Engagement</dt>
+              <div className="rounded-xl bg-[#F8FAFC] px-3 py-2">
+                <dt className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#475569]">Engagement</dt>
                 {creator.engagement !== null ? (
                   <dd><EngagementScore rate={creator.engagement} platform={creator.platform} tier={false} /></dd>
                 ) : creator.engagementNote === "policy_restricted" ? (
@@ -119,17 +121,18 @@ function SearchCreatorCardView({
                 )}
               </div>
             </dl>
-            {creator.ratePerVideoPkr != null && (
-              <p className="mb-3 -mt-1 text-[12px] text-slate-600" title="The creator's own price for one video, as told to MUSHIN">
-                <span className="font-bold tabular-nums text-slate-900">Rs {creator.ratePerVideoPkr.toLocaleString("en-PK")}</span> per video
-              </p>
-            )}
+            <div className="mb-3 -mt-1 flex items-center justify-between gap-2 text-[12px]">
+              <RatingBadge average={creator.dealRating?.average ?? null} count={creator.dealRating?.count ?? 0} className="text-[11px]" />
+              {creator.ratePerVideoPkr != null
+                ? <span className="tabular-nums" title="The creator's own price for one video, as told to MUSHIN"><span className="text-[#64748B]">From </span><span className="font-bold text-[#0A0F24]">Rs {creator.ratePerVideoPkr.toLocaleString("en-PK")}</span></span>
+                : <span className="text-[#64748B]">Rate not listed</span>}
+            </div>
             <div className="flex items-center gap-2 border-t border-slate-100 pt-3">
-              <button onClick={onOpen} className="group/btn flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#0A0F24] px-3 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-[#06B6D4]/50 disabled:opacity-50">
+              <button onClick={onOpen} className="press group/btn flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#0A0F24] px-3 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-[#06B6D4]/50 disabled:opacity-50">
                 View Profile
                 <ArrowRight aria-hidden className="h-3.5 w-3.5 text-[#06B6D4] transition-transform group-hover/btn:translate-x-0.5" />
               </button>
-              <button onClick={onShortlist} title="Save to shortlist" aria-label={`Save ${creator.name} to a shortlist`} className="rounded-xl border border-slate-200/70 p-2.5 text-slate-400 transition-colors hover:bg-slate-50 hover:text-[#06B6D4] focus:outline-none focus:ring-2 focus:ring-[#06B6D4]/50 disabled:opacity-50">
+              <button onClick={onShortlist} title="Save to shortlist" aria-label={`Save ${creator.name} to a shortlist`} className="press rounded-full border border-[#E2E8F0] p-2 text-[#475569] transition-colors hover:bg-slate-50 hover:text-[#06B6D4] focus:outline-none focus:ring-2 focus:ring-[#06B6D4]/50 disabled:opacity-50">
                 <Bookmark aria-hidden className="h-4 w-4" />
               </button>
               <ReviewCreatorButton creatorId={creator.id} creatorName={creator.name} platform={creator.platform === "facebook" ? null : creator.platform} sourceMode={sourceMode} compact />

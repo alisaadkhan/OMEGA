@@ -22,6 +22,8 @@ import {
   Wand2,
   Check,
   Upload,
+  Sparkles,
+  BadgeCheck,
 } from "lucide-react";
 import { CreatorProfilePanel, type Creator } from "./CreatorProfilePanel";
 import { Compare } from "./Compare";
@@ -52,6 +54,7 @@ import { useToast } from "../../lib/toast";
 import { FindNewDialog } from "./FindNewDialog";
 import { UploadCreatorsDialog, useMyUploads, YourCreatorsButton, YourCreatorsPage } from "./UploadCreators";
 import { SearchCreatorCard } from "./SearchCreatorCard";
+import { AiSpotlight, useDiscoveryKeys } from "./DiscoveryParts";
 import { ShortlistDrawer, type DrawerCreator } from "./ShortlistDrawer";
 import { CampaignDrawer } from "./CampaignDrawer";
 import { useCancelJob, useDiscoveryJob, useLiveResults } from "../../api/discovery";
@@ -159,6 +162,11 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
   const [reading, setReading] = useState<Pick<InterpretResponse, "keywords" | "understood" | "followUp"> | null>(null);
   const search = useCreatorSearch(request);
   const interpret = useInterpret();
+  const [aiOpen, setAiOpen] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const focusSearch = useMemo(() => () => searchInput.current?.focus(), []);
+  const openAi = useMemo(() => () => setAiOpen(true), []);
+  useDiscoveryKeys(focusSearch, openAi);
   const saved = useSavedSearches();
   const createSaved = useCreateSavedSearch();
   const deleteSaved = useDeleteSavedSearch();
@@ -242,11 +250,11 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
   };
 
   /** The optional AI reading of the query (one LLM call), only on request. */
-  const suggestFilters = (alone = false) => {
-    if (!query.trim()) return;
+  const suggestFilters = (alone = false, text = query) => {
+    if (!text.trim()) return;
     // After a search, new words are read as a follow-up to it (master prompt §13) unless the user asks otherwise.
-    const previous = !alone && request && request.text.trim() !== query.trim() ? { text: request.text, filters: request.filters } : undefined;
-    interpret.mutate({ text: query.trim(), ...(previous ? { previous } : {}) }, {
+    const previous = !alone && request && request.text.trim() !== text.trim() ? { text: request.text, filters: request.filters } : undefined;
+    interpret.mutate({ text: text.trim(), ...(previous ? { previous } : {}) }, {
       onSuccess: (r) => {
         setSuggested(fromChips(r.chips));
         setReading({ keywords: r.keywords, understood: r.understood, followUp: r.followUp });
@@ -393,24 +401,41 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
 
       {/* Search bar: the input keeps its full width; the actions sit beside it on wide screens and wrap below it on narrow
           ones (they used to be laid over the input, hiding typed text and shrinking its tap target below WCAG 2.5.8). */}
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
-        <div className="relative min-w-0 flex-1">
-        <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && runSearch("fast")}
-          placeholder="Find Pakistani creators — e.g. bridal Lahore 50k+ engagement 5%+…"
-          aria-label="Search creators"
-          className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-10 text-sm font-medium text-slate-900 shadow-sm transition-all placeholder:text-slate-400 focus:border-[#06B6D4] focus:outline-none focus:ring-4 focus:ring-cyan-100"
-        />
-        {query && (
-          <button type="button" onClick={() => setQuery("")} aria-label="Clear search text" className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-cyan-400/40">
-            <X className="h-3.5 w-3.5" />
+      {/* Discovery (owner's mockup, 31 Dec): the creator search (~70%) and Find with AI (~30%) side by side. */}
+      <div className="flex flex-col items-stretch gap-3 lg:flex-row">
+        <div className="flex min-w-0 items-center gap-2 rounded-2xl border border-[#E2E8F0] bg-white py-1.5 pl-4 pr-1.5 shadow-sm transition-shadow focus-within:border-[#06B6D4] focus-within:ring-2 focus-within:ring-[#06B6D4]/20 lg:w-[70%]">
+          <Search className="h-5 w-5 shrink-0 text-[#475569]" aria-hidden />
+          <input
+            ref={searchInput}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && runSearch("fast")}
+            placeholder="Find Pakistani creators by name, @handle, niche or city…"
+            aria-label="Search creators"
+            className="h-10 min-w-0 flex-1 border-0 bg-transparent p-0 text-[14px] text-[#0A0F24] placeholder:text-[#475569] focus:outline-none focus:ring-0"
+          />
+          {query && (
+            <button type="button" onClick={() => setQuery("")} aria-label="Clear search text" className="press flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0A0F24]">
+              <X className="h-4 w-4" />
+            </button>
+          )}
+          <kbd className="hidden shrink-0 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-semibold text-[#475569] sm:inline-flex" title="Press / to search">/</kbd>
+          <button
+            onClick={() => runSearch("fast")}
+            disabled={searchCost === null}
+            className="press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-[13px] font-semibold text-[#0A0F24] hover:border-[#0A0F24]/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] disabled:opacity-50"
+            title={searchCost === null ? "Loading…" : "Search creators already in MUSHIN · further pages and repeats within 30 minutes are free"}
+          >
+            <Zap className="h-4 w-4 text-[#0E7490]" strokeWidth={2} />
+            Search Existing Creators
           </button>
-        )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => setAiOpen(true)} className="press flex items-center justify-between gap-3 rounded-2xl bg-[#0A0F24] px-5 py-3 text-white shadow-sm hover:bg-[#141B38] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] lg:w-[30%]">
+          <span className="flex items-center gap-2.5"><Sparkles className="h-5 w-5 fill-[#06B6D4] text-[#06B6D4]" aria-hidden /><span className="text-[14px] font-semibold">Find with AI</span></span>
+          <kbd className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 text-[11px] font-semibold text-white/90">{typeof navigator !== "undefined" && /Mac/i.test(navigator.platform) ? "⌘K" : "Ctrl K"}</kbd>
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-2">
           <button
             onClick={() => setDrawerOpen(true)}
             className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-800 shadow-sm transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-cyan-400/40 disabled:opacity-50"
@@ -418,15 +443,6 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
             <SlidersHorizontal className="h-4 w-4" strokeWidth={1.75} />
             Filters
             {chips.length > 0 && <span className="rounded-full bg-[#0A0F24] px-1.5 text-[10px] font-bold text-white">{chips.length}</span>}
-          </button>
-          <button
-            onClick={() => runSearch("fast")}
-            disabled={searchCost === null}
-            className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#0A0F24] px-4 text-xs font-semibold text-white shadow-sm transition-all hover:-translate-y-px hover:bg-slate-800 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-cyan-400/50 disabled:translate-y-0 disabled:opacity-50"
-            title={searchCost === null ? "Loading…" : "Search creators already in MUSHIN · further pages and repeats within 30 minutes are free"}
-          >
-            <Zap className="h-4 w-4 text-[#06B6D4]" strokeWidth={2} />
-            Search Existing Creators
           </button>
           <button
             onClick={() => setCreditConfirmOpen(true)}
@@ -441,7 +457,6 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
             </span>
             Find New Creators
           </button>
-        </div>
       </div>
       {findNewLocked && (
         <p id="find-new-locked" className="text-xs text-slate-600" data-testid="find-new-locked">
@@ -567,6 +582,10 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
           })}
         </div>
 
+        <button type="button" aria-pressed={claimedOnly} onClick={() => setClaimedOnly(!claimedOnly)} title="Only creators who claimed and confirmed their profile on MUSHIN"
+          className={`press inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${claimedOnly ? "border border-[#06B6D4] bg-[#ECFEFF] text-[#0E7490]" : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>
+          <BadgeCheck aria-hidden className="h-3.5 w-3.5 text-[#0E7490]" />Confirmed only
+        </button>
         {chips.length > 0 && <span className="h-4 w-px bg-slate-200" />}
         {chips.map((c) => (
           <button
@@ -939,6 +958,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
       <CampaignDrawer open={campaignFor !== null} creators={campaignFor ?? []} onClose={() => setCampaignFor(null)} onGoToCampaigns={onGoToCampaigns} />
 
       {/* Creator profile panel (Vol 4B) */}
+      {aiOpen && <AiSpotlight initial={query} busy={interpret.isPending} onClose={() => setAiOpen(false)} onSend={(t) => { setQuery(t); setAiOpen(false); suggestFilters(true, t); }} />}
       <CreatorProfilePanel
         onGoToCampaigns={onGoToCampaigns}
         creator={activeProfile}

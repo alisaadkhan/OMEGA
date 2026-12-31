@@ -170,7 +170,7 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
     <>
       <AnimatePresence>
         {creator && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: "easeOut" }} onClick={(e) => e.target === e.currentTarget && onClose()} className="fixed inset-0 z-50 flex flex-col items-center gap-5 overflow-y-auto bg-slate-900/55 p-4 lg:flex-row lg:justify-center lg:p-6">
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2, ease: "easeOut" }} onClick={(e) => e.target === e.currentTarget && onClose()} className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-[#0A0F24]/25 backdrop-blur-sm lg:flex-row lg:items-stretch lg:justify-end lg:overflow-hidden">
             <DetailsCard
               label="Creator profile"
               onClose={onClose}
@@ -184,9 +184,9 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
               platform={shownPlatform}
   line={p ? detailsLine(p) : [creator.primaryNiche, creator.city, creator.niche].filter((v, i, a) => v && v !== "Unknown" && a.indexOf(v) === i).join(" • ")}
               badge={creator.score > 0 ? (
-                <div className="flex items-center gap-1 rounded-full bg-cyan-50 px-3 py-1.5 text-[#006172]" title="IQ score: how well this creator matches your search.">
-                  <Star aria-hidden className="h-4 w-4 fill-[#06B6D4] text-[#06B6D4]" />
-                  <span className="text-base font-bold tracking-tight">{creator.score} IQ</span>
+                <div className="flex shrink-0 items-center gap-1 rounded-full bg-[#0A0F24] px-2.5 py-1 text-white" title="IQ score: how well this creator matches your search.">
+                  <Star aria-hidden className="h-3.5 w-3.5 fill-[#06B6D4] text-[#06B6D4]" />
+                  <span className="text-[12px] font-semibold tabular-nums">IQ {creator.score}</span>
                 </div>
               ) : null}
               updated={
@@ -262,19 +262,18 @@ function detailsLine(p: Profile): string {
 function DetailsCard({ label, onClose, name, avatar, verified, provenCreator, creatorTier, approachable, primaryNiche, platform, line, badge, updated, children }: { label: string; onClose: () => void; name: string; avatar: string | null; verified: boolean; provenCreator?: boolean; creatorTier?: Creator["creatorTier"]; approachable?: boolean; primaryNiche?: string | null; platform: Creator["platform"]; line: string; badge?: ReactNode; updated?: ReactNode; children: ReactNode }) {
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.96, y: 12 }}
-      animate={{ opacity: 1, scale: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.97, y: 6 }}
-      transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      initial={{ opacity: 0, x: 48 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: 32 }}
+      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
       onClick={(e) => e.stopPropagation()}
       role="dialog"
       aria-modal="true"
       aria-label={label}
-      className="relative my-auto flex max-h-[94vh] min-h-[min(80vh,760px)] w-full max-w-[640px] shrink-0 flex-col overflow-hidden rounded-3xl bg-white shadow-2xl shadow-indigo-950/25"
+      className="relative flex min-h-full w-full shrink-0 flex-col overflow-hidden border-l border-[#E2E8F0] bg-white shadow-2xl lg:h-screen lg:max-w-[580px]"
     >
-      <div className="h-1.5 w-full shrink-0 bg-gradient-to-r from-[#57dffe] via-[#06B6D4] to-[#0B112B]" />
       <button type="button" onClick={onClose} aria-label="Close" className="absolute right-3 top-4 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"><X className="h-5 w-5" /></button>
-      <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-7 pb-7 pt-6">
+      <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-6 pb-6 pt-5">
         <div className="flex items-start justify-between gap-4 pr-8">
           <div className="flex min-w-0 items-center gap-4">
             <div className="h-16 w-16 shrink-0 rounded-full bg-gradient-to-br from-[#06B6D4] to-[#0B112B] p-0.5 shadow-sm">
@@ -282,7 +281,7 @@ function DetailsCard({ label, onClose, name, avatar, verified, provenCreator, cr
             </div>
             <div className="flex min-w-0 flex-col gap-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate text-xl font-bold tracking-tight text-slate-900">{name}</h2>
+                <h2 className="truncate text-[18px] font-bold text-[#0A0F24]">{name}</h2>
                 {verified && <VerifiedBadge platform={platform} />}
                 {provenCreator && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Verified Creator</span>}
                 {creatorTier && <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">{CREATOR_TIER_LABEL[creatorTier]}</span>}
