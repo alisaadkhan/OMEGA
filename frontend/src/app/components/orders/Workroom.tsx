@@ -3,8 +3,9 @@ import { ArrowLeft, Clock, Landmark, ShieldCheck } from "lucide-react";
 import { transferReferenceSchema, type DealAction, type Workroom as Room } from "@mushin/contracts";
 import { fileToBase64, useDeal, useDealStep, type Side } from "../../api/escrow";
 import { BANK_ACCOUNT } from "../dashboard/BankTransfer";
-import { BTN_CYAN, BTN_PRIMARY, BTN_QUIET, Dialog, INPUT, Note, Section, errorText } from "../creator/parts";
-import { ACTION_COPY, rupees, timeLeft } from "./deal-copy";
+import { BTN_PRIMARY, BTN_QUIET, Dialog, INPUT, Note, Section, errorText } from "../creator/parts";
+import { ACTION_COPY, dealNumber, rupees, timeLeft } from "./deal-copy";
+import { DealAside, DealProgress } from "./DealSummary";
 import { Changes, DisputePanel, Field, Milestones, Money, StatusChip, StepDialog, Timeline, type StepForm } from "./WorkroomParts";
 import { DealReviews, RatingBadge, ReviewModal } from "./Reviews";
 import { BrandProfile } from "./BrandProfile";
@@ -96,64 +97,62 @@ export function Workroom({ side, id, onBack }: { side: Side; id: string; onBack:
     const path = DIRECT[a];
     if (path) run(path);
   };
-  const buttons = room.actions.filter((a) => a !== "message" && a !== "answer_change" && a !== "reply_review" && a !== "flag_review");
-  const primary: DealAction[] = ["accept", "approve", "deliver", "submit_deposit", "fund_now", "start"];
+  const buttons = room.actions.filter((a) => a !== "message" && a !== "answer_change" && a !== "reply_review" && a !== "flag_review" && a !== "dispute");
   const other = side === "brand" ? o.creator.name : o.brand.name;
   if (brandOpen) return <BrandProfile workspaceId={o.brand.id} onBack={() => setBrandOpen(false)} />;
 
+  const due = o.dueAt ? new Date(o.dueAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : null;
+  const panel = "rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-sm sm:p-6";
+
   return (
-    <div className="space-y-5">
-      <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-slate-700 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]"><ArrowLeft className="h-4 w-4" aria-hidden />All orders</button>
-      <header className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="text-lg font-extrabold tracking-tight text-[#0A0F24]">{o.title}</h2>
-            <p className="mt-0.5 text-[13px] text-slate-600">{side === "brand" ? "Creator" : "Brand"}: {side === "creator" ? <button type="button" onClick={() => setBrandOpen(true)} className="font-semibold text-[#0E7490] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]">{other}</button> : <span className="font-semibold text-slate-800">{other}</span>} <RatingBadge average={room.counterpartRating.average} count={room.counterpartRating.count} className="ml-1 align-middle" />{o.parentOrderId && " · change order"}</p>
-          </div>
-          <StatusChip status={o.status} />
+    <div className="space-y-6">
+      <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 rounded text-[14px] font-semibold text-[#0E7490] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]"><ArrowLeft className="h-4 w-4" aria-hidden />Back to deals</button>
+      <header className="rise flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+        <div className="min-w-0">
+          <h2 className="text-[20px] font-bold leading-7 tracking-tight text-[#0A0F24] md:text-[32px] md:leading-10">{other} — {o.title}</h2>
+          <p className="mt-1 text-[13px] text-[#475569] tabular-nums md:text-[14px]">Deal <span className="font-mono">{dealNumber(o.id)}</span>{due && <> · Due {due}</>}{o.parentOrderId && " · change order"}</p>
+          <p className="mt-1 text-[13px] text-[#475569]">{side === "brand" ? "Creator" : "Brand"}: {side === "creator" ? <button type="button" onClick={() => setBrandOpen(true)} className="font-semibold text-[#0E7490] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]">{other}</button> : <span className="font-semibold text-[#0A0F24]">{other}</span>} <RatingBadge average={room.counterpartRating.average} count={room.counterpartRating.count} className="ml-1 align-middle" /></p>
         </div>
-        <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <div><dt className="text-[11.5px] text-slate-600">{side === "brand" ? "Order total" : "You receive"}</dt><dd className="text-lg font-bold tabular-nums text-slate-900">{rupees(side === "brand" ? o.grossMinor : o.netMinor)}</dd></div>
-          <div><dt className="text-[11.5px] text-slate-600">Revisions</dt><dd className="text-lg font-bold tabular-nums text-slate-900">{o.revisionsUsed} of {o.revisionsAllowed}</dd></div>
-          {o.dueAt && <div><dt className="text-[11.5px] text-slate-600">Deadline</dt><dd className="text-lg font-bold text-slate-900">{new Date(o.dueAt).toLocaleDateString("en-PK", { day: "numeric", month: "short" })}</dd></div>}
-        </dl>
-        <p className="mt-3 text-[13px] font-semibold text-slate-800" aria-live="polite">{o.waitingFor}</p>
-        {buttons.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {buttons.map((a) => <button key={a} type="button" disabled={step.isPending} onClick={() => press(a)} className={primary.includes(a) ? BTN_CYAN : a === "dispute" || a === "cancel" ? `${BTN_QUIET} text-rose-700` : BTN_QUIET}>{ACTION_COPY[a].label}</button>)}
-          </div>
-        )}
-        {step.error && !form && !confirm && !showDeposit && <div className="mt-3"><Note tone="error">{errorText(step.error)}</Note></div>}
+        <StatusChip status={o.status} />
       </header>
+      <DealProgress room={room} />
+      {step.error && !form && !confirm && !showDeposit && <Note tone="error">{errorText(step.error)}</Note>}
 
-      <Banner room={room} side={side} />
-      {room.dispute && <DisputePanel d={room.dispute} />}
-      {showDeposit && room.actions.includes("submit_deposit") && <DepositPanel room={room} busy={step.isPending} error={errorText(step.error)} onSent={() => setShowDeposit(false)} onSubmit={(body, done) => run("deposit", body, done)} />}
-
-      <div role="tablist" aria-label="Order sections" className="flex gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1">
-        {TABS.map(([k, label]) => (
-          <button key={k} id={`tab-${k}`} role="tab" type="button" aria-selected={tab === k} aria-controls={`panel-${k}`} onClick={() => setTab(k)}
-            className={`min-h-9 shrink-0 rounded-lg px-3.5 text-[13px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${tab === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>
-            {label}{k === "changes" && room.changeRequests.some((c) => c.status === "pending") ? " •" : ""}
-          </button>
-        ))}
-      </div>
-      <section id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-        {tab === "work" && (
-          <div className="space-y-5">
-            <div>
-              <h3 className="mb-1 text-[13px] font-bold text-slate-900">Brief</h3>
-              <p className="whitespace-pre-wrap text-[13.5px] text-slate-800">{o.brief}</p>
-              {o.usageRights && <p className="mt-1.5 text-[12.5px] text-slate-600"><span className="font-semibold text-slate-800">Usage rights:</span> {o.usageRights}</p>}
-            </div>
-            <Milestones room={room} />
-            <DealReviews room={room} side={side} busy={step.isPending} error={errorText(step.error)} onSubmit={(path, body, done) => run(path, body, done)} />
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <div className="order-first lg:order-none lg:col-span-4 lg:col-start-9 lg:row-start-1"><DealAside room={room} side={side} buttons={buttons} busy={step.isPending} onPress={press} /></div>
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-8 lg:col-start-1 lg:row-start-1">
+          <Banner room={room} side={side} />
+          {room.dispute && <DisputePanel d={room.dispute} />}
+          {showDeposit && room.actions.includes("submit_deposit") && <DepositPanel room={room} busy={step.isPending} error={errorText(step.error)} onSent={() => setShowDeposit(false)} onSubmit={(body, done) => run("deposit", body, done)} />}
+          <div role="tablist" aria-label="Order sections" className="no-scrollbar flex gap-6 overflow-x-auto border-b border-[#E2E8F0]">
+            {TABS.map(([k, label]) => (
+              <button key={k} id={`tab-${k}`} role="tab" type="button" aria-selected={tab === k} aria-controls={`panel-${k}`} onClick={() => setTab(k)}
+                className={`-mb-px shrink-0 border-b-2 pb-3 text-[14px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${tab === k ? "border-[#06B6D4] text-[#0A0F24]" : "border-transparent text-[#475569] hover:text-[#0A0F24]"}`}>
+                {label}{k === "changes" && room.changeRequests.some((c) => c.status === "pending") ? " •" : ""}
+              </button>
+            ))}
           </div>
-        )}
-        {tab === "messages" && <Timeline room={room} side={side} canSend={room.actions.includes("message")} sending={step.isPending} onSend={(body) => run("messages", { body })} />}
-        {tab === "changes" && <Changes room={room} busy={step.isPending} onAnswer={(cid, answer) => run(`changes/${cid}/answer`, { answer })} />}
-        {tab === "money" && <Money room={room} side={side} />}
-      </section>
+          <section key={tab} id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} className={`rise ${panel}`}>
+            {tab === "work" && (
+              <div className="space-y-5">
+                <div>
+                  <h3 className="mb-1 text-[20px] font-semibold text-[#0A0F24]">Brief</h3>
+                  <p className="whitespace-pre-wrap text-[14px] text-[#0A0F24]">{o.brief}</p>
+                  {o.usageRights && <p className="mt-1.5 text-[13px] text-[#475569]"><span className="font-semibold text-[#0A0F24]">Usage rights:</span> {o.usageRights}</p>}
+                  <p className="mt-1.5 text-[13px] text-[#475569] tabular-nums">Revisions: {o.revisionsUsed} of {o.revisionsAllowed} used</p>
+                </div>
+                <Milestones room={room} />
+                <DealReviews room={room} side={side} busy={step.isPending} error={errorText(step.error)} onSubmit={(path, body, done) => run(path, body, done)} />
+              </div>
+            )}
+            {tab === "messages" && <Timeline room={room} side={side} canSend={room.actions.includes("message")} sending={step.isPending} onSend={(body) => run("messages", { body })} />}
+            {tab === "changes" && <Changes room={room} busy={step.isPending} onAnswer={(cid, answer) => run(`changes/${cid}/answer`, { answer })} />}
+            {tab === "money" && <Money room={room} side={side} />}
+          </section>
+          {tab === "messages" && <p className="flex items-start gap-2.5 rounded-xl bg-[#ECFEFF] p-3 text-[13px] text-[#0E7490]"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />Keep all files and messages inside MUSHIN so your payment stays protected.</p>}
+          {room.actions.includes("dispute") && <button type="button" onClick={() => press("dispute")} className="self-start text-[12px] font-semibold text-[#475569] hover:text-rose-700 hover:underline">Report a problem with this deal</button>}
+        </div>
+      </div>
 
       {reviewing && <ReviewModal other={other} busy={step.isPending} error={errorText(step.error)} onClose={() => { setReviewing(false); step.reset(); }} onSubmit={(path, body, done) => run(path, body, done)} />}
       {form && <StepDialog form={form} room={room} busy={step.isPending} error={errorText(step.error)} onClose={() => { setForm(null); step.reset(); }} onSubmit={(path, body) => run(path, body)} />}

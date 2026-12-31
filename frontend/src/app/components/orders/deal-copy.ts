@@ -111,3 +111,21 @@ export function timeLeft(iso: string | null, now = Date.now()): string | null {
 
 /** Text that was written in the workroom had contact details removed by MUSHIN (the server marks the replacements). */
 export const MASKED = /\[(phone|email|messaging link|payment link|handle) hidden\]/;
+
+/**
+ * The five steps of a deal as both sides see them (owner's "Open Deal" mockup, 30 Dec): how many are done, from the
+ * order status. Null for an order that left the path (cancelled, refunded, disputed, unclaimed), which shows no bar.
+ */
+export const DEAL_STEPS = ["Deposit paid", "Posts & files", "Brand review", "Safety hold", "Payout released"] as const;
+const DONE_BY_STATUS: Partial<Record<OrderStatus, number>> = {
+  draft: 0, offer_sent: 0, awaiting_deposit: 0, funded_awaiting_claim: 1, funded: 1, in_progress: 1, revision_requested: 1,
+  delivered: 2, completed: 3, completed_payout_on_hold: 3, clearing: 3, payout_queued: 4, paid: 5,
+};
+export function dealProgress(status: OrderStatus): { done: number; current: number; pct: number } | null {
+  const done = DONE_BY_STATUS[status];
+  if (done === undefined) return null;
+  return { done, current: Math.min(done + 1, DEAL_STEPS.length), pct: Math.round((done / DEAL_STEPS.length) * 100) };
+}
+
+/** A short, readable deal number from its id ("#0B7D7C3E"); the full id stays in the address. */
+export const dealNumber = (id: string) => `#${id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;

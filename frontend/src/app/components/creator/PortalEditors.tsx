@@ -30,7 +30,7 @@ export function ProfileEditor({ data, verified, readOnly }: { data: CreatorPorta
     save.mutate({ bio: bio.trim() || null, languages, city: city.trim() || null, country: /^[A-Z]{2}$/.test(country) ? country : null, niches, brandSafety });
   };
   return (
-    <Section title="Profile" sub="What brands read about you, in your own words.">
+    <Section title="Profile details" sub="Shown at the top of your media kit, in your own words.">
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Locked />
         <label className="block">
@@ -64,7 +64,7 @@ export function RatesEditor({ data, verified, readOnly }: { data: CreatorPortalD
   const set = (i: number, patch: Partial<CreatorRateTier>) => setTiers(tiers.map((t, j) => (j === i ? { ...t, ...patch } : t)));
   const ready = tiers.filter((t) => t.service.trim());
   return (
-    <Section title="Rates" sub="Your own prices in Pakistani rupees. Brands see them as set by you." right={<button type="button" disabled={tiers.length >= 12 || readOnly} onClick={() => setTiers([...tiers, blankTier()])} className={BTN_QUIET}><Plus className="h-4 w-4" aria-hidden />Add a rate</button>}>
+    <Section title="Packages & prices" sub="Your own prices in Pakistani rupees. Brands see them as set by you, and pay through MUSHIN." right={<button type="button" disabled={tiers.length >= 12 || readOnly} onClick={() => setTiers([...tiers, blankTier()])} className={BTN_QUIET}><Plus className="h-4 w-4" aria-hidden />Add a rate</button>}>
       <div className="space-y-4">
         {tiers.map((t, i) => (
           <fieldset key={i} className="grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-6">
@@ -149,7 +149,7 @@ function AudienceCard({ item, readOnly }: { item: CreatorPortalData["demographic
 
 export function DemographicsEditor({ data, readOnly }: { data: CreatorPortalData; readOnly: boolean }) {
   return (
-    <Section title="Audience" sub="Who follows you, from your platform's insights page. Brands see whether MUSHIN checked it.">
+    <Section title="Audience demographics" sub="Who follows you, from your platform's insights page. Brands see whether MUSHIN checked it.">
       {data.demographics.length === 0 ? <Note tone="info">Verify an account first; its audience can then be added here.</Note> : (
         <div className="space-y-4">{data.demographics.map((d) => <AudienceCard key={d.profileId} item={d} readOnly={readOnly} />)}</div>
       )}

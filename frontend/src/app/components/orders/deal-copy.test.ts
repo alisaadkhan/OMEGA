@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { breakdown, canManageDeals, MASKED, percent, rupees, rupeesToMinor, timeLeft } from "./deal-copy";
+import { breakdown, canManageDeals, dealNumber, dealProgress, MASKED, percent, rupees, rupeesToMinor, timeLeft } from "./deal-copy";
+import { ORDER_STATUSES } from "@mushin/contracts";
 
 // The server's splitGross (apps/api/src/modules/escrow/money.ts), in BigInt: commission from the gross, tax from the
 // rest, both rounded down. What checkout shows must be what the ledger will post.
@@ -59,5 +60,22 @@ describe("who may send funded orders and accept custom offers (28 Dec)", () => {
     expect(canManageDeals("admin")).toBe(true);
     // A plain member, a role not loaded yet and an unknown value never see the money controls.
     for (const r of ["member", undefined, null, "", "Owner", "super_admin"]) expect(canManageDeals(r)).toBe(false);
+  });
+});
+
+describe("deal progress (redesign, 31 Dec)", () => {
+  it("moves forward with the order and stops on the last step", () => {
+    expect(dealProgress("offer_sent")).toEqual({ done: 0, current: 1, pct: 0 });
+    expect(dealProgress("in_progress")).toEqual({ done: 1, current: 2, pct: 20 });
+    expect(dealProgress("delivered")).toEqual({ done: 2, current: 3, pct: 40 });
+    expect(dealProgress("clearing")?.done).toBe(3);
+    expect(dealProgress("paid")).toEqual({ done: 5, current: 5, pct: 100 });
+  });
+  it("shows no bar for an order that left the path, and never throws on any status", () => {
+    for (const s of ["cancelled", "refunded", "disputed", "expired_unclaimed"] as const) expect(dealProgress(s)).toBeNull();
+    for (const s of ORDER_STATUSES) expect(() => dealProgress(s)).not.toThrow();
+  });
+  it("prints a short deal number from the id", () => {
+    expect(dealNumber("0b7d7c3e-5d1a-4f7e-8c2b-9a1e3f4d5c6b")).toBe("#0B7D7C3E");
   });
 });

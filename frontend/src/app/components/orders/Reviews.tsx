@@ -2,7 +2,7 @@ import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { Flag, Lock, MessageSquareReply, Star } from "lucide-react";
 import { REVIEW_FLAG_REASONS, type OrderReview, type Workroom } from "@mushin/contracts";
 import { useToast } from "../../lib/toast";
-import { BTN_CYAN, BTN_QUIET, Dialog, INPUT, LINK, Note } from "../creator/parts";
+import { BTN_CYAN, BTN_PRIMARY, BTN_QUIET, Dialog, INPUT, LINK, Note } from "../creator/parts";
 
 /**
  * Two-sided, double-blind reviews on a deal (0165). The server decides what each side may see: the other side's review
@@ -56,6 +56,7 @@ export function StarPicker({ value, onChange, labelledBy }: { value: number; onC
 }
 
 type Submit = (path: string, body: unknown, done: () => void) => void;
+const RATING_WORD = ["", "Poor", "Fair", "Good", "Very good", "Excellent"] as const;
 
 /** Leave a review: 1–5 stars, an optional comment, and what double-blind means before sending. */
 export function ReviewModal({ other, busy, error, onClose, onSubmit }: { other: string; busy: boolean; error: string | null; onClose: () => void; onSubmit: Submit }) {
@@ -73,10 +74,13 @@ export function ReviewModal({ other, busy, error, onClose, onSubmit }: { other: 
   return (
     <Dialog label="Leave a review" onClose={onClose}>
       <div className="space-y-4">
-        <p className="text-[13.5px] text-slate-700">How was working with <span className="font-semibold text-slate-900">{other}</span>?</p>
         <div>
-          <p id={starsLabel} className="mb-1 text-[13px] font-semibold text-slate-800">Your rating</p>
-          <StarPicker value={rating} onChange={setRating} labelledBy={starsLabel} />
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0E7490]">Deal completed</p>
+          <p className="mt-1 text-[20px] font-semibold leading-7 text-[#0A0F24]">Rate your experience with {other}</p>
+        </div>
+        <div>
+          <div className="mb-2 flex items-center justify-between"><p id={starsLabel} className="text-[14px] font-semibold text-[#0A0F24]">Overall rating</p><span className="text-[12px] font-semibold text-[#0E7490] tabular-nums" aria-live="polite">{rating ? `${rating} / 5 — ${RATING_WORD[rating]}` : "Choose a rating"}</span></div>
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2"><StarPicker value={rating} onChange={setRating} labelledBy={starsLabel} /></div>
           {tried && rating < 1 && <p role="alert" className="mt-1 text-[12.5px] text-rose-700">Choose 1 to 5 stars.</p>}
         </div>
         <div>
@@ -93,7 +97,7 @@ export function ReviewModal({ other, busy, error, onClose, onSubmit }: { other: 
         {error && <Note tone="error"><span className="flex flex-wrap items-center justify-between gap-2">{error}<button type="button" onClick={send} className={LINK}>Retry</button></span></Note>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className={BTN_QUIET}>Cancel</button>
-          <button type="button" onClick={send} disabled={busy} className={BTN_CYAN}>{busy ? "Sending…" : "Send review"}</button>
+          <button type="button" onClick={send} disabled={busy} className={BTN_PRIMARY}>{busy ? "Submitting…" : "Send review"}</button>
         </div>
       </div>
     </Dialog>

@@ -19,6 +19,13 @@ describe("creator portal routes", () => {
     expect(creatorRoute("creator/payouts")).toEqual({ kind: "portal", view: "payouts" });
     expect(creatorRoute("creator/orders")).toEqual({ kind: "portal", view: "orders" });
     expect(creatorRoute("creator/payouts/extra")).toBeNull();
+    // Redesign (31 Dec): one order or one conversation by its id; anything else after them is refused.
+    const id = "0b7d7c3e-5d1a-4f7e-8c2b-9a1e3f4d5c6b";
+    expect(creatorRoute(`creator/orders/${id}`)).toEqual({ kind: "portal", view: "orders", id });
+    expect(creatorRoute(`creator/messages/${id}`)).toEqual({ kind: "portal", view: "messages", id });
+    expect(creatorRoute("creator/orders/not-an-id")).toBeNull();
+    expect(creatorRoute(`creator/orders/${id}/x`)).toBeNull();
+    expect(creatorRoute(`creator/rates/${id}`)).toBeNull();
     expect(creatorRoute("creatorx")).toBeNull();
     expect(creatorRoute("dashboard")).toBeNull();
     expect(creatorRoute("_omega_/claims")).toBeNull();
@@ -26,6 +33,7 @@ describe("creator portal routes", () => {
   it("builds the address back", () => {
     expect(creatorPath("home")).toBe("creator");
     expect(creatorPath("rates")).toBe("creator/rates");
+    expect(creatorPath("orders", "abc")).toBe("creator/orders/abc");
   });
   it("has words for every claim state and method", () => {
     for (const c of Object.values(CLAIM_STATE_COPY)) expect(c.label.length).toBeGreaterThan(2);

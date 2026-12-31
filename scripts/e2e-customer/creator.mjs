@@ -80,10 +80,25 @@ async function pageAs(who, viewport = { width: 1440, height: 950 }) {
   p.on("response", (r) => { if (r.status() >= 500 && r.url().includes(":4000")) serverErrors.push(`${r.status()} ${r.url()}`); });
   return p;
 }
+// Redesign (31 Dec): four top sections (Home, Media Kit, Deals & Messages, Payouts), Media Kit tabs, Settings in the
+// account menu, and a menu button on a phone. The old page names stay as the test's words for where it goes.
+const PAGES = {
+  Overview: ["Home", /^Welcome back/], Profile: ["Media Kit", "Media Kit & Prices", "Profile & Prices"], Rates: ["Media Kit", "Media Kit & Prices", "Profile & Prices"],
+  Audience: ["Media Kit", "Media Kit & Prices", "Audience"], "Past work": ["Media Kit", "Media Kit & Prices", "Past work & Reviews"],
+  Messages: ["Deals & Messages", "Deals & Messages"], Settings: ["Settings", "Account Settings & Notifications"],
+};
 const portalNav = (p, name) => p.getByRole("navigation", { name: "Creator portal" }).getByRole("button", { name, exact: true });
 async function go(p, name) {
-  await portalNav(p, name).click();
-  await p.getByRole("heading", { level: 1, name }).waitFor({ timeout: 15000 });
+  const [section, heading, tab] = PAGES[name];
+  if (await p.getByRole("button", { name: "Open menu" }).isVisible()) {
+    await p.getByRole("button", { name: "Open menu" }).click();
+    await p.getByRole("navigation", { name: "Creator portal menu" }).getByRole("button", { name: section, exact: true }).click();
+  } else if (section === "Settings") {
+    await p.getByRole("button", { name: /account menu$/ }).click();
+    await p.getByRole("menuitem", { name: "Settings" }).click();
+  } else await portalNav(p, section).click();
+  await p.getByRole("heading", { level: 1, name: heading }).waitFor({ timeout: 15000 });
+  if (tab) await p.getByRole("tab", { name: tab, exact: true }).click();
 }
 const visible = (locator) => locator.first().waitFor({ timeout: 15000 }).then(() => true, () => false);
 const done = async (p, text) => p.getByText(text, { exact: true }).first().waitFor({ timeout: 15000 }).then(() => true, () => false);
@@ -140,11 +155,11 @@ try {
   check("claim", "claiming with the matching address verifies at once (Tier 1) and uses the link", claimRow === "verified_anchor|tier1_email|true", claimRow);
   check("security", "the token is dropped from the tab once used", (await p.evaluate(() => sessionStorage.getItem("mushin.claimToken"))) === null);
   await p.getByRole("button", { name: "Open my portal" }).click();
-  await p.getByRole("heading", { level: 1, name: "Overview" }).waitFor({ timeout: 15000 });
-  await p.getByText("Main account", { exact: true }).first().waitFor({ timeout: 15000 }).catch(() => {});
+  await p.getByRole("heading", { level: 1, name: /^Welcome back/ }).waitFor({ timeout: 15000 });
+  await p.getByText("@fxchaicorner").first().waitFor({ timeout: 15000 }).catch(() => {});
   const overview = await p.locator("main").innerText();
-  // innerText follows CSS text-transform (the "Main account" pill is uppercase), so compare without case.
-  check("portal", "Overview shows the account as verified main account with completeness", /verified/i.test(overview) && /main account/i.test(overview) && /\d+%/.test(overview), overview.slice(0, 200));
+  // Home (redesign, 31 Dec): the account is listed as confirmed, with the balances; completeness lives on the Media Kit.
+  check("portal", "Home shows the account as confirmed, with the balances", /@fxchaicorner/.test(overview) && /Confirmed/.test(overview) && /Balances/.test(overview), overview.slice(0, 200));
   const again = await api("creator", "POST", "/v1/creator/claims", { token, relationship: "owner" });
   check("security", "a used claim link cannot be used again", again.status >= 400 && again.status < 500, again.status);
 
@@ -184,7 +199,7 @@ try {
   check("portal", "past work is saved", (await done(p, "Past work saved.")) && sql(`select count(*) from creator.portfolio_items p join creator.accounts a on a.id = p.account_id where a.user_id = '${ids.creator.sub}'`) === "1");
 
   await go(p, "Messages");
-  check("portal", "Messages opens for a verified creator (no brand has written yet)", await visible(p.getByText("No brand has written yet.")));
+  check("portal", "Deals & Messages opens for a verified creator (no brand has written yet)", await visible(p.getByText(/^No deals or messages yet\./)));
 
   await go(p, "Settings");
   await p.getByRole("radio", { name: "Busy for now" }).click();
@@ -214,7 +229,7 @@ await p.context().close();
   const m = await pageAs("creator", { width: 375, height: 812 });
   try {
     await m.goto(`${APP}/creator`);
-    await m.getByRole("heading", { level: 1, name: "Overview" }).waitFor({ timeout: 30000 });
+    await m.getByRole("heading", { level: 1, name: /^Welcome back/ }).waitFor({ timeout: 30000 });
     check("phone", "creator Overview fits a 375 px screen", (await widthOffenders(m)).length === 0, (await widthOffenders(m)).join(" | "));
     const unreachable = [];
     for (const name of ["Profile", "Rates", "Audience", "Past work", "Messages", "Settings"]) {

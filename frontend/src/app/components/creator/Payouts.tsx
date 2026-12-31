@@ -29,11 +29,11 @@ export function Payouts({ onSignInAgain }: { onSignInAgain: () => void }) {
 
   return (
     <div className="space-y-6">
-      {!s.liveMoney && <Note tone="info">MUSHIN escrow payouts are not open yet. You can set up where you are paid now; no money moves until MUSHIN opens funded orders.</Note>}
+      {!s.liveMoney && <Note tone="warn">Test mode — no real money yet. You can set up where you are paid now; no money moves until MUSHIN opens funded orders.</Note>}
       {!s.verifiedCreator && <Note tone="warn">Verify one of your accounts first: MUSHIN only pays the verified owner.</Note>}
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[["Held for your orders", s.balances.heldMinor], ["Clearing", s.balances.pendingClearanceMinor], ["Ready to pay", s.balances.availableMinor], ["Paid to you", s.balances.paidMinor]].map(([k, v]) => (
-          <div key={k as string} className="rounded-2xl border border-slate-200 bg-white p-4"><dt className="text-[12px] text-slate-600">{k}</dt><dd className="mt-1 text-xl font-bold tabular-nums text-slate-900">{rupees(v as number)}</dd></div>
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+        {([["Held for active deals", s.balances.heldMinor, false], ["Clearing soon", s.balances.pendingClearanceMinor, false], ["Ready to withdraw", s.balances.availableMinor, true], ["Paid to you", s.balances.paidMinor, false]] as const).map(([k, v, dark], i) => (
+          <div key={k} className={`rise rounded-2xl border p-4 shadow-sm sm:p-5 ${dark ? "border-[#0A0F24] bg-[#0A0F24]" : "border-[#E2E8F0] bg-white"}`} style={{ ["--i" as string]: i }}><dt className={`text-[13px] font-medium ${dark ? "text-slate-300" : "text-[#475569]"}`}>{k}</dt><dd className={`mt-1 text-[20px] font-bold tabular-nums sm:text-[24px] ${dark ? "text-white" : "text-[#0A0F24]"}`}>{rupees(v)}</dd></div>
         ))}
       </dl>
       {s.balances.onHoldMinor > 0 && <Note tone="warn">{rupees(s.balances.onHoldMinor)} is waiting for you to finish verification and add a payout method.</Note>}

@@ -104,3 +104,20 @@
   .tab[aria-pressed="true"], .tab-on { background: #131b2e; color: #fff; border-color: #4cd7f6; box-shadow: 0 3px 10px -4px rgba(19,27,46,.6); }
   .tab:focus-visible { outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #06B6D4; }
 }
+
+/* Creator portal and Discovery redesign (31 Dec): calm entrance and press feedback. Transform and opacity only, none for
+   reduced motion. .rise children enter one after another (--i sets the order); .press gives a 100 ms tactile scale. */
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes slide-in-right { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+.rise { animation: rise 260ms cubic-bezier(.22,1,.36,1) both; animation-delay: calc(var(--i, 0) * 45ms); }
+.drawer-in { animation: slide-in-right 280ms cubic-bezier(.22,1,.36,1) both; }
+.pop-in { animation: pop 160ms ease-out both; }
+.press { transition: transform 100ms ease-out, background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease; }
+.press:active { transform: scale(.98); }
+.lift { transition: transform 100ms ease-out, box-shadow 120ms ease, border-color 120ms ease; }
+.lift:hover { transform: translateY(-1px); }
+@media (prefers-reduced-motion: reduce) {
+  .rise, .drawer-in, .pop-in { animation: none !important; }
+  .press:active, .lift:hover { transform: none; }
+}

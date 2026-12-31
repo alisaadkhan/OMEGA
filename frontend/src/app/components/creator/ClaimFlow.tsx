@@ -1,24 +1,31 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, Upload } from "lucide-react";
+import { Check, Copy, ExternalLink, Link2Off, Upload } from "lucide-react";
 import { PROOF_MAX_BYTES, type CreatorClaim, type VerificationMethodView } from "@mushin/contracts";
 import { readImageFile, useClaimActions, useClaimLinkPreview, useCompleteOAuth, useStartClaim } from "../../api/creator";
 import { ApiError } from "../../api/http";
 import { PlatformIcon } from "../dashboard/PlatformIcon";
 import { Avatar } from "../../ui/kit";
-import { BTN_CYAN, BTN_PRIMARY, BTN_QUIET, INPUT, LINK, Note, Section, StateChip, errorText } from "./parts";
+import { BTN_PRIMARY, BTN_QUIET, INPUT, LINK, Note, Section, StateChip, errorText } from "./parts";
 import { CLAIM_STATE_COPY, METHOD_COPY, REASON_COPY } from "./copy";
 import { clearClaimToken } from "./views";
 
 type Relationship = "owner" | "authorized_manager";
 
 function RelationshipChoice({ value, onChange }: { value: Relationship; onChange: (v: Relationship) => void }) {
+  const opts = [
+    ["owner", "Owner", "It is my own account: I run its brand deals and receive its payouts."],
+    ["authorized_manager", "Authorized manager", "I manage brand deals for the creator (agency or manager). MUSHIN confirms with the creator first."],
+  ] as const;
   return (
-    <fieldset className="space-y-2">
-      <legend className="mb-1 text-[13px] font-semibold text-slate-800">Whose account is it?</legend>
-      {([["owner", "It is my own account"], ["authorized_manager", "I manage it for the creator (agency or manager)"]] as const).map(([id, text]) => (
-        <label key={id} className="flex cursor-pointer items-center gap-2 text-sm text-slate-800">
-          <input type="radio" name="relationship" checked={value === id} onChange={() => onChange(id)} className="h-4 w-4 accent-[#0E7490]" />
-          {text}
+    <fieldset className="space-y-2.5">
+      <legend className="mb-1 text-[14px] font-semibold text-[#0A0F24]">Whose account is it?</legend>
+      {opts.map(([id, title, text]) => (
+        <label key={id} className={`press flex cursor-pointer items-start gap-3.5 rounded-xl border p-4 ${value === id ? "border-[#0A0F24] bg-[#F8FAFC]" : "border-[#E2E8F0] bg-white hover:border-[#CBD5E1]"}`}>
+          <input type="radio" name="relationship" checked={value === id} onChange={() => onChange(id)} className="mt-0.5 h-4 w-4 accent-[#0A0F24]" aria-label={id === "owner" ? "It is my own account" : "I manage it for the creator (agency or manager)"} />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center justify-between gap-2"><span className="text-[14px] font-semibold text-[#0A0F24]">{title}</span>{id === "owner" && <span className="rounded-full bg-[#ECFEFF] px-2 py-0.5 text-[11px] font-semibold text-[#0E7490]">Recommended</span>}</span>
+            <span className="mt-1 block text-[13px] text-[#475569]">{text}</span>
+          </span>
         </label>
       ))}
     </fieldset>
@@ -64,12 +71,12 @@ export function AddAccount({ verified }: { verified: boolean }) {
 function CodeBox({ code, expiresAt, instructions }: { code: string; expiresAt: string; instructions: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="rounded-xl border border-[#06B6D4]/40 bg-[#ecfeff] p-4">
-      <p className="text-[13px] text-slate-700">{instructions}</p>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <code className="rounded-lg bg-white px-3 py-1.5 font-mono text-lg font-bold tracking-wider text-[#0A0F24] tabular-nums">{code}</code>
-        <button type="button" onClick={() => void navigator.clipboard?.writeText(code).then(() => setCopied(true))} className={BTN_QUIET}>
-          {copied ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}{copied ? "Copied" : "Copy"}
+    <div className={`pop-in rounded-xl border p-4 transition-colors ${copied ? "border-[#06B6D4] bg-[#ECFEFF]" : "border-[#E2E8F0] bg-[#F1F5F9]"}`}>
+      <p className="text-[13px] text-[#475569]">{instructions}</p>
+      <div className="mt-3 flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
+        <code className="select-all font-mono text-[16px] font-semibold tracking-wider text-[#0A0F24] tabular-nums">{code}</code>
+        <button type="button" onClick={() => void navigator.clipboard?.writeText(code).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })} className={BTN_QUIET}>
+          {copied ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}{copied ? "Copied!" : "Copy code"}
         </button>
       </div>
       <p className="mt-2 text-[12px] text-slate-600">Shown once. It works until {new Date(expiresAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}.</p>
@@ -77,7 +84,7 @@ function CodeBox({ code, expiresAt, instructions }: { code: string; expiresAt: s
   );
 }
 
-function Method({ claim, method, note }: { claim: CreatorClaim; method: VerificationMethodView; note: string | null }) {
+export function Method({ claim, method, note, option }: { claim: CreatorClaim; method: VerificationMethodView; note: string | null; option?: { letter: string; recommended: boolean } }) {
   const a = useClaimActions(claim.id);
   const file = useRef<HTMLInputElement>(null);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -96,9 +103,12 @@ function Method({ claim, method, note }: { claim: CreatorClaim; method: Verifica
   };
   const openCode = claim.openCode?.method === method ? claim.openCode : null;
   return (
-    <li className="rounded-xl border border-slate-200 p-4">
-      <h4 className="text-sm font-bold text-slate-900">{copy.title}</h4>
-      <p className="mt-0.5 text-[13px] text-slate-600">{copy.how}</p>
+    <li className={option ? "list-none" : "rounded-xl border border-[#E2E8F0] p-4"}>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <h4 className={option ? "text-[16px] font-semibold text-[#0A0F24]" : "text-sm font-bold text-slate-900"}>{option ? `Option ${option.letter}: ` : ""}{copy.title}</h4>
+        {option?.recommended && <span className="rounded-full bg-[#ECFEFF] px-2.5 py-0.5 text-[11px] font-semibold text-[#0E7490]">Recommended</span>}
+      </div>
+      <p className="mt-1 text-[14px] text-[#475569]">{copy.how}</p>
       {note && <p className="mt-1 text-[12px] text-slate-500">{note}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         {method === "tier3a_anchor_link" && <button type="button" disabled={pending} onClick={() => a.anchorCheck.mutate()} className={BTN_PRIMARY}>Check the link</button>}
@@ -110,7 +120,7 @@ function Method({ claim, method, note }: { claim: CreatorClaim; method: Verifica
         {(method === "tier3b_dm" || method === "tier3c_bio_code") && (
           <button type="button" disabled={pending} onClick={() => a.code.mutate(method)} className={openCode ? BTN_QUIET : BTN_PRIMARY}>{openCode ? "Make a new code" : "Get a code"}</button>
         )}
-        {method === "tier3c_bio_code" && (openCode || a.code.data) && <button type="button" disabled={pending} onClick={() => a.bioCheck.mutate()} className={BTN_CYAN}>I added it: check my bio</button>}
+        {method === "tier3c_bio_code" && (openCode || a.code.data) && <button type="button" disabled={pending} onClick={() => a.bioCheck.mutate()} className={BTN_PRIMARY}>{a.bioCheck.isPending ? "Checking bio…" : "I've added it — check now →"}</button>}
         {method === "tier3d_screenshot" && (
           <>
             <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Choose a screenshot" onChange={(e) => void pick(e.target.files?.[0])} />
@@ -170,47 +180,72 @@ export function ClaimCard({ claim }: { claim: CreatorClaim }) {
   );
 }
 
-/** /creator/claim?t=…: the link from MUSHIN's email. Shows the profile, then claims it with that link. */
+const CARD = "pop-in rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-sm sm:p-8";
+
+/** /creator/claim?t=…: the link from MUSHIN's email. Valid, different email, or expired / already used (owner's mockup, 30 Dec). */
 export function ClaimLinkPage({ token, onDone }: { token: string | null; onDone: () => void }) {
   const preview = useClaimLinkPreview(token);
   const start = useStartClaim();
   const [relationship, setRelationship] = useState<Relationship>("owner");
   const p = preview.data;
-  if (!token) return <Section title="Claim link"><Note tone="warn">This page needs the link from MUSHIN's email. You can still add your account by its profile link.</Note><div className="mt-4"><button type="button" onClick={onDone} className={BTN_PRIMARY}>Go to my portal</button></div></Section>;
+  const expired = !token || (preview.error instanceof ApiError && [400, 404, 409, 410, 422].includes(preview.error.status));
+  if (expired) {
+    return (
+      <section className={`${CARD} text-center`} aria-labelledby="claim-h">
+        <span className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569]"><Link2Off className="h-7 w-7" aria-hidden /></span>
+        <h1 id="claim-h" className="text-[20px] font-semibold text-[#0A0F24]">{token ? "This claim link has expired" : "Claim link"}</h1>
+        <p className="mx-auto mt-2 max-w-[380px] text-[14px] text-[#475569]">{token ? errorText(preview.error) ?? "For your security, claim links stop working once used or after a while." : "This page needs the link from MUSHIN's email."} You can still confirm your account by its profile link.</p>
+        <button type="button" onClick={onDone} className={`${BTN_PRIMARY} mt-6 w-full`}>Go to my portal →</button>
+      </section>
+    );
+  }
   return (
-    <Section title="Claim your MUSHIN profile" sub="Brands found you on MUSHIN. Claim the profile to add your rates, audience and past work.">
-      {preview.isPending && <p className="text-sm text-slate-500" role="status">Checking the link…</p>}
+    <section className={CARD} aria-labelledby="claim-h">
+      {preview.isPending && <div className="space-y-4" role="status" aria-label="Checking the link"><div className="skeleton h-6 w-40 rounded-lg" /><div className="skeleton h-8 w-3/4 rounded-lg" /><div className="skeleton h-20 rounded-xl" /></div>}
       {preview.error && <Note tone="error">{errorText(preview.error)}</Note>}
       {p && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-4">
-            <Avatar name={p.displayName} src={p.avatarUrl} size={48} />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 font-bold text-slate-900"><PlatformIcon platform={p.platform} />@{p.handle}</div>
-              <p className="text-[13px] text-slate-600">{p.displayName}{p.followerBand ? <> · <span className="tabular-nums">{p.followerBand}</span> followers</> : null}</p>
+        <div className="space-y-6">
+          <div className="space-y-2">
+            {p.emailMatch === "match" ? <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECFEFF] px-2.5 py-1 text-[11px] font-semibold text-[#0E7490]"><Check className="h-3.5 w-3.5" aria-hidden />Valid claim invite</span>
+              : <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFFBEB] px-2.5 py-1 text-[11px] font-semibold text-[#92400E]">Different email signed in</span>}
+            <h1 id="claim-h" className="text-[20px] font-semibold text-[#0A0F24] sm:text-[24px]">Claim your MUSHIN profile</h1>
+            <p className="text-[14px] text-[#475569]">Brands found you on MUSHIN. Claim the profile to add your rates, audience and past work, and receive protected payouts.</p>
+          </div>
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <Avatar name={p.displayName} src={p.avatarUrl} size={44} />
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 truncate text-[16px] font-semibold text-[#0A0F24]"><PlatformIcon platform={p.platform} />{p.displayName}</p>
+                <p className="truncate text-[13px] text-[#475569] tabular-nums">@{p.handle}{p.followerBand ? ` · ${p.followerBand} followers` : ""}</p>
+              </div>
             </div>
+            {p.maskedEmail && <div className="shrink-0 text-right"><span className="block text-[11px] font-semibold text-[#475569]">Invite email</span><span className="font-mono text-[12px] font-semibold text-[#0A0F24]">{p.maskedEmail}</span></div>}
           </div>
           {p.alreadyClaimed && <Note tone="warn">Someone has already verified this profile. If it is yours, continue: MUSHIN will review both claims.</Note>}
           {p.emailMatch === "match" ? (
-            <Note tone="ok">You are signed in with the address MUSHIN wrote to{p.maskedEmail ? ` (${p.maskedEmail})` : ""}, so this verifies at once.</Note>
+            <Note tone="ok">You are signed in with the address MUSHIN wrote to, so this verifies at once.</Note>
           ) : (
-            <Note tone="info">MUSHIN wrote to {p.maskedEmail ?? "another address"}. You are signed in with a different or unconfirmed address, so you will verify with another method after claiming.</Note>
+            <div className="rounded-xl border border-[#E2E8F0] bg-[#FFFBEB] p-4 text-[13px] text-[#92400E]">
+              <p className="text-[14px] font-semibold">Why it is not confirmed at once</p>
+              <p className="mt-1">MUSHIN wrote to {p.maskedEmail ?? "another address"}, and you are signed in with a different or unconfirmed address. You can still claim it; you then confirm it another way (a bio code or a screenshot), which protects the payouts.</p>
+            </div>
           )}
           <RelationshipChoice value={relationship} onChange={setRelationship} />
           {start.error && <Note tone="error">{errorText(start.error)}</Note>}
           {start.data ? (
             <div className="space-y-3">
               <Note tone={start.data.outcome === "verified" ? "ok" : "info"}>{start.data.message}</Note>
-              <button type="button" onClick={onDone} className={BTN_PRIMARY}>Open my portal</button>
+              <button type="button" onClick={onDone} className={`${BTN_PRIMARY} w-full`}>Open my portal</button>
             </div>
           ) : (
-            <button type="button" disabled={start.isPending} onClick={() => start.mutate({ token, relationship }, { onSuccess: clearClaimToken })} className={BTN_PRIMARY}>
+            <button type="button" disabled={start.isPending} onClick={() => start.mutate({ token, relationship }, { onSuccess: clearClaimToken })} className={`${BTN_PRIMARY} w-full`}>
               {start.isPending ? "Claiming…" : "Claim this profile"}
             </button>
           )}
+          <p className="text-center text-[13px] text-[#475569]">Nothing is posted to your account.</p>
         </div>
       )}
-    </Section>
+    </section>
   );
 }
 
