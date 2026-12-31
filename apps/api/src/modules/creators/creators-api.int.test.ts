@@ -44,7 +44,7 @@ async function setup(o: { index?: SearchIndex; aiLimit?: number; lookupLimit?: n
     },
     modules: [platform.module, identity.module, createCreatorsModule({ service, limiter })],
   });
-  const token = await iss.sign({ sub: randomUUID(), email: "owner@mushin.pk", fullName: "Owner" });
+  const token = await iss.sign({ sub: randomUUID(), email: `owner-${randomUUID().slice(0, 8)}@mushin.pk`, fullName: "Owner" });
   return { app, auth: { authorization: `Bearer ${token}` } };
 }
 
