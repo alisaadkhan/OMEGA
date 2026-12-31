@@ -78,6 +78,20 @@ export function toCards(rows: repo.CardRow[], req: { text: string; filters: Sear
         typicalViews: restricted || r.medianViews === null ? null : Math.round(r.medianViews),
         ratePerVideoPkr: r.ratePerVideoPkr ?? null,
         bioLinks: [],
+        platforms: (r.platforms ?? []).map((pr) => {
+          const off = restrictsDerived(pr.platform, policy);
+          const er = off ? null : pr.engagementRate === null ? null : Number(pr.engagementRate);
+          return {
+            platform: pr.platform,
+            handle: pr.handle,
+            verified: pr.verified === true,
+            followers: pr.followers,
+            engagementRate: er,
+            engagementNote: er !== null ? null : off ? ("policy_restricted" as const) : ("insufficient_posts" as const),
+            typicalViews: off || pr.medianViews === null ? null : Math.round(Number(pr.medianViews)),
+            checkedAt: pr.checkedAt === null ? null : new Date(pr.checkedAt).toISOString(),
+          };
+        }),
         hasContact: isContactable(contactAvailability(r.contactStates)),
         hasEmail: hasUsableEmail(r.contactStates),
         hasPhone: hasUsablePhone(r.contactStates),

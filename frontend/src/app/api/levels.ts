@@ -40,3 +40,6 @@ export function perViewLevel(rate: number): Level {
   if (rate >= 1.5) return TYPICAL;
   return LOW;
 }
+
+/** The IQ pill's star colour (owner's 31 Dec Discovery design): emerald 90+, cyan 75+, amber 55+, coral below. */
+export const iqStarColor = (iq: number): string => (iq >= 90 ? "#34D399" : iq >= 75 ? "#06B6D4" : iq >= 55 ? "#FBBF24" : "#F87171");

@@ -153,6 +153,23 @@ export const creatorCardSchema = z.object({
   ratePerVideoPkr: z.number().int().nullable().optional(),
   /** Profile and bio links as icons, as on the profile: phone-bearing links only after a reveal; a possible minor's own profiles only. */
   bioLinks: z.array(bioLinkSchema).default([]),
+  /**
+   * Each of this creator's own platform profiles, as stored (31 Dec Discovery: the card switches its two figures between
+   * them). The same profiles the creator's free profile view shows; never another creator's paid-to-open account. A
+   * missing figure is null, and a restricted source's derived figures are always null.
+   */
+  platforms: z
+    .array(z.object({
+      platform: creatorPlatformSchema,
+      handle: z.string(),
+      verified: z.boolean(),
+      followers: z.number().int().nullable(),
+      engagementRate: z.number().nullable(),
+      engagementNote: z.enum(["policy_restricted", "insufficient_posts"]).nullable(),
+      typicalViews: z.number().int().nullable(),
+      checkedAt: z.string().nullable(),
+    }))
+    .optional(),
 });
 export type CreatorCard = z.output<typeof creatorCardSchema>;
 

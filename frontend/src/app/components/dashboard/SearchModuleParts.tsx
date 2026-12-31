@@ -327,7 +327,7 @@ export function AdvancedFilterDrawer(props: {
 
               {/* Stage 2: creators who claimed their profile and keep their own rates, audience and past work up to date. */}
               <FilterGroup label="Profile" icon={Users}>
-                <Chip active={props.claimedOnly} onClick={() => props.setClaimedOnly(!props.claimedOnly)}>Claimed by creator</Chip>
+                <Chip active={props.claimedOnly} onClick={() => props.setClaimedOnly(!props.claimedOnly)}>Confirmed only</Chip>
               </FilterGroup>
 
             </div>

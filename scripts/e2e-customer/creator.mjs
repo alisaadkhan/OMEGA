@@ -269,8 +269,8 @@ check("brand", "the claimed-only filter returns only claimed creators, marked cl
     await input.fill("food");
     await input.press("Enter");
     await b.getByText("@fxchaicorner").first().waitFor({ timeout: 30000 });
-    const card = b.locator("article, li, div").filter({ hasText: "@fxchaicorner" }).filter({ hasText: "Claimed by creator" });
-    check("brand", "the search card shows “Claimed by creator”", (await card.count()) > 0);
+    const card = b.locator("article, li, div").filter({ hasText: "@fxchaicorner" }).filter({ hasText: "Confirmed" });
+    check("brand", "the search card shows “Confirmed”", (await card.count()) > 0);
     await b.getByText("@fxchaicorner").first().click();
     const panel = b.getByRole("dialog", { name: "Creator profile" });
     await panel.waitFor({ timeout: 15000 });

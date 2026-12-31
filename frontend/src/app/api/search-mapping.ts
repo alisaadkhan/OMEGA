@@ -260,6 +260,7 @@ export function toCreator(c: CreatorCard): Creator {
     typicalViews: c.typicalViews ?? null,
     ratePerVideoPkr: c.ratePerVideoPkr ?? null,
     bioLinks: c.bioLinks ?? [],
+    platforms: c.platforms ?? [],
     authenticity: c.authenticityScore,
     fake: c.fakeFollowerPct,
     score: c.fitScore,

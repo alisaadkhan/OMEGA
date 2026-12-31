@@ -385,6 +385,20 @@ if (phase === "main") {
   }
   // Owner, 30 Nov: cards no longer print "Matched: ..." (the API still returns matchedOn for ranking).
   check("search", "result cards show no 'Matched:' line", !/Matched: /.test(t));
+  // 31 Dec Discovery design: Confirmed / Unclaimed on every card, no size tier, "Approachable" or "Primary niche:" prefix.
+  check("search", "cards say Confirmed or Unclaimed and drop the old size, Approachable and niche-prefix labels", /Confirmed|Unclaimed/.test(t) && !/Approachable|Primary niche:|Celebrity \/ Mega|\bmid tier\b|\bmacro\b|\bmicro\b/i.test(t));
+  check("search", "the result line says “Showing N creators”", /Showing \d+ creators?/.test(await p.getByTestId("result-count").first().innerText().catch(() => "")));
+  check("search", "every card has an IQ pill (a score, or “IQ —”)", (await p.getByTestId("iq-pill").count()) >= apiFood.results.length, `${await p.getByTestId("iq-pill").count()} pills, ${apiFood.results.length} cards`);
+  check("search", "the API lists each card's own platform profiles (no invented figures)", apiFood.results.every((r) => Array.isArray(r.platforms) && r.platforms.every((x) => typeof x.handle === "string" && (x.followers === null || Number.isInteger(x.followers)))));
+  {
+    const multi = apiFood.results.find((r) => new Set((r.platforms ?? []).map((x) => x.platform)).size > 1);
+    if (multi) {
+      const group = p.getByRole("radiogroup", { name: `${multi.displayName}'s platforms` }).first();
+      const other = group.getByRole("radio").nth(1);
+      await other.click();
+      check("search", "a multi-platform card switches its figures to the chosen platform", (await other.getAttribute("aria-checked")) === "true");
+    } else console.log("NOTE search: no multi-platform creator in the food results; card platform switch not exercised");
+  }
   // Owner plan 2026-11-14 (Phase 2): the same states and words as the API and the frontend table.
   const LABELS = { email_and_phone: "Email & mobile available", email_unverified: "Email available · Unverified", email_verified: "Email available · Verified", email_invalid: "Email invalid", phone_unverified: "Mobile available · Unverified", collab_route: "Collab route in bio", none: "Not publicly listed" };
   // Owner, 6 Dec: customers see no email, phone or contact label; they write through Approach.

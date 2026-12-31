@@ -71,3 +71,25 @@ describe("search order", () => {
     expect(filtered).toEqual([]);
   });
 });
+
+describe("card platforms (31 Dec Discovery: switch the card's figures)", () => {
+  it("lists the creator's own profiles with nulls kept and YouTube's derived figures withheld", () => {
+    const r: CardRow = {
+      ...row("a", "Ayesha", "ayesha", true),
+      platforms: [
+        { platform: "instagram", handle: "ayesha", verified: true, followers: 120_000, engagementRate: 4.2, medianViews: null, checkedAt: "2026-12-30T10:00:00Z" },
+        { platform: "youtube", handle: "ayeshaYT", verified: false, followers: null, engagementRate: 3, medianViews: 5400.4, checkedAt: null },
+      ],
+    };
+    const [card] = toCards([r], { text: "", filters: searchFiltersSchema.parse({}) }, settings, now, new Map());
+    expect(card?.platforms).toEqual([
+      { platform: "instagram", handle: "ayesha", verified: true, followers: 120_000, engagementRate: 4.2, engagementNote: null, typicalViews: null, checkedAt: "2026-12-30T10:00:00.000Z" },
+      { platform: "youtube", handle: "ayeshaYT", verified: false, followers: null, engagementRate: null, engagementNote: "policy_restricted", typicalViews: null, checkedAt: null },
+    ]);
+  });
+
+  it("gives an empty list when no profile is stored, never invented figures", () => {
+    const [card] = toCards([row("b", "Bilal", "bilal", false)], { text: "", filters: searchFiltersSchema.parse({}) }, settings, now, new Map());
+    expect(card?.platforms).toEqual([]);
+  });
+});

@@ -91,6 +91,8 @@ export type CardRow = {
   bios: string[];
   /** Creator eligibility (elig-1) from the stored creator and profiles, as of the read (the same function builds the index). */
   eligibility: CreatorEligibility;
+  /** The creator's own platform profiles, biggest first (the card's platform switch). */
+  platforms?: { platform: CardRow["primaryPlatform"]; handle: string; verified: boolean; followers: number | null; engagementRate: number | null; medianViews: number | null; checkedAt: string | null }[];
 };
 
 /** Card data straight from Postgres; creators the index still lists but Postgres now hides are dropped here. */
@@ -105,7 +107,11 @@ export async function cardRows(tx: Tx, ids: string[], requireSearchEligible = fa
       case when p.platform = 'youtube' and p.followers = 0 then null else p.followers end as followers,
       p.engagement_rate as "engagementRate", p.median_views::float8 as "medianViews", p.followers_updated_at as "followersUpdatedAt",
       coalesce(contact.summary->'states', '[]'::jsonb) as "contactStates",
-      coalesce((select array_agg(b.bio) from gcp.creator_profiles b where b.creator_id = c.id and b.bio is not null), '{}') as bios
+      coalesce((select array_agg(b.bio) from gcp.creator_profiles b where b.creator_id = c.id and b.bio is not null), '{}') as bios,
+      coalesce((select jsonb_agg(jsonb_build_object('platform', q.platform, 'handle', q.handle, 'verified', q.verified,
+          'followers', case when q.platform = 'youtube' and q.followers = 0 then null else q.followers end,
+          'engagementRate', q.engagement_rate, 'medianViews', q.median_views, 'checkedAt', q.followers_updated_at) order by q.followers desc nulls last)
+        from gcp.creator_profiles q where q.creator_id = c.id), '[]'::jsonb) as platforms
     from gcp.creators c
     left join gcp.creator_search_documents d on d.creator_id = c.id
     left join lateral (

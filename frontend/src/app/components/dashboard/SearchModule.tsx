@@ -349,7 +349,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
     niche && { label: `${nicheGroupLabel(niche)} · Find new only`, onRemove: () => setNiche(null) },
     followerBand && { label: followerBand, onRemove: () => setFollowerBand(null) },
     rateBand && { label: `Price ${rateBand}`, onRemove: () => setRateBand(null) },
-    claimedOnly && { label: "Claimed by creator", onRemove: () => setClaimedOnly(false) },
+    claimedOnly && { label: "Confirmed only", onRemove: () => setClaimedOnly(false) },
     ...extraChips(extra).filter((c) => c.key !== "engagementMin" && c.key !== "niches").map((c) => ({ label: c.label, onRemove: () => setExtra((e) => withoutExtra(e, c.key)) })),
   ].filter(Boolean) as { label: string; onRemove: () => void }[];
 
@@ -832,11 +832,12 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
               </div>
             )}
             <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>
-                <span className="text-slate-900" style={{ fontWeight: 600 }}>
+              <span data-testid="result-count">
+                {status !== "streaming" && "Showing "}
+                <span className="text-slate-900 tabular-nums" style={{ fontWeight: 600 }}>
                   {status === "streaming" ? revealed : (search.data?.total ?? filtered.length)}
                 </span>{" "}
-                creator{(search.data?.total ?? filtered.length) === 1 ? "" : "s"} {status === "streaming" ? "found so far" : "match"}
+                creator{(search.data?.total ?? filtered.length) === 1 ? "" : "s"} {status === "streaming" ? "found so far" : ""}
                 {status === "results" && <> · sorted by {SORT_LABELS[sortKey].toLowerCase()}</>}
               </span>
 

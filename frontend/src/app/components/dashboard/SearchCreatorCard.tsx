@@ -1,9 +1,8 @@
 import { RatingBadge } from "../orders/Reviews";
 import { memo, useState } from "react";
-import { motion } from "motion/react";
 import { ArrowRight, Bookmark, Check, MapPin, Star } from "lucide-react";
-import { iqLevel } from "../../api/levels";
-import { initialsAvatar } from "../../api/search-mapping";
+import { iqLevel, iqStarColor } from "../../api/levels";
+import { formatCount, initialsAvatar } from "../../api/search-mapping";
 import type { Creator } from "./CreatorProfilePanel";
 import { ReviewCreatorButton } from "./ReviewCreatorButton";
 import { VerifiedBadge } from "./VerifiedBadge";
@@ -15,8 +14,7 @@ import { PLATFORM_LABEL, PlatformIcon } from "./PlatformIcon";
  * headline figures, the honesty markers (why it matched, freshness, contact) and the actions. Every value is the
  * creator's stored record; an unknown figure shows as "—", never as zero.
  */
-/** The IQ pill's star colour (owner's Discovery mockup): emerald 90+, cyan 75+, amber 55+, coral below. */
-const starColor = (iq: number) => (iq >= 90 ? "#34D399" : iq >= 75 ? "#06B6D4" : iq >= 55 ? "#FBBF24" : "#F87171");
+const starColor = iqStarColor;
 
 function SearchCreatorCardView({
   creator,
@@ -40,9 +38,18 @@ function SearchCreatorCardView({
   // A stored photo that fails to load shows the initials avatar, like a creator with no photo (never an empty box).
   const [photoFailed, setPhotoFailed] = useState(false);
   const noPhoto = creator.avatar.startsWith("data:") || photoFailed;
-  const place = [creator.city, creator.country, creator.niche].filter((x) => x && x !== "Unknown").join(" • ");
+  const place = [creator.city, creator.country].filter((x) => x && x !== "Unknown").join(" • ");
+  const niche = creator.primaryNiche || (creator.niche && creator.niche !== "Unknown" ? creator.niche.split(" · ")[0] : null);
+  // Other socials (31 Dec): the creator's own stored profiles; the card's two figures follow the chosen one.
+  const others = (creator.platforms ?? []).filter((p, i, all) => all.findIndex((x) => x.platform === p.platform) === i);
+  const [shown, setShown] = useState(creator.platform);
+  const alt = shown === creator.platform ? null : others.find((p) => p.platform === shown) ?? null;
+  const fig = alt
+    ? { platform: alt.platform, followers: formatCount(alt.followers), engagement: alt.engagementRate, note: alt.engagementNote }
+    : { platform: creator.platform, followers: creator.followers, engagement: creator.engagement, note: creator.engagementNote };
+  const badges = others.length > 1 ? [creator.platform, ...others.map((p) => p.platform).filter((p) => p !== creator.platform)] : [creator.platform];
   return (
-    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.26, delay: Math.min(index, 12) * 0.03, ease: [0.22, 1, 0.36, 1] }}>
+    <div data-index={index}>
       <div
         className={`lift group relative flex h-full flex-col overflow-hidden rounded-2xl border bg-white shadow-sm hover:border-[#0A0F24]/30 ${
           selected ? "border-[#06B6D4] ring-2 ring-[#06B6D4]/25" : "border-[#E2E8F0]"
@@ -71,17 +78,33 @@ function SearchCreatorCardView({
           >
             <Check aria-hidden className="h-4 w-4" strokeWidth={3} />
           </button>
-          {creator.score > 0 && (
-            <span className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-full bg-[#0A0F24] px-2.5 py-1 text-[12px] font-semibold tabular-nums text-white shadow-sm" title="IQ score: how well this creator fits your search and how well their content performs (0-100).">
+          {creator.score > 0 ? (
+            <span data-testid="iq-pill" className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-full bg-[#0A0F24] px-2.5 py-1 text-[12px] font-semibold tabular-nums text-white shadow-sm" title="IQ score: how well this creator fits your search and how well their content performs (0-100).">
               <Star aria-hidden className="h-3.5 w-3.5" style={{ color: starColor(creator.score), fill: starColor(creator.score) }} />
               IQ {creator.score}
               <span className="sr-only">({iqLevel(creator.score).word})</span>
             </span>
+          ) : (
+            <span data-testid="iq-pill" className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-full border border-[#94A3B8] bg-white/90 px-2.5 py-1 text-[12px] font-semibold text-[#475569]" title="No IQ score yet">
+              <Star aria-hidden className="h-3.5 w-3.5 text-[#94A3B8]" />IQ —
+            </span>
           )}
-          <span className="absolute bottom-3 right-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-md ring-1 ring-black/5 transition-transform duration-300 group-hover:scale-110" title={PLATFORM_LABEL[creator.platform]}>
-            <PlatformIcon platform={creator.platform} className="h-4 w-4" />
-            <span className="sr-only">{PLATFORM_LABEL[creator.platform]}</span>
-          </span>
+          {badges.length > 1 ? (
+            <span role="radiogroup" aria-label={`${creator.name}'s platforms`} className="absolute bottom-3 right-3 z-10 flex -space-x-2">
+              {badges.map((p) => (
+                <button key={p} type="button" role="radio" aria-checked={shown === p} onClick={() => setShown(p)} title={`Show ${PLATFORM_LABEL[p]} figures`}
+                  className={`press flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-md transition-transform duration-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${shown === p ? "z-10 scale-110 ring-2 ring-[#06B6D4]" : "ring-1 ring-black/5"}`}>
+                  <PlatformIcon platform={p} className="h-4 w-4" />
+                  <span className="sr-only">{PLATFORM_LABEL[p]}</span>
+                </button>
+              ))}
+            </span>
+          ) : (
+            <span className="absolute bottom-3 right-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white shadow-md ring-1 ring-black/5" title={PLATFORM_LABEL[creator.platform]}>
+              <PlatformIcon platform={creator.platform} className="h-4 w-4" />
+              <span className="sr-only">{PLATFORM_LABEL[creator.platform]}</span>
+            </span>
+          )}
         </div>
 
         <div className="flex flex-1 flex-col justify-between p-4">
@@ -92,29 +115,28 @@ function SearchCreatorCardView({
             </span>
             <span className="mb-2 block text-xs font-medium text-slate-500">@{creator.handle}</span>
             <span className="mb-2 flex flex-wrap gap-1.5">
-              {creator.claimed && <span title="The creator claimed this profile on MUSHIN and verified it" className="rounded-full bg-[#ecfeff] px-2 py-0.5 text-[10px] font-semibold text-[#0E7490] ring-1 ring-[#06B6D4]/40">Claimed by creator</span>}
-              {creator.provenCreator && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Verified Creator</span>}
-              {creator.creatorTier && <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-700">{creator.creatorTier === "celebrity_mega" ? "Celebrity / Mega · 1M+" : creator.creatorTier.replace("_", " ")}</span>}
-              {creator.approachable && <span className="rounded-full bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-700">Approachable</span>}
-              {creator.primaryNiche && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">Primary niche: {creator.primaryNiche}</span>}
+              {creator.claimed
+                ? <span title="The creator claimed this profile on MUSHIN and confirmed it" className="rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-semibold text-[#047857] ring-1 ring-[#047857]/20">Confirmed</span>
+                : <span title="The creator has not claimed this profile on MUSHIN yet" className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-[#475569]">Unclaimed</span>}
+              {niche && <span className="rounded-full bg-[#ECFEFF] px-2 py-0.5 text-[10px] font-semibold text-[#0E7490]">{niche}</span>}
             </span>
             <span className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
               <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-              <span className="truncate">{place || "Place and niche not known yet"}</span>
+              <span className="truncate">{place || "Location not added yet"}</span>
             </span>
           </button>
 
           <div className="mt-4">
             <dl className="mb-3 grid grid-cols-2 gap-2 tabular-nums">
               <div className="rounded-xl bg-[#F8FAFC] px-3 py-2">
-                <dt className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#475569]">{creator.platform === "youtube" ? "Subscribers" : "Followers"}</dt>
-                <dd className="text-[14px] font-bold leading-5 text-[#0A0F24]">{creator.followers}</dd>
+                <dt className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#475569]">{fig.platform === "youtube" ? "Subscribers" : "Followers"}</dt>
+                <dd className="text-[14px] font-bold leading-5 text-[#0A0F24]">{fig.followers}</dd>
               </div>
               <div className="rounded-xl bg-[#F8FAFC] px-3 py-2">
                 <dt className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#475569]">Engagement</dt>
-                {creator.engagement !== null ? (
-                  <dd><EngagementScore rate={creator.engagement} platform={creator.platform} tier={false} /></dd>
-                ) : creator.engagementNote === "policy_restricted" ? (
+                {fig.engagement !== null ? (
+                  <dd><EngagementScore rate={fig.engagement} platform={fig.platform} tier={false} /></dd>
+                ) : fig.note === "policy_restricted" ? (
                   <dd className="text-[11px] font-medium leading-tight text-slate-500" title="YouTube's API rules don't allow MUSHIN to calculate engagement for YouTube channels.">Not available for YouTube</dd>
                 ) : (
                   <dd className="text-[11px] font-medium leading-tight text-slate-500" title="Likes are hidden on recent posts, or there are too few recent posts to calculate it.">Likes hidden or too few posts</dd>
@@ -140,7 +162,7 @@ function SearchCreatorCardView({
           </div>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }
 
