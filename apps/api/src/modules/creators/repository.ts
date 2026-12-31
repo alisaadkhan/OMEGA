@@ -96,7 +96,11 @@ export type CardRow = {
 };
 
 /** Card data straight from Postgres; creators the index still lists but Postgres now hides are dropped here. */
-export async function cardRows(tx: Tx, ids: string[], requireSearchEligible = false): Promise<CardRow[]> {
+/**
+ * `openedBy`: the workspace whose paid account opens decide which of a creator's other platforms the card may show
+ * (owner, 6 Dec: another account's numbers are paid to open; same rule as the profile). Without it, only the main one.
+ */
+export async function cardRows(tx: Tx, ids: string[], requireSearchEligible = false, openedBy: string | null = null): Promise<CardRow[]> {
   if (ids.length === 0) return [];
   const rows = await tx.execute<Omit<CardRow, "followersUpdatedAt" | "eligibility"> & { followersUpdatedAt: string | Date | null }>(sql`
     select c.id, c.display_name as "displayName", c.primary_handle as "primaryHandle", c.primary_platform as "primaryPlatform",
@@ -111,7 +115,9 @@ export async function cardRows(tx: Tx, ids: string[], requireSearchEligible = fa
       coalesce((select jsonb_agg(jsonb_build_object('platform', q.platform, 'handle', q.handle, 'verified', q.verified,
           'followers', case when q.platform = 'youtube' and q.followers = 0 then null else q.followers end,
           'engagementRate', q.engagement_rate, 'medianViews', q.median_views, 'checkedAt', q.followers_updated_at) order by q.followers desc nulls last)
-        from gcp.creator_profiles q where q.creator_id = c.id), '[]'::jsonb) as platforms
+        from gcp.creator_profiles q where q.creator_id = c.id
+          and (q.platform = c.primary_platform or exists (select 1 from wp.account_opens o
+            where ${openedBy}::uuid is not null and o.workspace_id = ${openedBy}::uuid and o.creator_id = c.id and o.platform = q.platform and o.job_id is null))), '[]'::jsonb) as platforms
     from gcp.creators c
     left join gcp.creator_search_documents d on d.creator_id = c.id
     left join lateral (

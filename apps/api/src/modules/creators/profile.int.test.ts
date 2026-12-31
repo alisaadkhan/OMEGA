@@ -71,6 +71,20 @@ describe("profile", () => {
     expect(cards[0]?.followers).toBeNull();
   });
 
+  it("lists another platform on the card only after this workspace paid to open it, as on the profile (31 Dec)", async () => {
+    const id = await addCreator(db, { profiles: [{ platform: "instagram", handle: "two_main", followers: 50_000 }, { platform: "tiktok", handle: "two_tt", followers: 80_000 }] });
+    const c = await trialCustomer();
+    const other = await trialCustomer();
+    const shown = async (ctx: TenantContext, openedBy: string | null) => (await db.withTenant(ctx, (tx) => repo.cardRows(tx, [id], false, openedBy)))[0]?.platforms?.map((p) => p.platform);
+    expect(await shown(c, c.workspaceId)).toEqual(["instagram"]);
+    expect(await shown(c, null)).toEqual(["instagram"]);
+    await ownerQuery(`insert into wp.account_opens (id, workspace_id, creator_id, platform, target_creator_id, credits, created_by) values (gen_random_uuid(), '${c.workspaceId}', '${id}', 'tiktok', '${id}', 100, '${c.userId}')`);
+    expect((await shown(c, c.workspaceId))?.sort()).toEqual(["instagram", "tiktok"]);
+    // Another workspace's open, or a call without a workspace, shows nothing extra.
+    expect(await shown(other, other.workspaceId)).toEqual(["instagram"]);
+    expect(await shown(c, null)).toEqual(["instagram"]);
+  });
+
   it("writes one summary request for concurrent opens, and shows a summary that matches the current data", async () => {
     const id = await addCreator(db);
     const c = await trialCustomer();

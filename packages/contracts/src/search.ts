@@ -154,9 +154,9 @@ export const creatorCardSchema = z.object({
   /** Profile and bio links as icons, as on the profile: phone-bearing links only after a reveal; a possible minor's own profiles only. */
   bioLinks: z.array(bioLinkSchema).default([]),
   /**
-   * Each of this creator's own platform profiles, as stored (31 Dec Discovery: the card switches its two figures between
-   * them). The same profiles the creator's free profile view shows; never another creator's paid-to-open account. A
-   * missing figure is null, and a restricted source's derived figures are always null.
+   * The creator's platform profiles this workspace may see (31 Dec Discovery: the card switches its two figures between
+   * them): the main one, plus each other account the workspace has paid to open, exactly as on the profile. A missing
+   * figure is null, and a restricted source's derived figures are always null.
    */
   platforms: z
     .array(z.object({

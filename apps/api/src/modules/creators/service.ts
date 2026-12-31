@@ -203,7 +203,7 @@ export function createCreatorsService(deps: CreatorsDeps) {
     );
     const scores = new Map(hits.map((h) => [h.id, h.rankingScore]));
 
-    const rows = await deps.db.withTenant(tenant(ctx), (tx) => repo.cardRows(tx, hits.map((h) => h.id), true));
+    const rows = await deps.db.withTenant(tenant(ctx), (tx) => repo.cardRows(tx, hits.map((h) => h.id), true, ctx.workspaceId));
     // Only creators with a usable email reach this point (hasEmail above; owner, 1 Dec, now that live holds contacts).
     const cards = toCards(rows, q, settings, t, scores, policy, { byRelevance: relevance !== null, emailFirst: true, customerSearchEligible: true });
     const start = decodeCursor(req, req.cursor, settings.pageSize);
