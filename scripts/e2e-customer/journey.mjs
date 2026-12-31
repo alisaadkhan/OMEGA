@@ -432,11 +432,11 @@ if (phase === "main") {
   // Owner decision D-05 (2026-10-28): a search that finds no eligible creator costs nothing.
   check("pricing", "a zero-result search is free: no ledger spend", searchSpends(ws) === spendsBeforeEmpty, `spends ${spendsBeforeEmpty}→${searchSpends(ws)}`);
   check("search", "malformed input is rejected by the API", (await apiSearch("owner", "x".repeat(400))).status === 400);
-  // View details (owner design, 18 Nov): a two-platform creator opens on its main platform (no platform tabs in the design).
+  // View details (owner design, 18 Nov): a two-platform creator opens on its main platform (no platform tabs; the 31 Dec section tabs are fine).
   const twin = await openProfile(p, "fxmultanmusic");
   await twin.getByText("On Instagram").waitFor({ timeout: 15000 });
   const twinMain = await twin.innerText();
-  check("profile", "a two-platform creator opens on its main platform with its own numbers", twinMain.includes("120K") && twinMain.includes("On Instagram") && (await twin.getByRole("tablist").count()) === 0, twinMain.slice(0, 120));
+  check("profile", "a two-platform creator opens on its main platform with its own numbers", twinMain.includes("120K") && twinMain.includes("On Instagram") && (await twin.getByRole("tablist").count()) === (await twin.getByRole("tablist", { name: "Creator profile sections" }).count()), twinMain.slice(0, 120));
   await closeAll(p);
   const panel = await openProfile(p, FX.main);
   const rw = (await apiSearch("owner", FX.main)).json.results[0];
@@ -748,7 +748,7 @@ if (phase === "main") {
   {
     await nav(p, "Search & Discovery");
     const before = Number(sql(`select coalesce(sum(amount), 0) from wp.credit_ledger where workspace_id = '${ws}' and action = 'upload_creator' and kind = 'spend'`));
-    await p.getByRole("button", { name: "Upload creators" }).click();
+    await p.getByRole("button", { name: "+ Add creator" }).first().click();
     const dlg = p.getByRole("dialog", { name: "Upload creators" });
     await dlg.getByLabel("Usernames are on").selectOption("youtube");
     await dlg.getByLabel("Creators").fill(`@${FX.hidden}

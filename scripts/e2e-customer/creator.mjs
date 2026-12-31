@@ -274,22 +274,25 @@ check("brand", "the claimed-only filter returns only claimed creators, marked cl
     await b.getByText("@fxchaicorner").first().click();
     const panel = b.getByRole("dialog", { name: "Creator profile" });
     await panel.waitFor({ timeout: 15000 });
-    const own = panel.getByRole("region", { name: "Creator's own profile" });
+    const own = panel.getByRole("region", { name: "Creator profile details" });
     await own.waitFor({ timeout: 15000 });
     // innerText follows CSS text-transform (the section headings are uppercase), so the checks ignore case.
     // Tabs (Discovery redesign, 31 Dec): read every section, one tab at a time.
     let t = "";
     for (const tab of ["Evaluation", "Audience", "Packages & Work", "Reviews"]) {
-      await own.getByRole("tab", { name: tab, exact: true }).click();
+      await own.getByRole("tab", tab === "Reviews" ? { name: /^Reviews \(\d+\)$/ } : { name: tab, exact: true }).click();
       t += `\n${await own.innerText()}`;
     }
-    check("brand", "the profile panel shows the creator's own words, rate card and audience labelled self-reported", /claimed by the creator/i.test(t) && t.includes("Chai spots") && !t.includes("1234567") && /rate card, set by the creator/i.test(t) && /self-reported by the creator/i.test(t) && /Reviews:\s*New/i.test(t), t.slice(0, 200));
+    check("brand", "the profile panel shows the creator's own words, rate card and audience labelled self-reported", /confirmed by the creator/i.test(t) && t.includes("Chai spots") && !t.includes("1234567") && /rate card, set by the creator/i.test(t) && /self-reported by the creator/i.test(t) && /Reviews:\s*New/i.test(t), t.slice(0, 200));
     const fa = await axeFindings(b);
     check("a11y", "brand profile panel with the creator's section: no serious or critical WCAG 2.2 A/AA issues", fa.length === 0, fa.join(" | "));
     for (let i = 0; i < 2; i++) await b.keyboard.press("Escape");
     await b.getByText("@fxfoodlahore").first().click();
-    const other = b.getByRole("dialog", { name: "Creator profile" }).getByRole("region", { name: "Creator's own profile" });
+    const other = b.getByRole("dialog", { name: "Creator profile" }).getByRole("region", { name: "Creator profile details" });
     check("brand", "an unclaimed creator's panel says it is not yet claimed", await visible(other.getByText("Not yet claimed by the creator")));
+    // 31 Dec: every profile has the four tabs; an unclaimed one says plainly what is missing.
+    await other.getByRole("tab", { name: "Audience", exact: true }).click();
+    check("brand", "an unclaimed creator's profile has the tabs, with an honest empty Audience tab", (await other.getByRole("tab").count()) === 4 && await visible(other.getByText(/Audience details not added yet/)));
   } catch (err) {
     await shot(b, "brand-FAILED");
     check("brand", "the brand-side check ran", false, err instanceof Error ? err.message.split("\n")[0] : String(err));

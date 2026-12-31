@@ -277,7 +277,7 @@ check("SETUP-1", "campaign with the fixture creator exists", Boolean(campaignId)
   await nav(p, "Shortlists");
   check("UPL-0", "Shortlists no longer offers Import creators", (await p.getByRole("button", { name: "Import creators" }).count()) === 0);
   await nav(p, "Search & Discovery");
-  await p.getByRole("button", { name: "Upload creators" }).click();
+  await p.getByRole("button", { name: "+ Add creator" }).first().click();
   const d = p.getByRole("dialog", { name: "Upload creators" });
   await d.getByLabel("Creators").fill(`https://youtube.com/@${FX.main}
 @${FX.main}

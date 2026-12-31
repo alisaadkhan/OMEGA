@@ -209,10 +209,8 @@ export function CreatorProfilePanel({ creator, onClose, onGoToCampaigns }: { cre
               ) : p ? (
                 <>
                   {p.otherAccounts.length > 0 && <OtherAccountsRow creatorId={p.id} accounts={p.otherAccounts} onShow={setSide} />}
-                  <PlatformsSummary profiles={p.profiles} other={p.otherAccounts} />
-                  <Figures p={p} platform={shownPlatform} fallbackFollowers={creator.followersNum} />
-                  {/* Stage 2: what the creator published themselves (claimed profiles), kept apart from MUSHIN's measured figures. */}
-                  <CreatorMarketplaceSection creatorId={p.id} creatorName={p.displayName} />
+                  {/* 31 Dec design: tabs on every profile; MUSHIN's measured figures lead the Evaluation tab. */}
+                  <CreatorMarketplaceSection creatorId={p.id} creatorName={p.displayName} measured={<><PlatformsSummary profiles={p.profiles} other={p.otherAccounts} /><Figures p={p} platform={shownPlatform} fallbackFollowers={creator.followersNum} /></>} />
                   {/* Owner, 6 Dec: no email, phone or link is shown; MUSHIN writes to the creator for the customer (Approach). */}
                   <CardActions
                     canApproach={canApproach}

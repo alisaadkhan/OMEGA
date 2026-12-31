@@ -21,7 +21,6 @@ import {
   Zap,
   Wand2,
   Check,
-  Upload,
   Sparkles,
   BadgeCheck,
 } from "lucide-react";
@@ -395,7 +394,6 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <YourCreatorsButton data={mine.data} onOpen={() => setMineOpen(true)} />
-          <button onClick={() => setUploadOpen(true)} className="btn btn-outline btn-sm"><Upload className="h-3.5 w-3.5" /> Upload creators</button>
         </div>
       </div>
 

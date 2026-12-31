@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { BadgeCheck, ExternalLink } from "lucide-react";
 import type { CreatorMarketplace } from "@mushin/contracts";
 import { useCreatorMarketplace } from "../../api/creator";
@@ -74,36 +74,33 @@ function DealReviews({ creatorId }: { creatorId: string }) {
 type Tab = "evaluation" | "audience" | "packages" | "reviews";
 const TABS: [Tab, string][] = [["evaluation", "Evaluation"], ["audience", "Audience"], ["packages", "Packages & Work"], ["reviews", "Reviews"]];
 
-export function CreatorMarketplaceSection({ creatorId, creatorName }: { creatorId: string; creatorName: string }) {
+/**
+ * The profile's tabs (owner's 31 Dec design): Evaluation (MUSHIN's measured figures, then the creator's own words),
+ * Audience, Packages & Work and Reviews, on every profile. An unclaimed creator's tabs say plainly what is not added yet.
+ */
+export function CreatorMarketplaceSection({ creatorId, creatorName, measured }: { creatorId: string; creatorName: string; measured?: ReactNode }) {
   const [tab, setTab] = useState<Tab>("evaluation");
   const q = useCreatorMarketplace(creatorId);
+  const reviewCount = useCreatorDealReviews(creatorId).data?.count ?? 0;
   const m = q.data;
-  if (!m) return null;
-  if (!m.claimed) {
-    return (
-      <section aria-label="Creator's own profile" className="space-y-3 rounded-2xl border border-dashed border-slate-200 p-4">
-        <div>
-          <p className="text-[13px] font-semibold text-slate-800">Not yet claimed by the creator</p>
-          <p className="mt-0.5 text-[12.5px] text-slate-600">Everything here is measured by MUSHIN. The creator has not added their own rates, audience or past work yet.</p>
-        </div>
-        <OrderAction creatorId={creatorId} creatorName={creatorName} claimed={false} />
-      </section>
-    );
-  }
-  const own = m.creatorProvided;
+  if (!m) return <>{measured}</>;
+  const claimed = m.claimed;
+  const own = claimed ? m.creatorProvided : null;
   const empty = (text: string) => <p className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-[13px] text-[#475569]">{text}</p>;
-  const panels: Record<Tab, React.ReactNode> = {
+  const panels: Record<Tab, ReactNode> = {
     evaluation: (
-      <div className="space-y-3">
-        {own?.bio ? <p className="whitespace-pre-wrap text-[13px] leading-5 text-slate-800">{own.bio}</p> : empty("The creator hasn't written a bio yet.")}
+      <div className="space-y-4">
+        {measured}
+        {!claimed ? empty("Not yet claimed by the creator. Everything here is measured by MUSHIN; the creator has not added their own bio, rates, audience or past work yet.")
+          : own?.bio ? <p className="whitespace-pre-wrap text-[13px] leading-5 text-slate-800">{own.bio}</p> : empty("The creator hasn't written a bio yet.")}
         {own && (own.languages.length > 0 || own.niches.length > 0 || own.city) && (
           <p className="text-[12.5px] text-slate-600">{[own.city, own.languages.join(", "), own.niches.join(" · ")].filter(Boolean).join(" — ")}</p>
         )}
         {own && own.brandSafety.length > 0 && <p className="text-[12.5px] text-slate-600"><span className="font-semibold text-slate-800">Won't promote:</span> {own.brandSafety.join(", ")}</p>}
-        <p className="text-[11.5px] text-slate-500">Written by the creator. Contact details are hidden; talk to them through MUSHIN.</p>
+        {claimed && <p className="text-[11.5px] text-slate-500">Written by the creator. Contact details are hidden; talk to them through MUSHIN.</p>}
       </div>
     ),
-    audience: m.demographics.length > 0 ? (
+    audience: claimed && m.demographics.length > 0 ? (
       <div className="space-y-2">
         <h4 className="text-[12px] font-bold uppercase tracking-wide text-slate-500">Audience</h4>
         {m.demographics.map((d) => <Audience key={`${d.platform}-${d.handle}`} d={d} />)}
@@ -111,7 +108,7 @@ export function CreatorMarketplaceSection({ creatorId, creatorName }: { creatorI
     ) : empty("Audience details not added yet. MUSHIN only shows checked or creator-submitted audience breakdowns, never estimates."),
     packages: (
       <div className="space-y-4">
-        {m.rateCard.length > 0 ? (
+        {claimed && m.rateCard.length > 0 ? (
           <div>
             <h4 className="mb-1.5 text-[12px] font-bold uppercase tracking-wide text-slate-500">Rate card, set by the creator</h4>
             <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
@@ -125,7 +122,7 @@ export function CreatorMarketplaceSection({ creatorId, creatorName }: { creatorI
             </ul>
           </div>
         ) : empty("No fixed packages listed yet.")}
-        {m.portfolio.length > 0 ? (
+        {claimed && m.portfolio.length > 0 ? (
           <div>
             <h4 className="mb-1.5 text-[12px] font-bold uppercase tracking-wide text-slate-500">Past work</h4>
             <ul className="space-y-1.5">
@@ -144,21 +141,23 @@ export function CreatorMarketplaceSection({ creatorId, creatorName }: { creatorI
     reviews: <DealReviews creatorId={creatorId} />,
   };
   return (
-    <section aria-label="Creator's own profile" className="space-y-4 rounded-2xl border border-[#E2E8F0] p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <BadgeCheck className="h-4 w-4 text-[#0E7490]" aria-hidden />
-        <h3 className="text-sm font-bold text-slate-900">Claimed by the creator</h3>
-        <span className="text-[12px] text-slate-600">Verified on {m.verifiedPlatforms.map((p) => PLATFORM_LABEL[p]).join(", ")}</span>
-        {own?.availability && <span className="ml-auto rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">{AVAILABILITY[own.availability]}</span>}
-      </div>
+    <section aria-label="Creator profile details" className="space-y-4">
+      {claimed && (
+        <div className="flex flex-wrap items-center gap-2">
+          <BadgeCheck className="h-4 w-4 text-[#047857]" aria-hidden />
+          <h3 className="text-sm font-bold text-slate-900">Confirmed by the creator</h3>
+          <span className="text-[12px] text-slate-600">Verified on {m.verifiedPlatforms.map((p) => PLATFORM_LABEL[p]).join(", ")}</span>
+          {own?.availability && <span className="ml-auto rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">{AVAILABILITY[own.availability]}</span>}
+        </div>
+      )}
       <div role="tablist" aria-label="Creator profile sections" className="no-scrollbar -mx-4 flex gap-5 overflow-x-auto border-b border-[#E2E8F0] px-4">
         {TABS.map(([id, label]) => (
           <button key={id} id={`cp-tab-${id}`} role="tab" type="button" aria-selected={tab === id} aria-controls="cp-panel" onClick={() => setTab(id)}
-            className={`-mb-px shrink-0 border-b-2 pb-2.5 text-[13px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${tab === id ? "border-[#06B6D4] text-[#0A0F24]" : "border-transparent text-[#475569] hover:text-[#0A0F24]"}`}>{label}</button>
+            className={`-mb-px shrink-0 border-b-2 pb-2.5 text-[13px] font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${tab === id ? "border-[#06B6D4] text-[#0A0F24]" : "border-transparent text-[#475569] hover:text-[#0A0F24]"}`}>{id === "reviews" ? <>{label} <span className="tabular-nums">({reviewCount})</span></> : label}</button>
         ))}
       </div>
       <div key={tab} id="cp-panel" role="tabpanel" aria-labelledby={`cp-tab-${tab}`} className="rise">{panels[tab]}</div>
-      <OrderAction creatorId={creatorId} creatorName={creatorName} claimed />
+      <OrderAction creatorId={creatorId} creatorName={creatorName} claimed={claimed} />
     </section>
   );
 }

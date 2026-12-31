@@ -134,7 +134,7 @@ await part("brand", "the brand sends a funded offer from the profile panel", b, 
   await b.keyboard.press("Escape");
   const pickerClosed = await picker.waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
   check("brand", "Approach also offers the funded order; one Escape closes only the checkout, the next only Approach", nestedClosed && pickerOpen && pickerClosed && (await prof.isVisible()), `checkout closed ${nestedClosed}, Approach open ${pickerOpen}, Approach closed ${pickerClosed}`);
-  const own = prof.getByRole("region", { name: "Creator's own profile" });
+  const own = prof.getByRole("region", { name: "Creator profile details" });
   await own.getByRole("button", { name: "Start a funded order" }).click({ timeout: 15000 });
   const d = b.getByRole("dialog", { name: /^Funded order with/ });
   await d.getByLabel(/^Order title/).fill(TITLE);
