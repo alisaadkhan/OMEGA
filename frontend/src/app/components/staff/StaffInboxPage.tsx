@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { inboxDetailSchema, inboxListSchema, type InboxMetadata } from "@mushin/contracts";
+
+type InboxList = z.infer<typeof inboxListSchema>;
 import { adminRequest } from "../../admin/adminApi";
 import { useToast } from "../../lib/toast";
 import { ErrorState, LoadingBlock } from "../dashboard/states";
@@ -75,6 +77,16 @@ function MessageCard({ message, canReadContent, canReply, onRead }: { message: I
 }
 
 /** Staff view of mail creators send to MUSHIN. Brand Approach conversations stay private to each brand. */
+/** Whether MUSHIN could read the mailbox just now (owner, 31 Dec), so missing mail has a visible reason. */
+function MailboxLine({ status }: { status: InboxList["mailbox"] | null }) {
+  if (!status) return null;
+  const at = status.readAt ? new Date(status.readAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
+  if (status.ok) {
+    return <p role="status" data-testid="mailbox-status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">Mailbox read at {at}{status.filed ? ` · ${status.filed} new email${status.filed === 1 ? "" : "s"} added` : " · nothing new"}.</p>;
+  }
+  return <p role="alert" data-testid="mailbox-status" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-800">{status.problem ?? "The mailbox could not be read."}{at ? ` (tried at ${at})` : ""}</p>;
+}
+
 export function StaffInboxPage({ canReply }: { canReply: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -99,6 +111,7 @@ export function StaffInboxPage({ canReply }: { canReply: boolean }) {
   return (
     <div className="space-y-5">
       <PageHeader eyebrow="Team & Logs" title="Creator Inbox" sub="Mail sent to MUSHIN’s creator mailbox. Brand campaign conversations remain private in Outreach." />
+      <MailboxLine status={list.data?.mailbox ?? null} />
       <Card><Pills<Filter> value={filter} onChange={setFilter} label="Inbox messages" options={[{ id: "unread", label: `Unread (${unread})` }, { id: "all", label: `All (${messages.length})` }]} /></Card>
       {shown.length ? <div className="space-y-3">{shown.map((m) => <MessageCard key={m.id} message={m} canReadContent={canReadContent} canReply={canReply} onRead={(id) => void markRead(id)} />)}</div> : <Empty title={filter === "unread" ? "No unread messages" : "The inbox is empty"} body="New messages are checked when this page opens and once a minute while it is open." />}
     </div>

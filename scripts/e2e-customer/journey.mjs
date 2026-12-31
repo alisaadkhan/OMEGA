@@ -590,8 +590,7 @@ if (phase === "main") {
   // adjustment is a ledger row like any other, so lots and ledger still reconcile.
   sql(`with t as (update wp.credit_lots l set remaining = 0 from wp.workspace_members m join wp.users u on u.id = m.user_id where u.id = '${ids.outsider.sub}' and m.role = 'owner' and l.workspace_id = m.workspace_id and l.source = 'testing' and l.remaining > 0 returning l.id, l.workspace_id, l.amount) insert into wp.credit_ledger (workspace_id, amount, kind, lot_id, note) select workspace_id, -amount, 'adjust', id, 'e2e: testing credits already used' from t`);
   await search(outsiderPage, "Lahore food vlogger"); // 200 trial credits - 50 = 150 left
-  await outsiderPage.getByRole("button", { name: /Find New Creators/ }).first().click();
-  await outsiderPage.getByRole("button", { name: "Up to 15", exact: true }).click();
+  await outsiderPage.getByRole("button", { name: /Find new creators with AI/ }).first().click();
   await outsiderPage.waitForFunction(() => { const d = document.querySelector("div.max-w-md"); return !!d && /\d+ credits/.test(d.textContent ?? "") && !/Preparing/.test(d.textContent ?? ""); }, null, { timeout: 30000 });
   const outsiderQuote = (await outsiderPage.locator("div.max-w-md").innerText()).replace(/\s+/g, " ");
   const outsiderConfirmOff = await outsiderPage.getByRole("button", { name: /Confirm · at most/ }).isDisabled();
@@ -599,8 +598,7 @@ if (phase === "main") {
   await outsiderPage.context().close();
   await search(p, "Lahore food vlogger");
   const before = (await api("owner", "GET", "/v1/billing/summary")).json.balance;
-  await p.getByRole("button", { name: /Find New Creators/ }).first().click();
-  await p.getByRole("button", { name: "Up to 5", exact: true }).click();
+  await p.getByRole("button", { name: /Find new creators with AI/ }).first().click();
   await p.waitForFunction(() => { const d = document.querySelector("div.max-w-md"); return !!d && /\d+ credits/.test(d.textContent ?? "") && !/Preparing/.test(d.textContent ?? ""); }, null, { timeout: 30000 });
   const quote = (await p.locator("div.max-w-md").innerText()).replace(/\s+/g, " ");
   const jobsBefore = sql(`select count(*) from wp.discovery_jobs`);

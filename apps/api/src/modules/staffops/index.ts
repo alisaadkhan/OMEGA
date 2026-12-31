@@ -110,6 +110,8 @@ export function createStaffOpsModule(o: {
     rateCatalogueSends: (creatorId: string, staffId: string) => Promise<z.infer<typeof rateCatalogueSendsSchema>["sends"]>;
     /** Reads the reply mailbox first, so new replies are listed (no worker runs in production). */
     checkReplies: () => Promise<{ checked: boolean }>;
+    /** The last mailbox read, shown on the staff inbox (owner, 31 Dec). */
+    mailboxStatus?: () => z.infer<typeof inboxListSchema>["mailbox"];
     /** Staff inbox (owner, 10 Dec). */
     inboxMessages: (staffId: string) => Promise<InboxMetadata[]>;
     canReadInboxContent: (staffId: string) => Promise<boolean>;
@@ -337,7 +339,7 @@ export function createStaffOpsModule(o: {
       const canReadContent = await o.rates.canReadInboxContent(staffId);
       const messages = await o.rates.inboxMessages(staffId);
       await o.db.withSystem((tx) => recordStaffAudit(tx, { staffId, action: "inbox.metadata.read", metadata: { count: messages.length, canReadContent }, ...meta(req) }));
-      return sendOk(reply, inboxListSchema, { messages, canReadContent });
+      return sendOk(reply, inboxListSchema, { messages, canReadContent, mailbox: o.rates.mailboxStatus?.() ?? null });
     });
     app.get("/admin/v1/inbox/:id", { preHandler: r("ops.inbox.content.read") }, async (req, reply) => {
       if (!o.rates) throw new AppError("PROVIDER_UNAVAILABLE", "Email is not set up yet.");

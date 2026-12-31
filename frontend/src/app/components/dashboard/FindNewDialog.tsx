@@ -6,7 +6,8 @@ import { useCreateLiveEstimate, useStartJob } from "../../api/discovery";
 import { livePlatformsText, liveSummary } from "../../api/discovery-mapping";
 import { useToast } from "../../lib/toast";
 
-const SIZES: LiveRunSize[] = [5, 10, 15];
+// One size (owner, 31 Dec): Find with AI looks for up to 10 new creators; brands are no longer asked "how many".
+const SIZE: LiveRunSize = 10;
 
 /**
  * Live search pays to search the platforms, so a letter or a vague word is not enough (owner, 22 Nov): the customer is
@@ -34,7 +35,7 @@ export function liveBriefProblem(search: LiveSearch): string | null {
 
 /** SRS §4.2.2, REQ-02.06: Find New Creators shows its maximum cost and starts only on confirmation. */
 export function FindNewDialog({ open, onOpenChange, search, onStarted }: { open: boolean; onOpenChange: (o: boolean) => void; search: LiveSearch; onStarted: (jobId: string) => void }) {
-  const [size, setSize] = useState<LiveRunSize>(10);
+  const size = SIZE;
   const billing = useBillingSummary();
   const pricing = useBillingPlans();
   const estimate = useCreateLiveEstimate();
@@ -99,20 +100,12 @@ export function FindNewDialog({ open, onOpenChange, search, onStarted }: { open:
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 px-4" onClick={() => onOpenChange(false)}>
       <div className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="text-slate-900" style={{ fontSize: 15, fontWeight: 600 }}>Find new creators</div>
+        <div className="text-slate-900" style={{ fontSize: 15, fontWeight: 600 }}>Find new creators with AI</div>
         <p className="mt-1 text-xs text-slate-500">MUSHIN searches Google for “{liveSummary(search)}”, fetches the profiles it doesn’t know yet and assesses them. Creators MUSHIN already knows carry no per-creator charge.</p>
         {/* The platforms set the price (TikTok's is higher): show them so a widened scope can't go unnoticed. */}
         <div className="mt-3 flex justify-between rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-700">
           <span>Platforms searched</span>
           <span style={{ fontWeight: 600 }}>{livePlatformsText(search)}</span>
-        </div>
-        <div className="mt-4 text-xs text-slate-700" style={{ fontWeight: 600 }}>How many new creators?</div>
-        <div className="mt-2 grid grid-cols-3 gap-2">
-          {SIZES.map((s) => (
-            <button key={s} onClick={() => setSize(s)} className={`rounded-md border px-3 py-2 text-xs ${size === s ? "border-indigo-400 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`} style={{ fontWeight: 600 }}>
-              Up to {s}
-            </button>
-          ))}
         </div>
         <div className="mt-4 space-y-1 rounded-lg border border-slate-200 bg-slate-50/60 p-3 text-xs text-slate-600">
           <div className="flex justify-between"><span>Creators MUSHIN already knows</span><span>no per-creator charge</span></div>
@@ -123,7 +116,7 @@ export function FindNewDialog({ open, onOpenChange, search, onStarted }: { open:
         </div>
         {briefProblem && <p role="alert" className="mt-2 text-xs text-red-600">{briefProblem}</p>}
         {!briefProblem && quoteError !== null && <p className="mt-2 text-xs text-red-600">{quoteError instanceof Error ? quoteError.message : "Add a specific creator topic and a city, country or language to continue."}</p>}
-        {max !== null && available < max && <p className="mt-2 text-xs text-red-600">You have {available} credits. Choose a smaller number or top up.</p>}
+        {max !== null && available < max && <p className="mt-2 text-xs text-red-600">You have {available} credits. Top up to continue.</p>}
         <div className="mt-4 flex justify-end gap-2">
           <button onClick={() => onOpenChange(false)} className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50" style={{ fontWeight: 500 }}>Cancel</button>
           <button onClick={confirm} disabled={briefProblem !== null || max === null || quotePending || available < (max ?? 0) || start.isPending} className="rounded-md bg-slate-900 px-3 py-1.5 text-xs text-white hover:bg-slate-800 disabled:opacity-50" style={{ fontWeight: 500 }}>

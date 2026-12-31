@@ -170,6 +170,8 @@ export const inboxMetadataSchema = z.object({
   creatorId: z.uuid().nullable(), creatorName: z.string().nullable(), receivedAt: z.string(), read: z.boolean(),
 });
 export type InboxMetadata = z.output<typeof inboxMetadataSchema>;
-export const inboxListSchema = z.object({ messages: z.array(inboxMetadataSchema), canReadContent: z.boolean() });
+/** The last mailbox read (owner, 31 Dec): when it happened, how many emails it filed, or why it failed. */
+export const mailboxStatusSchema = z.object({ setUp: z.boolean(), readAt: z.string().nullable(), ok: z.boolean(), filed: z.number().int().nonnegative(), problem: z.string().max(300).nullable() });
+export const inboxListSchema = z.object({ messages: z.array(inboxMetadataSchema), canReadContent: z.boolean(), mailbox: mailboxStatusSchema.nullable().optional() });
 export const inboxDetailSchema = z.object({ message: inboxMessageSchema });
 export const inboxReplyInputSchema = z.object({ message: z.string().trim().min(1).max(5000) });

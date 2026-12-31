@@ -159,7 +159,7 @@ export function appliedLabels(f: UiFilters, query: string): string[] {
   return out;
 }
 
-export function EmptyResults({ applied, onReset, onFindNew }: { applied: string[]; onReset: () => void; onFindNew: () => void }) {
+export function EmptyResults({ applied, onReset, onFindNew, onAdd, findNewLocked = null }: { applied: string[]; onReset: () => void; onFindNew: () => void; onAdd?: () => void; findNewLocked?: string | null }) {
   return (
     <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-white px-6 py-16 text-center animate-in fade-in duration-300">
       <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-slate-500 shadow-sm ring-1 ring-slate-200">
@@ -169,21 +169,27 @@ export function EmptyResults({ applied, onReset, onFindNew }: { applied: string[
         No creators match your filters
       </div>
       <p className="mt-1 max-w-sm text-sm text-slate-500">
-        No eligible Pakistani creators match these filters yet, so this search cost nothing. Widen the filters or find new creators.
+        No eligible Pakistani creators match these filters yet, so this search cost nothing. Clear the search, add a creator by link, or let Find with AI look for new creators.
       </p>
       {applied.length > 1 && (
         <p className="mt-2 max-w-md text-xs text-slate-500">
           This search required all of: {applied.join(", ")}. Removing one of them usually brings results; nothing is changed until you do.
         </p>
       )}
-      <div className="mt-4 flex gap-2">
-        <button onClick={onFindNew} className="rounded-xl bg-[#0A0F24] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-400/50">
-          Find new creators
+      <div className="mt-4 flex flex-wrap justify-center gap-2">
+        <button onClick={onReset} className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-800 transition-colors hover:border-[#0A0F24] focus:outline-none focus:ring-2 focus:ring-cyan-400/40">
+          Clear search
         </button>
-        <button onClick={onReset} className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-cyan-400/40">
-          Reset filters
+        {onAdd && (
+          <button onClick={onAdd} className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-800 transition-colors hover:border-[#0A0F24] focus:outline-none focus:ring-2 focus:ring-cyan-400/40">
+            + Add by link
+          </button>
+        )}
+        <button onClick={onFindNew} disabled={findNewLocked !== null} title={findNewLocked ?? undefined} className="rounded-full bg-[#0A0F24] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-400/50 disabled:opacity-50">
+          Find new creators with AI
         </button>
       </div>
+      {findNewLocked && <p className="mt-2 text-xs text-slate-600" data-testid="find-new-locked">Finding new creators: {findNewLocked}</p>}
     </div>
   );
 }

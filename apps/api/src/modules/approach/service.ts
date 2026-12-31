@@ -96,6 +96,17 @@ export function hideContacts(text: string): string {
 export const approachSubject = (brand: string) => `${brand.trim() || "A brand"} wants to work with you`.slice(0, 200);
 export { APPROACH_INTRO } from "../../email/templates/creator-approach";
 
+/** Why the mailbox could not be read, in words staff can act on; never the server's raw text (it can carry an address). */
+export function mailboxProblem(err: unknown): string {
+  const e = (err ?? {}) as { authenticationFailed?: boolean; code?: unknown };
+  if (e.authenticationFailed) return "MUSHIN could not sign in to the mailbox. The Gmail app password may have been revoked or changed, or IMAP may be turned off in Gmail's settings.";
+  const code = typeof e.code === "string" && /^[A-Z_]{2,40}$/.test(e.code) ? e.code : null;
+  if (code && ["ETIMEDOUT", "ECONNRESET", "ENOTFOUND", "ECONNREFUSED", "EAI_AGAIN", "NoConnection"].includes(code)) return `The mailbox did not answer (${code}). It is tried again when this page next opens.`;
+  return `The mailbox could not be read${code ? ` (${code})` : ""}. It is tried again when this page next opens.`;
+}
+
+export type MailboxStatus = { setUp: boolean; readAt: string | null; ok: boolean; filed: number; problem: string | null };
+
 export function createApproachService(deps: ApproachDeps) {
   const now = deps.now ?? (() => new Date());
   const tenant = (ctx: TenantContext) => ({ userId: ctx.userId, workspaceId: ctx.workspaceId });
@@ -104,6 +115,9 @@ export function createApproachService(deps: ApproachDeps) {
   const unsubscribeUrl = (hash: string) => `${deps.appUrl}/unsubscribe?t=${hash}.${sign(hash)}`;
   let inboxAt = 0;
   let inboxRun: Promise<void> | null = null;
+  // The last mailbox read by this process (owner, 31 Dec: mail was missing from the staff inbox and the read error was only
+  // logged, which Vercel keeps for 30 minutes). The staff inbox shows it.
+  let lastRead: MailboxStatus | null = null;
 
   /**
    * Reads new creator replies, at most once a minute per process, and files each in its conversation. A Gmail push
@@ -118,8 +132,10 @@ export function createApproachService(deps: ApproachDeps) {
         // Each reply is saved before it is marked read; saving twice is harmless (approach_receive skips a known message id).
         const filed = await fileReplies(deps.db, inbox, deps.encryptionKey);
         if (filed) deps.logger.info({ replies: filed }, "approach replies filed");
+        lastRead = { setUp: true, readAt: new Date().toISOString(), ok: true, filed, problem: null };
       } catch (err) {
         deps.logger.warn({ err }, "approach inbox could not be read");
+        lastRead = { setUp: true, readAt: new Date().toISOString(), ok: false, filed: 0, problem: mailboxProblem(err) };
       }
     })().finally(() => {
       inboxRun = null;
@@ -265,6 +281,12 @@ export function createApproachService(deps: ApproachDeps) {
      * has answered, so a read left running after a page loaded was cut off mid-way. The Messages page asks for this,
      * then reloads its conversations. At most every 10 seconds per process.
      */
+    /** The last mailbox read by this process, or that no mailbox is set up. */
+    mailboxStatus(): MailboxStatus | null {
+      if (!deps.inbox) return { setUp: false, readAt: null, ok: false, filed: 0, problem: "No mailbox is set up for replies, so incoming email is not read." };
+      return lastRead;
+    },
+
     async checkReplies(): Promise<{ checked: boolean }> {
       if (!deps.inbox) return { checked: false };
       await syncInbox({ minGapMs: deps.inboxEveryMs ?? 10_000 });

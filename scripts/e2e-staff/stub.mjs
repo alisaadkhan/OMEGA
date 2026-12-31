@@ -15,14 +15,15 @@ const people = {
   stranger: { sub: "a3333333-3333-4333-8333-333333333333", email: "mallory@team.test", name: "Mallory Stranger", verified: true },
   // Owner, 7 Dec: the free-trial form needs a signed-in account; this one sends the journey's trial request.
   trial: { sub: "a4444444-4444-4444-8444-444444444444", email: "owner@e2e-trial-brand.pk", name: "Trial Brand Owner", verified: true },
-  // Creator portal (Stage 2): two creators send screenshot proofs for staff to approve and to reject.
-  creatorA: { sub: "a5555555-5555-4555-8555-555555555555", email: "creator.a@team.test", name: "Creator Approved", verified: true },
-  creatorB: { sub: "a6666666-6666-4666-8666-666666666666", email: "creator.b@team.test", name: "Creator Rejected", verified: true },
+  // Creator portal (Stage 2): two creators send screenshot proofs for staff to approve and to reject. They sign up as
+  // creators (user_metadata.intended_role, 31 Dec): one account is a brand OR a creator, so no brand workspace is made.
+  creatorA: { sub: "a5555555-5555-4555-8555-555555555555", email: "creator.a@team.test", name: "Creator Approved", verified: true, meta: { intended_role: "creator" } },
+  creatorB: { sub: "a6666666-6666-4666-8666-666666666666", email: "creator.b@team.test", name: "Creator Rejected", verified: true, meta: { intended_role: "creator" } },
 };
 const exp = Math.floor(Date.now() / 1000) + 10 * 3600;
 const out = {};
 for (const [role, p] of Object.entries(people)) {
-  const token = await new jose.SignJWT({ email: p.email, role: "authenticated", user_metadata: { full_name: p.name, email_verified: p.verified } })
+  const token = await new jose.SignJWT({ email: p.email, role: "authenticated", user_metadata: { full_name: p.name, email_verified: p.verified, ...(p.meta ?? {}) } })
     .setProtectedHeader({ alg: "ES256", kid: "team" }).setIssuer(issuer).setAudience("authenticated").setSubject(p.sub).setIssuedAt().setExpirationTime(exp).sign(privateKey);
   out[role] = { ...p, token, exp };
 }

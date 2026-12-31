@@ -445,25 +445,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
             Filters
             {chips.length > 0 && <span className="rounded-full bg-[#0A0F24] px-1.5 text-[10px] font-bold text-white">{chips.length}</span>}
           </button>
-          <button
-            onClick={() => setCreditConfirmOpen(true)}
-            disabled={findNewLocked !== null}
-            aria-describedby={findNewLocked ? "find-new-locked" : undefined}
-            className="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-800 shadow-sm transition-all hover:-translate-y-px hover:bg-slate-50 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-cyan-400/40 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-none"
-            title={findNewLocked ?? (costs ? `Find New Creators · searches Google in real time · ${costs.find_new} credits when it delivers creators${costs.live_creator ? `, plus ${costs.live_creator} per new creator, never more than the quote you confirm` : ""}; nothing if it delivers none` : "Find New Creators · quoted before you confirm")}
-          >
-            <span className="relative flex h-2 w-2" aria-hidden>
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400 opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-[#06B6D4]" />
-            </span>
-            Find New Creators
-          </button>
       </div>
-      {findNewLocked && (
-        <p id="find-new-locked" className="text-xs text-slate-600" data-testid="find-new-locked">
-          Find New Creators: {findNewLocked}
-        </p>
-      )}
 
       {/* AI interpretation (§7.2) — transparent, editable reading of the query */}
       <AnimatePresence>
@@ -800,7 +782,7 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
       <div className="min-h-[420px]">
         {status === "loading" && <ResultsSkeleton view={view} />}
         {status === "error" && <ErrorState message={searchErrorMessage(search.error)} onRetry={() => void search.refetch()} />}
-        {status === "empty" && <EmptyResults applied={appliedLabels(uiFilters(), query)} onReset={resetSearch} onFindNew={() => setCreditConfirmOpen(true)} />}
+        {status === "empty" && <EmptyResults applied={appliedLabels(uiFilters(), query)} onReset={resetSearch} onFindNew={() => setCreditConfirmOpen(true)} onAdd={() => setUploadOpen(true)} findNewLocked={findNewLocked} />}
 
         {(status === "results" || status === "streaming") && (
           <div className="space-y-3">
@@ -834,11 +816,20 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
                 More creators matched than MUSHIN ranks at once: these are the best matches, not all of them. Add a filter or more words to narrow the search.
               </p>
             )}
-            {search.data?.fewResults && (
-              <p className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
-                Only a few creators match: MUSHIN's catalogue has limited coverage for this search.
-                <button onClick={() => setCreditConfirmOpen(true)} className="text-indigo-600 hover:text-indigo-700" style={{ fontWeight: 600 }}>Find new creators</button>
-              </p>
+            {/* Find with AI, in sequence (owner, 31 Dec): the existing creators first (free), then, if the brand wants
+                more, one step finds up to 10 new ones after a single credit quote. No "how many" question. */}
+            {status === "results" && (
+              <div data-testid="find-more-ai" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#06B6D4]/30 bg-[#ECFEFF] px-4 py-3 text-[13px] text-[#0E7490]">
+                <span>
+                  {search.data?.fewResults ? "Only a few creators match: MUSHIN's catalogue has limited coverage for this search. " : "Want more creators? "}
+                  Find with AI can search Google for up to 10 new creators that match this search.
+                  {findNewLocked && <span id="find-new-locked" data-testid="find-new-locked" className="mt-1 block text-xs text-slate-600">Finding new creators: {findNewLocked}</span>}
+                </span>
+                <button type="button" onClick={() => setCreditConfirmOpen(true)} disabled={findNewLocked !== null} aria-describedby={findNewLocked ? "find-new-locked" : undefined}
+                  className="press inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#0A0F24] px-4 py-2 text-[12px] font-semibold text-white hover:bg-[#141B38] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] disabled:cursor-not-allowed disabled:opacity-50">
+                  <Sparkles className="h-4 w-4 fill-[#06B6D4] text-[#06B6D4]" aria-hidden />Find new creators with AI
+                </button>
+              </div>
             )}
             <div className="flex items-center justify-between text-xs text-slate-500">
               <span>

@@ -75,9 +75,13 @@ function ClaimDrawer({ c, onClose }: { c: StaffClaim; onClose: () => void }) {
   const shot = c.attempts.find((a) => a.hasImage);
   const decide = useMutation({
     mutationFn: (decision: "approve" | "reject" | "freeze" | "unfreeze" | "mark_impersonator") =>
-      adminRequest(`/admin/v1/creator-claims/${c.id}/decision`, ok, { method: "POST", body: { decision, reason: reason.trim(), ...(dmCode.trim() ? { dmCode: dmCode.trim() } : {}) } }),
+      // The DM code is proof for Approve only (owner, 31 Dec): Reject, Freeze and the others never send it, so a code
+      // half-typed in the box cannot block them.
+      adminRequest(`/admin/v1/creator-claims/${c.id}/decision`, ok, { method: "POST", body: { decision, reason: reason.trim(), ...(decision === "approve" && code ? { dmCode: code } : {}) } }),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ["admin", "creator-claims"] }); onClose(); },
   });
+  const code = dmCode.trim();
+  const codeBad = code !== "" && !/^MUSHIN-[A-Z0-9]{6}$/i.test(code);
   const can = reason.trim().length >= 3 && !decide.isPending;
   const s = STATE_LABEL[c.state];
   const btn = "rounded-xl px-3.5 py-2 text-sm font-bold disabled:opacity-40";
@@ -114,11 +118,16 @@ function ClaimDrawer({ c, onClose }: { c: StaffClaim; onClose: () => void }) {
       {shot && <section><h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Screenshot sent</h3><ProofImage path={`/admin/v1/creator-claims/attempts/${shot.id}/image`} alt={`Screenshot sent for @${c.handle}`} /></section>}
       <section className="space-y-3">
         <label className="block">
-          <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Code received by message (message code only)</span>
+          <span className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Code the creator sent by message (optional, for Approve)</span>
           <input value={dmCode} onChange={(e) => setDmCode(e.target.value.toUpperCase())} placeholder="MUSHIN-XXXXXX" maxLength={13}
-            className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-sm tabular-nums focus:border-cyan-600 focus:outline-none focus:ring-2 focus:ring-cyan-600/20" />
+            aria-invalid={codeBad} aria-describedby="dm-code-help"
+            className={`w-full rounded-xl border px-3 py-2 font-mono text-sm tabular-nums focus:border-cyan-600 focus:outline-none focus:ring-2 focus:ring-cyan-600/20 ${codeBad ? "border-rose-300" : "border-slate-200"}`} />
+          <span id="dm-code-help" className={`mt-1 block text-[11px] ${codeBad ? "font-semibold text-rose-700" : "text-slate-500"}`}>
+            {codeBad ? "A message code looks like MUSHIN- and 6 letters or numbers. Fix it or clear the box to approve with other proof." : "Leave empty unless the creator proved ownership with a message code."}
+          </span>
         </label>
         <Reason value={reason} onChange={setReason} placeholder="What you checked, e.g. settings page shows the same handle and email" />
+        {reason.trim().length < 3 && <p className="text-[11px] text-slate-500">Type a reason (3 or more characters) to use the buttons.</p>}
         {decide.error && <p className="text-xs font-semibold text-rose-700" role="alert">{errText(decide.error)}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           {c.state === "suspended" ? (
@@ -128,7 +137,7 @@ function ClaimDrawer({ c, onClose }: { c: StaffClaim; onClose: () => void }) {
           )}
           <button type="button" disabled={!can} onClick={() => decide.mutate("mark_impersonator")} className={`${btn} border border-rose-200 text-rose-700 hover:bg-rose-50`}>Impersonator</button>
           <button type="button" disabled={!can} onClick={() => decide.mutate("reject")} className={`${btn} border border-rose-200 text-rose-700 hover:bg-rose-50`}>Reject</button>
-          <button type="button" disabled={!can} onClick={() => decide.mutate("approve")} className={`${btn} bg-[#0E7490] text-white hover:bg-[#155e75]`}>Approve</button>
+          <button type="button" disabled={!can || codeBad} onClick={() => decide.mutate("approve")} className={`${btn} bg-[#0E7490] text-white hover:bg-[#155e75]`}>Approve</button>
         </div>
       </section>
     </Drawer>
