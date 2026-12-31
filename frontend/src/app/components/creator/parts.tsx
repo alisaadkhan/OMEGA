@@ -48,12 +48,12 @@ export function Note({ tone = "info", children }: { tone?: "info" | "warn" | "er
 }
 
 /** Keyboard-accessible dialog: focus stays inside, Escape and the close button close it. */
-export function Dialog({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ label, onClose, children, wide = false }: { label: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useModalFocus(ref, onClose);
   return (
     <div className="fixed inset-0 z-[80] flex items-end justify-center bg-[#0A0F24]/60 p-0 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} role="dialog" aria-modal="true" aria-label={label} className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl sm:max-w-[520px] sm:rounded-2xl sm:p-6">
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={label} className={`pop-in max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6 ${wide ? "sm:max-w-[960px]" : "sm:max-w-[520px]"}`}>
         <div className="mb-3 flex items-start justify-between gap-3">
           <h2 className="text-base font-bold text-slate-900">{label}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]"><X className="h-4 w-4" /></button>

@@ -49,7 +49,7 @@ import {
   type UiFilters,
   platformMixText,
 } from "../../api/search-mapping";
-import { nicheGroupLabel } from "../../api/niche-groups";
+import { NICHE_GROUPS, nicheGroupLabel } from "../../api/niche-groups";
 import { useToast } from "../../lib/toast";
 import { FindNewDialog } from "./FindNewDialog";
 import { UploadCreatorsDialog, useMyUploads, YourCreatorsButton, YourCreatorsPage } from "./UploadCreators";
@@ -582,6 +582,15 @@ export function SearchModule({ liveJobId = null, onGoToCampaigns }: { liveJobId?
           })}
         </div>
 
+        {/* Niche is used only by Find New Creators (owner, 29 Nov); there is no City filter (owner, 3 Nov). */}
+        <label className="relative">
+          <span className="sr-only">Niche, for Find New Creators</span>
+          <select value={niche ? nicheGroupLabel(niche) : ""} onChange={(e) => setNiche(e.target.value || null)}
+            className="cursor-pointer appearance-none rounded-full border border-slate-200 bg-white py-1 pl-3 pr-7 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 focus:border-[#06B6D4] focus:outline-none focus:ring-2 focus:ring-[#06B6D4]/30">
+            <option value="">Niche · for Find new ▾</option>
+            {NICHE_GROUPS.map((g) => <option key={g.label} value={g.label}>{g.label}</option>)}
+          </select>
+        </label>
         <button type="button" aria-pressed={claimedOnly} onClick={() => setClaimedOnly(!claimedOnly)} title="Only creators who claimed and confirmed their profile on MUSHIN"
           className={`press inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4] ${claimedOnly ? "border border-[#06B6D4] bg-[#ECFEFF] text-[#0E7490]" : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}>
           <BadgeCheck aria-hidden className="h-3.5 w-3.5 text-[#0E7490]" />Confirmed only

@@ -277,7 +277,12 @@ check("brand", "the claimed-only filter returns only claimed creators, marked cl
     const own = panel.getByRole("region", { name: "Creator's own profile" });
     await own.waitFor({ timeout: 15000 });
     // innerText follows CSS text-transform (the section headings are uppercase), so the checks ignore case.
-    const t = await own.innerText();
+    // Tabs (Discovery redesign, 31 Dec): read every section, one tab at a time.
+    let t = "";
+    for (const tab of ["Evaluation", "Audience", "Packages & Work", "Reviews"]) {
+      await own.getByRole("tab", { name: tab, exact: true }).click();
+      t += `\n${await own.innerText()}`;
+    }
     check("brand", "the profile panel shows the creator's own words, rate card and audience labelled self-reported", /claimed by the creator/i.test(t) && t.includes("Chai spots") && !t.includes("1234567") && /rate card, set by the creator/i.test(t) && /self-reported by the creator/i.test(t) && /Reviews:\s*New/i.test(t), t.slice(0, 200));
     const fa = await axeFindings(b);
     check("a11y", "brand profile panel with the creator's section: no serious or critical WCAG 2.2 A/AA issues", fa.length === 0, fa.join(" | "));
