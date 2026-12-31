@@ -188,7 +188,8 @@ export function ClaimLinkPage({ token, onDone }: { token: string | null; onDone:
   const start = useStartClaim();
   const [relationship, setRelationship] = useState<Relationship>("owner");
   const p = preview.data;
-  const expired = !token || (preview.error instanceof ApiError && [400, 404, 409, 410, 422].includes(preview.error.status));
+  // Once claimed, the link is used up and its preview reloads as an error: the success view must stay (e2e, 31 Dec).
+  const expired = !start.data && (!token || (preview.error instanceof ApiError && [400, 404, 409, 410, 422].includes(preview.error.status)));
   if (expired) {
     return (
       <section className={`${CARD} text-center`} aria-labelledby="claim-h">
@@ -202,7 +203,13 @@ export function ClaimLinkPage({ token, onDone }: { token: string | null; onDone:
   return (
     <section className={CARD} aria-labelledby="claim-h">
       {preview.isPending && <div className="space-y-4" role="status" aria-label="Checking the link"><div className="skeleton h-6 w-40 rounded-lg" /><div className="skeleton h-8 w-3/4 rounded-lg" /><div className="skeleton h-20 rounded-xl" /></div>}
-      {preview.error && <Note tone="error">{errorText(preview.error)}</Note>}
+      {preview.error && !start.data && <Note tone="error">{errorText(preview.error)}</Note>}
+      {start.data && !p && (
+        <div className="space-y-3">
+          <Note tone={start.data.outcome === "verified" ? "ok" : "info"}>{start.data.message}</Note>
+          <button type="button" onClick={onDone} className={`${BTN_PRIMARY} w-full`}>Open my portal</button>
+        </div>
+      )}
       {p && (
         <div className="space-y-6">
           <div className="space-y-2">

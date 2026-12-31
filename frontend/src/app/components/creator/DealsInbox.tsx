@@ -4,6 +4,7 @@ import type { CreatorStudio } from "@mushin/contracts";
 import { useCreatorThreads } from "../../api/creator";
 import { useDeals } from "../../api/escrow";
 import { rupees } from "../orders/deal-copy";
+import { RatingBadge } from "../orders/Reviews";
 import { Workroom } from "../orders/Workroom";
 import { Note, errorText } from "./parts";
 import { Thread } from "./PortalInbox";
@@ -17,7 +18,7 @@ import type { CreatorView } from "./views";
  */
 type Filter = "all" | "active" | "offers" | "reply";
 const FILTERS: [Filter, string][] = [["all", "All"], ["active", "Active deals"], ["offers", "Offers"], ["reply", "Needs reply"]];
-type Row = { kind: "deal" | "thread"; id: string; who: string; title: string; at: string; amount: number | null; status?: Parameters<typeof DealPill>[0]["status"]; preview: string; needsReply: boolean };
+type Row = { kind: "deal" | "thread"; id: string; who: string; title: string; at: string; amount: number | null; status?: Parameters<typeof DealPill>[0]["status"]; preview: string; needsReply: boolean; rating?: { average: number | null; count: number } };
 
 export function DealsInbox({ studio, view, id, go }: { studio: CreatorStudio; view: "orders" | "messages"; id: string | null; go: (v: CreatorView, id?: string) => void }) {
   const messagesOpen = studio.verified && !studio.protectedMinor;
@@ -26,7 +27,7 @@ export function DealsInbox({ studio, view, id, go }: { studio: CreatorStudio; vi
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const rows = useMemo<Row[]>(() => [
-    ...(deals.data?.orders ?? []).map((o) => ({ kind: "deal" as const, id: o.id, who: o.brand.name, title: o.title, at: o.updatedAt, amount: o.netMinor, status: o.status, preview: o.waitingFor, needsReply: false })),
+    ...(deals.data?.orders ?? []).map((o) => ({ kind: "deal" as const, id: o.id, who: o.brand.name, title: o.title, at: o.updatedAt, amount: o.netMinor, status: o.status, preview: o.waitingFor, needsReply: false, rating: { average: o.counterpartRating.average ?? null, count: o.counterpartRating.count } })),
     ...(threads.data?.threads ?? []).map((t) => {
       const last = t.messages.at(-1);
       return { kind: "thread" as const, id: t.id, who: t.brand, title: t.subject, at: t.lastMessageAt, amount: null, preview: last ? `${last.from === "creator" ? "You: " : ""}${last.body}` : "", needsReply: last?.from === "brand" };
@@ -80,7 +81,7 @@ export function DealsInbox({ studio, view, id, go }: { studio: CreatorStudio; vi
                         className={`flex w-full items-start gap-3 border-l-4 px-5 py-4 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#06B6D4] ${selected ? "border-[#06B6D4] bg-[#F1F5F9]" : "border-transparent hover:bg-[#F8FAFC]"}`}>
                         <Monogram name={r.who} size={40} dark={r.needsReply} />
                         <span className="min-w-0 flex-1">
-                          <span className="mb-1 flex items-center justify-between gap-2"><span className="truncate text-[15px] font-semibold text-[#0A0F24]">{r.who}</span><span className={`shrink-0 text-[12px] tabular-nums ${r.needsReply ? "font-semibold text-[#0E7490]" : "text-[#475569]"}`}>{ago(r.at)}</span></span>
+                          <span className="mb-1 flex items-center justify-between gap-2"><span className="flex min-w-0 items-center gap-1.5"><span className="truncate text-[15px] font-semibold text-[#0A0F24]">{r.who}</span>{r.rating && <RatingBadge average={r.rating.average} count={r.rating.count} className="shrink-0 text-[10px]" />}</span><span className={`shrink-0 text-[12px] tabular-nums ${r.needsReply ? "font-semibold text-[#0E7490]" : "text-[#475569]"}`}>{ago(r.at)}</span></span>
                           <span className="mb-1.5 flex items-center justify-between gap-2">
                             {r.status ? <DealPill status={r.status} /> : <Pill><MessageSquare className="h-3 w-3" aria-hidden />Message</Pill>}
                             {r.amount !== null && <span className="text-[12px] font-semibold text-[#0A0F24] tabular-nums">{rupees(r.amount)}</span>}

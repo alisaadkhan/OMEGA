@@ -109,7 +109,8 @@ export function Workroom({ side, id, onBack }: { side: Side; id: string; onBack:
       <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 rounded text-[14px] font-semibold text-[#0E7490] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]"><ArrowLeft className="h-4 w-4" aria-hidden />Back to deals</button>
       <header className="rise flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
-          <h2 className="text-[20px] font-bold leading-7 tracking-tight text-[#0A0F24] md:text-[32px] md:leading-10">{other} — {o.title}</h2>
+          <p className="text-[13px] font-semibold text-[#475569]">{other}</p>
+          <h2 className="text-[20px] font-bold leading-7 tracking-tight text-[#0A0F24] md:text-[32px] md:leading-10">{o.title}</h2>
           <p className="mt-1 text-[13px] text-[#475569] tabular-nums md:text-[14px]">Deal <span className="font-mono">{dealNumber(o.id)}</span>{due && <> · Due {due}</>}{o.parentOrderId && " · change order"}</p>
           <p className="mt-1 text-[13px] text-[#475569]">{side === "brand" ? "Creator" : "Brand"}: {side === "creator" ? <button type="button" onClick={() => setBrandOpen(true)} className="font-semibold text-[#0E7490] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]">{other}</button> : <span className="font-semibold text-[#0A0F24]">{other}</span>} <RatingBadge average={room.counterpartRating.average} count={room.counterpartRating.count} className="ml-1 align-middle" /></p>
         </div>
