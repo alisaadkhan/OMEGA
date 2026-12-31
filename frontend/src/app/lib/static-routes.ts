@@ -5,7 +5,7 @@
  */
 export const PUBLIC_ROUTES = ["login", "signup", "forgot", "reset-password", "confirmed", "auth/confirm", "auth/callback", "unsubscribe", "remove-my-data", "free-trial", "terms", "privacy", "refunds", "creator-data", "pay"] as const;
 /** Creator portal (Stage 2): /creator and its pages, the claim-link landing page and the platform sign-in return. */
-export const CREATOR_PAGES = ["onboarding", "claim", "profile", "rates", "demographics", "portfolio", "messages", "settings", "oauth/callback", "orders", "payouts"] as const;
+export const CREATOR_PAGES = ["onboarding", "claim", "profile", "rates", "demographics", "portfolio", "messages", "settings", "oauth/callback", "orders", "payouts", "accounts", "payments"] as const;
 export const DASHBOARD_PAGES = ["overview", "search", "lists", "campaigns", "messages", "billing", "settings", "support", "approach", "orders"] as const;
 export const STAFF_PAGES = ["overview", "users", "subscriptions", "tickets", "scans", "checks", "reports", "claims", "demographics", "conduct", "staff", "trials", "stats", "activity", "outreach", "rates", "inbox", "emails", "settings", "reset", "escrow", "payouts", "disputes", "reviews", "policy"] as const;
 

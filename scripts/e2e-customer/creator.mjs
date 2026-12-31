@@ -126,8 +126,8 @@ try {
   const f = await axeFindings(p);
   check("a11y", "creator sign-up: no serious or critical WCAG 2.2 A/AA issues", f.length === 0, f.join(" | "));
   await p.goto(`${APP}/login`);
-  // One role per account (30 Dec): signing in asks for no brand/creator choice; the server says which side the account is.
-  check("signup", "sign-in shows no brand/creator choice", await visible(p.getByText(/Brand and creator accounts each open their own dashboard/)) && (await p.getByRole("radio", { name: "I'm a creator" }).count()) === 0);
+  // Owner, 31 Dec: sign-in offers "I'm a brand / I'm a creator" again, as a preference only; the server's roles decide.
+  check("signup", "sign-in offers the brand / creator choice", await visible(p.getByText(/Brand and creator accounts each open their own dashboard/)) && await visible(p.getByRole("radiogroup", { name: "I am signing in as" }).getByRole("radio", { name: "I'm a creator" })));
 
   // ── 2. Signed in: Terms, Creator Agreement, then the instant claim with the address MUSHIN wrote to ──
   await p.evaluate(([k, v]) => localStorage.setItem(k, v), [`sb-${ref}-auth-token`, JSON.stringify(session("creator"))]);

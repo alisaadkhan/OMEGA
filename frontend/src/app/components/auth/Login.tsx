@@ -2,7 +2,8 @@ import { useState } from "react";
 import { motion } from "motion/react";
 import { ArrowRight, Clock } from "lucide-react";
 import { Button } from "../ui/button";
-import { AuthAlert, AuthShell, FormField, StaggerItem } from "./AuthShell";
+import { AuthAlert, AuthShell, FormField, RoleSwitch, StaggerItem } from "./AuthShell";
+import { readRole, saveRole, type Role } from "../creator/views";
 import { useAuth } from "../../auth/AuthContext";
 import { takeSessionExpired } from "../../api/session";
 import { humanCheckLabel, useHumanCheckSlot, useHumanCheckState } from "../../lib/turnstile";
@@ -19,6 +20,10 @@ export function Login({ onSuccess, goSignup, goForgot }: Props) {
   const { login } = useAuth();
   const humanCheck = useHumanCheckSlot("sign_in");
   const checkLabel = humanCheckLabel(useHumanCheckState("sign_in"));
+  // Which dashboard to open (owner, 31 Dec). Only a preference: the server's roles decide, so a brand account that picks
+  // "creator" still opens the brand dashboard, and nothing here can grant a role (App.tsx afterAuth, landingSide).
+  const [role, setRole] = useState<Role>(readRole);
+  const pickRole = (r: Role) => { saveRole(r); setRole(r); };
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -66,6 +71,7 @@ export function Login({ onSuccess, goSignup, goForgot }: Props) {
       }
     >
       <div className="space-y-4">
+        <RoleSwitch role={role} onChange={pickRole} label="I am signing in as" />
         <GoogleOAuthButton />
         <div className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.12em] text-slate-500" aria-hidden="true">
           <span className="h-px flex-1 bg-slate-200" />or continue with email<span className="h-px flex-1 bg-slate-200" />

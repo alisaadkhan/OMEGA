@@ -243,10 +243,10 @@ export function CheckEmailState({ email, message, onResend, onBack, action = "re
  * Brand or creator, chosen once at sign-up: an account is one or the other (owner, 30 Dec). Signing in needs no choice;
  * the server says which side the account is. A radio group, so arrow keys move between the two and the choice is announced.
  */
-export function RoleSwitch({ role, onChange }: { role: "brand" | "creator"; onChange: (r: "brand" | "creator") => void }) {
+export function RoleSwitch({ role, onChange, label = "I am signing up as" }: { role: "brand" | "creator"; onChange: (r: "brand" | "creator") => void; label?: string }) {
   const opts = [["brand", "I'm a brand"], ["creator", "I'm a creator"]] as const;
   return (
-    <div role="radiogroup" aria-label="I am signing up as" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1"
+    <div role="radiogroup" aria-label={label} className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1"
       onKeyDown={(e) => { if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) { e.preventDefault(); onChange(role === "brand" ? "creator" : "brand"); } }}>
       {opts.map(([id, label]) => (
         <button key={id} type="button" role="radio" aria-checked={role === id} tabIndex={role === id ? 0 : -1} onClick={() => onChange(id)}
