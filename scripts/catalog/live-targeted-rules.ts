@@ -1,7 +1,7 @@
 import { isAbsolute, relative, resolve } from "node:path";
 
 /** Modes of live-targeted.ts (owner, 1 Jan 2027): each touches only the creators a manifest names. */
-export const MODES = ["youtube", "instagram", "rescore"] as const;
+export const MODES = ["youtube", "instagram", "rescore", "purge"] as const;
 export type Mode = (typeof MODES)[number];
 export const MAX_TARGETS = 200;
 /** YouTube Data API units per channel: channels.list + playlistItems.list + videos.list, 1 unit each (no search.list). */
@@ -53,4 +53,20 @@ export function apifyEstimateUsd(pricePer1000: number, n: number): number {
 /** The hard stop: a run may start only while spent + this run's own ceiling stays within the cap. */
 export function withinCap(spentUsd: number, runCeilingUsd: number, capUsd: number): boolean {
   return spentUsd + runCeilingUsd <= capUsd + 1e-9;
+}
+
+/**
+ * Local archive sweep (security review, 1 Jan): an archived response stays on disk only while its live raw_payloads row
+ * exists and is not past delete_after. A missing row means the worker purge or the eraser removed it; a past date means it
+ * is due. Either way the local copy goes, so erasure and the 30-day YouTube limit hold for files the live project cannot reach.
+ */
+export function classifyArchive(keys: readonly string[], rows: ReadonlyMap<string, Date>, now: Date): { keep: string[]; expired: string[]; orphaned: string[] } {
+  const out = { keep: [] as string[], expired: [] as string[], orphaned: [] as string[] };
+  for (const key of keys) {
+    const until = rows.get(key);
+    if (!until) out.orphaned.push(key);
+    else if (until <= now) out.expired.push(key);
+    else out.keep.push(key);
+  }
+  return out;
 }

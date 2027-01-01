@@ -10,13 +10,16 @@
  *              are not copied (the stored ones stay).
  *   rescore    the existing assessment (reassess) from each creator's latest archived response: no fetch, no Apify; AI
  *              calls are capped by --cap-usd. Reusable later for the single-blocker backlog.
+ *   purge      deletes local archived responses whose live raw_payloads row is gone (purged or erased) or past
+ *              delete_after, so erasure and the 30-day YouTube limit reach this disk too. No manifest; run after every
+ *              refresh and at least weekly. Deletes only files under the archive folder, never a database row.
  *
  *   node --env-file=.env --import tsx scripts/catalog/live-targeted.ts <mode> --manifest <outside-repo json> [--dry-run] [--cap-usd 2]
  * Manifest: { "deleteAfter": "<ISO time>", "creatorIds": ["<uuid>", ...] }. --dry-run calls no provider and writes nothing.
  */
-import { join, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { createLogger, loadWorkerConfig, readCaFile } from "@mushin/core";
 import { createDatabase, createDbProviderCallSink, createDbProviderRunStore, tlsOptions } from "@mushin/db";
@@ -24,7 +27,7 @@ import { createLlm, createProfileScraper, type Llm, type ScrapeResult } from "@m
 import postgres from "postgres";
 import { createCreatorIndexer, createEnrichmentPipeline, getEnrichmentSettings } from "../../apps/api/src/modules/creators/index";
 import { fileStorage } from "./file-storage";
-import { apifyEstimateUsd, MODES, outsideRepo, parseManifest, withinCap, YOUTUBE_UNITS_PER_CHANNEL, youtubeThumbnail, type Mode } from "./live-targeted-rules";
+import { apifyEstimateUsd, classifyArchive, MODES, outsideRepo, parseManifest, withinCap, YOUTUBE_UNITS_PER_CHANNEL, youtubeThumbnail, type Mode } from "./live-targeted-rules";
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { manifest: { type: "string" }, "dry-run": { type: "boolean", default: false }, "cap-usd": { type: "string", default: "2" } } });
 const mode = positionals[0] as Mode;
@@ -33,8 +36,10 @@ const dryRun = values["dry-run"] === true;
 const capUsd = Number(values["cap-usd"]);
 if (!(capUsd > 0 && capUsd <= 2)) throw new Error("--cap-usd must be above 0 and at most 2 (owner's approved ceiling)");
 const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
-if (!values.manifest || !outsideRepo(root, values.manifest)) throw new Error("--manifest must be a file outside the repository");
-const ids = parseManifest(JSON.parse(readFileSync(resolve(values.manifest), "utf8")), new Date());
+if (mode !== "purge" && (!values.manifest || !outsideRepo(root, values.manifest))) throw new Error("--manifest must be a file outside the repository");
+const ids = mode === "purge" ? [] : parseManifest(JSON.parse(readFileSync(resolve(values.manifest ?? ""), "utf8")), new Date());
+// The same local archive the approved live YouTube refresh uses.
+const archiveRoot = join(root, ".catalog-storage", "mushin-live-youtube-refresh");
 
 // Live target only: the approved project through its session pooler, with the server certificate verified.
 const url = process.env["DIRECT_URL"] ?? "";
@@ -67,6 +72,31 @@ const db = createDatabase(url, { max: 3, applicationName: `live-targeted-${mode}
 const ownerSql = postgres(url, { max: 2, prepare: false, ssl: tlsOptions(caPem, url), onnotice: () => {}, connection: { application_name: `live-targeted-${mode}-read` } });
 
 type Row = { id: string; canonical_url: string | null; handle: string | null; no_photo: boolean; er: number | null; bio: string | null; followers: number | null; iq: number | null; assessment: string | null; payload: boolean };
+if (mode === "purge") {
+  const bucket = join(archiveRoot, "raw-payloads");
+  const keys = (() => { try { return readdirSync(bucket, { recursive: true, withFileTypes: true }).filter((d) => d.isFile()).map((d) => relative(bucket, join(d.parentPath, d.name)).split(sep).join("/")); } catch { return []; } })();
+  const rows = new Map<string, Date>();
+  for (let i = 0; i < keys.length; i += 500) {
+    const part = keys.slice(i, i + 500);
+    for (const r of await ownerSql<{ k: string; until: Date }[]>`select storage_key k, delete_after until from platform.raw_payloads where storage_key = any(${part})`) rows.set(r.k, r.until);
+  }
+  const c = classifyArchive(keys, rows, new Date());
+  const doomed = [...c.expired, ...c.orphaned];
+  let deleted = 0;
+  if (!dryRun) {
+    for (const key of doomed) {
+      const file = resolve(bucket, key);
+      // Only inside the archive folder, at least one level below it (destructive-path rule).
+      if (!file.startsWith(resolve(bucket) + sep)) throw new Error("refusing to delete outside the archive folder");
+      rmSync(file, { force: true });
+      deleted++;
+    }
+  }
+  console.log(JSON.stringify({ mode, dryRun, files: keys.length, keep: c.keep.length, expired: c.expired.length, orphaned: c.orphaned.length, deleted }, null, 1));
+  await ownerSql.end();
+  await db.close();
+  process.exit(0);
+}
 const platform = mode === "rescore" ? null : mode;
 const state = async (): Promise<Row[]> => ownerSql<Row[]>`
   select c.id::text, p.canonical_url, p.handle, c.avatar_url is null no_photo, p.engagement_rate er, nullif(btrim(p.bio), '') bio, p.followers,
@@ -118,8 +148,7 @@ if (dryRun) {
 const started = new Date();
 const sink = createDbProviderCallSink(db);
 const enrichment = await db.withSystem((tx) => getEnrichmentSettings(tx));
-// The same local archive the approved live YouTube refresh uses, so its payload purge covers these too.
-const storage = fileStorage(join(root, ".catalog-storage", "mushin-live-youtube-refresh"));
+const storage = fileStorage(archiveRoot);
 const seen: { thumbnail: string | null } = { thumbnail: null };
 const noDownload = async (input: string | URL | Request) => { seen.thumbnail = youtubeThumbnail(String(input instanceof Request ? input.url : input)); return new Response(null, { status: 403 }); };
 let runsAllowed = mode === "instagram" ? targets.length : 0;

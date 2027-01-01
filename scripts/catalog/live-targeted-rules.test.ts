@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apifyEstimateUsd, MAX_TARGETS, outsideRepo, parseManifest, withinCap, youtubeThumbnail } from "./live-targeted-rules";
+import { apifyEstimateUsd, classifyArchive, MAX_TARGETS, outsideRepo, parseManifest, withinCap, youtubeThumbnail } from "./live-targeted-rules";
 
 const id = "3f2b8c1e-9a4d-4c6b-8e21-0a1b2c3d4e5f";
 const now = new Date("2027-01-01T12:00:00Z");
@@ -32,5 +32,10 @@ describe("live-targeted rules", () => {
     expect(withinCap(1.8, 0.25, 2)).toBe(false);
     expect(withinCap(0.2, 0.25, 2)).toBe(true);
     expect(withinCap(1.75, 0.25, 2)).toBe(true);
+  });
+
+  it("deletes a local archived response once its live row is gone or due, and keeps the rest", () => {
+    const rows = new Map([["a", new Date("2027-01-20T00:00:00Z")], ["b", new Date("2026-12-01T00:00:00Z")]]);
+    expect(classifyArchive(["a", "b", "c"], rows, now)).toEqual({ keep: ["a"], expired: ["b"], orphaned: ["c"] });
   });
 });
