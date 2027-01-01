@@ -72,7 +72,7 @@ export function useDiscoveryKeys(focusSearch: () => void, openAi: () => void) {
 const NOT_IN_SEARCH: Record<string, string> = {
   email: "no contact email found yet",
   niche: "its niche is not worked out yet",
-  location: "its location is not confirmed yet",
+  location: "it is not confirmed as based in Pakistan (or Pakistani abroad) yet",
   account_type: "waiting for a check that it is a personal creator account",
   followers: "followers not measured yet",
 };

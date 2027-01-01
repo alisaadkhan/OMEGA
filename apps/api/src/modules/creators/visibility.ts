@@ -24,17 +24,23 @@ export type SearchEligibilityInput = {
   accountTypeConfidence: string | null;
   organisation: boolean;
   hasEmail: boolean;
-  profiles: readonly { followers: number | null; country?: string | null; countryStatus?: string | null }[];
+  profiles: readonly { followers: number | null; country?: string | null; countryStatus?: string | null; diaspora?: boolean | null }[];
 };
 
+/**
+ * Pakistan only, with the Pakistani diaspora kept (owner, 1 Jan; diaspora 4 Nov): the creator's own country is Pakistan,
+ * or a profile's country decision is Pakistan, or a profile abroad states Pakistani identity (0081). A creator in another
+ * country is not shown in customer search. Mirrored by platform.creator_is_search_eligible (0166).
+ */
+export function isPakistanLinked(value: Pick<SearchEligibilityInput, "country" | "countrySource" | "profiles">): boolean {
+  return (value.country?.trim().toUpperCase() === "PK" && !!value.countrySource) ||
+    value.profiles.some((profile) => profile.countryStatus === "pakistan" || (profile.countryStatus === "foreign" && profile.diaspora === true));
+}
+
 export function isSearchEligible(value: SearchEligibilityInput): boolean {
-  const creatorHasLocation = !!value.country?.trim() && value.country.trim().toLowerCase() !== "unknown" && !!value.countrySource;
-  const profileHasLocation = value.profiles.some((profile) =>
-    !!profile.country?.trim() && profile.country.trim().toLowerCase() !== "unknown" && ["pakistan", "foreign"].includes(profile.countryStatus ?? ""),
-  );
   return value.status === "active" && value.hasEmail &&
     !!value.niche?.trim() && value.niche.trim().toLowerCase() !== "unknown" &&
-    (creatorHasLocation || profileHasLocation) &&
+    isPakistanLinked(value) &&
     value.accountType === "INDIVIDUAL_CREATOR" && ["medium", "high"].includes(value.accountTypeConfidence ?? "") && !value.organisation &&
     value.profiles.some((profile) => profile.followers !== null && profile.followers > 0);
 }

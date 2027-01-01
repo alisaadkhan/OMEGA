@@ -19,9 +19,19 @@ describe("isSearchEligible", () => {
     expect(isSearchEligible({ ...eligible, profiles: [{ followers: 1_000 }] })).toBe(true);
   });
 
-  it("accepts verified country evidence recorded on a platform profile", () => {
-    expect(isSearchEligible({ ...eligible, country: null, countrySource: null, profiles: [{ followers: 900, country: "AE", countryStatus: "foreign" }] })).toBe(true);
+  it("accepts Pakistan evidence recorded on a platform profile", () => {
+    expect(isSearchEligible({ ...eligible, country: null, countrySource: null, profiles: [{ followers: 900, country: "PK", countryStatus: "pakistan" }] })).toBe(true);
     expect(isSearchEligible({ ...eligible, country: null, countrySource: null, profiles: [{ followers: 900, country: null, countryStatus: "unknown" }] })).toBe(false);
+  });
+
+  it("shows Pakistan only, keeping the Pakistani diaspora (owner, 1 Jan)", () => {
+    const abroad = { ...eligible, country: null, countrySource: null };
+    expect(isSearchEligible({ ...abroad, profiles: [{ followers: 900, country: "AE", countryStatus: "foreign", diaspora: true }] })).toBe(true);
+    expect(isSearchEligible({ ...abroad, profiles: [{ followers: 900, country: "AE", countryStatus: "foreign", diaspora: false }] })).toBe(false);
+    expect(isSearchEligible({ ...abroad, profiles: [{ followers: 900, country: "IN", countryStatus: "foreign" }] })).toBe(false);
+    expect(isSearchEligible({ ...eligible, country: "GB", countrySource: "creator_stated" })).toBe(false);
+    expect(isSearchEligible({ ...eligible, country: "pk" })).toBe(true);
+    expect(isSearchEligible({ ...abroad, profiles: [{ followers: 900, countryStatus: "conflicting" }] })).toBe(false);
   });
 
   it.each([

@@ -156,8 +156,8 @@ export function createUploadService(deps: UploadDeps) {
           array_remove(array[
             case when not coalesce((platform.creator_contact_summary(c.id)->>'hasEmail')::boolean, false) then 'email' end,
             case when nullif(btrim(c.niche_main), '') is null or lower(btrim(c.niche_main)) = 'unknown' then 'niche' end,
-            case when not ((nullif(btrim(c.country), '') is not null and lower(btrim(c.country)) <> 'unknown' and c.country_source is not null)
-              or exists (select 1 from gcp.creator_profiles lp where lp.creator_id = c.id and nullif(btrim(lp.country), '') is not null and lower(btrim(lp.country)) <> 'unknown' and lp.country_status in ('pakistan', 'foreign'))) then 'location' end,
+            case when not ((upper(btrim(c.country)) = 'PK' and c.country_source is not null)
+              or exists (select 1 from gcp.creator_profiles lp where lp.creator_id = c.id and (lp.country_status = 'pakistan' or (lp.country_status = 'foreign' and lp.pakistani_diaspora)))) then 'location' end,
             case when c.account_type is distinct from 'INDIVIDUAL_CREATOR' or c.account_type_confidence not in ('medium', 'high') or c.account_type_confidence is null
               or (c.organisation_category is not null and c.organisation_override_by_staff_id is null) then 'account_type' end,
             case when not exists (select 1 from gcp.creator_profiles fp where fp.creator_id = c.id and fp.followers > 0) then 'followers' end

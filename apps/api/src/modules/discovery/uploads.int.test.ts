@@ -95,6 +95,26 @@ describe("creator uploads", () => {
     expect(by.get(ready)?.notInSearch).not.toContain("email");
   });
 
+  it("keeps creators based in other countries out of general search, but keeps the Pakistani diaspora (0166, 1 Jan)", async () => {
+    const c = await customer();
+    const svc = createUploadService({ db, billing });
+    const pk = await addCreator(db, { displayName: "Lahore Cook", contacts: fixtureEmail(), profiles: [{ platform: "instagram", handle: "lahore_cook" }] });
+    const foreign = await addCreator(db, { displayName: "Delhi Cook", contacts: fixtureEmail(), profiles: [{ platform: "instagram", handle: "delhi_cook", bio: "Home cook in Delhi" }] });
+    const abroad = await addCreator(db, { displayName: "Dubai Cook", contacts: fixtureEmail(), profiles: [{ platform: "instagram", handle: "dubai_cook", bio: "Proud Pakistani in Dubai" }] });
+    await ownerQuery(`update gcp.creators set country = null, country_source = null where id in ('${foreign}', '${abroad}')`);
+    await ownerQuery(`update gcp.creator_profiles set country_status = 'foreign', country = 'IN', country_source = 'creator_stated' where creator_id = '${foreign}'`);
+    await ownerQuery(`update gcp.creator_profiles set country_status = 'foreign', country = 'AE', country_source = 'creator_stated' where creator_id = '${abroad}'`);
+    const gate = async (id: string) => (await ownerQuery<{ ok: boolean }>(`select platform.creator_is_search_eligible('${id}') ok`))[0]?.ok;
+    const inPk = await gate(pk);
+    expect(await gate(foreign)).toBe(false);
+    expect(await gate(abroad)).toBe(inPk);
+    await svc.upload(c, { lines: ["delhi_cook", "dubai_cook"], platform: "instagram", confirmedCostEach: 20 });
+    const by = new Map((await svc.mine(c)).creators.map((x) => [x.id, x]));
+    expect(by.get(foreign)?.notInSearch).toContain("location");
+    expect(by.get(abroad)?.notInSearch).not.toContain("location");
+    expect(inPk).toBe(true);
+  });
+
   it("holds the price for a new creator, fetches and checks it, then charges it and shows it; a changed price is refused", async () => {
     const c = await customer();
     const svc = createUploadService({ db, billing });

@@ -50,7 +50,7 @@ export function documentAt(r: IndexRow, now: Date): CreatorDocument {
     has_contact: r.hasContact,
     has_email: r.hasEmail,
     has_phone: r.hasPhone,
-    search_eligible: isSearchEligible({ status: r.status, niche: r.nicheMain, country: r.country, countrySource: r.countrySource, accountType: r.accountType, accountTypeConfidence: r.accountTypeConfidence, organisation: r.organisation, hasEmail: r.hasEmail, profiles: r.profiles.map((p) => ({ followers: p.followers, country: p.country?.code, countryStatus: p.country?.status })) }),
+    search_eligible: isSearchEligible({ status: r.status, niche: r.nicheMain, country: r.country, countrySource: r.countrySource, accountType: r.accountType, accountTypeConfidence: r.accountTypeConfidence, organisation: r.organisation, hasEmail: r.hasEmail, profiles: r.profiles.map((p) => ({ followers: p.followers, country: p.country?.code, countryStatus: p.country?.status, diaspora: p.country?.diaspora })) }),
     search_qualifying_platforms: searchQualifyingPlatforms,
     // No source currently supplies creator audience analytics; omit legacy LLM-derived demographic guesses.
     audience_countries: [],
