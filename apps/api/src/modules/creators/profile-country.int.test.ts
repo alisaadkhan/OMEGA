@@ -64,7 +64,8 @@ describe("Pakistan-only catalogue (CTY)", () => {
     expect((await profileCountry(abroad))[0]).toMatchObject({ country: "AE", country_status: "foreign" });
     expect((await profileCountry(unknown))[0]).toMatchObject({ country: null, country_status: "unknown" });
     expect((await profileCountry(conflict))[0]).toMatchObject({ country: null, country_status: "conflicting" });
-    expect(await search(await customer(), "food")).toEqual(["Dubai Food Abroad", "Lahore Food Stated"]);
+    // Pakistan-only search (owner, 1 Jan 2027; 0166): a creator based abroad is stored with its country, not shown.
+    expect(await search(await customer(), "food")).toEqual(["Lahore Food Stated"]);
     const reasons = await ownerQuery<{ creator_id: string; eligibility_reasons: string[] }>(`select creator_id, eligibility_reasons from gcp.creator_search_documents where creator_id in ('${abroad}', '${unknown}', '${conflict}')`);
     expect(Object.fromEntries(reasons.map((r) => [r.creator_id, r.eligibility_reasons]))).toEqual({ [abroad]: ["country_not_pakistan"], [unknown]: ["country_unknown"], [conflict]: ["country_conflicting"] });
   });
@@ -79,12 +80,15 @@ describe("Pakistan-only catalogue (CTY)", () => {
     }
   });
 
-  it("CTY-I03 exposes verified foreign locations and applies country filters to the indexed location", async () => {
+  it("CTY-I03 keeps creators based abroad out of search under every filter, but shows the Pakistani diaspora (0166)", async () => {
     await bioCreator("Dubai Food Abroad", "Food vlogger based in Dubai, UAE");
+    const diaspora = await bioCreator("Dubai Food Diaspora", "Proud Pakistani food vlogger based in Dubai, UAE");
+    expect((await profileCountry(diaspora))[0]).toMatchObject({ country: "AE", country_status: "foreign" });
     const c = await customer();
     for (const filters of [{}, { creatorCountry: "AE" }, { platform: "instagram" }, { niches: ["Food"] }, { followersMin: 10_000 }])
-      expect(await search(c, "Dubai Food Abroad", filters)).toEqual(["Dubai Food Abroad"]);
-    expect(await search(c, "Dubai Food Abroad", { creatorCountry: "PK" })).toEqual([]);
+      expect(await search(c, "Dubai Food Abroad", filters)).not.toContain("Dubai Food Abroad");
+    expect(await search(c, "Dubai Food Diaspora")).toEqual(["Dubai Food Diaspora"]);
+    expect(await search(c, "Dubai Food Diaspora", { creatorCountry: "AE" })).toEqual(["Dubai Food Diaspora"]);
   });
 
   it("CTY-I04 retains per-profile country evidence while the creator search gate requires a recorded location", async () => {
