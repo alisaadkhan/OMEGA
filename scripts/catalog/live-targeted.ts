@@ -17,9 +17,9 @@
  *   node --env-file=.env --import tsx scripts/catalog/live-targeted.ts <mode> --manifest <outside-repo json> [--dry-run] [--cap-usd 2]
  * Manifest: { "deleteAfter": "<ISO time>", "creatorIds": ["<uuid>", ...] }. --dry-run calls no provider and writes nothing.
  */
-import { join, relative, resolve, sep } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readdirSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { createLogger, loadWorkerConfig, readCaFile } from "@mushin/core";
 import { createDatabase, createDbProviderCallSink, createDbProviderRunStore, tlsOptions } from "@mushin/db";
@@ -27,7 +27,7 @@ import { createLlm, createProfileScraper, type Llm, type ScrapeResult } from "@m
 import postgres from "postgres";
 import { createCreatorIndexer, createEnrichmentPipeline, getEnrichmentSettings } from "../../apps/api/src/modules/creators/index";
 import { fileStorage } from "./file-storage";
-import { apifyEstimateUsd, classifyArchive, MODES, outsideRepo, parseManifest, withinCap, YOUTUBE_UNITS_PER_CHANNEL, youtubeThumbnail, type Mode } from "./live-targeted-rules";
+import { apifyEstimateUsd, archiveKeys, classifyArchive, MODES, outsideRepo, parseManifest, withinCap, YOUTUBE_UNITS_PER_CHANNEL, youtubeThumbnail, type Mode } from "./live-targeted-rules";
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { manifest: { type: "string" }, "dry-run": { type: "boolean", default: false }, "cap-usd": { type: "string", default: "2" } } });
 const mode = positionals[0] as Mode;
@@ -74,11 +74,7 @@ const ownerSql = postgres(url, { max: 2, prepare: false, ssl: tlsOptions(caPem, 
 type Row = { id: string; canonical_url: string | null; handle: string | null; no_photo: boolean; er: number | null; bio: string | null; followers: number | null; iq: number | null; assessment: string | null; payload: boolean };
 if (mode === "purge") {
   const bucket = join(archiveRoot, "raw-payloads");
-  const keys = (() => { try { return readdirSync(bucket, { recursive: true, withFileTypes: true }).filter((d) => d.isFile()).map((d) => relative(bucket, join(d.parentPath, d.name)).split(sep).join("/")); } catch (err) {
-    // Only a missing archive folder is empty; any other read error fails the sweep rather than reporting it clean.
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw err;
-  } })();
+  const keys = archiveKeys(bucket);
   const rows = new Map<string, Date>();
   for (let i = 0; i < keys.length; i += 500) {
     const part = keys.slice(i, i + 500);

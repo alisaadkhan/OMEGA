@@ -387,7 +387,9 @@ export function loadWorkerConfig(env: Env): WorkerConfig {
       instagramActor: v.APIFY_INSTAGRAM_ACTOR_ID,
       // Re-pinned 2026-11-14: the publishers removed 0.0.634 and 0.99.2065 (Apify answered 403 build-not-found). The new
       // builds were checked on live profiles (sajalaly; jannatmirza, ghanaaliraza, tastebykamal) through the full pipeline.
-      instagramBuild: v.APIFY_INSTAGRAM_BUILD ?? (v.APIFY_INSTAGRAM_ACTOR_ID === "apify/instagram-profile-scraper" ? "0.0.689" : null),
+      // Instagram re-pinned 2027-01-01: 0.0.689 was removed too; 0.0.739 (the actor's "latest" tag) refreshed 2 live
+      // profiles through the full pipeline. APIFY_INSTAGRAM_BUILD still overrides it.
+      instagramBuild: v.APIFY_INSTAGRAM_BUILD ?? (v.APIFY_INSTAGRAM_ACTOR_ID === "apify/instagram-profile-scraper" ? "0.0.739" : null),
       tiktokActor: v.APIFY_TIKTOK_ACTOR_ID,
       tiktokBuild: v.APIFY_TIKTOK_BUILD ?? (v.APIFY_TIKTOK_ACTOR_ID === "clockworks/tiktok-profile-scraper" ? "0.0.522" : null),
       instagramPostActor: v.APIFY_INSTAGRAM_POST_ACTOR_ID === "off" ? null : v.APIFY_INSTAGRAM_POST_ACTOR_ID,

@@ -349,7 +349,7 @@ describe("scraping and storage settings (worker only)", () => {
       apifyToken: "apify",
       apifyTokens: ["apify"],
       instagramActor: "apify/instagram-profile-scraper",
-      instagramBuild: "0.0.689",
+      instagramBuild: "0.0.739",
       tiktokActor: "clockworks/tiktok-profile-scraper",
       tiktokBuild: "0.0.522",
       instagramPostActor: "apify/instagram-scraper",

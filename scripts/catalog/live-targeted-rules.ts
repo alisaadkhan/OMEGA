@@ -1,4 +1,5 @@
-import { isAbsolute, relative, resolve } from "node:path";
+import { readdirSync } from "node:fs";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 /** Modes of live-targeted.ts (owner, 1 Jan 2027): each touches only the creators a manifest names. */
 export const MODES = ["youtube", "instagram", "rescore", "purge"] as const;
@@ -69,4 +70,18 @@ export function classifyArchive(keys: readonly string[], rows: ReadonlyMap<strin
     else out.keep.push(key);
   }
   return out;
+}
+
+/**
+ * Every file under the archive bucket, as storage keys ("instagram/2027/01/<id>.json"). Fails closed: only a missing
+ * folder (ENOENT, nothing archived yet) is empty; any other read error throws, so an incomplete sweep exits non-zero
+ * instead of reporting a clean archive (security review, 1 Jan).
+ */
+export function archiveKeys(bucket: string, read: typeof readdirSync = readdirSync): string[] {
+  try {
+    return read(bucket, { recursive: true, withFileTypes: true }).filter((d) => d.isFile()).map((d) => relative(bucket, join(d.parentPath, d.name)).split(sep).join("/"));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw err;
+  }
 }
