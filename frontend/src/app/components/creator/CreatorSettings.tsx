@@ -6,7 +6,7 @@ import { useRequestDeletion, useUpdateCreatorAccount } from "../../api/creator";
 import { useAuth } from "../../auth/AuthContext";
 import { supabase } from "../../lib/supabase";
 import { Toggle } from "../../ui/kit";
-import { BTN_PRIMARY, BTN_QUIET, Dialog, Note, errorText } from "./parts";
+import { BTN_PRIMARY, BTN_QUIET, Dialog, Note, errorText, ErrorNote } from "./parts";
 import { PageHead } from "./Shell";
 import { Card, Pill } from "./ui";
 
@@ -119,13 +119,13 @@ export function CreatorSettings({ studio }: { studio: CreatorStudio }) {
                 </div>
               ))}
             </div>
-            {update.error && <div className="mt-3"><Note tone="error">{errorText(update.error)}</Note></div>}
+            {update.error && <div className="mt-3"><ErrorNote error={update.error} /></div>}
           </Block>
           <Block id="privacy-account" title="Privacy & Account" sub="Your claims and published profile are removed after MUSHIN reviews the request. Deals still open must be settled first.">
             {a.deletionRequestedAt ? <Note tone="info">Requested on {when(a.deletionRequestedAt)}. MUSHIN reviews it, then removes your creator data.</Note> : (
               <button type="button" onClick={() => setConfirming(true)} className={`${BTN_QUIET} text-rose-700 hover:bg-rose-50`}><ShieldAlert className="h-4 w-4" aria-hidden />Request deletion</button>
             )}
-            {deletion.error && <div className="mt-3"><Note tone="error">{errorText(deletion.error)}</Note></div>}
+            {deletion.error && <div className="mt-3"><ErrorNote error={deletion.error} /></div>}
           </Block>
         </div>
       </div>

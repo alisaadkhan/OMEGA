@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { ArrowRight, CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
 import { removalReceivedSchema } from "@mushin/contracts";
-import { readApiResponse } from "../../api/http";
+import { ApiError, readApiResponse } from "../../api/http";
+import { ErrorNote, useRetryWait } from "../creator/parts";
 import { humanToken, useHumanCheckSlot } from "../../lib/turnstile";
 import { PlatformIcon } from "../dashboard/PlatformIcon";
 
@@ -33,7 +34,9 @@ export function RemoveMyData({ onExit }: { onExit: () => void }) {
   const [website, setWebsite] = useState(""); // bot trap, hidden from people
   const humanCheck = useHumanCheckSlot("remove_my_data");
   const [state, setState] = useState<"form" | "sending" | "done">("form");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const wait = useRetryWait(error);
+  const limited = error instanceof ApiError && error.code === "RATE_LIMITED";
   const active = new Set(urls.map(platformOf).filter(Boolean));
   const reason = [choice, details.trim()].filter(Boolean).join(": ").slice(0, 500);
 
@@ -51,7 +54,8 @@ export function RemoveMyData({ onExit }: { onExit: () => void }) {
       setState("done");
       window.scrollTo(0, 0);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+      // A dropped connection reads "Failed to fetch" in the browser: say it plainly instead.
+      setError(err instanceof ApiError ? err : new Error("Can't reach MUSHIN right now. Check your connection and try again."));
       setState("form");
     }
   }
@@ -88,10 +92,11 @@ export function RemoveMyData({ onExit }: { onExit: () => void }) {
                   {PLATFORMS.map(([id, name]) => <li key={id} className={`flex items-center gap-1.5 text-[11px] font-semibold transition-opacity duration-150 ${active.size === 0 || active.has(id) ? "opacity-100" : "opacity-35"}`}><span className="flex h-7 w-7 items-center justify-center rounded-full bg-white ring-1 ring-[#E2E8F0]"><PlatformIcon platform={id} /></span>{name}</li>)}
                 </ul>
               </div>
-              {error && (
+              {limited && <div className="mb-6"><ErrorNote error={error} /></div>}
+              {!!error && !limited && (
                 <div role="alert" className="pop-in mb-6 rounded-xl border border-rose-200 bg-rose-50 p-4">
                   <p className="text-[14px] font-semibold text-rose-900">We couldn't send your request</p>
-                  <p className="mt-0.5 text-[13px] text-rose-800">{error} Your details are still here.</p>
+                  <p className="mt-0.5 text-[13px] text-rose-800">{error instanceof Error ? error.message : "Something went wrong. Please try again."} Your details are still here.</p>
                   <button type="button" onClick={() => void submit()} disabled={!confirm} className="press mt-2 inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#0A0F24] hover:bg-[#F8FAFC]"><RefreshCw className="h-3.5 w-3.5" aria-hidden />Try again</button>
                 </div>
               )}
@@ -118,7 +123,7 @@ export function RemoveMyData({ onExit }: { onExit: () => void }) {
                   I am this creator, or I am authorised to act for them.
                 </label>
                 <div ref={humanCheck} className="w-full empty:hidden" />
-                <button type="submit" disabled={state === "sending" || !confirm || !urls[0]?.trim() || !email.trim()} className="press flex w-full items-center justify-center gap-2 rounded-xl bg-[#0A0F24] px-4 py-3 text-[14px] font-semibold text-white hover:bg-[#151e42] disabled:opacity-50">
+                <button type="submit" disabled={state === "sending" || wait > 0 || !confirm || !urls[0]?.trim() || !email.trim()} className="press flex w-full items-center justify-center gap-2 rounded-xl bg-[#0A0F24] px-4 py-3 text-[14px] font-semibold text-white hover:bg-[#151e42] disabled:opacity-50">
                   {state === "sending" ? "Sending…" : <>Send removal request<ArrowRight className="h-4 w-4" aria-hidden /></>}
                 </button>
                 <p className="text-center text-[13px] text-[#475569]">Your profile is hidden from brands while we review it.</p>

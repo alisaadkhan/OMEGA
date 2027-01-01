@@ -43,3 +43,18 @@ export function perViewLevel(rate: number): Level {
 
 /** The IQ pill's star colour (owner's 31 Dec Discovery design): emerald 90+, cyan 75+, amber 55+, coral below. */
 export const iqStarColor = (iq: number): string => (iq >= 90 ? "#34D399" : iq >= 75 ? "#06B6D4" : iq >= 55 ? "#FBBF24" : "#F87171");
+
+/**
+ * A niche pill's own tint (31 Dec): Gaming indigo, Beauty pink, Tech sky, Fashion purple, Food amber, Fitness green,
+ * everything else slate. All pairs meet WCAG AA for small bold text.
+ */
+export function nicheTone(niche: string): string {
+  const n = niche.toLowerCase();
+  if (/gam|esport|pubg/.test(n)) return "bg-[#EEF2FF] text-[#4338CA]";
+  if (/skin|beauty|make ?up|cosmetic/.test(n)) return "bg-[#FDF2F8] text-[#BE185D]";
+  if (/tech|gadget|software|mobile/.test(n)) return "bg-[#F0F9FF] text-[#0369A1]";
+  if (/fashion|style|cloth|bridal/.test(n)) return "bg-[#FAF5FF] text-[#7E22CE]";
+  if (/food|cook|recipe|restaurant/.test(n)) return "bg-[#FFFBEB] text-[#B45309]";
+  if (/fit|gym|health|sport|wellness/.test(n)) return "bg-[#ECFDF5] text-[#065F46]";
+  return "bg-[#F1F5F9] text-[#334155]";
+}

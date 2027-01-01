@@ -386,7 +386,8 @@ if (phase === "main") {
   // Owner, 30 Nov: cards no longer print "Matched: ..." (the API still returns matchedOn for ranking).
   check("search", "result cards show no 'Matched:' line", !/Matched: /.test(t));
   // 31 Dec Discovery design: Confirmed / Unclaimed on every card, no size tier, "Approachable" or "Primary niche:" prefix.
-  check("search", "cards say Confirmed or Unclaimed and drop the old size, Approachable and niche-prefix labels", /Confirmed|Unclaimed/.test(t) && !/Approachable|Primary niche:|Celebrity \/ Mega|\bmid tier\b|\bmacro\b|\bmicro\b/i.test(t));
+  // 1 Jan: no "Unclaimed" label any more (the API still says claimed true/false for every card).
+  check("search", "cards show no Unclaimed, size, Approachable or niche-prefix labels; the API keeps claimed", !/Unclaimed|Approachable|Primary niche:|Celebrity \/ Mega|\bmid tier\b|\bmacro\b|\bmicro\b/i.test(t) && apiFood.results.every((r) => typeof r.claimed === "boolean"));
   check("search", "the result line says “Showing N creators”", /Showing \d+ creators?/.test(await p.getByTestId("result-count").first().innerText().catch(() => "")));
   check("search", "every card has an IQ pill (a score, or “IQ —”)", (await p.getByTestId("iq-pill").count()) >= apiFood.results.length, `${await p.getByTestId("iq-pill").count()} pills, ${apiFood.results.length} cards`);
   check("search", "the API lists each card's own platform profiles (no invented figures)", apiFood.results.every((r) => Array.isArray(r.platforms) && r.platforms.every((x) => typeof x.handle === "string" && (x.followers === null || Number.isInteger(x.followers)))));
@@ -766,6 +767,12 @@ this is not a creator!!`);
     await mine.getByText(FX.hiddenName).first().waitFor({ timeout: 20000 }).catch(() => {});
     const spent = Number(sql(`select coalesce(sum(amount), 0) from wp.credit_ledger where workspace_id = '${ws}' and action = 'upload_creator' and kind = 'spend'`)) - before;
     check("uploads", "Upload creators charges 200 credits for a creator MUSHIN has, refuses a bad line for free, and shows the creator under My uploads", /Upload for 200 credits/.test(label) && Math.abs(spent) === 200 && await mine.getByText(FX.hiddenName).first().isVisible().catch(() => false), `button "${label}" spent ${spent}`);
+    await p.getByRole("button", { name: /Back|Search & Discovery/ }).first().click().catch(() => {});
+    await nav(p, "Search & Discovery").catch(() => {});
+    const status = p.getByTestId("added-status").first();
+    await status.waitFor({ timeout: 15000 }).catch(() => {});
+    const statusText = await status.innerText().catch(() => "");
+    check("uploads", "Recently added says whether the added creator is in search yet (Added to search / Needs review with why)", /Added to search|Needs review/.test(statusText), statusText);
   }
 
   // ── 9. Support ──

@@ -6,7 +6,7 @@ import { useDeals } from "../../api/escrow";
 import { rupees } from "../orders/deal-copy";
 import { RatingBadge } from "../orders/Reviews";
 import { Workroom } from "../orders/Workroom";
-import { Note, errorText } from "./parts";
+import { Note, ErrorNote } from "./parts";
 import { Thread } from "./PortalInbox";
 import { PageHead } from "./Shell";
 import { Card, DealPill, Monogram, Pill, ago, isActiveDeal } from "./ui";
@@ -69,7 +69,7 @@ export function DealsInbox({ studio, view, id, go }: { studio: CreatorStudio; vi
             {studio.unreadMessages > 0 && <span className="text-[11px] font-semibold text-[#0E7490] tabular-nums">{studio.unreadMessages} unread</span>}
           </div>
           {loading ? <div className="space-y-3 p-5" role="status" aria-label="Loading">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-16 rounded-xl" />)}</div>
-            : error ? <div className="p-5"><Note tone="error">{errorText(error)}</Note></div>
+            : error ? <div className="p-5"><ErrorNote error={error} onRetry={() => { void deals.refetch(); if (messagesOpen) void threads.refetch(); }} /></div>
             : shown.length === 0 ? <p className="p-6 text-center text-[13px] text-[#475569]">{rows.length === 0 ? "No deals or messages yet. When a brand sends you an offer or a message, it shows here." : "Nothing matches."}</p>
             : (
               <ul className="flex-1 divide-y divide-[#E2E8F0] overflow-y-auto">

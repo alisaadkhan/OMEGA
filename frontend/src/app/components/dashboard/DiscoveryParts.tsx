@@ -69,6 +69,27 @@ export function useDiscoveryKeys(focusSearch: () => void, openAi: () => void) {
  * "Recently added" (owner's Discovery mockup, 31 Dec): the newest creators this workspace added by link (Upload
  * creators), with the ones still being checked. A profile MUSHIN could not find says so; nothing is invented for it.
  */
+const NOT_IN_SEARCH: Record<string, string> = {
+  email: "no contact email found yet",
+  niche: "its niche is not worked out yet",
+  location: "its location is not confirmed yet",
+  account_type: "waiting for a check that it is a personal creator account",
+  followers: "followers not measured yet",
+};
+
+/** Where an added creator stands (1 Jan): in general search, or only here for now and why. Shown to the adding brand only. */
+export function AddedStatus({ inSearch, notInSearch }: { inSearch?: boolean; notInSearch?: string[] }) {
+  if (inSearch === undefined) return null;
+  if (inSearch) return <p data-testid="added-status" className="inline-flex w-fit items-center rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold text-[#047857]">Added to search</p>;
+  const why = (notInSearch ?? []).map((k) => NOT_IN_SEARCH[k]).filter(Boolean);
+  return (
+    <div data-testid="added-status" className="flex flex-col gap-1">
+      <span className="inline-flex w-fit items-center rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">Needs review</span>
+      <p className="text-[11.5px] leading-4 text-[#475569]">Only you see it here for now. It joins general search once MUSHIN has checked it{why.length ? `: ${why.join("; ")}` : ""}.</p>
+    </div>
+  );
+}
+
 export function RecentlyAdded({ data, cards, renderCard, onSeeAll, onAdd }: { data: MyUploads | undefined; cards: Creator[]; renderCard: (c: Creator, i: number) => ReactNode; onSeeAll: () => void; onAdd: () => void }) {
   if (!data || (data.cards.length === 0 && data.fetching.length === 0)) return null;
   const added = new Map(data.creators.map((c) => [c.id, c.addedAt]));
@@ -95,13 +116,21 @@ export function RecentlyAdded({ data, cards, renderCard, onSeeAll, onAdd }: { da
             <div className="flex flex-1 flex-col gap-2.5 p-4">
               <p className="truncate text-[16px] font-bold text-[#0A0F24]">{f.input}</p>
               {f.status === "fetching"
-                ? <span className="inline-flex w-fit items-center gap-1 rounded-full bg-[#ECFEFF] px-2 py-0.5 text-[11px] font-semibold text-[#0E7490]"><Loader2 aria-hidden className="h-3 w-3 animate-spin motion-reduce:animate-none" />Checking…</span>
+                ? <span className="inline-flex w-fit items-center gap-1 rounded-full bg-[#ECFEFF] px-2 py-0.5 text-[11px] font-semibold text-[#0E7490]"><Loader2 aria-hidden className="h-3 w-3 animate-spin motion-reduce:animate-none" />Checking profile…</span>
                 : <span className="inline-flex w-fit rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-semibold text-[#92400E]">Not found</span>}
-              <p className="mt-auto border-t border-[#E2E8F0] pt-3 text-[12px] text-[#475569]">{f.status === "fetching" ? "Fetching public metrics…" : "MUSHIN could not read this profile. Check the link and add it again."}</p>
+              <p className="mt-auto border-t border-[#E2E8F0] pt-3 text-[12px] text-[#475569]">{f.status === "fetching" ? "Reading its public numbers. It shows here first, and joins general search once MUSHIN has checked it." : "MUSHIN could not read this profile. Check the link and add it again."}</p>
             </div>
           </article>
         ))}
-        {shown.map((c, i) => renderCard(c, pending.length + i))}
+        {shown.map((c, i) => {
+          const meta = data.creators.find((x) => x.id === c.id);
+          return (
+            <div key={c.id} className="flex flex-col gap-2">
+              {renderCard(c, pending.length + i)}
+              <AddedStatus inSearch={meta?.inSearch} notInSearch={meta?.notInSearch} />
+            </div>
+          );
+        })}
       </div>
     </section>
   );

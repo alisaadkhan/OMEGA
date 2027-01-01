@@ -4,7 +4,7 @@ import { PROOF_MAX_BYTES, type CreatorPortalData, type CreatorRateTier, type Dem
 import { readImageFile, useCreatorOwnReviews, usePortalSaves } from "../../api/creator";
 import { RatingBadge } from "../orders/Reviews";
 import { PlatformIcon } from "../dashboard/PlatformIcon";
-import { BTN_PRIMARY, BTN_QUIET, ChipList, INPUT, Note, Section, errorText } from "./parts";
+import { BTN_PRIMARY, BTN_QUIET, ChipList, INPUT, Note, Section, errorText, ErrorNote, useRetryWait } from "./parts";
 
 /** Saved as a draft until an account is verified; then it is published (contact details hidden from brands). */
 function DraftNote({ staged, verified }: { staged: boolean; verified: boolean }) {
@@ -19,6 +19,7 @@ const label = "mb-1 block text-[13px] font-semibold text-slate-800";
 export function ProfileEditor({ data, verified, readOnly }: { data: CreatorPortalData; verified: boolean; readOnly: boolean }) {
   const f = data.profile.fields;
   const save = usePortalSaves().profile;
+  const wait = useRetryWait(save.error);
   const [bio, setBio] = useState(f.bio ?? "");
   const [languages, setLanguages] = useState(f.languages ?? []);
   const [city, setCity] = useState(f.city ?? "");
@@ -47,9 +48,9 @@ export function ProfileEditor({ data, verified, readOnly }: { data: CreatorPorta
         <ChipList label="Niches" values={niches} onChange={setNiches} max={3} placeholder="Beauty, Food…" />
         <ChipList label="Brand safety: topics you will not promote" values={brandSafety} onChange={setBrandSafety} max={12} placeholder="Gambling, alcohol…" />
         <DraftNote staged={data.profile.staged} verified={verified} />
-        {save.error && <Note tone="error">{errorText(save.error)}</Note>}
+        {save.error && <ErrorNote error={save.error} />}
         {save.isSuccess && <Note tone="ok">{verified ? "Saved and published." : "Saved as a draft."}</Note>}
-        <button type="submit" disabled={save.isPending || readOnly} className={BTN_PRIMARY}>{save.isPending ? "Saving…" : "Save profile"}</button>
+        <button type="submit" disabled={save.isPending || wait > 0 || readOnly} className={BTN_PRIMARY}>{save.isPending ? "Saving…" : "Save profile"}</button>
       </form>
     </Section>
   );
@@ -60,6 +61,7 @@ const num = (v: string) => (v.trim() === "" ? null : Math.max(0, Math.round(Numb
 
 export function RatesEditor({ data, verified, readOnly }: { data: CreatorPortalData; verified: boolean; readOnly: boolean }) {
   const save = usePortalSaves().rates;
+  const wait = useRetryWait(save.error);
   const [tiers, setTiers] = useState<CreatorRateTier[]>(data.rates.tiers.length ? data.rates.tiers : [blankTier()]);
   const set = (i: number, patch: Partial<CreatorRateTier>) => setTiers(tiers.map((t, j) => (j === i ? { ...t, ...patch } : t)));
   const ready = tiers.filter((t) => t.service.trim());
@@ -80,9 +82,9 @@ export function RatesEditor({ data, verified, readOnly }: { data: CreatorPortalD
           </fieldset>
         ))}
         <DraftNote staged={data.rates.staged} verified={verified} />
-        {save.error && <Note tone="error">{errorText(save.error)}</Note>}
+        {save.error && <ErrorNote error={save.error} />}
         {save.isSuccess && <Note tone="ok">Rates saved.</Note>}
-        <button type="button" disabled={save.isPending || readOnly} onClick={() => save.mutate(ready.map((t) => ({ ...t, service: t.service.trim() })))} className={BTN_PRIMARY}>{save.isPending ? "Saving…" : "Save rates"}</button>
+        <button type="button" disabled={save.isPending || wait > 0 || readOnly} onClick={() => save.mutate(ready.map((t) => ({ ...t, service: t.service.trim() })))} className={BTN_PRIMARY}>{save.isPending ? "Saving…" : "Save rates"}</button>
       </div>
     </Section>
   );
@@ -112,6 +114,7 @@ function AudienceCard({ item, readOnly }: { item: CreatorPortalData["demographic
     try { saves.demographicsProof.mutate({ profileId: item.profileId, image: await readImageFile(f, PROOF_MAX_BYTES) }); } catch (e) { setFileError(errorText(e)); }
   };
   const error = saves.demographics.error ?? saves.demographicsProof.error;
+  const wait = useRetryWait(error);
   return (
     <article className="space-y-4 rounded-2xl border border-slate-200 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -135,9 +138,9 @@ function AudienceCard({ item, readOnly }: { item: CreatorPortalData["demographic
         ))}
       </div>
       {over && <Note tone="error">Each group can add up to at most 100%.</Note>}
-      {(error || fileError) && <Note tone="error">{fileError ?? errorText(error)}</Note>}
+      {(error || fileError) && (fileError ? <Note tone="error">{fileError}</Note> : <ErrorNote error={error} />)}
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={over || readOnly || saves.demographics.isPending} onClick={() => saves.demographics.mutate({ profileId: item.profileId, breakdown: clean() })} className={BTN_PRIMARY}>Save audience</button>
+        <button type="button" disabled={over || readOnly || wait > 0 || saves.demographics.isPending} onClick={() => saves.demographics.mutate({ profileId: item.profileId, breakdown: clean() })} className={BTN_PRIMARY}>Save audience</button>
         <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label={`Insights screenshot for @${item.handle}`} onChange={(e) => void pick(e.target.files?.[0])} />
         <button type="button" disabled={readOnly || !item.breakdown || saves.demographicsProof.isPending || item.status === "pending_verification"} onClick={() => file.current?.click()} className={BTN_QUIET}>
           <Upload className="h-4 w-4" aria-hidden />Ask MUSHIN to check (insights screenshot)
@@ -160,6 +163,7 @@ export function DemographicsEditor({ data, readOnly }: { data: CreatorPortalData
 type Item = { title: string; url: string | null; platform: "instagram" | "tiktok" | "youtube" | "facebook" | "website" | null; description: string; position: number };
 export function PortfolioEditor({ data, verified, readOnly }: { data: CreatorPortalData; verified: boolean; readOnly: boolean }) {
   const save = usePortalSaves().portfolio;
+  const wait = useRetryWait(save.error);
   const own = data.portfolio.items.filter((i) => i.kind === "creator_added");
   const [items, setItems] = useState<Item[]>(own.map((i) => ({ title: i.title, url: i.url, platform: i.platform, description: i.description, position: i.position })));
   const set = (i: number, patch: Partial<Item>) => setItems(items.map((t, j) => (j === i ? { ...t, ...patch } : t)));
@@ -184,9 +188,9 @@ export function PortfolioEditor({ data, verified, readOnly }: { data: CreatorPor
         ))}
         {badUrl && <Note tone="error">Links must start with https://</Note>}
         <DraftNote staged={data.portfolio.staged} verified={verified} />
-        {save.error && <Note tone="error">{errorText(save.error)}</Note>}
+        {save.error && <ErrorNote error={save.error} />}
         {save.isSuccess && <Note tone="ok">Past work saved.</Note>}
-        <button type="button" disabled={save.isPending || badUrl || readOnly} onClick={() => save.mutate(items.filter((x) => x.title.trim()).map((x, n) => ({ ...x, title: x.title.trim(), position: n })))} className={BTN_PRIMARY}>{save.isPending ? "Saving…" : "Save past work"}</button>
+        <button type="button" disabled={save.isPending || wait > 0 || badUrl || readOnly} onClick={() => save.mutate(items.filter((x) => x.title.trim()).map((x, n) => ({ ...x, title: x.title.trim(), position: n })))} className={BTN_PRIMARY}>{save.isPending ? "Saving…" : "Save past work"}</button>
       </div>
     </Section>
   );
@@ -196,7 +200,7 @@ export function PortfolioEditor({ data, verified, readOnly }: { data: CreatorPor
 export function OwnReviews() {
   const q = useCreatorOwnReviews(true);
   if (q.isPending) return <div className="h-24 animate-pulse rounded-2xl bg-slate-100 motion-reduce:animate-none" aria-label="Loading reviews" />;
-  if (q.error) return <Note tone="error">{errorText(q.error) ?? "Could not load your reviews."}</Note>;
+  if (q.error) return <ErrorNote error={q.error} fallback="Could not load your reviews." onRetry={() => void q.refetch()} />;
   const { count, average, reviews } = q.data;
   return (
     <Section title="Reviews from brands" sub="Brands see these on your profile. A review shows once you have both reviewed the deal, or 14 days after it was completed." right={<RatingBadge average={average} count={count} />}>

@@ -6,7 +6,7 @@ import { useDeals, usePayouts } from "../../api/escrow";
 import { PlatformIcon } from "../dashboard/PlatformIcon";
 import { rupees } from "../orders/deal-copy";
 import { CLAIM_STATE_COPY } from "./copy";
-import { Note } from "./parts";
+import { ErrorNote, Note } from "./parts";
 import { TestModePill } from "./Shell";
 import { BTN_DARK, BTN_LIGHT, Bar, Card, DealPill, Monogram, Pill, ago, day, isActiveDeal } from "./ui";
 import type { CreatorView } from "./views";
@@ -54,6 +54,7 @@ function Balances() {
         {s && !s.liveMoney && <TestModePill />}
       </div>
       {q.isPending ? <div className="grid gap-3 md:grid-cols-3 md:gap-6">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-[124px] rounded-2xl" />)}</div>
+        : q.error ? <ErrorNote error={q.error} fallback="Could not load your balances." onRetry={() => void q.refetch()} />
         : !s ? <Note tone="info">Balances show here once you have a verified account.</Note>
         : (
           <div className="grid gap-3 md:grid-cols-3 md:gap-6">
@@ -121,7 +122,7 @@ function Deals({ go, openDeal }: { go: (v: CreatorView) => void; openDeal: (id: 
         <h2 id="deals-h" className="text-[16px] font-bold text-[#0A0F24]">Active Deals</h2>
         <button type="button" onClick={() => go("orders")} className="text-[12px] font-semibold text-[#0E7490] hover:underline">View all deals</button>
       </div>
-      {q.isPending ? <div className="skeleton h-[132px] rounded-2xl" /> : active.length === 0 ? (
+      {q.isPending ? <div className="skeleton h-[132px] rounded-2xl" /> : q.error ? <ErrorNote error={q.error} fallback="Could not load your deals." onRetry={() => void q.refetch()} /> : active.length === 0 ? (
         <Card className="p-5 text-[13px] text-[#475569]">No active deals yet. When a brand sends you an offer, it shows here.</Card>
       ) : active.map((o, i) => (
         <Card key={o.id} as="article" className="rise lift flex flex-col gap-4 p-4 sm:p-5" style={{ ["--i" as string]: 4 + i }}>

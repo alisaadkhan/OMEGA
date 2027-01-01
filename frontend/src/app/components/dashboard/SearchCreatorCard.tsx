@@ -1,7 +1,7 @@
 import { RatingBadge } from "../orders/Reviews";
 import { memo, useState } from "react";
 import { ArrowRight, Bookmark, Check, MapPin, Star } from "lucide-react";
-import { iqLevel, iqStarColor } from "../../api/levels";
+import { iqLevel, iqStarColor, nicheTone } from "../../api/levels";
 import { formatCount, initialsAvatar } from "../../api/search-mapping";
 import type { Creator } from "./CreatorProfilePanel";
 import { ReviewCreatorButton } from "./ReviewCreatorButton";
@@ -115,10 +115,9 @@ function SearchCreatorCardView({
             </span>
             <span className="mb-2 block text-xs font-medium text-slate-500">@{creator.handle}</span>
             <span className="mb-2 flex flex-wrap gap-1.5">
-              {creator.claimed
-                ? <span title="The creator claimed this profile on MUSHIN and confirmed it" className="rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-semibold text-[#047857] ring-1 ring-[#047857]/20">Confirmed</span>
-                : <span title="The creator has not claimed this profile on MUSHIN yet" className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-[#475569]">Unclaimed</span>}
-              {niche && <span className="rounded-full bg-[#ECFEFF] px-2 py-0.5 text-[10px] font-semibold text-[#0E7490]">{niche}</span>}
+              {/* Only Confirmed shows (owner, 1 Jan): an unclaimed profile carries no label; `claimed` stays in the data. */}
+              {creator.claimed && <span title="The creator claimed this profile on MUSHIN and confirmed it" className="rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-semibold text-[#047857]">Confirmed</span>}
+              {niche && <span data-testid="niche-pill" className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${nicheTone(niche)}`}>{niche}</span>}
             </span>
             <span className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
               <MapPin aria-hidden className="h-3.5 w-3.5 shrink-0 text-slate-400" />

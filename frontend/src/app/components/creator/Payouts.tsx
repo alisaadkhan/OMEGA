@@ -3,7 +3,7 @@ import { Clock, Lock, ShieldCheck } from "lucide-react";
 import { usePayoutMethod, usePayouts } from "../../api/escrow";
 import { RAILS, rupees, STATUS_COPY, timeLeft } from "../orders/deal-copy";
 import { printStatement, StatusChip, when } from "../orders/WorkroomParts";
-import { BTN_PRIMARY, BTN_QUIET, INPUT, Note, Section, errorText } from "./parts";
+import { BTN_PRIMARY, BTN_QUIET, INPUT, Note, Section, errorText, ErrorNote, useRetryWait } from "./parts";
 
 /**
  * /creator/payouts (Stage 3): what MUSHIN holds and owes the creator, where it is paid (masked), the 72-hour security
@@ -14,13 +14,14 @@ const RAIL_LABEL = Object.fromEntries(RAILS) as Record<string, string>;
 export function Payouts({ onSignInAgain }: { onSignInAgain: () => void }) {
   const q = usePayouts();
   const { add, revoke } = usePayoutMethod();
+  const wait = useRetryWait(add.error ?? revoke.error);
   const [editing, setEditing] = useState(false);
   const [rail, setRail] = useState<string>("raast");
   const [identifier, setIdentifier] = useState("");
   const [title, setTitle] = useState("");
   const s = q.data;
   if (q.isPending) return <p className="text-sm text-slate-500" role="status">Loading payouts…</p>;
-  if (q.error || !s) return <Note tone="error">{errorText(q.error) ?? "Could not load payouts."}</Note>;
+  if (q.error || !s) return <ErrorNote error={q.error} fallback="Could not load payouts." onRetry={() => void q.refetch()} />;
   const reauth = [add.error, revoke.error].some((e) => e && /sign in again/i.test(errorText(e) ?? ""));
   const m = s.method;
   const cooling = m ? timeLeft(m.cooldownUntil) : null;
@@ -74,9 +75,9 @@ export function Payouts({ onSignInAgain }: { onSignInAgain: () => void }) {
               {identifier && !validId && <p className="mt-1 text-[12px] text-rose-700">Letters and digits only, 6 to 34 characters.</p>}
             </div>
             {m && <Note tone="warn">Your current method is removed and the new one starts a 72-hour security wait. MUSHIN records the change and you will see it below.</Note>}
-            {(add.error || revoke.error) && <Note tone="error">{errorText(add.error ?? revoke.error)}{reauth && <> <button type="button" onClick={onSignInAgain} className="font-semibold underline">Sign in again</button></>}</Note>}
+            {(add.error || revoke.error) && (reauth ? <Note tone="error">{errorText(add.error ?? revoke.error)} <button type="button" onClick={onSignInAgain} className="font-semibold underline">Sign in again</button></Note> : <ErrorNote error={add.error ?? revoke.error} />)}
             <div className="flex flex-wrap gap-2">
-              <button type="submit" disabled={add.isPending || !validId || title.trim().length < 2 || !s.verifiedCreator} className={BTN_PRIMARY}>{add.isPending ? "Saving…" : "Save payout method"}</button>
+              <button type="submit" disabled={add.isPending || wait > 0 || !validId || title.trim().length < 2 || !s.verifiedCreator} className={BTN_PRIMARY}>{add.isPending ? "Saving…" : "Save payout method"}</button>
               {m && <button type="button" onClick={() => { setEditing(false); add.reset(); }} className={BTN_QUIET}>Cancel</button>}
             </div>
             <p className="flex items-start gap-1.5 text-[12px] text-slate-600"><ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />MUSHIN never asks for bank details by email or message, and never pays to details sent that way. For your safety, changing this needs a sign-in within the last {s.recentSignInMinutes} minutes.</p>

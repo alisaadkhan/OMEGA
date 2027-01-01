@@ -239,6 +239,21 @@ await p.context().close();
     }
     check("phone", "every creator page is reachable and fits at 375 px", unreachable.length === 0, unreachable.join(" | "));
     await shot(m, "creator-phone");
+    // 1 Jan: a 429 reads as a calm amber box with a live countdown, the button waits it out, nothing typed is lost.
+    await go(m, "Profile");
+    const draft = "Rate limit draft: keep me";
+    await m.getByLabel("Bio").fill(draft);
+    await m.route("**/api/v1/creator/profile", (r) => r.request().method() === "PUT"
+      ? r.fulfill({ status: 429, headers: { "content-type": "application/json", "retry-after": "30" }, body: JSON.stringify({ error: { code: "RATE_LIMITED", message: "Too many requests. Please slow down.", requestId: "e2e-429", details: { retryAfterSeconds: 30 } } }) })
+      : r.continue());
+    await m.getByRole("button", { name: "Save profile" }).click();
+    const note = m.getByTestId("rate-limit-note").first();
+    await note.waitFor({ timeout: 10000 }).catch(() => {});
+    const noteText = await note.innerText().catch(() => "");
+    const saveOff = await m.getByRole("button", { name: "Save profile" }).isDisabled().catch(() => false);
+    check("errors", "a 429 on a creator save shows the amber countdown box, disables Save and keeps the typed bio (375 px)",
+      /Too many tries right now\. Please wait \d+s and try again\./.test(noteText) && !/429|slow down|Too Many Requests/i.test(noteText) && saveOff && (await m.getByLabel("Bio").inputValue()) === draft, noteText);
+    await m.unroute("**/api/v1/creator/profile");
   } catch (err) {
     check("phone", "the phone check ran", false, err instanceof Error ? err.message.split("\n")[0] : String(err));
   }

@@ -5,7 +5,7 @@ import { createTestDatabase, createTestWorkspace, ownerQuery, resetTables } from
 import { FixtureScraper, MemoryStorage, MockLlm, MockPayments } from "@mushin/integrations";
 import { createBillingService, MemoryAccessCache } from "../billing/index";
 import { createEnrichmentPipeline, lockedForWorkspace } from "../creators/index";
-import { addCreator, TEST_KEY } from "../creators/test-fixtures";
+import { addCreator, fixtureEmail, TEST_KEY } from "../creators/test-fixtures";
 import { createDiscoveryRunner } from "./runner";
 import { createDiscoveryService } from "./service";
 import { isVisibleCreator } from "../creators/index";
@@ -77,6 +77,22 @@ describe("creator uploads", () => {
     const opened = await addCreator(db, { displayName: "Opened Only", profiles: [{ platform: "youtube", handle: "opened_only" }] });
     await ownerQuery(`insert into wp.creator_uploads (workspace_id, created_by, input, platform, canonical_url, creator_id) values ('${c.workspaceId}', '${c.userId}', 'linked account', 'youtube', 'https://youtube.com/@opened_only', '${opened}')`);
     expect((await svc.mine(c)).cards.map((x) => x.id)).toEqual([id]);
+  });
+
+  it("tells the uploader whether each added creator is in general search yet, and what keeps it out (1 Jan)", async () => {
+    const c = await customer();
+    const svc = createUploadService({ db, billing });
+    const ready = await addCreator(db, { displayName: "Ready One", contacts: fixtureEmail(), profiles: [{ platform: "instagram", handle: "ready_one" }] });
+    const noEmail = await addCreator(db, { displayName: "No Email", contacts: [], profiles: [{ platform: "instagram", handle: "no_email_one" }] });
+    await svc.upload(c, { lines: ["ready_one", "no_email_one"], platform: "instagram", confirmedCostEach: 20 });
+    const by = new Map((await svc.mine(c)).creators.map((x) => [x.id, x]));
+    const gate = async (id: string) => (await ownerQuery<{ ok: boolean }>(`select platform.creator_is_search_eligible('${id}') ok`))[0]?.ok;
+    // The status is the search gate itself, and the reasons say why not.
+    expect(by.get(ready)?.inSearch).toBe(await gate(ready));
+    expect(by.get(ready)?.notInSearch?.length === 0).toBe(by.get(ready)?.inSearch);
+    expect(by.get(noEmail)).toMatchObject({ inSearch: false });
+    expect(by.get(noEmail)?.notInSearch).toContain("email");
+    expect(by.get(ready)?.notInSearch).not.toContain("email");
   });
 
   it("holds the price for a new creator, fetches and checks it, then charges it and shows it; a changed price is refused", async () => {

@@ -14,12 +14,12 @@ const day = (v: string) => new Date(v).toLocaleDateString("en-PK", { day: "numer
 /** "4.9 ★ (12)", or "New" before the first revealed review (never 0.0). */
 export function RatingBadge({ average, count, className = "" }: { average: number | null; count: number; className?: string }) {
   if (average === null || count === 0) {
-    return <span className={`inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11.5px] font-semibold text-slate-600 ${className}`}>New</span>;
+    return <span className={`inline-flex items-center rounded-full bg-[#ECFEFF] px-2 py-0.5 text-[11.5px] font-semibold text-[#0E7490] ${className}`}>New</span>;
   }
   return (
     <span className={`inline-flex items-center gap-1 rounded-full bg-slate-50 px-2 py-0.5 text-[11.5px] font-semibold tabular-nums text-[#0A0F24] ring-1 ring-[#E2E8F0] ${className}`}
       aria-label={`Rated ${average.toFixed(1)} out of 5 from ${count} review${count === 1 ? "" : "s"}`}>
-      {average.toFixed(1)} <Star className="h-3 w-3 fill-[#F59E0B] text-[#F59E0B]" aria-hidden /> <span className="text-[#475569]">({count})</span>
+      {average.toFixed(1)} <Star className="h-3 w-3 fill-[#D97706] text-[#D97706]" aria-hidden /> <span className="text-[#475569]">({count})</span>
     </span>
   );
 }

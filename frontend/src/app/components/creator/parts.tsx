@@ -1,4 +1,5 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { ApiError } from "../../api/http";
 import { X } from "lucide-react";
 import type { ClaimStateView } from "@mushin/contracts";
 import { useModalFocus } from "../../lib/modal-focus";
@@ -92,3 +93,39 @@ export function ChipList({ label, values, onChange, max, placeholder }: { label:
 }
 
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : null);
+
+/** Seconds left before a rate-limited action may be tried again (0 when it may, or the error is not a 429). Ticks each second. */
+export function useRetryWait(error: unknown): number {
+  const at = error instanceof ApiError && error.code === "RATE_LIMITED" ? error.retryAt : null;
+  const left = () => (at === null ? 0 : Math.max(0, Math.ceil((at - Date.now()) / 1000)));
+  const [secs, setSecs] = useState(left);
+  useEffect(() => {
+    setSecs(left());
+    if (at === null) return;
+    const t = window.setInterval(() => { const n = left(); setSecs(n); if (n === 0) window.clearInterval(t); }, 1000);
+    return () => window.clearInterval(t);
+  }, [at]);
+  return secs;
+}
+
+/**
+ * Any failure on a creator page, in plain words (31 Dec): a 429 as a calm amber box with a live countdown (never an
+ * automatic retry), anything else as a red alert with Retry when the caller can retry. What was typed is never cleared.
+ */
+export function ErrorNote({ error, fallback = "Something went wrong. Please try again.", onRetry }: { error: unknown; fallback?: string; onRetry?: () => void }) {
+  const wait = useRetryWait(error);
+  if (!error) return null;
+  if (error instanceof ApiError && error.code === "RATE_LIMITED") {
+    return (
+      <div role="alert" data-testid="rate-limit-note" className="rounded-xl border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-3 text-[13px] leading-5 text-[#92400E] transition-opacity duration-100 motion-reduce:transition-none">
+        {wait > 0 ? <>Too many tries right now. Please wait <span className="font-semibold tabular-nums">{wait}s</span> and try again.</> : "You can try again now."}
+      </div>
+    );
+  }
+  return (
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-3 text-[13px] leading-5 text-[#B91C1C]">
+      <span>{errorText(error) ?? fallback}</span>
+      {onRetry && <button type="button" onClick={onRetry} className="press rounded-lg border border-[#FECACA] bg-white px-3 py-1 text-[12px] font-semibold text-[#B91C1C] hover:bg-[#FEF2F2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#06B6D4]">Retry</button>}
+    </div>
+  );
+}

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useCreatorReply, useCreatorThreads } from "../../api/creator";
 import { CreatorOffers } from "../orders/CustomOffers";
-import { BTN_PRIMARY, INPUT, Note, errorText } from "./parts";
+import { BTN_PRIMARY, INPUT, ErrorNote } from "./parts";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
@@ -36,7 +36,7 @@ export function Thread({ id, onBack }: { id: string; onBack: () => void }) {
           <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} maxLength={5000} className={INPUT} placeholder="Write your reply" />
         </label>
         <p className="text-[12px] text-slate-600">Phone numbers, emails and payment links are hidden before the brand reads your reply. Repeated sharing can lead to a warning.</p>
-        {reply.error && <Note tone="error">{errorText(reply.error)}</Note>}
+        {reply.error && <ErrorNote error={reply.error} />}
         <button type="submit" disabled={reply.isPending || !body.trim()} className={BTN_PRIMARY}>{reply.isPending ? "Sending…" : "Send reply"}</button>
       </form>
     </div>

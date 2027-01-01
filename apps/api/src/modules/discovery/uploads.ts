@@ -150,7 +150,18 @@ export function createUploadService(deps: UploadDeps) {
     return deps.db.withTenant(tenant(ctx), async (tx) => {
       const creators = await tx.execute<MyUploads["creators"][number]>(sql`
         select c.id, c.display_name "displayName", c.primary_handle handle, c.primary_platform platform, c.avatar_url "avatarUrl",
-          to_char(u.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') "addedAt"
+          to_char(u.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') "addedAt",
+          platform.creator_is_search_eligible(c.id) "inSearch",
+          -- Why it is not in general search yet (1 Jan): the search gate's own conditions, one code each.
+          array_remove(array[
+            case when not coalesce((platform.creator_contact_summary(c.id)->>'hasEmail')::boolean, false) then 'email' end,
+            case when nullif(btrim(c.niche_main), '') is null or lower(btrim(c.niche_main)) = 'unknown' then 'niche' end,
+            case when not ((nullif(btrim(c.country), '') is not null and lower(btrim(c.country)) <> 'unknown' and c.country_source is not null)
+              or exists (select 1 from gcp.creator_profiles lp where lp.creator_id = c.id and nullif(btrim(lp.country), '') is not null and lower(btrim(lp.country)) <> 'unknown' and lp.country_status in ('pakistan', 'foreign'))) then 'location' end,
+            case when c.account_type is distinct from 'INDIVIDUAL_CREATOR' or c.account_type_confidence not in ('medium', 'high') or c.account_type_confidence is null
+              or (c.organisation_category is not null and c.organisation_override_by_staff_id is null) then 'account_type' end,
+            case when not exists (select 1 from gcp.creator_profiles fp where fp.creator_id = c.id and fp.followers > 0) then 'followers' end
+          ], null) "notInSearch"
         from wp.creator_uploads u join gcp.creators c on c.id = u.creator_id
         where c.status = 'active' and not (c.is_minor and c.minor_override_by_staff_id is null) and u.input <> ${LINKED}
         order by u.created_at desc limit 200`);

@@ -33,7 +33,13 @@ export const creatorUploadResultSchema = z.object({ rows: z.array(uploadLineSche
 
 /** "My uploads" in Search: every creator this account uploaded, whatever the catalogue rules say. */
 export const myUploadsSchema = z.object({
-  creators: z.array(z.object({ id: z.string(), displayName: z.string(), handle: z.string(), platform: platform, avatarUrl: z.string().nullable(), addedAt: z.string() })),
+  creators: z.array(z.object({
+    id: z.string(), displayName: z.string(), handle: z.string(), platform: platform, avatarUrl: z.string().nullable(), addedAt: z.string(),
+    /** In general search for every brand (1 Jan): the same gate as search (platform.creator_is_search_eligible). */
+    inSearch: z.boolean().optional(),
+    /** What still keeps it out of general search, as plain codes the UI words; empty when in search. Never a contact value. */
+    notInSearch: z.array(z.enum(["email", "niche", "location", "account_type", "followers"])).optional(),
+  })),
   fetching: z.array(z.object({ input: z.string(), platform, status: z.enum(["fetching", "failed"]) })),
   // Owner, 7 Dec: "Your creators" opens as a page with the same cards as Search.
   cards: z.array(creatorCardSchema),

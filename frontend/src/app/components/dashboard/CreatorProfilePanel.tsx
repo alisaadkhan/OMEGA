@@ -9,7 +9,7 @@ import { useActiveJobs, useStartJob } from "../../api/discovery";
 import { isOpenJob, jobStatusText } from "../../api/discovery-mapping";
 import { useCreatorProfile } from "../../api/search";
 import { avatarFallback, formatCount, formatEr } from "../../api/search-mapping";
-import { iqStarColor, perViewLevel } from "../../api/levels";
+import { iqStarColor, nicheTone, perViewLevel } from "../../api/levels";
 import { EngagementScore } from "./EngagementScore";
 import { blockedReasonFor } from "../../lib/eligibility";
 import { providerActionsLockedText } from "../../lib/provider-actions";
@@ -281,7 +281,7 @@ function DetailsCard({ label, onClose, name, avatar, verified, primaryNiche, pla
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="truncate text-[18px] font-bold text-[#0A0F24]">{name}</h2>
                 {verified && <VerifiedBadge platform={platform} />}
-                {primaryNiche && <span className="rounded-full bg-[#ECFEFF] px-2 py-0.5 text-[10px] font-semibold text-[#0E7490]">{primaryNiche}</span>}
+                {primaryNiche && <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${nicheTone(primaryNiche)}`}>{primaryNiche}</span>}
                 <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700"><PlatformIcon platform={platform} className="h-3.5 w-3.5" />{PLATFORM_LABEL[platform]}</span>
               </div>
               <div className="flex items-center gap-1.5 text-sm text-slate-500">

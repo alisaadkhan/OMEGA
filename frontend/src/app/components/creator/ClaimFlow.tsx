@@ -5,7 +5,7 @@ import { readImageFile, useClaimActions, useClaimLinkPreview, useCompleteOAuth, 
 import { ApiError } from "../../api/http";
 import { PlatformIcon } from "../dashboard/PlatformIcon";
 import { Avatar } from "../../ui/kit";
-import { BTN_PRIMARY, BTN_QUIET, INPUT, LINK, Note, Section, StateChip, errorText } from "./parts";
+import { BTN_PRIMARY, BTN_QUIET, INPUT, LINK, Note, Section, StateChip, errorText, ErrorNote, useRetryWait } from "./parts";
 import { CLAIM_STATE_COPY, METHOD_COPY, REASON_COPY } from "./copy";
 import { clearClaimToken } from "./views";
 
@@ -38,6 +38,7 @@ export function AddAccount({ verified }: { verified: boolean }) {
   const [relationship, setRelationship] = useState<Relationship>("owner");
   const [relist, setRelist] = useState(false);
   const start = useStartClaim();
+  const wait = useRetryWait(start.error);
   // A link on the do-not-re-add list: its owner can ask, in so many words, to be listed again (owner, 28 Dec).
   const blocked = start.error instanceof ApiError && start.error.reason === "do_not_re_add";
   const submit = (e: React.FormEvent) => {
@@ -54,7 +55,7 @@ export function AddAccount({ verified }: { verified: boolean }) {
           <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.instagram.com/yourname" inputMode="url" autoComplete="url" maxLength={500} className={INPUT} />
         </label>
         <RelationshipChoice value={relationship} onChange={setRelationship} />
-        {start.error && <Note tone="error">{errorText(start.error)}</Note>}
+        {start.error && <ErrorNote error={start.error} />}
         {blocked && verified && relationship === "owner" && (
           <label className="flex items-start gap-2 text-[13px] text-slate-700">
             <input type="checkbox" checked={relist} onChange={(e) => setRelist(e.target.checked)} className="mt-0.5" />
@@ -62,7 +63,7 @@ export function AddAccount({ verified }: { verified: boolean }) {
           </label>
         )}
         {start.data && <Note tone={start.data.outcome === "verified" || start.data.outcome === "auto_verified" ? "ok" : "info"}>{start.data.message}</Note>}
-        <button type="submit" disabled={start.isPending || url.trim().length < 5} className={BTN_PRIMARY}>{start.isPending ? "Adding…" : "Add account"}</button>
+        <button type="submit" disabled={start.isPending || wait > 0 || url.trim().length < 5} className={BTN_PRIMARY}>{start.isPending ? "Adding…" : "Add account"}</button>
       </form>
     </Section>
   );
@@ -89,9 +90,11 @@ export function Method({ claim, method, note, option }: { claim: CreatorClaim; m
   const file = useRef<HTMLInputElement>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const copy = METHOD_COPY[method];
-  const pending = a.anchorCheck.isPending || a.code.isPending || a.bioCheck.isPending || a.screenshot.isPending || a.oauthStart.isPending;
   const result = a.anchorCheck.data ?? a.bioCheck.data ?? a.screenshot.data;
   const error = a.anchorCheck.error ?? a.code.error ?? a.bioCheck.error ?? a.screenshot.error ?? a.oauthStart.error;
+  // A 429 keeps every check button off until its countdown ends (no blind repeats).
+  const wait = useRetryWait(error);
+  const pending = a.anchorCheck.isPending || a.code.isPending || a.bioCheck.isPending || a.screenshot.isPending || a.oauthStart.isPending || wait > 0;
   const pick = async (f: File | undefined) => {
     setFileError(null);
     if (!f) return;
@@ -130,7 +133,7 @@ export function Method({ claim, method, note, option }: { claim: CreatorClaim; m
       </div>
       {a.code.data && a.code.variables === method && <div className="mt-3"><CodeBox {...a.code.data} /></div>}
       {openCode && !a.code.data && <p className="mt-2 text-[12px] text-slate-500">You have a code waiting until {new Date(openCode.expiresAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}.</p>}
-      {(error || fileError) && <div className="mt-3"><Note tone="error">{fileError ?? errorText(error)}</Note></div>}
+      {(error || fileError) && <div className="mt-3">{fileError ? <Note tone="error">{fileError}</Note> : <ErrorNote error={error} />}</div>}
       {result && <div className="mt-3"><Note tone={result.claim.state === "verified_anchor" || result.claim.state === "auto_verified_via_anchor" ? "ok" : "info"}>{result.message}</Note></div>}
     </li>
   );
@@ -186,6 +189,7 @@ const CARD = "pop-in rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-sm 
 export function ClaimLinkPage({ token, onDone }: { token: string | null; onDone: () => void }) {
   const preview = useClaimLinkPreview(token);
   const start = useStartClaim();
+  const wait = useRetryWait(start.error);
   const [relationship, setRelationship] = useState<Relationship>("owner");
   const p = preview.data;
   // Once claimed, the link is used up and its preview reloads as an error: the success view must stay (e2e, 31 Dec).
@@ -203,7 +207,7 @@ export function ClaimLinkPage({ token, onDone }: { token: string | null; onDone:
   return (
     <section className={CARD} aria-labelledby="claim-h">
       {preview.isPending && <div className="space-y-4" role="status" aria-label="Checking the link"><div className="skeleton h-6 w-40 rounded-lg" /><div className="skeleton h-8 w-3/4 rounded-lg" /><div className="skeleton h-20 rounded-xl" /></div>}
-      {preview.error && !start.data && <Note tone="error">{errorText(preview.error)}</Note>}
+      {preview.error && !start.data && <ErrorNote error={preview.error} />}
       {start.data && !p && (
         <div className="space-y-3">
           <Note tone={start.data.outcome === "verified" ? "ok" : "info"}>{start.data.message}</Note>
@@ -238,14 +242,14 @@ export function ClaimLinkPage({ token, onDone }: { token: string | null; onDone:
             </div>
           )}
           <RelationshipChoice value={relationship} onChange={setRelationship} />
-          {start.error && <Note tone="error">{errorText(start.error)}</Note>}
+          {start.error && <ErrorNote error={start.error} />}
           {start.data ? (
             <div className="space-y-3">
               <Note tone={start.data.outcome === "verified" ? "ok" : "info"}>{start.data.message}</Note>
               <button type="button" onClick={onDone} className={`${BTN_PRIMARY} w-full`}>Open my portal</button>
             </div>
           ) : (
-            <button type="button" disabled={start.isPending} onClick={() => start.mutate({ token, relationship }, { onSuccess: clearClaimToken })} className={`${BTN_PRIMARY} w-full`}>
+            <button type="button" disabled={start.isPending || wait > 0} onClick={() => start.mutate({ token, relationship }, { onSuccess: clearClaimToken })} className={`${BTN_PRIMARY} w-full`}>
               {start.isPending ? "Claiming…" : "Claim this profile"}
             </button>
           )}
@@ -275,7 +279,7 @@ export function OAuthReturn({ onDone }: { onDone: () => void }) {
     <Section title="Platform sign-in">
       {denied ? <Note tone="warn">The sign-in was cancelled. Nothing was changed; you can try again or use another method.</Note>
         : complete.isPending ? <p className="text-sm text-slate-500" role="status">Checking your account…</p>
-        : complete.error ? <Note tone="error">{errorText(complete.error)}</Note>
+        : complete.error ? <ErrorNote error={complete.error} />
         : complete.data ? <Note tone={DONE.has(complete.data.claim.state) ? "ok" : "info"}>{complete.data.message}</Note>
         : <Note tone="warn">This page is opened by the platform after you sign in there.</Note>}
       <div className="mt-4"><button type="button" onClick={onDone} className={BTN_PRIMARY}>Back to my portal</button></div>

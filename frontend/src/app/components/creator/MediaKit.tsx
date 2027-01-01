@@ -4,7 +4,7 @@ import type { CreatorPortalData, CreatorStudio } from "@mushin/contracts";
 import { useCreatorPortalData } from "../../api/creator";
 import { PlatformIcon } from "../dashboard/PlatformIcon";
 import { MISSING_COPY } from "./copy";
-import { Note, errorText } from "./parts";
+import { Note, ErrorNote } from "./parts";
 import { DemographicsEditor, OwnReviews, PortfolioEditor, ProfileEditor, RatesEditor } from "./PortalEditors";
 import { PageHead } from "./Shell";
 import { BTN_LIGHT, Bar, Card, Pill } from "./ui";
@@ -117,7 +117,7 @@ export function MediaKit({ view, studio, go }: { view: CreatorView; studio: Crea
   );
   let body: React.ReactNode;
   if (data.isPending) body = <div className="space-y-4" role="status" aria-label="Loading"><div className="skeleton h-64 rounded-2xl" /><div className="skeleton h-40 rounded-2xl" /></div>;
-  else if (data.error) body = <Note tone="error">{errorText(data.error)}</Note>;
+  else if (data.error) body = <ErrorNote error={data.error} onRetry={() => void data.refetch()} />;
   else if (mode === "preview") body = <Preview d={data.data} />;
   else if (tab === "profile") body = <div className="space-y-6"><ProfileEditor data={data.data} verified={studio.verified} readOnly={readOnly} /><Connected studio={studio} go={go} /><RatesEditor data={data.data} verified={studio.verified} readOnly={readOnly} /></div>;
   else if (tab === "audience") body = <DemographicsEditor data={data.data} readOnly={readOnly} />;

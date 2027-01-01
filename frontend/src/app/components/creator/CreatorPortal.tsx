@@ -13,7 +13,7 @@ import { HowPayments } from "./HowPayments";
 import { MediaKit } from "./MediaKit";
 import { CreatorSettings } from "./CreatorSettings";
 import { Payouts } from "./Payouts";
-import { BTN_PRIMARY, Note, Section, errorText } from "./parts";
+import { BTN_PRIMARY, Section, ErrorNote } from "./parts";
 import { CreatorShell, PageHead, groupOf } from "./Shell";
 import { creatorPath, creatorRoute, pendingClaimToken, saveRole, takeClaimTokenFromAddress, type CreatorRoute, type CreatorView } from "./views";
 
@@ -38,7 +38,7 @@ function Onboarding({ onAccepted }: { onAccepted: () => void }) {
           <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#0E7490]" />
           I have read and accept the Creator Agreement.
         </label>
-        {accept.error && <Note tone="error">{errorText(accept.error)}</Note>}
+        {accept.error && <ErrorNote error={accept.error} />}
         <button type="button" disabled={!agreed || accept.isPending} onClick={() => accept.mutate(undefined, { onSuccess: onAccepted })} className={BTN_PRIMARY}>{accept.isPending ? "Saving…" : "Accept and continue"}</button>
       </div>
     </Section>
@@ -67,7 +67,7 @@ export function CreatorPortal({ onBrand, onExit }: { onBrand: () => void; onExit
 
   let body: React.ReactNode;
   if (studio.isPending) body = <div className="space-y-4" role="status" aria-label="Loading your portal"><div className="skeleton h-12 w-64 rounded-xl" /><div className="skeleton h-24 rounded-2xl" /><div className="grid gap-6 md:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-28 rounded-2xl" />)}</div></div>;
-  else if (studio.error || !s) body = <Note tone="error">{errorText(studio.error) ?? "Could not load your portal."}</Note>;
+  else if (studio.error || !s) body = <ErrorNote error={studio.error} fallback="Could not load your portal." onRetry={() => void studio.refetch()} />;
   else if (brandOnly && !s.account) body = (
     <Section title="This is a brand account" sub="An account is either a brand or a creator.">
       <p className="text-[13.5px] text-slate-700">To claim a creator profile, sign up for a creator account with a different email and ask MUSHIN for a claim link sent to that email.</p>

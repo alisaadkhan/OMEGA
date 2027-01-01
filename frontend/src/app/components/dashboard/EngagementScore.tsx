@@ -17,6 +17,9 @@ const TIER_CHIP: Record<ScoreTier, string> = {
 /** Facebook pages are creator-added and not measured by MUSHIN (Stage 2), so they never get a score. */
 export const scoreFor = (rate: number | null, platform: ScorePlatform | "facebook") => (platform === "facebook" ? null : engagementScore(rate, platform));
 
+/** The score's own colour (31 Dec): emerald 9+, cyan 7+, amber 5+, red below; all AA on white. */
+export const scoreTextColor = (score: number): string => (score >= 9 ? "text-[#047857]" : score >= 7 ? "text-[#0E7490]" : score >= 5 ? "text-[#92400E]" : "text-[#B91C1C]");
+
 export function EngagementScore({ rate, platform, size = "sm", tier: showTier = true }: { rate: number | null; platform: ScorePlatform | "facebook"; size?: "sm" | "md"; tier?: boolean }) {
   const score = scoreFor(rate, platform);
   const tier = scoreTier(score);
@@ -26,7 +29,7 @@ export function EngagementScore({ rate, platform, size = "sm", tier: showTier = 
         {score === null ? (
           <span className={`${size === "md" ? "text-[15px]" : "text-[13px]"} font-bold text-slate-500`}>—</span>
         ) : (
-          <span className={`${size === "md" ? "text-[18px]" : "text-lg"} font-bold leading-none tabular-nums text-slate-900`}>
+          <span className={`${size === "md" ? "text-[18px]" : "text-lg"} font-bold leading-none tabular-nums ${scoreTextColor(score)}`} data-testid="engagement-score">
             {score.toFixed(1)}
             <span className="text-[11px] font-semibold text-slate-600"> / 10</span>
           </span>
