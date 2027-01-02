@@ -112,6 +112,18 @@ describe("profile scraper", () => {
     expect(inFlight.n).toBe(0);
   });
 
+  it("never returns another account's rows for a single fetch (renamed or redirected handle; review 2 Jan 2027)", async () => {
+    const ig = scraper(fakeFetch(apifyRoutes(scraperFixture("instagram-profile.json"), "apify-run-instagram.json")).fetch);
+    const other = await ig.s.fetchProfile({ platform: "instagram", handle: "Someone_Else" });
+    expect(other.raw).toEqual([]);
+    // The paid run is still recorded, so the spend cap counts it.
+    expect(ig.sink.calls).toEqual([expect.objectContaining({ status: "ok", costUsd: 0.0026 })]);
+    expect((await ig.s.fetchProfile({ platform: "instagram", handle: "Coke_Studio" })).raw).toHaveLength(1);
+    const tt = scraper(fakeFetch(apifyRoutes(scraperFixture("tiktok-videos.json"), "apify-run-tiktok.json")).fetch);
+    expect((await tt.s.fetchProfile({ platform: "tiktok", handle: "@someoneelse" })).raw).toEqual([]);
+    expect((await tt.s.fetchProfile({ platform: "tiktok", handle: "@cokestudiopakistan" })).raw).toHaveLength(6);
+  });
+
   it("pins an Instagram run to the configured build instead of the moving latest tag", async () => {
     const { fetch, calls } = fakeFetch(apifyRoutes(scraperFixture("instagram-profile.json"), "apify-run-instagram.json"));
     const pinned = createProfileScraper({

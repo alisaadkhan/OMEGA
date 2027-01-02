@@ -124,6 +124,18 @@ describe("candidates from search results", () => {
     const results = Array.from({ length: 80 }, (_, i) => ({ title: "t", link: `https://instagram.com/user_${i}`, snippet: "" }));
     expect(collectCandidates([{ platform: "instagram", results }])).toHaveLength(60);
   });
+
+  it("shares the cap across platforms, so Instagram's first-listed searches cannot crowd out TikTok and YouTube (review 2 Jan 2027)", () => {
+    const of = (platform: "instagram" | "tiktok" | "youtube", n: number, host: string) =>
+      ({ platform, results: Array.from({ length: n }, (_, i) => ({ title: "t", link: `https://${host}/${platform === "instagram" ? "" : "@"}${platform}_${i}`, snippet: "" })) });
+    const out = collectCandidates([of("instagram", 80, "instagram.com"), of("tiktok", 15, "tiktok.com"), of("youtube", 12, "youtube.com")]);
+    const count = (p: string) => out.filter((c) => c.platform === p).length;
+    expect(out).toHaveLength(60);
+    expect([count("instagram"), count("tiktok"), count("youtube")]).toEqual([33, 15, 12]);
+    // Kept in search order: Instagram first, as before.
+    expect(out[0]?.platform).toBe("instagram");
+    expect(out.at(-1)?.platform).toBe("youtube");
+  });
 });
 
 describe("cheap candidate gate", () => {

@@ -77,6 +77,16 @@ describe("signals", () => {
     expect(byKey(bought)["engagement_consistency"]?.status).toBe("risk");
   });
 
+  it("never reads a strong Instagram photo post as bought likes: posts without views are not compared (review 2 Jan 2027)", () => {
+    const photos = Array.from({ length: 11 }, (_, i) => post(i * 3 + 3, 1000, 30));
+    const hit = measureSignals(profile({ recentPosts: [post(1, 12_000, 300), ...photos] }), null, S, now);
+    expect(byKey(hit)["engagement_consistency"]).toBeUndefined();
+    // Reels among the photos are still compared with each other.
+    const reels = Array.from({ length: 5 }, (_, i) => post(i * 3 + 2, 1000, 30, 15_000));
+    const mixed = measureSignals(profile({ recentPosts: [post(1, 12_000, 300), post(1.5, 11_000, 280, 14_000), ...reels, ...photos.slice(0, 5)] }), null, S, now);
+    expect(byKey(mixed)["engagement_consistency"]?.value).toBe(1);
+  });
+
   it("measures TikTok and YouTube engagement per view and skips follow ratio on YouTube", () => {
     const tt = measureSignals(profile({ platform: "tiktok", followers: 1_000_000, following: 0, recentPosts: Array.from({ length: 6 }, (_, i) => post(i * 2, 4000, 60, 80_000)) }), null, S, now);
     expect(byKey(tt)["engagement_vs_tier"]?.value).toBeCloseTo(5.075, 2);

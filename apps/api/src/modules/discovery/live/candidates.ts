@@ -77,5 +77,11 @@ export function collectCandidates(groups: { platform: CreatorPlatform; results: 
       seen.set(n.canonicalUrl, { platform: n.platform, handle, canonicalUrl: n.canonicalUrl, title: r.title, snippet: r.snippet });
     }
   }
-  return [...seen.values()].slice(0, max);
+  const all = [...seen.values()];
+  if (all.length <= max) return all;
+  // Over the cap, slots are shared by platform in turn (review 2 Jan 2027): taking the first `max` in search order let
+  // Instagram's searches, listed first, fill an all-platform brief before TikTok, YouTube's own video search or the
+  // post authors already paid to resolve were seen. The kept candidates keep their search order.
+  const kept = new Set(spreadByPlatform(all).slice(0, max));
+  return all.filter((c) => kept.has(c));
 }

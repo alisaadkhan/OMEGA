@@ -293,7 +293,8 @@ export function createEnrichmentPipeline(deps: Deps) {
   async function reassess(creatorId: string): Promise<"assessed" | "missing"> {
     const settings = await deps.db.withSystem((tx) => repo.getEnrichmentSettings(tx));
     const ref = await deps.db.withSystem((tx) => repo.latestPayloadForCreator(tx, creatorId));
-    if (!ref) return "missing";
+    // A payload past its delete-after date is never read again, even before the purge removes it (YouTube: 30 days).
+    if (!ref || ref.deleteAfter <= now()) return "missing";
     const handle = ref.canonicalUrl.split("/").pop() ?? "";
     const std = standardize(ref.platform, handle, await readPayload(ref), { maxPosts: ref.platform === "tiktok" ? settings.tiktokRecentVideos : settings.recentPosts });
     if (std.kind !== "ok") return "missing";

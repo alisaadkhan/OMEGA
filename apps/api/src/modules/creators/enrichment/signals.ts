@@ -209,13 +209,17 @@ function postingRegularity(posts: StandardPost[], now: Date): Signal | null {
   return { key: "posting_regularity", value: Math.round(perWeek * 100) / 100, status: status(score), subScore: score, weight: WEIGHTS.posting_regularity, fact };
 }
 
-/** Engagement far above the creator's own median without matching views looks bought; a viral post brings views too. */
+/**
+ * Engagement far above the creator's own median without matching views looks bought; a viral post brings views too.
+ * Only posts with a view count are compared (review 2 Jan 2027): an Instagram photo has none, so a strong photo post used
+ * to read as "5× the usual likes without matching views". Fewer than 4 such posts: not measured.
+ */
 function engagementConsistency(posts: StandardPost[]): Signal | null {
-  const pool = engaged(posts).filter((x) => !x.isPinned);
+  const pool = engaged(posts).filter((x) => !x.isPinned && (x.views ?? 0) > 0);
   if (pool.length < 4) return null;
   const likes = median(pool.map((x) => x.likes ?? 0));
   const views = median(pool.map((x) => x.views ?? 0));
-  const suspicious = pool.filter((x) => likes > 0 && (x.likes ?? 0) >= 5 * likes && !(views > 0 && (x.views ?? 0) >= 3 * views)).length;
+  const suspicious = pool.filter((x) => likes > 0 && (x.likes ?? 0) >= 5 * likes && (x.views ?? 0) < 3 * views).length;
   const score = suspicious === 0 ? 100 : suspicious === 1 ? 70 : 35;
   const fact =
     suspicious === 0

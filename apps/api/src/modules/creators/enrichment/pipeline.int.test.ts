@@ -209,6 +209,17 @@ describe("enrichment pipeline", () => {
     expect(c).toEqual({ assessment_status: "assessed", n: 1 });
   });
 
+  it("never reassesses from an archived payload past its delete-after date (YouTube 30-day rule; review 2 Jan 2027)", async () => {
+    const { pipeline } = setup({ llm: new MockLlm(() => ({ score: "nope" })) });
+    const out = await pipeline.enrich(await job(), hooks().h);
+    if (out.kind !== "saved") throw new Error("unreachable");
+    // Not purged yet (the file and row remain), but its retention has ended.
+    const later = createEnrichmentPipeline({ db, scraper: FixtureScraper.defaults(), storage: getStorage(pipeline), llm: new MockLlm(llmReply), encryptionKey: TEST_KEY, logger, now: () => new Date(Date.now() + 400 * 86_400_000) });
+    expect(await later.reassess(out.creatorId)).toBe("missing");
+    const [c] = await ownerQuery<{ assessment_status: string }>(`select assessment_status from gcp.creators where id = '${out.creatorId}'`);
+    expect(c?.assessment_status).toBe("pending");
+  });
+
   // Regression (audit 2026-10-26): saveReassessment wrote the AI's niches over the evidence-based classification.
   it("keeps evidence-based niches when the AI reassesses later (evidence policy), and still stores them under legacy", async () => {
     const failing = new MockLlm(() => ({ score: "nope" }));

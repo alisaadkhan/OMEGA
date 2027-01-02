@@ -179,15 +179,24 @@ export function createProfileScraper(o: Options): ProfileScraper {
     return { provider: "youtube", raw, costUsd: 0 };
   }
 
+  /**
+   * A single fetch keeps only rows that belong to the requested account, as a batch does (review 2 Jan 2027): a renamed
+   * or redirected handle must never save another person's profile under this link. No matching row reads as not found.
+   */
+  const ownRows = (platform: "instagram" | "tiktok", handle: string, out: ScrapeResult): ScrapeResult => {
+    const h = handle.replace(/^@/, "").toLowerCase();
+    return { ...out, raw: splitByHandle(platform, out.raw, [h])[0]?.raw ?? [] };
+  };
+
   return {
     async fetchProfile(req) {
-      if (req.platform === "instagram") return viaApify(req, o.apify?.instagramActor ?? "", { usernames: [req.handle] }, 1, undefined, o.apify?.instagramBuild);
+      if (req.platform === "instagram") return ownRows("instagram", req.handle, await viaApify(req, o.apify?.instagramActor ?? "", { usernames: [req.handle] }, 1, undefined, o.apify?.instagramBuild));
       if (req.platform === "tiktok") {
-        return viaApify(req, o.apify?.tiktokActor ?? "", {
+        return ownRows("tiktok", req.handle, await viaApify(req, o.apify?.tiktokActor ?? "", {
           profiles: [req.handle.replace(/^@/, "")],
           resultsPerPage: o.tiktokVideos,
           ...NO_DOWNLOADS,
-        }, 1, undefined, o.apify?.tiktokBuild);
+        }, 1, undefined, o.apify?.tiktokBuild));
       }
       return youtubeProfile(req);
     },
