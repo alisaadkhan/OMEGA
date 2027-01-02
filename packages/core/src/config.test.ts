@@ -351,9 +351,9 @@ describe("scraping and storage settings (worker only)", () => {
       instagramActor: "apify/instagram-profile-scraper",
       instagramBuild: "0.0.739",
       tiktokActor: "clockworks/tiktok-profile-scraper",
-      tiktokBuild: "0.0.522",
+      tiktokBuild: "0.0.554",
       instagramPostActor: "apify/instagram-scraper",
-      instagramPostBuild: "0.0.812",
+      instagramPostBuild: "0.0.914",
       contentResolutionMax: 0,
       youtubeSearch: true,
       extractionMultiplier: { instagram: 2, youtube: 3, tiktok: 1 },
@@ -378,7 +378,7 @@ describe("scraping and storage settings (worker only)", () => {
   });
 
   it("pins the reviewed TikTok actor version and permits explicit custom actor builds", () => {
-    expect(loadWorkerConfig(worker).scraping.tiktokBuild).toBe("0.0.522");
+    expect(loadWorkerConfig(worker).scraping.tiktokBuild).toBe("0.0.554");
     expect(loadWorkerConfig({ ...worker, APIFY_TIKTOK_ACTOR_ID: "team/custom-tiktok", APIFY_TIKTOK_BUILD: "1.2.3" }).scraping.tiktokBuild).toBe("1.2.3");
   });
 

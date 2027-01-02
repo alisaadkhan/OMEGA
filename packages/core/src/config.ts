@@ -389,11 +389,14 @@ export function loadWorkerConfig(env: Env): WorkerConfig {
       // builds were checked on live profiles (sajalaly; jannatmirza, ghanaaliraza, tastebykamal) through the full pipeline.
       // Instagram re-pinned 2027-01-01: 0.0.689 was removed too; 0.0.739 (the actor's "latest" tag) refreshed 2 live
       // profiles through the full pipeline. APIFY_INSTAGRAM_BUILD still overrides it.
+      // TikTok and Instagram posts re-pinned 2027-01-02: 0.0.522 and 0.0.812 were removed; 0.0.554 and 0.0.914 (each
+      // actor's "latest" tag) returned 1 result with the fields we parse. APIFY_TIKTOK_BUILD and
+      // APIFY_INSTAGRAM_POST_BUILD still override them.
       instagramBuild: v.APIFY_INSTAGRAM_BUILD ?? (v.APIFY_INSTAGRAM_ACTOR_ID === "apify/instagram-profile-scraper" ? "0.0.739" : null),
       tiktokActor: v.APIFY_TIKTOK_ACTOR_ID,
-      tiktokBuild: v.APIFY_TIKTOK_BUILD ?? (v.APIFY_TIKTOK_ACTOR_ID === "clockworks/tiktok-profile-scraper" ? "0.0.522" : null),
+      tiktokBuild: v.APIFY_TIKTOK_BUILD ?? (v.APIFY_TIKTOK_ACTOR_ID === "clockworks/tiktok-profile-scraper" ? "0.0.554" : null),
       instagramPostActor: v.APIFY_INSTAGRAM_POST_ACTOR_ID === "off" ? null : v.APIFY_INSTAGRAM_POST_ACTOR_ID,
-      instagramPostBuild: v.APIFY_INSTAGRAM_POST_BUILD ?? (v.APIFY_INSTAGRAM_POST_ACTOR_ID === "apify/instagram-scraper" ? "0.0.812" : null),
+      instagramPostBuild: v.APIFY_INSTAGRAM_POST_BUILD ?? (v.APIFY_INSTAGRAM_POST_ACTOR_ID === "apify/instagram-scraper" ? "0.0.914" : null),
       contentResolutionMax: v.LIVE_CONTENT_RESOLUTION_MAX,
       youtubeSearch: v.LIVE_YOUTUBE_SEARCH === "video" && v.YOUTUBE_API_CALLS === "on" && Boolean(v.YOUTUBE_API_KEY),
       extractionMultiplier: { instagram: v.LIVE_EXTRACTION_MULTIPLIER_INSTAGRAM, youtube: v.LIVE_EXTRACTION_MULTIPLIER_YOUTUBE, tiktok: v.LIVE_EXTRACTION_MULTIPLIER_TIKTOK },
